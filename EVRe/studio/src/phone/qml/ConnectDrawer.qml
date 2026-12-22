@@ -682,23 +682,6 @@ Drawer {
             }
 
             Section { text: qsTr("Recording") }
-            Button {
-                objectName: "recordButton"
-                Layout.fillWidth: true
-                text: PhoneSession.recording ? qsTr("Stop recording") : qsTr("Record")
-                flat: true
-                Material.foreground: PhoneSession.recording ? PhoneTheme.bad : PhoneTheme.accent
-                // an outlined button: the second kind of action, under the primary Connect
-                background: Rectangle {
-                    implicitHeight: 40
-                    y: (parent.height - height) / 2
-                    height: 40
-                    radius: 8
-                    color: parent.down ? PhoneTheme.surface2 : "transparent"
-                    border.color: PhoneTheme.control
-                }
-                onClicked: PhoneSession.recording ? PhoneSession.stopRecord() : PhoneSession.startRecord()
-            }
             Note {
                 objectName: "recordText"
                 text: PhoneSession.recordText.length > 0 ? PhoneSession.recordText

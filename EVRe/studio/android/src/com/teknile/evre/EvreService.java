@@ -5,7 +5,7 @@
 // polling and recording while it is up. Android 14 wants the type in the manifest, its permission
 // (FOREGROUND_SERVICE_CONNECTED_DEVICE) and one of its prerequisites: CHANGE_NETWORK_STATE, declared for a TCP link
 // (a USB link's permission request is one too). Also the screen kept on while connected (A-5), the orientation a screen
-// asks for (A-16) and the task moved to the background by a back at the root, on the activity's thread; a short buzz
+// asks for (A-16), the status bar in the app's colour, and the task moved to the background by a back at the root, on the activity's thread; a short buzz
 // (the view's haptic feedback, which follows the phone's touch feedback setting) and the animator scale (0: Remove
 // animations), and the app opened again for a new language (restart). Called by src/phone/phone_system.cpp and
 // src/phone/phone_language.cpp.
@@ -27,6 +27,8 @@ import android.provider.Settings;
 import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 
 public final class EvreService extends Service {
@@ -81,6 +83,29 @@ public final class EvreService extends Service {
         if (!(context instanceof Activity)) return;
         final Activity activity = (Activity) context;
         activity.runOnUiThread(() -> activity.setRequestedOrientation(orientation));
+    }
+
+    // the status bar in the header's colour (it was the system theme's own, a bright blue), its icons dark on a light one
+    @SuppressWarnings("deprecation")
+    public static void statusBar(Context context, final int color, final boolean darkIcons) {
+        if (!(context instanceof Activity)) return;
+        final Activity activity = (Activity) context;
+        activity.runOnUiThread(() -> {
+            Window window = activity.getWindow();
+            window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            window.setStatusBarColor(color);
+            if (Build.VERSION.SDK_INT >= 30) {
+                WindowInsetsController bars = window.getInsetsController();
+                int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
+                if (bars != null) bars.setSystemBarsAppearance(darkIcons ? light : 0, light);
+            } else {
+                View view = window.getDecorView();
+                int flags = view.getSystemUiVisibility();
+                view.setSystemUiVisibility(darkIcons ? flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                                                     : flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+            }
+        });
     }
 
     // Android's back with nothing open while a link is wanted or a recording runs: the task to the background as Home

@@ -79,6 +79,8 @@ PhoneSession::PhoneSession(QObject *parent)
 	connect(&serviceTimer_, &QTimer::timeout, this, &PhoneSession::updateSystem);
 	connect(this, &PhoneSession::linkChanged, this, &PhoneSession::updateSystem);
 	connect(this, &PhoneSession::recordingChanged, this, &PhoneSession::updateSystem);
+	recordTimer_.setInterval(RECORD_TIME_MS);
+	connect(&recordTimer_, &QTimer::timeout, this, &PhoneSession::updateRecordTime);
 	linkText_ = tr("Not connected");
 	deviceText_ = tr("Device ID not read yet");
 	list_ = new RegisterList(model_, this);
@@ -442,6 +444,13 @@ void PhoneSession::setOrientation(const QString &orientation) {
 	if (SystemBridge *bridge = systemBridge())
 		bridge->requestOrientation(orientation == QLatin1String("portrait") ? SystemBridge::Portrait
 				: orientation == QLatin1String("landscape") ? SystemBridge::Landscape : SystemBridge::Any);
+	emit systemChanged();
+}
+
+void PhoneSession::setStatusBarColor(const QColor &color) {
+	if (color == statusBarColor_) return;
+	statusBarColor_ = color;
+	if (SystemBridge *bridge = systemBridge()) bridge->statusBar(color, color.lightnessF() > 0.5);
 	emit systemChanged();
 }
 
@@ -886,10 +895,13 @@ void PhoneSession::onRecordStarted(bool ok, const QString &err) {
 		addLog(LogModel::Error, tr("CSV recording not started: %1").arg(err));
 		recordText_ = tr("Not recording: %1").arg(err);
 		emit recordingChanged();
+		emit notice(recordText_);
 		return;
 	}
 	recording_ = true;
 	recordClock_.start();
+	updateRecordTime();
+	recordTimer_.start();
 	addLog(LogModel::Info, tr("CSV recording started: %1").arg(QDir::toNativeSeparators(recordFile_)));
 	recordText_ = tr("Recording to %1").arg(QFileInfo(recordFile_).fileName());
 	emit recordingChanged();
@@ -897,9 +909,25 @@ void PhoneSession::onRecordStarted(bool ok, const QString &err) {
 
 void PhoneSession::onRecordStopped(const QString &file, quint64 rows) {
 	recording_ = false;
+	recordTimer_.stop();
+	updateRecordTime();
 	recordText_ = tr("Saved %1 · rows: %2").arg(QFileInfo(file).fileName()).arg(rows);
 	addLog(LogModel::Info, tr("CSV recording stopped: %1 rows in %2").arg(rows).arg(QDir::toNativeSeparators(file)));
 	emit recordingChanged();
+	emit notice(recordText_); /* the header's Record has no line of its own for it */
+}
+
+void PhoneSession::updateRecordTime() {
+	QString text;
+	if (recording_) {
+		const qint64 s = recordClock_.elapsed() / 1000;
+		const QLatin1Char zero('0');
+		text = s < 3600 ? QStringLiteral("%1:%2").arg(s / 60, 2, 10, zero).arg(s % 60, 2, 10, zero)
+				: QStringLiteral("%1:%2:%3").arg(s / 3600).arg(s / 60 % 60, 2, 10, zero).arg(s % 60, 2, 10, zero);
+	}
+	if (text == recordTime_) return;
+	recordTime_ = text;
+	emit recordTimeChanged();
 }
 
 /* ------------------------------------------------------------ the registers */

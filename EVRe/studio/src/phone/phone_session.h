@@ -37,11 +37,13 @@
  *                 ID_RETRIES times, ID_RETRY_MS apart (a board still booting when the link comes back), "reading the
  *                 device ID…" meanwhile; a refusal (permission denied) is not tried again: it is the token's
  *   recording     a CSV of every logged register into the app's own folder (recordingsFolder, A-8): a real path, so a
- *                 recording's notes can go beside it
+ *                 recording's notes can go beside it; its time so far (recordTime, the Record button's) by a timer of
+ *                 its own, and a word (notice) when it is saved or did not start
  *   the system    while a link is wanted, Android's foreground service with its notification (the link's state, and
  *                 the recording's time once a second), so both go on with the screen off; the screen kept on while
  *                 connected (keepScreenOn, android/keepScreenOn, on by default); the orientation a screen asks for
- *                 (Main.qml, A-16); a short buzz when a link comes up and when the device takes a write; motion
+ *                 (Main.qml, A-16); the status bar in the header's colour (statusBarColor, bound to the theme
+ *                 by Main.qml), its icons dark on a light one; a short buzz when a link comes up and when the device takes a write; motion
  *                 off when Android's animations are removed (read at the start and each time the app comes back).
  *                 Through SystemBridge (phone_system.h): Android's, or a test's
  *
@@ -49,6 +51,7 @@
  * MainWindow does. Every text through tr() in this class's context. */
 #pragma once
 
+#include <QColor>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
@@ -114,6 +117,7 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(bool recording READ recording NOTIFY recordingChanged)
 	Q_PROPERTY(QString recordFile READ recordFile NOTIFY recordingChanged)
 	Q_PROPERTY(QString recordText READ recordText NOTIFY recordingChanged)
+	Q_PROPERTY(QString recordTime READ recordTime NOTIFY recordTimeChanged)
 	Q_PROPERTY(PortList *ports READ ports CONSTANT)
 	Q_PROPERTY(LogModel *log READ log CONSTANT)
 	Q_PROPERTY(RegisterList *registerList READ registerList CONSTANT)
@@ -128,6 +132,7 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(QString serviceText READ serviceText NOTIFY systemChanged)
 	Q_PROPERTY(bool screenKeptOn READ screenKeptOn NOTIFY systemChanged)
 	Q_PROPERTY(QString orientation READ orientation WRITE setOrientation NOTIFY systemChanged)
+	Q_PROPERTY(QColor statusBarColor READ statusBarColor WRITE setStatusBarColor NOTIFY systemChanged)
 	Q_PROPERTY(bool motion READ motion NOTIFY systemChanged)
 	Q_PROPERTY(QStringList foldedGroups READ foldedGroups NOTIFY foldsChanged)
 
@@ -141,6 +146,7 @@ public:
 	static constexpr int RECONNECT_LOST_MS = 500;    /* a link that was up: again soon */
 	static constexpr int RECONNECT_FAILED_MS = 2000; /* a try that failed: not faster than this */
 	static constexpr int STATS_MS = 500;
+	static constexpr int RECORD_TIME_MS = 250; /* the Record button's time looked at: its second changes on time */
 	static constexpr int QUIET_MS = 5000;    /* no timeout, error or bad frame for this long: the link is well again */
 	static constexpr int SYNC_IDLE_MS = 50;  /* no frame drawn for this long: sync() by the timer (nothing moves) */
 	static constexpr int ID_RETRIES = 3;     /* a DEVICE_ID read without an answer: tried again this often */
@@ -190,6 +196,7 @@ public:
 	bool recording() const { return recording_; }
 	QString recordFile() const { return recordFile_; }
 	QString recordText() const { return recordText_; }
+	QString recordTime() const { return recordTime_; } /* "00:12", "1:02:03"; empty while none runs */
 	PortList *ports() const { return ports_; }
 	LogModel *log() const { return log_; }
 	RegisterList *registerList() const { return list_; }
@@ -267,6 +274,8 @@ public:
 	/* "portrait", "landscape" or "" (either), as Main.qml asks for its screen (A-16) */
 	QString orientation() const { return orientation_; }
 	void setOrientation(const QString &orientation);
+	QColor statusBarColor() const { return statusBarColor_; }
+	void setStatusBarColor(const QColor &color);
 	/* where recordings go: the app's own folder (A-8), "recordings" in Android's external files folder for the app
 	 * (Android/data/<package>/files, reached by a file manager and by a PC over USB), else in the app's data folder */
 	static QString recordingsFolder();
@@ -283,6 +292,7 @@ signals:
 	void statsChanged();
 	void healthChanged();
 	void recordingChanged();
+	void recordTimeChanged();
 	/* each line of the Log as it is added (LogModel::Level) */
 	void message(int level, const QString &text);
 	/* a write's answer: ok, or why not (refused by the device, not a value, writes off) */
@@ -309,6 +319,7 @@ private:
 	void onDeviceInfo(int device, bool ok, quint16 id, quint16 status, const QString &err);
 	void onRecordStarted(bool ok, const QString &err);
 	void onRecordStopped(const QString &file, quint64 rows);
+	void updateRecordTime();
 	void findUsbAgain();
 	static QString typedNumber(const RegDef &def, const QString &text);
 	void updateSystem();
@@ -370,6 +381,7 @@ private:
 	bool motion_ = true;
 	QString serviceText_;
 	QString orientation_;
+	QColor statusBarColor_;
 
 	/* the last try's link: a try by itself makes the same one */
 	bool tcp_ = true;
@@ -420,7 +432,8 @@ private:
 	quint64 nextRequest_ = 1;
 
 	bool recording_ = false;
-	QString recordFile_, recordText_;
+	QString recordFile_, recordText_, recordTime_;
+	QTimer recordTimer_;
 
 	/* the chart: its lines take the theme's series colours in turn (ChartTab's nextColor_) */
 	QPointer<ChartItem> chart_;

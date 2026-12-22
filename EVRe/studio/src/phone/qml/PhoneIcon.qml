@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The phone's small icons, drawn from rectangles on a grid of 24 (scaled to `size`): no icon font and no symbol
 // character, which a phone's font may not have ("☰" showed as a box on a Samsung phone). The tab bar's four
-// (registers, chart, monitor, log), the search field's magnifier and its clear cross, the register sheet's warning
+// (registers, chart, monitor, log), the header's settings (two sliders), the search field's magnifier and its clear cross, the register sheet's warning
 // and Copy (copy: two sheets), the chevrons (back and next: the Help and a register's row; down: the link's pill), the
 // Log's levels (info: a filled rounded square with an i; warn: a triangle with an exclamation mark; error: a filled
 // rounded square with a cross: their marks and the triangle tell a level without its colour too) and the Chart's full screen (expand: four corners out,
@@ -106,6 +106,17 @@ Item {
         Stroke { x1: 8.5; y1: 8; x2: 15.5; y2: 8 }
         Stroke { x1: 8.5; y1: 12; x2: 15.5; y2: 12 }
         Stroke { x1: 8.5; y1: 16; x2: 12.5; y2: 16 }
+    }
+    // settings: two sliders, a rounded square knob on each
+    Item {
+        anchors.fill: parent
+        visible: icon.kind === "settings"
+        Stroke { x1: 4; y1: 8; x2: 12; y2: 8 }
+        Stroke { x1: 19.5; y1: 8; x2: 20; y2: 8 }
+        Box { x1: 12.75; y1: 4.75; x2: 19.25; y2: 11.25 }
+        Stroke { x1: 4; y1: 16; x2: 4.5; y2: 16 }
+        Stroke { x1: 12; y1: 16; x2: 20; y2: 16 }
+        Box { x1: 4.75; y1: 12.75; x2: 11.25; y2: 19.25 }
     }
     // search: a magnifier
     Item {

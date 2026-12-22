@@ -270,7 +270,7 @@ struct Phone {
 		return drawer && !drawer->property("visible").toBool();
 	}
 	void openDrawer() const {
-		tap(item("menuButton"));
+		tap(item("linkPill"));
 		(void) QTest::qWaitFor([this] { return drawerOpen(); }, 3000);
 	}
 	/* a tap on the dimmed screen beside the drawer closes it */
@@ -300,6 +300,7 @@ QObject *Phone::object(const char *name) const {
 }
 
 QRectF sceneRect(const QQuickItem *item);
+QList<QQuickItem *> visibleNamed(QQuickItem *root, const QString &name);
 QQuickItem *within(QQuickItem *root, const QString &name);
 QQuickItem *groupHeader(const Phone &phone, const QString &group);
 
@@ -354,7 +355,8 @@ QStringList latinTexts(QQuickWindow *window) {
 		QStringLiteral("regGroup"), QStringLiteral("regValue"), QStringLiteral("regUnit"), QStringLiteral("regDecoded"),
 		QStringLiteral("regAddr"), QStringLiteral("regError"), QStringLiteral("sheetName"), QStringLiteral("sheetAddr"),
 		QStringLiteral("sheetValue"), QStringLiteral("sheetValueUnit"), QStringLiteral("sheetUnit"), QStringLiteral("sheetDecoded"),
-		QStringLiteral("sheetError"), QStringLiteral("sheetTrendMin"), QStringLiteral("sheetTrendMax"), QStringLiteral("linkPillText"), QStringLiteral("chipName"), QStringLiteral("chipValue"),
+		QStringLiteral("sheetError"), QStringLiteral("sheetTrendMin"), QStringLiteral("sheetTrendMax"), QStringLiteral("linkPillText"), QStringLiteral("linkPillRate"),
+		QStringLiteral("chipName"), QStringLiteral("chipValue"),
 		QStringLiteral("fastChannel"), QStringLiteral("frameTime"), QStringLiteral("frameDirection"),
 		QStringLiteral("frameBytes"), QStringLiteral("frameNote"), QStringLiteral("cursorName"), QStringLiteral("readoutName"),
 		QStringLiteral("readoutA"), QStringLiteral("readoutB"), QStringLiteral("readoutDelta"), QStringLiteral("readoutMin"),
@@ -431,7 +433,7 @@ void checkDrawer() {
 	phone.closeDrawer();
 	const bool closed = phone.drawerClosed();
 	check(closedAtStart && opened && titleShown && fromLeft && closed,
-			QStringLiteral("phone, drawer: closed at the start, the menu button opens the Connect drawer from the left "
+			QStringLiteral("phone, drawer: closed at the start, a tap on the header's name and link line opens the Connect drawer from the left "
 					"(its title shown), a tap beside it closes it (opened %1, title %2, left %3, closed %4)")
 					.arg(opened).arg(titleShown).arg(fromLeft).arg(closed));
 }
@@ -530,7 +532,7 @@ void checkArabic() {
 		auto centreX = [](QQuickItem *item) {
 			return item ? item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).x() : -1.0;
 		};
-		const double menu = centreX(phone.item("menuButton")), pill = centreX(phone.item("linkPill"));
+		const double settings = centreX(phone.item("settingsButton")), pill = centreX(phone.item("linkPill"));
 		const double registers = centreX(phone.item("tabRegisters")), log = centreX(phone.item("tabLog"));
 		const QString title = phone.item("screenTitle") ? phone.item("screenTitle")->property("text").toString() : QString();
 		phone.openDrawer();
@@ -539,12 +541,12 @@ void checkArabic() {
 				&& drawer->property("x").toReal() + drawer->property("width").toReal() > width - 1
 				&& drawer->property("x").toReal() > 1;
 		phone.closeDrawer();
-		check(phone && menu > width / 2 && pill < width / 2 && registers > log && title == QStringLiteral("المسجّلات")
+		check(phone && settings < width / 2 && pill > width / 2 && registers > log && title == QStringLiteral("المسجّلات")
 				&& drawerRight,
-				QStringLiteral("phone, Arabic: the header mirrored (the menu button at the right, the pill at the left), "
+				QStringLiteral("phone, Arabic: the header mirrored (the name and link line at the right, Settings at the left), "
 						"the tab bar mirrored (Registers the right-most tab), the texts in Arabic, the drawer from the "
-						"right (menu %1, pill %2, Registers %3, Log %4 of %5)")
-						.arg(menu).arg(pill).arg(registers).arg(log).arg(width));
+						"right (Settings %1, the link %2, Registers %3, Log %4 of %5)")
+						.arg(settings).arg(pill).arg(registers).arg(log).arg(width));
 	}
 	language::apply(*qApp, QStringLiteral("en"));
 }
@@ -1160,7 +1162,7 @@ void checkTcpLink() {
 	const bool green = dot && near(dot->property("color").value<QColor>(), themeColor(&ThemeColors::good), 2);
 	const QString wanted = QStringLiteral("127.0.0.1:%1").arg(FAKE_DEVICE_PORT);
 	check(session && up && session->tcp() && link == QStringLiteral("Connected: ") + wanted
-					&& (pill == QLatin1String("Connected") || pill.startsWith(QStringLiteral("Connected · ")))
+					&& pill == QLatin1String("Example device")
 					&& green && phone.text("connectButton") == QLatin1String("Disconnect")
 					&& session->log()->contains(QStringLiteral("connected: ") + wanted)
 					&& QSettings().value(QStringLiteral("phone/host")).toString() == QLatin1String("127.0.0.1"),
@@ -1203,11 +1205,14 @@ void checkTcpLink() {
 					"none (%3; the drawer's line \"%4\"), both saved; Allow writes turns the registers' writes on and off")
 					.arg(fast, 0, 'f', 1).arg(slow, 0, 'f', 1).arg(off).arg(offText));
 
-	/* a recording: Record, a while at 50 ms, Stop; the file in the app's folder, every row whole */
+	/* a recording: the header's Record, a while at 50 ms, Stop; the file in the app's folder, every row whole */
 	if (session) session->setIntervalMs(50);
+	phone.closeDrawer();
 	phone.tap(phone.item("recordButton"));
 	const bool recording = session && QTest::qWaitFor([&] { return session->recording(); }, 3000);
-	const QString during = phone.text("recordButton");
+	const QQuickItem *recordItem = phone.item("recordButton");
+	QQmlProperty recordName(const_cast<QQuickItem *>(recordItem), QStringLiteral("Accessible.name"), qmlContext(recordItem));
+	const QString during = recordName.read().toString();
 	QTest::qWait(1500);
 	phone.tap(phone.item("recordButton"));
 	const bool stopped = session && QTest::qWaitFor([&] { return !session->recording(); }, 3000);
@@ -1232,6 +1237,7 @@ void checkTcpLink() {
 					.arg(QDir::toNativeSeparators(file)).arg(rows).arg(columns + 1).arg(saved));
 	QFile::remove(file);
 
+	phone.openDrawer();
 	phone.tap(phone.item("connectButton"));
 	const bool off2 = waitForState(session, PhoneSession::Off, 2000);
 	const QString closedText = phone.text("linkText"), closedPill = phone.text("linkPillText");
@@ -2002,18 +2008,21 @@ void checkDrawnSymbols() {
 		for (const QChar c : symbols)
 			if (text.contains(c)) found << text;
 	});
-	int bars = 0;
-	forEachItem(phone.item("menuButton"), [&](QQuickItem *item) { bars += item->objectName() == QLatin1String("menuBar"); });
+	/* Settings: two sliders of drawn strokes, its name for a screen reader alone */
+	int strokes = 0;
+	forEachItem(phone.item("settingsButton"), [&](QQuickItem *item) {
+		strokes += item->isVisible() && item->objectName() == QLatin1String("iconStroke");
+	});
 	search(phone, QStringLiteral("SUPPLY_V"));
 	const QQuickItem *chevron = within(regRow(phone, QStringLiteral("SUPPLY_V")), QStringLiteral("rowChevron"));
 	const QQuickItem *pillChevron = phone.item("linkPillChevron");
 	const bool drawn = chevron && chevron->isVisible() && chevron->property("kind").toString() == QLatin1String("next")
 			&& pillChevron && pillChevron->isVisible() && pillChevron->property("kind").toString() == QLatin1String("down");
-	const QString label = phone.item("menuButton") ? phone.item("menuButton")->property("text").toString() : QStringLiteral("?");
-	check(found.isEmpty() && bars == 3 && drawn && label.isEmpty(),
-			QStringLiteral("phone, symbols: the menu button's three bars, a row's chevron and the pill's are drawn (%1 bars, "
+	const QString label = phone.item("settingsButton") ? phone.item("settingsButton")->property("text").toString() : QStringLiteral("?");
+	check(found.isEmpty() && strokes == 4 && drawn && label.isEmpty(),
+			QStringLiteral("phone, symbols: Settings' sliders, a row's chevron and the link line's are drawn (%1 strokes, "
 					"chevrons %2), no Text holds a symbol a phone's font may lack (\"☰\" showed as a box on a Samsung phone) %3")
-					.arg(bars).arg(drawn).arg(found.join(QStringLiteral(" | "))));
+					.arg(strokes).arg(drawn).arg(found.join(QStringLiteral(" | "))));
 }
 
 /* A stand-in between the phone and the fake device that drops the first DEVICE_ID request of each link, as a board still
@@ -2356,8 +2365,9 @@ void checkTouchTargets() {
 		if (item->width() < 47.5 || item->height() < 47.5)
 			small << QStringLiteral("%1 %2x%3").arg(what).arg(item->width()).arg(item->height());
 	};
-	measure(phone.item("menuButton"), QStringLiteral("menu"));
-	measure(phone.item("linkPill"), QStringLiteral("pill"));
+	measure(phone.item("linkPill"), QStringLiteral("the link's line"));
+	measure(phone.item("recordButton"), QStringLiteral("Record"));
+	measure(phone.item("settingsButton"), QStringLiteral("Settings"));
 	search(phone, QStringLiteral("SETPOINT"));
 	measure(regRow(phone, QStringLiteral("SETPOINT")), QStringLiteral("a row"));
 	measure(phone.item("searchClear"), QStringLiteral("clear"));
@@ -2375,7 +2385,7 @@ void checkTouchTargets() {
 	measure(phone.item("sheetChoice_2"), QStringLiteral("a choice"));
 	closeSheet(phone);
 	for (const char *tab : { "tabRegisters", "tabChart", "tabMonitor", "tabLog" }) measure(phone.item(tab), QLatin1String(tab));
-	check(small.isEmpty(), QStringLiteral("phone, touch targets: the menu, the pill, a register's row, search's clear, the "
+	check(small.isEmpty(), QStringLiteral("phone, touch targets: the link's line, Record, Settings, a register's row, search's clear, the "
 			"sheet's Write, Close, Plot, Copy, Write anyway, Cancel and an enum's choice, the tabs: each at least 48 x 48 dp %1")
 			.arg(small.join(QStringLiteral(" | "))));
 	if (session) session->disconnectLink();
@@ -2572,7 +2582,7 @@ struct FakeSystem : SystemBridge {
 	double scale = 1; /* the animator scale it says: 0, Remove animations */
 	bool serviceUp = false, screenOn = false;
 	QString text;
-	QStringList orientations;
+	QStringList orientations, statusBars; /* "#181b21 light": the colour and the icons on it */
 	void holdService(const QString &, const QString &line) override {
 		++holds;
 		serviceUp = true;
@@ -2583,6 +2593,9 @@ struct FakeSystem : SystemBridge {
 		serviceUp = false;
 	}
 	void keepScreenOn(bool on) override { screenOn = on; }
+	void statusBar(const QColor &color, bool darkIcons) override {
+		statusBars << color.name() + (darkIcons ? QStringLiteral(" dark") : QStringLiteral(" light"));
+	}
 	void moveToBack() override { ++toBack; }
 	void haptic() override { ++buzzes; }
 	double animationScale() override { return scale; }
@@ -2631,6 +2644,131 @@ void checkService() {
 								.arg(screenAgain).arg(gone)));
 	}
 	PhoneSession::setSystemBridgeForTests(nullptr);
+}
+
+/* Android's status bar (it was the system theme's bright blue over the dark header): asked for in the header's colour
+ * at the start, light icons on the dark one and dark ones on the light, again when the theme changes, and not again
+ * for anything else */
+void checkStatusBar() {
+	FakeSystem system;
+	PhoneSession::setSystemBridgeForTests(&system);
+	const QString dark = Theme::colorsFor(true).surface.name() + QStringLiteral(" light");
+	const QString light = Theme::colorsFor(false).surface.name() + QStringLiteral(" dark");
+	QStringList seen;
+	bool header = false;
+	{
+		Phone phone(PORTRAIT);
+		header = near(Phone::pixel(phone.grab(), QPointF(phone.window->width() / 2.0, 3)), Theme::colorsFor(true).surface);
+		phone.tap(phone.item("tabLog"));
+		phone.tap(phone.item("tabRegisters"));
+		auto *theme = phone.engine->singletonInstance<PhoneTheme *>("EVRe.Phone", "PhoneTheme");
+		if (theme) theme->setDark(false);
+		phone.settle(200);
+		if (theme) theme->setDark(true);
+		phone.settle(200);
+		seen = system.statusBars;
+	}
+	QSettings().remove(QStringLiteral("ui/dark"));
+	PhoneSession::setSystemBridgeForTests(nullptr);
+	check(header && seen == QStringList({ dark, light, dark }),
+			QStringLiteral("phone, the status bar: in the header's colour with icons to suit, at the start and with each change "
+					"of the theme (%1)").arg(seen.join(QStringLiteral(", "))));
+}
+
+/* Record in the header: off with no link; connected a tap records and it shows the time so far, on the danger's soft
+ * tone, its width and the buttons beside it unmoved; another tap stops it and the screen's foot says what was saved */
+void checkRecordButton() {
+	Phone phone(PORTRAIT);
+	QQuickItem *record = phone.item("recordButton"), *settings = phone.item("settingsButton");
+	const bool offAlone = record && !record->isEnabled() && phone.text("recordButton") == QLatin1String("Record");
+	PhoneSession *session = connectFake(phone);
+	const bool on = record && record->isEnabled();
+	const QRectF before = sceneRect(record), settingsBefore = sceneRect(settings);
+	phone.tap(record);
+	const bool started = QTest::qWaitFor([&] { return session && session->recording(); }, 3000);
+	const bool ticks = QTest::qWaitFor([&] { return phone.text("recordButton") == QLatin1String("00:02"); }, 4000);
+	const QQuickItem *face = within(record, QStringLiteral("recordFace"));
+	const bool lit = face && near(face->property("color").value<QColor>(), PhoneTheme().badSoft(), 2);
+	const bool still = before == sceneRect(record) && settingsBefore == sceneRect(settings);
+	phone.tap(record);
+	const bool stopped = QTest::qWaitFor([&] { return session && !session->recording(); }, 3000);
+	const QQuickItem *notice = phone.item("registerNotice");
+	const bool said = QTest::qWaitFor([&] { return notice && notice->isVisible(); }, 2000)
+			&& phone.text("registerNoticeText").startsWith(QLatin1String("Saved evre_"));
+	const bool back = phone.text("recordButton") == QLatin1String("Record");
+	if (session) {
+		QFile::remove(session->recordFile());
+		session->disconnectLink();
+	}
+	const bool offAgain = QTest::qWaitFor([&] { return record && !record->isEnabled(); }, 2000);
+	check(offAlone && on && started && ticks && lit && still && stopped && said && back && offAgain,
+			QStringLiteral("phone, Record in the header: off with no link (%1, %2), connected a tap records and it shows the "
+					"time so far (%3 %4) on the danger's tone (%5), nothing moved (%6); a tap stops it (%7) and \"%8\" (%9)")
+					.arg(offAlone).arg(offAgain).arg(started).arg(ticks).arg(lit).arg(still).arg(stopped && back)
+					.arg(phone.text("registerNoticeText")).arg(said));
+}
+
+/* The header at 384 and 412 dp and the rail in the height a phone leaves it across (384 dp less its status bar: 356;
+ * there "Log" ran into the link's box): every part whole and inside, 44 dp or more to the touch, none over another,
+ * no text cut but a long device name; connected and recording, English and Arabic */
+void checkBarsFit() {
+	QStringList bad, seen;
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (QSize size : { QSize(384, 832), PORTRAIT, QSize(760, 384), QSize(760, 356) }) {
+			const bool across = size.width() > size.height();
+			Phone phone(size);
+			PhoneSession *session = phone.session();
+			for (int state = 0; state < 3; ++state) {
+				const QString where = QStringLiteral("%1 %2 %3").arg(code, sizeText(size),
+						QLatin1String(state == 0 ? "off" : state == 1 ? "connected" : "recording"));
+				if (state == 1) {
+					connectFake(phone);
+					(void) QTest::qWaitFor([&] { return session && session->pollHz() > 0; }, 4000);
+				} else if (state == 2 && session) {
+					session->startRecord();
+					(void) QTest::qWaitFor([&] { return session->recording(); }, 3000);
+				}
+				phone.settle(300);
+				QQuickItem *bar = phone.item(across ? "navRail" : "header");
+				QStringList names{ QStringLiteral("linkPill"), QStringLiteral("recordButton"), QStringLiteral("settingsButton") };
+				if (across)
+					names << QStringLiteral("tabRegisters") << QStringLiteral("tabChart") << QStringLiteral("tabMonitor")
+						  << QStringLiteral("tabLog");
+				QVector<QPair<QString, QRectF>> parts;
+				for (const QString &name : names) {
+					const QQuickItem *item = phone.item(name.toLatin1().constData());
+					const QRectF r = sceneRect(item);
+					if (!item || !item->isVisible() || r.width() < 43.9 || r.height() < 43.9
+							|| !sceneRect(bar).adjusted(-0.5, -0.5, 0.5, 0.5).contains(r))
+						bad << QStringLiteral("%1: %2 %3x%4 at %5,%6").arg(where, name).arg(r.width()).arg(r.height()).arg(r.left()).arg(r.top());
+					for (const auto &other : std::as_const(parts)) {
+						const QRectF over = other.second.intersected(r);
+						if (over.width() > 0.5 && over.height() > 0.5) bad << QStringLiteral("%1: %2 over %3").arg(where, name, other.first);
+					}
+					parts.append({ name, r });
+				}
+				int texts = 0;
+				for (const QString &text : textsOutside(phone.window, texts)) bad << where + QStringLiteral(": ") + text;
+				for (const char *whole : { "screenTitle", "linkPillRate", "recordLabel", "tabName", "railLinkText" })
+					for (QQuickItem *text : visibleNamed(bar, QLatin1String(whole)))
+						if (text->property("truncated").toBool()) bad << QStringLiteral("%1: %2 cut").arg(where, QLatin1String(whole));
+				if (state == 2)
+					seen << QStringLiteral("%1: %2 high").arg(where).arg(across ? sceneRect(phone.item("tabLog")).height()
+																					 : sceneRect(bar).height());
+			}
+			if (session) {
+				session->stopRecord();
+				(void) QTest::qWaitFor([&] { return !session->recording(); }, 3000);
+				QFile::remove(session->recordFile());
+				session->disconnectLink();
+			}
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	check(bad.isEmpty(), QStringLiteral("phone, the header and the rail: the link's line, Record, Settings and the rail's tabs "
+			"whole, 44 dp or more, none over another, at 384 x 832, 412 x 915, 760 x 384 and 760 x 356, not connected, "
+			"connected and recording (%1) %2").arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
 }
 
 /* each tab's orientation (A-16): the Chart and the Monitor across, the Registers and the Log as the phone is held
@@ -4585,8 +4723,8 @@ void checkTrendBounded() {
 					.arg(kept).arg(points).arg(low).arg(high).arg(seconds).arg(after).arg(none));
 }
 
-/* the pill: a chevron says it opens something, a tap opens the Connect drawer; while connected and polling it has the
- * poll rate, as the desktop's status bar */
+/* the link's line under the screen's name: a chevron says it opens something, a tap opens the Connect drawer; connected it
+ * is the device's name, with the poll rate while polling, as the desktop's status bar */
 void checkPill() {
 	Phone phone(PORTRAIT);
 	const QString off = phone.text("linkPillText");
@@ -4594,19 +4732,21 @@ void checkPill() {
 	const bool drawer = QTest::qWaitFor([&] { return phone.drawerOpen(); }, 3000);
 	phone.closeDrawer();
 	PhoneSession *session = connectFake(phone);
-	static const QRegularExpression rate(QStringLiteral("^Connected · (\\d+(\\.\\d)?) Hz$"));
+	static const QRegularExpression rate(QStringLiteral("^(\\d+(\\.\\d)?) Hz$"));
 	QRegularExpressionMatch match;
 	const bool rated = QTest::qWaitFor([&] {
-		match = rate.match(phone.text("linkPillText"));
+		match = rate.match(phone.text("linkPillRate"));
 		return match.hasMatch() && session && std::fabs(match.captured(1).toDouble() - session->pollHz()) <= 0.51;
 	}, 4000);
-	const QString on = phone.text("linkPillText");
+	const QString on = phone.text("linkPillText") + QStringLiteral(" · ") + phone.text("linkPillRate");
+	const bool named = phone.text("linkPillText") == QLatin1String("Example device");
 	if (session) session->setPolling(false);
-	const bool plain = QTest::qWaitFor([&] { return phone.text("linkPillText") == QLatin1String("Connected"); }, 2000);
+	const bool plain = QTest::qWaitFor([&] { return phone.text("linkPillRate").isEmpty(); }, 2000)
+			&& phone.text("linkPillText") == QLatin1String("Example device");
 	const QQuickItem *chevron = phone.item("linkPillChevron");
-	check(off == QLatin1String("Not connected") && drawer && rated && plain && chevron && chevron->isVisible(),
-			QStringLiteral("phone, pill: \"%1\" with a chevron, a tap opens the Connect drawer; connected and polling \"%2\" "
-					"(the measured %3 polls a second), polling off \"Connected\"")
+	check(off == QLatin1String("Not connected") && drawer && rated && named && plain && chevron && chevron->isVisible(),
+			QStringLiteral("phone, the link's line: \"%1\" with a chevron, a tap opens the Connect drawer; connected and polling \"%2\" "
+					"(the measured %3 polls a second), polling off the name alone")
 					.arg(off, on).arg(session ? session->pollHz() : -1));
 	if (session) {
 		session->setPolling(true);
@@ -4614,25 +4754,27 @@ void checkPill() {
 	}
 }
 
-/* the header slimmer in portrait (48, was 56): the room goes to the screens; the title smaller, the targets 48 */
+/* the header in portrait: the screen's name over the link's line in 56 dp, the targets 48; across the rail alone */
 void checkHeaderSlim() {
 	QStringList seen;
 	bool ok = true;
 	for (QSize size : { PORTRAIT, LANDSCAPE }) {
 		Phone phone(size);
-		const QQuickItem *header = phone.item("header"), *title = phone.item("screenTitle"), *menu = phone.item("menuButton");
+		const QQuickItem *header = phone.item("header"), *title = phone.item("screenTitle"), *settings = phone.item("settingsButton");
+		const QQuickItem *link = phone.item("linkPillText");
 		const QQuickItem *screens = phone.item("screens");
 		const int pixels = title ? title->property("font").value<QFont>().pixelSize() : 0;
 		const bool fine = size == PORTRAIT
-				? header && header->isVisible() && header->height() == 48 && pixels == 18 && menu && menu->height() >= 47.5
-						&& screens && std::fabs(sceneRect(screens).top() - 48) <= 0.5
-				: header && !header->isVisible() && menu && menu->height() >= 47.5 && screens
+				? header && header->isVisible() && header->height() == 56 && pixels == 18 && settings && settings->height() >= 47.5
+						&& link && sceneRect(link).top() >= sceneRect(title).bottom() - 0.5 && sceneRect(link).bottom() <= 56
+						&& screens && std::fabs(sceneRect(screens).top() - 56) <= 0.5
+				: header && !header->isVisible() && settings && settings->height() >= 47.5 && screens
 						&& std::fabs(sceneRect(screens).top()) <= 0.5;
 		seen << QStringLiteral("%1: header %2, title %3 px, the screens from %4").arg(sizeText(size)).arg(header ? header->height() : -1)
 						.arg(pixels).arg(screens ? sceneRect(screens).top() : -1);
 		ok = ok && fine;
 	}
-	check(ok, QStringLiteral("phone, header: 48 high upright, the title at 18 px, the menu button 48 dp, the screens right "
+	check(ok, QStringLiteral("phone, header: 56 high upright, the title at 18 px over the link's line, Settings 48 dp, the screens right "
 			"under it; across no header, the screens from the window's top (%1)").arg(seen.join(QStringLiteral("; "))));
 }
 
@@ -5433,10 +5575,10 @@ void savePartBPictures(const QString &prefix) {
 /* ---- the coordinator's review of part A's pictures: landscape's height, the sheet across, numbers with units */
 
 /* Across, every tab: the bottom tab bar and the header give way to a rail at the start edge (the right in Arabic): the
- * menu button, the four tabs (each 48 dp or more, the chosen one marked), the link's state; the screens beside it from
+ * link's state, the four tabs (each 48 dp or more, the chosen one marked), Record and Settings; the screens beside it from
  * the window's top. At 760 x 384, connected, the Registers screen shows 5 rows or more whole (4 before the rail, 7 with
  * the groups' 20 dp headers before they became 48 dp fold buttons, part D), each one line
- * and at least 42 high; a tap on the rail's Log shows the Log, its menu button opens the drawer */
+ * and at least 42 high; a tap on the rail's Log shows the Log, its link opens the drawer */
 void checkLandscapeRail() {
 	QStringList seen, bad;
 	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
@@ -5455,7 +5597,7 @@ void checkLandscapeRail() {
 		if (screensAt.intersected(railAt).width() > 0.5 || std::fabs(screensAt.top()) > 0.5 || screensAt.height() < 383.5)
 			bad << code + QStringLiteral(": the screens %1,%2 %3x%4").arg(screensAt.left()).arg(screensAt.top())
 					.arg(screensAt.width()).arg(screensAt.height());
-		for (const char *name : { "menuButton", "tabRegisters", "tabChart", "tabMonitor", "tabLog", "linkPill" }) {
+		for (const char *name : { "linkPill", "tabRegisters", "tabChart", "tabMonitor", "tabLog", "recordButton", "settingsButton" }) {
 			const QQuickItem *item = phone.item(name);
 			const QRectF r = sceneRect(item);
 			if (!item || !item->isVisible() || r.width() < 47.5 || r.height() < 47.5 || !railAt.adjusted(-0.5, -0.5, 0.5, 0.5).contains(r))
@@ -5486,14 +5628,14 @@ void checkLandscapeRail() {
 		QObject *bar = phone.object("tabBar");
 		if (!bar || bar->property("currentIndex").toInt() != 3) bad << code + QStringLiteral(": the rail's Log did not show the Log");
 		phone.openDrawer();
-		if (!phone.drawerOpen()) bad << code + QStringLiteral(": the rail's menu did not open the drawer");
+		if (!phone.drawerOpen()) bad << code + QStringLiteral(": the rail's link did not open the drawer");
 		phone.closeDrawer();
 		seen << QStringLiteral("%1: the rail %2..%3, %4 rows whole (lowest %5), the link \"%6\"").arg(code).arg(railAt.left())
 						.arg(railAt.right()).arg(whole).arg(lowest).arg(linkText);
 		if (session) session->disconnectLink();
 	}
 	language::apply(*qApp, QStringLiteral("en"));
-	check(bad.isEmpty(), QStringLiteral("phone, across: a rail at the start edge (the menu, the four tabs, the link's state, "
+	check(bad.isEmpty(), QStringLiteral("phone, across: a rail at the start edge (the link's state, the four tabs, Record, Settings, "
 			"each 48 dp or more), no header nor tab bar, the screens beside it; at 760 x 384 the Registers show 5 rows or "
 			"more, each one line (%1) %2").arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
 }
@@ -5543,7 +5685,7 @@ void checkSheetAcross() {
 }
 
 /* Arabic: a number and its unit one left-to-right run (between U+2066 and U+2069), not "% 100": the sheet's limits
- * ("100 %"), its trend's span ("3 s"), the pill's rate upright ("10 Hz") and the rail's across */
+ * ("100 %"), its trend's span ("3 s"), the link line's rate upright (a text of its own) and the rail's across */
 void checkArabicRuns() {
 	language::apply(*qApp, QStringLiteral("ar"));
 	const QChar lri(0x2066), pdi(0x2069);
@@ -5553,8 +5695,9 @@ void checkArabicRuns() {
 		PhoneSession *session = connectFake(phone);
 		if (session) session->setWritesEnabled(true);
 		QTest::qWait(2500);
-		const QString pill = phone.text("linkPillText");
-		static const QRegularExpression rate(QStringLiteral("\\x{2066}[0-9.]+ Hz\\x{2069}"));
+		/* the rate a text of its own on the line: its letters make it a left-to-right one */
+		const QString pill = phone.text("linkPillRate");
+		static const QRegularExpression rate(QStringLiteral("^[0-9.]+ Hz$"));
 		if (!rate.match(pill).hasMatch()) bad << QStringLiteral("the pill \"%1\"").arg(pill);
 		openSheet(phone, QStringLiteral("FAN_SPEED"));
 		phone.settle(400);
@@ -5580,7 +5723,7 @@ void checkArabicRuns() {
 	QString shown = seen.join(QStringLiteral(" | "));
 	shown.replace(lri, QStringLiteral("[")).replace(pdi, QStringLiteral("]"));
 	check(bad.isEmpty(), QStringLiteral("phone, Arabic: a number and its unit one left-to-right run (isolated): the sheet's "
-			"limits keep \"100 %\", the trend's span, the pill's and the rail's rate (%1) %2").arg(shown, bad.join(QStringLiteral(" | "))));
+			"limits keep \"100 %\", the trend's span, the link line's and the rail's rate (%1) %2").arg(shown, bad.join(QStringLiteral(" | "))));
 }
 
 void savePictures(const QString &prefix) {
@@ -6604,7 +6747,7 @@ void checkPressShape() {
 		hold(phone, groupHeader(phone, QStringLiteral("System")), QStringLiteral("a group's header"), true);
 		hold(phone, phone.item("registersConnect"), QStringLiteral("a Button (Connect…)"), true);
 		pressBack(phone);
-		hold(phone, phone.item("menuButton"), QStringLiteral("a ToolButton (the menu)"), true);
+		hold(phone, phone.item("settingsButton"), QStringLiteral("a ToolButton (Settings)"), true);
 		pressBack(phone);
 		hold(phone, phone.item("tabLog"), QStringLiteral("a tab (Log)"), true);
 		phone.settle(600); /* the Log's screen in: its fade ended */
@@ -7283,6 +7426,41 @@ void savePartDPictures(const QString &prefix) {
 	language::apply(*qApp, QStringLiteral("en"));
 }
 
+/* the header's, Connect's, Settings' and the Registers' pictures for the eye (not checks):
+ * <prefix>_<en|ar>_<dark|light>_s12_<name>_<upright|across>.png at 412 x 915 and at 760 x 356 (a phone across under its
+ * status bar). EVRE_PHONE_ONLY=screens saves only these */
+void saveScreenPictures(const QString &prefix) {
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (bool dark : { true, false }) {
+			QSettings().setValue(QStringLiteral("ui/dark"), dark);
+			const QString name = QStringLiteral("%1_%2_%3_s12_").arg(prefix, code, dark ? "dark" : "light");
+			for (QSize size : { PORTRAIT, QSize(760, 356) }) {
+				const QString form = size.width() > size.height() ? QStringLiteral("across") : QStringLiteral("upright");
+				auto save = [&](const Phone &phone, const char *what) {
+					phone.grab().save(name + QStringLiteral("%1_%2.png").arg(QLatin1String(what), form));
+				};
+				Phone phone(size);
+				save(phone, "off");
+				PhoneSession *session = connectFake(phone);
+				for (const char *reg : { "SUPPLY_V", "SUPPLY_I", "PRESSURE" })
+					if (session) session->setPlot(modelRow(session, QLatin1String(reg)), true);
+				QTest::qWait(6000);
+				save(phone, "registers");
+				if (session) session->startRecord();
+				QTest::qWait(1500);
+				save(phone, "recording");
+				if (session) session->stopRecord();
+				(void) QTest::qWaitFor([&] { return session && !session->recording(); }, 3000);
+				if (session) QFile::remove(session->recordFile());
+				if (session) session->disconnectLink();
+			}
+		}
+	}
+	QSettings().remove(QStringLiteral("ui/dark"));
+	language::apply(*qApp, QStringLiteral("en"));
+}
+
 void checkThreadWarnings() {
 	const int seen = threadWarnings.load();
 	check(seen == 0, QStringLiteral("phone: no Qt warnings about objects used across threads (%1 seen)").arg(seen));
@@ -7342,6 +7520,12 @@ int main(int argc, char **argv) {
 		QSettings().clear();
 		return 0;
 	}
+	/* the screens' pictures alone (the header, Connect, Settings, the Registers) */
+	if (qEnvironmentVariable("EVRE_PHONE_ONLY") == QLatin1String("screens")) {
+		saveScreenPictures(qEnvironmentVariable("EVRE_PHONE_SHOT"));
+		QSettings().clear();
+		return 0;
+	}
 	/* part C's pictures alone */
 	if (qEnvironmentVariable("EVRE_PHONE_ONLY") == QLatin1String("partc")) {
 		savePartCPictures(qEnvironmentVariable("EVRE_PHONE_SHOT"));
@@ -7354,9 +7538,14 @@ int main(int argc, char **argv) {
 		QSettings().clear();
 		return 0;
 	}
-	/* EVRE_PHONE_ONLY=<text>: only the checks whose function's name holds it (a run of a few, by hand) */
+	/* EVRE_PHONE_ONLY=<text>[,<text>...]: only the checks whose function's name holds one of them (a run of a few, by hand) */
 	const QString only = qEnvironmentVariable("EVRE_PHONE_ONLY");
-#define RUN(f) if (only.isEmpty() || QStringLiteral(#f).contains(only)) (runningCheck = #f, f())
+	const auto wanted = [&](const QString &name) {
+		if (only.isEmpty()) return true;
+		const QStringList parts = only.split(QLatin1Char(','), Qt::SkipEmptyParts);
+		return std::any_of(parts.begin(), parts.end(), [&](const QString &part) { return name.contains(part); });
+	};
+#define RUN(f) if (wanted(QStringLiteral(#f))) (runningCheck = #f, f())
 	RUN(checkLoads);
 	RUN(checkTabs);
 	RUN(checkDrawer);
@@ -7437,6 +7626,9 @@ int main(int argc, char **argv) {
 	RUN(checkOwnSettings);
 	RUN(checkService);
 	RUN(checkOrientation);
+	RUN(checkStatusBar);
+	RUN(checkRecordButton);
+	RUN(checkBarsFit);
 	RUN(checkHelpTopics);
 	RUN(checkHelpPhoneList);
 	RUN(checkBackOrder);
@@ -7498,6 +7690,7 @@ int main(int argc, char **argv) {
 		if (only.isEmpty()) savePartBPictures(qEnvironmentVariable("EVRE_PHONE_SHOT"));
 		if (only.isEmpty()) savePartCPictures(qEnvironmentVariable("EVRE_PHONE_SHOT"));
 		if (only.isEmpty()) savePartDPictures(qEnvironmentVariable("EVRE_PHONE_SHOT"));
+		if (only.isEmpty()) saveScreenPictures(qEnvironmentVariable("EVRE_PHONE_SHOT"));
 	}
 	QCoreApplication::processEvents();
 	checkThreadWarnings();
