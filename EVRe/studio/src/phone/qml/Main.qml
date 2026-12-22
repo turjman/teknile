@@ -207,14 +207,14 @@ ApplicationWindow {
         }
 
         Repeater {
-            model: root.screenNames
+            // a count, not the names: another language changes them, the tabs stay
+            model: root.screenKeys.length
             TabButton {
                 id: tab
                 required property int index
-                required property string modelData
                 // the rail's tab has the name across
                 objectName: (tabBar.visible ? "tab" : "barTab") + root.screenKeys[index]
-                text: modelData
+                text: root.screenNames[index]
                 implicitHeight: tabBar.implicitHeight
                 padding: 0
                 readonly property color tone: checked ? PhoneTheme.accent : PhoneTheme.muted
@@ -336,18 +336,17 @@ ApplicationWindow {
             y: 59
             width: parent.width
             Repeater {
-                model: root.screenNames
+                model: root.screenKeys.length
                 AbstractButton {
                     id: railTab
                     required property int index
-                    required property string modelData
                     objectName: (rail.visible ? "tab" : "railTab") + root.screenKeys[index]
                     width: rail.width
                     height: rail.tabHeight
-                    text: modelData
+                    text: root.screenNames[index]
                     checked: tabBar.currentIndex === index
                     Accessible.role: Accessible.PageTab
-                    Accessible.name: modelData
+                    Accessible.name: text
                     onClicked: tabBar.currentIndex = index
                     readonly property color tone: checked ? PhoneTheme.accent : PhoneTheme.muted
                     contentItem: Item {

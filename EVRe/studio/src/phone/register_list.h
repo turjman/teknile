@@ -92,6 +92,8 @@ public:
 	bool trendLine(int source, int most, QVector<QPointF> &line) const;
 	/* how many values the trend was ever given: another number, a new value */
 	quint64 trendCount(int source) const { return source >= 0 && source < trends_.size() ? trends_[source].count : 0; }
+	/* another language: the texts of every row again ("not available", why a value is not there) */
+	void retranslate();
 	/* a copy of the values is over (PhoneSession::sync): the rows' trends look at theirs */
 	void endSamples();
 	/* the register's line on the chart has the theme's series colour `index`; -1: no line */

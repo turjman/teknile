@@ -107,8 +107,10 @@ PhoneSession::PhoneSession(QObject *parent)
 	connect(this, &PhoneSession::recordingChanged, this, &PhoneSession::updateSystem);
 	recordTimer_.setInterval(RECORD_TIME_MS);
 	connect(&recordTimer_, &QTimer::timeout, this, &PhoneSession::updateRecordTime);
-	linkText_ = tr("Not connected");
-	deviceText_ = tr("Device ID not read yet");
+	linkWords_ = [] { return tr("Not connected"); };
+	linkText_ = say(linkWords_);
+	deviceWords_ = [] { return tr("Device ID not read yet"); };
+	deviceText_ = say(deviceWords_);
 	list_ = new RegisterList(model_, this);
 	pins_ = new PinList(list_, this);
 	frames_ = new FrameLog(this);
@@ -204,20 +206,21 @@ void PhoneSession::startEngine() {
 	connect(engine_, &IoEngine::closed, this, &PhoneSession::onClosed);
 	connect(engine_, &IoEngine::linkWaiting, this, [this] {
 		if (wantConnected_ && !tcp_)
-			setState(Waiting, tr("Waiting for permission…"),
-					tr("Android asks whether EVRe Studio may use %1: answer its dialog.").arg(usbDevice_));
+			setState(Waiting, [] { return tr("Waiting for permission…"); }, [device = usbDevice_] {
+				return tr("Android asks whether EVRe Studio may use %1: answer its dialog.").arg(device);
+			});
 	});
 	connect(engine_, &IoEngine::deviceInfo, this, &PhoneSession::onDeviceInfo);
 	connect(engine_, &IoEngine::loginRefused, this, [this](int, const QString &err) {
-		setDevice(-1, tr("token refused: %1").arg(err));
+		setDevice(-1, [err] { return tr("token refused: %1").arg(err); });
 		addLog(LogModel::Error, tr("token refused: %1").arg(err));
 		noteTokenWanted();
-		loginStop_ = tr("token refused: type the right token, then Connect");
+		loginStop_ = [] { return tr("token refused: type the right token, then Connect"); };
 	});
 	connect(engine_, &IoEngine::loginNeeded, this, [this](int) {
 		addLog(LogModel::Error, tr("the device wants a login: its map has a login register, and no token was given"));
 		noteTokenWanted();
-		loginStop_ = tr("the device wants a token: type it in the Token box, then Connect");
+		loginStop_ = [] { return tr("the device wants a token: type it in the Token box, then Connect"); };
 	});
 	connect(engine_, &IoEngine::loginSkipped, this, [this] {
 		addLog(LogModel::Warning, tr("the map declares no login register: the token was not sent"));
@@ -276,7 +279,8 @@ bool PhoneSession::loadMap(const QString &file) {
 	DeviceMap loaded;
 	QString err;
 	if (!loaded.load(path, err)) {
-		mapError_ = tr("map not loaded: %1: %2").arg(QDir::toNativeSeparators(path), err);
+		mapErrorWords_ = [path, err] { return tr("map not loaded: %1: %2").arg(QDir::toNativeSeparators(path), err); };
+		mapError_ = say(mapErrorWords_);
 		addLog(LogModel::Error, mapError_);
 		emit mapChanged();
 		return false;
@@ -293,6 +297,7 @@ bool PhoneSession::loadMap(const QString &file) {
 	map_ = loaded;
 	mapFile_ = path;
 	mapError_.clear();
+	mapErrorWords_ = nullptr;
 	QSettings().setValue(KEY_MAP, path);
 	pins_->set({});
 	model_->setDefinitions({}); /* another map: nothing of the one before stays */
@@ -310,7 +315,7 @@ bool PhoneSession::loadMap(const QString &file) {
 	pushMap();
 	pushLinkOptions();
 	refreshPorts(); /* the map's USB IDs name its device in the list */
-	if (deviceId_ >= 0) setDevice(deviceId_, deviceText_, mapWarning(quint16(deviceId_)));
+	if (deviceId_ >= 0) setDevice(deviceId_, deviceWords_, [this, id = quint16(deviceId_)] { return mapWarning(id); });
 	if (connected_ && deviceId_ >= 0) noteRecent(); /* the device's map from now on */
 	emit mapChanged();
 	return true;
@@ -400,7 +405,7 @@ void PhoneSession::setAutoReconnect(bool on) {
 	if (!on && state_ == Reconnecting && reconnectTimer_.isActive()) {
 		reconnectTimer_.stop();
 		wantConnected_ = false;
-		setState(Closed, linkDetail_.isEmpty() ? tr("Not connected") : linkDetail_);
+		setState(Closed, linkDetail_.isEmpty() ? Words([] { return tr("Not connected"); }) : detailWords_);
 	}
 	emit settingsChanged();
 }
@@ -631,7 +636,7 @@ void PhoneSession::refreshPorts() { ports_->refresh(usbBridge(), map_); }
 
 void PhoneSession::connectUsb(const QString &device, int baud) {
 	if (device.isEmpty()) {
-		setState(Closed, tr("No USB device: plug the board in, then choose it"));
+		setState(Closed, [] { return tr("No USB device: plug the board in, then choose it"); });
 		return;
 	}
 	askedByHand();
@@ -662,7 +667,7 @@ void PhoneSession::openUsb(const QString &device, int baud) {
 void PhoneSession::connectTcp(const QString &host, int port, const QString &token) {
 	const QString name = host.trimmed();
 	if (name.isEmpty() || port < 1 || port > 65535) {
-		setState(Closed, tr("Type the device's host and a port from 1 to 65535"));
+		setState(Closed, [] { return tr("Type the device's host and a port from 1 to 65535"); });
 		return;
 	}
 	askedByHand();
@@ -849,7 +854,7 @@ void PhoneSession::forgetRecent(int index) {
 /* MainWindow::connectLink for TCP and the phone's USB; a try by itself is not said again in the Log */
 void PhoneSession::connectLink() {
 	reconnectTimer_.stop();
-	loginStop_.clear(); /* a new try: its own login */
+	loginStop_ = nullptr; /* a new try: its own login */
 	loginRequiredLogged_ = false;
 	connected_ = false;
 	clearHealth();
@@ -863,13 +868,13 @@ void PhoneSession::connectLink() {
 					.arg(token.isEmpty() ? QString() : tr(" (with a token)")));
 		engine_->post([engine = engine_, host, port, token] { engine->connectTcp(host, port, token); });
 		/* a try by itself keeps the state's words: they went to and fro every 2 s */
-		if (!retrying_) setState(Connecting, tr("Connecting to %1:%2…").arg(host).arg(port));
+		if (!retrying_) setState(Connecting, [host, port] { return tr("Connecting to %1:%2…").arg(host).arg(port); });
 	} else {
 		const QString device = usbDevice_;
 		const qint32 baud = baud_;
 		evre::UsbBridge *bridge = usbBridge();
 		if (!retrying_) addLog(LogModel::Info, tr("opening %1 at %2").arg(device).arg(baud));
-		if (!retrying_) setState(Connecting, tr("Connecting to %1…").arg(device));
+		if (!retrying_) setState(Connecting, [device] { return tr("Connecting to %1…").arg(device); });
 		engine_->post([engine = engine_, device, baud, bridge] { engine->connectUsb(device, baud, bridge); });
 	}
 }
@@ -914,7 +919,7 @@ void PhoneSession::disconnectLink() {
 	linkDown();
 	markDeviceLost();
 	if (wasUp) addLog(LogModel::Info, tr("disconnected"));
-	setState(Off, tr("Not connected"));
+	setState(Off, [] { return tr("Not connected"); });
 	emit statsChanged();
 }
 
@@ -930,8 +935,8 @@ void PhoneSession::onOpened(const QString &link) {
 	syncTimer_.start();
 	addLog(LogModel::Info, tr("connected: %1").arg(link));
 	buzz();
-	setDevice(-1, tr("Device ID not read yet"));
-	setState(Connected, tr("Connected: %1").arg(link));
+	setDevice(-1, [] { return tr("Device ID not read yet"); });
+	setState(Connected, [link] { return tr("Connected: %1").arg(link); });
 	emit statsChanged(); /* the polls' line shows from now */
 }
 
@@ -954,23 +959,25 @@ void PhoneSession::onClosed(const QString &why, const QString &detail) {
 	}
 	markDeviceLost();
 	emit statsChanged();
-	const QString loginStop = std::exchange(loginStop_, QString());
+	const Words loginStop = std::exchange(loginStop_, Words());
+	const auto asGiven = [](const QString &text) { return Words([text] { return text; }); }; /* the link's own words */
 	const bool permissionRefused = !tcp_ && why == evre::AndroidUsbLink::refusedText(usbDevice_);
-	if (!loginStop.isEmpty() && !why.isEmpty()) {
+	if (loginStop && !why.isEmpty()) {
 		wantConnected_ = false;
-		setState(Closed, loginStop, why);
-		addLog(LogModel::Info, tr("not reconnecting: %1").arg(loginStop));
+		setState(Closed, loginStop, asGiven(why));
+		addLog(LogModel::Info, tr("not reconnecting: %1").arg(loginStop()));
 	} else if (permissionRefused) {
 		wantConnected_ = false;
-		setState(Closed, why, tr("Connect asks again"));
+		setState(Closed, [device = usbDevice_] { return evre::AndroidUsbLink::refusedText(device); },
+				[] { return tr("Connect asks again"); });
 		addLog(LogModel::Info, tr("not reconnecting: %1").arg(why));
 	} else if (wantConnected_ && autoReconnect_) {
 		reconnectTimer_.start(wasUp ? RECONNECT_LOST_MS : RECONNECT_FAILED_MS);
-		setState(Reconnecting, triesText(), why);
+		setState(Reconnecting, [this] { return triesText(); }, asGiven(why));
 	} else {
 		wantConnected_ = false;
-		if (why.isEmpty()) setState(Off, tr("Not connected"));
-		else setState(Closed, why, detail);
+		if (why.isEmpty()) setState(Off, [] { return tr("Not connected"); });
+		else setState(Closed, asGiven(why), asGiven(detail));
 	}
 }
 
@@ -981,17 +988,18 @@ void PhoneSession::onDeviceInfo(int, bool ok, quint16 id, quint16 status, const 
 	if (!ok && !connected_) return;
 	/* no answer (a board still booting when the link came back): asked again, a refusal is the token's (loginNeeded) */
 	if (!ok && connected_ && idTries_ < ID_RETRIES && !err.contains(evre::errorName(3))) {
-		setDevice(-1, tr("reading the device ID…"));
+		setDevice(-1, [] { return tr("reading the device ID…"); });
 		idTimer_.start();
 		return;
 	}
 	if (!ok) {
-		setDevice(-1, tr("DEVICE_ID not read: %1").arg(err));
+		setDevice(-1, [err] { return tr("DEVICE_ID not read: %1").arg(err); });
 		addLog(LogModel::Error, tr("DEVICE_ID not read: %1").arg(err));
 		return;
 	}
 	revision_ = status & 0xFF;
-	setDevice(id, tr("Device ID %1 · protocol rev %2").arg(addrText(id)).arg(revision_), mapWarning(id));
+	setDevice(id, [id, revision = revision_] { return tr("Device ID %1 · protocol rev %2").arg(addrText(id)).arg(revision); },
+			[this, id] { return mapWarning(id); });
 	noteRecent();
 	addLog(LogModel::Info, tr("device ID %1, protocol revision %2").arg(addrText(id)).arg(revision_));
 	if (map_.deviceId && id != map_.deviceId)
@@ -1005,7 +1013,7 @@ QString PhoneSession::mapWarning(quint16 id) const {
 
 /* a DEVICE_ID read again, as the engine reads it when the link opens; not once a token stopped the link */
 void PhoneSession::retryDeviceId() {
-	if (!connected_ || !loginStop_.isEmpty()) return;
+	if (!connected_ || loginStop_) return;
 	++idTries_;
 	idRead_ = nextRequest_++;
 	const quint64 id = idRead_;
@@ -1035,13 +1043,18 @@ void PhoneSession::linkDown() {
 void PhoneSession::markDeviceLost() {
 	if (deviceId_ < 0) {
 		/* none was read: "reading the device ID…" would stay after the link */
-		setDevice(-1, tr("Device ID not read yet"));
+		setDevice(-1, [] { return tr("Device ID not read yet"); });
 		return;
 	}
-	setDevice(-1, tr("last seen: Device ID %1 · protocol rev %2").arg(addrText(quint16(deviceId_))).arg(revision_));
+	setDevice(-1, [id = quint16(deviceId_), revision = revision_] {
+		return tr("last seen: Device ID %1 · protocol rev %2").arg(addrText(id)).arg(revision);
+	});
 }
 
-void PhoneSession::setState(State state, const QString &text, const QString &detail) {
+void PhoneSession::setState(State state, const Words &words, const Words &detailWords) {
+	linkWords_ = words;
+	detailWords_ = detailWords;
+	const QString text = say(words), detail = say(detailWords);
 	if (state == state_ && text == linkText_ && detail == linkDetail_) return;
 	state_ = state;
 	linkText_ = text;
@@ -1049,12 +1062,33 @@ void PhoneSession::setState(State state, const QString &text, const QString &det
 	emit linkChanged();
 }
 
-void PhoneSession::setDevice(int id, const QString &text, const QString &warning) {
+void PhoneSession::setDevice(int id, const Words &words, const Words &warningWords) {
+	deviceWords_ = words;
+	warningWords_ = warningWords;
+	const QString text = say(words), warning = say(warningWords);
 	if (id == deviceId_ && text == deviceText_ && warning == deviceWarning_) return;
 	deviceId_ = id;
 	deviceText_ = text;
 	deviceWarning_ = warning;
 	emit deviceChanged();
+}
+
+/* The texts made in C++, each said again; the notification with them (updateSystem). QML's own come with the engine's
+ * retranslate (PhoneLanguage), after this */
+void PhoneSession::retranslate() {
+	linkText_ = say(linkWords_);
+	linkDetail_ = say(detailWords_);
+	deviceText_ = say(deviceWords_);
+	deviceWarning_ = say(warningWords_);
+	mapError_ = say(mapErrorWords_);
+	recordText_ = say(recordWords_);
+	emit linkChanged();
+	emit deviceChanged();
+	emit mapChanged();
+	emit recordingChanged();
+	emit statsChanged();
+	if (connected_) updateHealth(engine_->stats().master);
+	list_->retranslate();
 }
 
 QString PhoneSession::pillText() const {
@@ -1193,7 +1227,7 @@ void PhoneSession::stopRecord() {
 void PhoneSession::onRecordStarted(bool ok, const QString &err) {
 	if (!ok) {
 		addLog(LogModel::Error, tr("CSV recording not started: %1").arg(err));
-		recordText_ = tr("Not recording: %1").arg(err);
+		setRecordText([err] { return tr("Not recording: %1").arg(err); });
 		emit recordingChanged();
 		emit notice(recordText_);
 		return;
@@ -1203,7 +1237,7 @@ void PhoneSession::onRecordStarted(bool ok, const QString &err) {
 	updateRecordTime();
 	recordTimer_.start();
 	addLog(LogModel::Info, tr("CSV recording started: %1").arg(QDir::toNativeSeparators(recordFile_)));
-	recordText_ = tr("Recording to %1").arg(QFileInfo(recordFile_).fileName());
+	setRecordText([name = QFileInfo(recordFile_).fileName()] { return tr("Recording to %1").arg(name); });
 	emit recordingChanged();
 }
 
@@ -1211,10 +1245,15 @@ void PhoneSession::onRecordStopped(const QString &file, quint64 rows) {
 	recording_ = false;
 	recordTimer_.stop();
 	updateRecordTime();
-	recordText_ = tr("Saved %1 · rows: %2").arg(QFileInfo(file).fileName()).arg(rows);
+	setRecordText([name = QFileInfo(file).fileName(), rows] { return tr("Saved %1 · rows: %2").arg(name).arg(rows); });
 	addLog(LogModel::Info, tr("CSV recording stopped: %1 rows in %2").arg(rows).arg(QDir::toNativeSeparators(file)));
 	emit recordingChanged();
 	emit notice(recordText_); /* the header's Record has no line of its own for it */
+}
+
+void PhoneSession::setRecordText(const Words &words) {
+	recordWords_ = words;
+	recordText_ = say(words);
 }
 
 void PhoneSession::updateRecordTime() {

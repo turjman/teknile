@@ -2,7 +2,7 @@
 // The Settings drawer, opened by the header's sliders (the rail's across): a page from the end edge (the right; the
 // left in Arabic), so it reads apart from Connect. Device: Allow writes, Reconnect by itself, Connect to the last device when the app opens. Polling: on or off and its
 // interval, the measured rate. Recording: where the file goes, or what the last one is (Record itself is in the
-// header). Display: the theme, the language with its restart, the screen kept on. Help at the end. A register's sheet
+// header). Display: the theme, the language (applied at once), the screen kept on. Help at the end. A register's sheet
 // that wants writes opens it at Allow writes, that row lit for a moment (openAtWrites).
 import QtQuick
 import QtQuick.Controls
@@ -153,23 +153,12 @@ DrawerPage {
                     Layout.fillWidth: true
                     // each language in its own words, as the desktop's sidebar lists them
                     model: [qsTr("System"), "English", "العربية"]
-                    currentIndex: Math.max(0, PhoneLanguage.codes.indexOf(PhoneLanguage.choice))
+                    readonly property int chosen: Math.max(0, PhoneLanguage.codes.indexOf(PhoneLanguage.choice))
+                    currentIndex: chosen
+                    // "System" said in another language is another model: a box starts at its first again
+                    onModelChanged: currentIndex = Qt.binding(() => chosen)
                     onActivated: index => PhoneLanguage.choice = PhoneLanguage.codes[index]
                 }
-            }
-            DrawerPage.Note {
-                objectName: "languageNote"
-                visible: PhoneLanguage.pending
-                text: qsTr("The language changes when the app is opened again.")
-                color: PhoneTheme.warn
-                font.pixelSize: 14
-            }
-            // the way to it now, as the desktop's sidebar has it: the app closed and opened again
-            DrawerPage.OutlinedButton {
-                objectName: "restartButton"
-                visible: PhoneLanguage.pending
-                text: qsTr("Restart now")
-                onClicked: PhoneLanguage.restart()
             }
             DrawerPage.SwitchRow {
                 text: qsTr("Keep the screen on while connected")

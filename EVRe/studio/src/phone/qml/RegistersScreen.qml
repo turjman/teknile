@@ -135,6 +135,57 @@ Item {
                     else contentY += under
                 }
                 function toTop() { contentY = originY - topMargin }
+                // the phone turned: the rows are of another height then, so the list's place is kept by its first whole row
+                // in view, as far from the view's top as it was; at its top it stays there. Placed again at each step of
+                // the turn's layout, for as long as it takes; a finger ends that
+                property var kept: null
+                readonly property bool across: screen.wide
+                onAcrossChanged: hold()
+                // another language too: with the other direction the list is laid out again
+                Connections {
+                    target: PhoneLanguage
+                    function onApplying() { list.hold() }
+                }
+                function hold() {
+                    if (scrolled < 4) {
+                        kept = { index: -1, offset: 0 }
+                    } else {
+                        const under = screen.tiled ? topBar.y + topBar.height : 0
+                        let first = null
+                        for (const item of contentItem.children) {
+                            if (item.source === undefined || !item.visible || item.y < contentY + under - 0.5) continue
+                            if (first === null || item.y < first.y) first = item
+                        }
+                        if (first === null) return
+                        kept = { index: screen.registers.rowOf(first.source), offset: first.y - contentY - under }
+                    }
+                    Qt.callLater(keepPlace)
+                    keeping.restart()
+                }
+                onHeightChanged: if (kept) Qt.callLater(keepPlace)
+                onMovementStarted: kept = null
+                Timer {
+                    id: keeping
+                    interval: 300
+                    onTriggered: {
+                        list.keepPlace()
+                        list.kept = null
+                    }
+                }
+                function keepPlace() {
+                    if (kept === null) return
+                    if (kept.index < 0) {
+                        toTop()
+                        return
+                    }
+                    forceLayout()
+                    if (!itemAtIndex(kept.index)) positionViewAtIndex(kept.index, ListView.Beginning)
+                    const item = itemAtIndex(kept.index)
+                    if (!item) return
+                    const under = screen.tiled ? topBar.height : 0
+                    const last = Math.max(originY - topMargin, originY + contentHeight - height)
+                    contentY = Math.min(last, Math.max(originY - topMargin, item.y - under - kept.offset))
+                }
                 Connections {
                     target: screen.registers
                     // another search or map: from the top, tiles and all

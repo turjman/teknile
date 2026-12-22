@@ -18,6 +18,8 @@
 #endif
 
 #include "phone/p9_proof.h"
+#include "phone/phone_help.h"
+#include "phone/phone_language.h"
 #include "phone/phone_session.h"
 
 namespace phone {
@@ -157,8 +159,19 @@ QQuickWindow *loadMain(QQmlApplicationEngine &engine, bool p9, QSize size, bool 
 		const QPointer<QQuickWindow> shown(window);
 		new P9Meter(window, "EVRE_PERF", [shown] { return shown && shown->property("chartShown").toBool(); });
 	}
-	if (window)
-		if (auto *session = engine.singletonInstance<PhoneSession *>("EVRe.Phone", "PhoneSession")) session->attachWindow(window);
+	if (window) {
+		auto *session = engine.singletonInstance<PhoneSession *>("EVRe.Phone", "PhoneSession");
+		if (session) session->attachWindow(window);
+		/* a language chosen: the C++ texts first, then every binding of the QML that has a qsTr; nothing is loaded again,
+		 * so the link, the lists' places and the page open stay */
+		auto *help = engine.singletonInstance<PhoneHelp *>("EVRe.Phone", "PhoneHelp");
+		if (auto *language = engine.singletonInstance<PhoneLanguage *>("EVRe.Phone", "PhoneLanguage"))
+			QObject::connect(language, &PhoneLanguage::applied, &engine, [&engine, session, help] {
+				if (session) session->retranslate();
+				if (help) emit help->retranslated();
+				engine.retranslate();
+			});
+	}
 	if (window) window->installEventFilter(new BackKey(window));
 	if (window) window->installEventFilter(new NoRippleWave(window));
 	return window;

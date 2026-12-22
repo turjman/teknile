@@ -139,6 +139,17 @@ Item {
             property bool following: true
             onMovementEnded: following = atYEnd
             onCountChanged: if (following) Qt.callLater(list.positionViewAtEnd)
+            // another language with the other direction: the list is laid out again, its place kept
+            Connections {
+                target: PhoneLanguage
+                function onApplying() {
+                    const at = list.contentY
+                    Qt.callLater(() => {
+                        if (list.following) list.positionViewAtEnd()
+                        else list.contentY = at
+                    })
+                }
+            }
 
             delegate: Item {
                 id: line

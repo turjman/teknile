@@ -62,6 +62,10 @@
  *                 off when Android's animations are removed (read at the start and each time the app comes back).
  *                 Through SystemBridge (phone_system.h): Android's, or a test's
  *
+ *   the language  a text that is kept (the link's line, the device's, the recording's) is kept as how it is said (Words), so
+ *                 retranslate() says it again in the language chosen (PhoneLanguage). The Log's lines stay as they were
+ *                 written, as in a file; so does the reason a link gave for closing, until its next try
+ *
  * QML only calls it on the window's thread; the engine is reached by post() and answers by queued signals, as
  * MainWindow does. Every text through tr() in this class's context. */
 #pragma once
@@ -75,6 +79,7 @@
 #include <QTimer>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
+#include <functional>
 
 #include "evre/master.h"
 #include "model/device_map.h"
@@ -295,6 +300,9 @@ public:
 	 * frame is drawn */
 	void sync();
 
+	/* another language applied: every text of the session's said again in it, the rows' too */
+	void retranslate();
+
 	/* tests: the USB bridge connectUsb and the port list use instead of Android's (null: Android's, or none) */
 	static void setUsbBridgeForTests(evre::UsbBridge *bridge);
 	/* tests: the system's stand-in (the service, the screen, the orientation) instead of Android's (null: Android's) */
@@ -371,6 +379,10 @@ signals:
 	void foldsChanged();
 
 private:
+	/* a text by how it is said: asked again in another language */
+	using Words = std::function<QString()>;
+	static QString say(const Words &words) { return words ? words() : QString(); }
+	void setRecordText(const Words &words);
 	void startEngine();
 	void findMaps();
 	void pushMap();
@@ -429,8 +441,8 @@ private:
 	void logLoginRequired(const QString &error);
 	uint8_t slaveOf(const RegDef &def) const;
 	QString mapWarning(quint16 id) const;
-	void setState(State state, const QString &text, const QString &detail = QString());
-	void setDevice(int id, const QString &text, const QString &warning = QString());
+	void setState(State state, const Words &text, const Words &detail = Words());
+	void setDevice(int id, const Words &text, const Words &warning = Words());
 	void addLog(LogModel::Level level, const QString &text);
 	static evre::UsbBridge *usbBridge();
 
@@ -443,11 +455,13 @@ private:
 	PinList *pins_ = nullptr;
 	DeviceMap map_;
 	QString mapFile_, mapError_;
+	Words mapErrorWords_;
 	QStringList mapNames_, mapFiles_;
 	quint64 mapGeneration_ = 0;
 
 	State state_ = Off;
 	QString linkText_, linkDetail_;
+	Words linkWords_, detailWords_;
 	bool wantConnected_ = false; /* Connect pressed and not Disconnect: tries go on while Reconnect by itself is on */
 	bool connected_ = false;
 	bool retrying_ = false;      /* a try by itself: not said again in the Log */
@@ -455,7 +469,7 @@ private:
 	QString lastFailure_;        /* why the last try failed: the same reason again is not said again in the Log */
 	bool startTry_ = false;      /* the start's own try, not up yet */
 	bool started_ = false;       /* startLink came */
-	QString loginStop_;          /* a refused token or a device that wants one: why the next close stops the tries */
+	Words loginStop_;            /* a refused token or a device that wants one: why the next close stops the tries */
 	bool loginRequiredLogged_ = false; /* "login required" said in the Log, once a connection */
 	QTimer reconnectTimer_;
 	QTimer statsTimer_;
@@ -508,6 +522,7 @@ private:
 	int deviceId_ = -1;          /* -1: not read on this link */
 	int revision_ = 0;
 	QString deviceText_, deviceWarning_;
+	Words deviceWords_, warningWords_;
 	int idTries_ = 0;            /* DEVICE_ID tried again on this link */
 	quint64 idRead_ = 0;         /* the request of that try, 0: none under way */
 	QTimer idTimer_;
@@ -532,6 +547,7 @@ private:
 
 	bool recording_ = false;
 	QString recordFile_, recordText_, recordTime_;
+	Words recordWords_;
 	QTimer recordTimer_;
 
 	/* the chart: its lines take the theme's series colours in turn (ChartTab's nextColor_) */

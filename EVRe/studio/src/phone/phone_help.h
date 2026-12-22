@@ -14,7 +14,7 @@ class PhoneHelp : public QObject {
 	Q_OBJECT
 	QML_ELEMENT
 	QML_SINGLETON
-	Q_PROPERTY(QStringList titles READ titles CONSTANT)
+	Q_PROPERTY(QStringList titles READ titles NOTIFY retranslated)
 
 public:
 	explicit PhoneHelp(QObject *parent = nullptr);
@@ -22,4 +22,7 @@ public:
 	QStringList titles() const;
 	/* a topic's page as rich text for a QML Text; empty out of range */
 	Q_INVOKABLE QString page(int index, bool dark) const;
+
+signals:
+	void retranslated(); /* another language (PhoneLanguage): the titles and the pages again */
 };

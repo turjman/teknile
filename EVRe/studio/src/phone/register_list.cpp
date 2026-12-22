@@ -149,6 +149,12 @@ void RegisterList::forward(const QModelIndex &topLeft, const QModelIndex &bottom
 	}
 }
 
+void RegisterList::retranslate() {
+	const QList<int> texts{ ValueRole, DecodedRole, NamedRole, ErrorRole };
+	for (int source = 0; source < model_->rows().size(); ++source) emit registerChanged(source, texts);
+	if (!shown_.isEmpty()) emit dataChanged(index(0), index(int(shown_.size()) - 1), texts);
+}
+
 /* time passes: a value not refreshed for a while greys, without a change of its own */
 void RegisterList::checkStale() {
 	const int rows = int(std::min(model_->rows().size(), qsizetype(stale_.size())));

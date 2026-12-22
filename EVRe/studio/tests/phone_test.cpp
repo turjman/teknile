@@ -43,7 +43,7 @@
  * regsheet: a plotted register's sheet on the Registers screen). EVRE_PHONE_ONLY=<text> (other than shots): only the checks
  * whose function's name holds it, and with a prefix only the chart's pictures.
  * Part D of the design pass: no pill or circle on any screen (rounded squares), a press without a ripple's circle (a
- * finger held 1 s on each kind of item), the drawer's names wrapped, Restart now, the drawer at its top, the popups
+ * finger held 1 s on each kind of item), the drawer's names wrapped, the drawer at its top, the popups
  * read from the right in Arabic, the Monitor's "paused" whole, the Lines sheet's names at the start edge; its pictures
  * <prefix>_<en|ar>_<dark|light>_d11_<name>_<upright|across>.png (EVRE_PHONE_ONLY=partd: those alone).
  * The redesigned Chart (lanes, the icon bar, upright and turned, the Measure strip under the plot): checkLanes to
@@ -70,6 +70,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
+#include <QMap>
 #include <QMutex>
 #include <QPainter>
 #include <QPointer>
@@ -572,34 +573,6 @@ void checkTheme() {
 					"the header follow in the picture (dpr %1: %2 -> %3 -> %4, header %5 -> %6), saved in ui/dark")
 					.arg(before.devicePixelRatio()).arg(bgBefore.name(), bgAfter.name(), bgBack.name(),
 							headerBefore.name(), headerAfter.name()));
-}
-
-void checkLanguageChoice() {
-	Phone phone(PORTRAIT);
-	phone.openSettings();
-	QObject *box = phone.object("languageBox");
-	QQuickItem *note = phone.item("languageNote");
-	const bool noNoteAtStart = note && !note->isVisible();
-	/* the list's choice as a tap on its row gives it */
-	if (box) {
-		box->setProperty("currentIndex", 2);
-		QMetaObject::invokeMethod(box, "activated", Q_ARG(int, 2));
-	}
-	QTest::qWait(100);
-	const bool saved = QSettings().value(QStringLiteral("ui/language")).toString() == QLatin1String("ar");
-	const bool noteShown = note && note->isVisible();
-	const bool notYet = QGuiApplication::layoutDirection() == Qt::LeftToRight && language::current() == QLatin1String("en");
-	if (box) {
-		box->setProperty("currentIndex", 1);
-		QMetaObject::invokeMethod(box, "activated", Q_ARG(int, 1));
-	}
-	QTest::qWait(100);
-	const bool english = QSettings().value(QStringLiteral("ui/language")).toString() == QLatin1String("en") && note
-			&& !note->isVisible();
-	QSettings().remove(QStringLiteral("ui/language"));
-	check(noNoteAtStart && saved && noteShown && notYet && english,
-			"phone, language: Settings' list saves ui/language (Arabic), says the language changes when the app is "
-			"opened again, and changes nothing before; English chosen back, the note goes");
 }
 
 void checkArabic() {
@@ -3339,6 +3312,156 @@ void checkLeftFast() {
 			QStringLiteral("phone, the start: fast lines come back (%1) with their stream off in the device (%2 records in 1.5 s); "
 					"the Chart says \"%3\", its button switches it on (%4 records) and the strip goes (%5)")
 					.arg(after).arg(alone).arg(said).arg(then).arg(gone));
+}
+
+/* every text on the screen but what lives (values, the Log's lines), digits as '#', with its left edge when it has none
+ * and its wrapped lines: two phones in one language show the same */
+QStringList textsNow(const Phone &phone) {
+	static const QStringList living{ QStringLiteral("logText"), QStringLiteral("regUnit"), QStringLiteral("logTime"), QStringLiteral("regValue"),
+		QStringLiteral("sheetValue"), QStringLiteral("sheetTrendMin"), QStringLiteral("sheetTrendMax"), QStringLiteral("timeLabel"),
+		QStringLiteral("frameBytes"), QStringLiteral("frameTime"), QStringLiteral("frameType"), QStringLiteral("frameDirection"),
+		QStringLiteral("sheetTrendSpan"), QStringLiteral("linkPillRate"), QStringLiteral("railLinkText"), QStringLiteral("pollText") };
+	static const QRegularExpression digits(QStringLiteral("[0-9][0-9.]*"));
+	QStringList list;
+	const QRectF rows = sceneRect(phone.item("registerList")); /* a list keeps some rows made out of its view */
+	forEachItem(topItem(phone.window), [&](QQuickItem *item) {
+		if (item->objectName().startsWith(QLatin1String("reg")) && !rows.intersects(sceneRect(item))) return;
+		if (!item->inherits("QQuickText") || !item->isVisible() || item->opacity() <= 0 || living.contains(item->objectName())) return;
+		QString text = item->property("text").toString();
+		if (text.isEmpty()) return;
+		const bool numbers = text.contains(digits);
+		text.replace(digits, QStringLiteral("#"));
+		list << QStringLiteral("%1 \"%2\"%3").arg(item->objectName(), text.left(4000),
+				numbers ? QString() : QStringLiteral(" at %1").arg(std::lround(item->mapToScene(QPointF(0, 0)).x() / 2)));
+	});
+	list.sort();
+	return list;
+}
+
+/* the texts of each page in turn: the four tabs, a register's sheet, Connect, Settings, the Help and its first page */
+QMap<QString, QStringList> textsOfPages(const Phone &phone) {
+	QMap<QString, QStringList> pages;
+	for (const char *tab : { "tabRegisters", "tabChart", "tabMonitor", "tabLog" }) {
+		phone.tap(phone.item(tab));
+		const QObject *motion = phone.object("tabMotion");
+		(void) QTest::qWaitFor([&] { return motion && !motion->property("running").toBool(); }, 5000);
+		phone.settle(200);
+		pages.insert(QLatin1String(tab), textsNow(phone));
+	}
+	phone.tap(phone.item("tabRegisters"));
+	QMetaObject::invokeMethod(phone.object("registerSheet"), "openFor", Q_ARG(QVariant, modelRow(phone.session(), QStringLiteral("LED_MODE"))));
+	(void) QTest::qWaitFor([&] { return sheetOpen(phone); }, 3000);
+	phone.settle(300);
+	pages.insert(QStringLiteral("sheet"), textsNow(phone));
+	closeSheet(phone);
+	phone.openDrawer();
+	pages.insert(QStringLiteral("connect"), textsNow(phone));
+	phone.closeDrawer();
+	phone.openSettings();
+	pages.insert(QStringLiteral("settings"), textsNow(phone));
+	phone.tap(phone.item("helpButton"));
+	(void) QTest::qWaitFor([&] { return phone.object("helpScreen")->property("opened").toBool() && phone.drawerClosed("settingsDrawer"); }, 3000);
+	phone.settle(300);
+	pages.insert(QStringLiteral("help"), textsNow(phone));
+	phone.tap(phone.item("helpTopic_0"));
+	pages.insert(QStringLiteral("helppage"), textsNow(phone));
+	return pages;
+}
+
+/* a language chosen in Settings' list applies at once: every page as a phone started in that language has it, texts and
+ * places both, to Arabic and back; nothing is loaded again: the link stays, Settings stays open where it was, the list
+ * keeps its place, a pinned register and the chart's line too; no note, no restart; the notification says it too */
+void checkLanguageAtOnce() {
+	QStringList bad, seen;
+	OnThread<DroppingProxy> proxy;
+	const auto leaveSaved = [] {
+		QSettings().remove(QStringLiteral("ui/language"));
+		QSettings().remove(QStringLiteral("phone/pinHintSeen"));
+	};
+	leaveSaved();
+	QSettings().setValue(QStringLiteral("phone/pinHintSeen"), true); /* shown in the first run alone */
+	const auto choose = [](const Phone &phone, int index) {
+		QObject *box = phone.object("languageBox");
+		if (!box) return;
+		box->setProperty("currentIndex", index);
+		QMetaObject::invokeMethod(box, "activated", Q_ARG(int, index));
+	};
+	const auto ready = [&](const Phone &phone, quint16 port) {
+		PhoneSession *session = connectFake(phone, port);
+		(void) QTest::qWaitFor([&] { return session && session->deviceId() >= 0; }, 3000);
+		if (!session) return;
+		session->setPlot(modelRow(session, QStringLiteral("SUPPLY_V")), true);
+		session->startRecord();
+		(void) QTest::qWaitFor([&] { return session->recording(); }, 3000);
+		session->stopRecord();
+		(void) QTest::qWaitFor([&] { return !session->recording(); }, 3000);
+		QTest::qWait(4500); /* its word at the foot over */
+	};
+	for (QSize size : { PORTRAIT, LANDSCAPE }) {
+		QMap<QString, QMap<QString, QStringList>> fresh;
+		for (const QString &code : { QStringLiteral("ar"), QStringLiteral("en") }) {
+			language::apply(*qApp, code);
+			QSettings().setValue(QStringLiteral("ui/language"), code);
+			Phone phone(size);
+			ready(phone, proxy.stand->port);
+			fresh.insert(code, textsOfPages(phone));
+			if (phone.session()) phone.session()->disconnectLink();
+		}
+		FakeSystem system;
+		PhoneSession::setSystemBridgeForTests(&system);
+		{
+			Phone phone(size);
+			PhoneSession *session = phone.session();
+			ready(phone, proxy.stand->port);
+			const int links = proxy.stand->connections;
+			const QQuickItem *list = phone.item("registerList");
+			for (const QString &code : { QStringLiteral("ar"), QStringLiteral("en") }) {
+				phone.object("registerList")->setProperty("contentY", 150);
+				phone.settle(200);
+				const double listAt = list->property("contentY").toDouble();
+				phone.openSettings();
+				QQuickItem *flick = phone.item("settingsFlick");
+				flick->setProperty("contentY", std::min(60.0, std::max(0.0, flick->property("contentHeight").toDouble() - flick->height())));
+				const double at = flick->property("contentY").toDouble();
+				choose(phone, code == QLatin1String("ar") ? 2 : 1);
+				phone.settle(400);
+				const bool rtl = code == QLatin1String("ar");
+				const QString box = phone.text("languageText");
+				if (!phone.settingsOpen() || std::fabs(flick->property("contentY").toDouble() - at) > 1 || phone.object("restartButton")
+						|| phone.object("languageNote") || box != (rtl ? QStringLiteral("العربية") : QStringLiteral("English"))
+						|| QSettings().value(QStringLiteral("ui/language")).toString() != code
+						|| std::fabs(phone.object("settingsDrawer")->property("x").toDouble()) > 0.5)
+					bad << QStringLiteral("%1 %2: Settings moved or its list wrong (\"%3\")").arg(sizeText(size), code, box);
+				if (std::fabs(list->property("contentY").toDouble() - listAt) > 1) bad << QStringLiteral("%1 %2: the list moved").arg(sizeText(size), code);
+				if (session->state() != PhoneSession::Connected || proxy.stand->connections != links) bad << QStringLiteral("the link opened again");
+				if (system.text.contains(QStringLiteral("متصل")) != rtl) bad << QStringLiteral("%1: the notification \"%2\"").arg(code, system.text);
+				phone.closeSettings();
+				QMetaObject::invokeMethod(phone.object("registerList"), "toTop");
+				const QMap<QString, QStringList> pages = textsOfPages(phone);
+				/* the list and the Help back as they were left for the next turn */
+				(void) pressBack(phone);
+				(void) pressBack(phone);
+				phone.settle();
+				for (auto it = pages.cbegin(); it != pages.cend(); ++it) {
+					const QStringList &want = fresh[code][it.key()];
+					seen << QString::number(it->size());
+					if (*it == want) continue;
+					QStringList more = *it, less = want;
+					for (const QString &text : want) more.removeOne(text);
+					for (const QString &text : *it) less.removeOne(text);
+					bad << QStringLiteral("%1 %2 %3: %4 [started so: %5]").arg(sizeText(size), code, it.key(), more.join(QStringLiteral("; ")).left(500),
+							less.join(QStringLiteral("; ")).left(500));
+				}
+			}
+			session->disconnectLink();
+		}
+		PhoneSession::setSystemBridgeForTests(nullptr);
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	leaveSaved();
+	check(bad.isEmpty() && !seen.isEmpty(), QStringLiteral("phone, language: one chosen in Settings applies at once, to Arabic "
+			"and back: every page as a phone started in it shows it (%1 texts a page), the notification too; the link, Settings "
+			"open and the list's place stay, no restart %2").arg(seen.join(QLatin1Char(' ')), bad.join(QStringLiteral(" | "))));
 }
 
 /* the service follows the link (A.4, A-6): up with the link's state while one is wanted, the recording's time in it,
@@ -8582,42 +8705,6 @@ void checkSwitchRowsWrap() {
 					.arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
 }
 
-/* Restart now under "The language changes when the app is opened again.", as the desktop's: shown while another
- * language is chosen than the one applied, it opens the app again (a stand-in here), gone when the language is
- * chosen back */
-void checkRestartNow() {
-	int restarts = 0;
-	PhoneLanguage::setRestartForTests([&] { ++restarts; });
-	Phone phone(PORTRAIT);
-	phone.openSettings();
-	QObject *box = phone.object("languageBox");
-	QQuickItem *button = phone.item("restartButton");
-	const bool hiddenFirst = button && !button->isVisible();
-	if (box) {
-		box->setProperty("currentIndex", 2);
-		QMetaObject::invokeMethod(box, "activated", Q_ARG(int, 2));
-	}
-	phone.settle(200);
-	const QQuickItem *note = phone.item("languageNote");
-	const bool shown = button && button->isVisible() && note && note->isVisible()
-			&& sceneRect(button).top() >= sceneRect(note).bottom() - 0.5 && button->height() >= 47.5;
-	const QString text = button ? button->property("text").toString() : QString();
-	phone.tap(button);
-	const int afterTap = restarts;
-	if (box) {
-		box->setProperty("currentIndex", 1);
-		QMetaObject::invokeMethod(box, "activated", Q_ARG(int, 1));
-	}
-	phone.settle(200);
-	const bool gone = button && !button->isVisible();
-	QSettings().remove(QStringLiteral("ui/language"));
-	PhoneLanguage::setRestartForTests(nullptr);
-	check(hiddenFirst && shown && text == QLatin1String("Restart now") && afterTap == 1 && gone,
-			QStringLiteral("phone, language: Restart now under the note while another language is chosen (48 dp), a tap "
-						   "opens the app again (%1 restart), gone when the language is chosen back (hidden first %2, "
-						   "shown %3, gone %4)").arg(afterTap).arg(hiddenFirst).arg(shown).arg(gone));
-}
-
 /* Settings opens at its top every time, however far down it was left; Connect too, its first group in sight */
 void checkDrawerOpensAtTop() {
 	QStringList seen, bad;
@@ -9451,7 +9538,6 @@ int main(int argc, char **argv) {
 	RUN(checkDrawer);
 	RUN(checkTheme);
 	RUN(checkScrim);
-	RUN(checkLanguageChoice);
 	RUN(checkArabic);
 	RUN(checkTexts);
 	RUN(checkP9);
@@ -9540,6 +9626,7 @@ int main(int argc, char **argv) {
 	RUN(checkStartToken);
 	RUN(checkLeftOpen);
 	RUN(checkLeftFast);
+	RUN(checkLanguageAtOnce);
 	RUN(checkOwnSettings);
 	RUN(checkService);
 	RUN(checkOrientation);
@@ -9594,7 +9681,6 @@ int main(int argc, char **argv) {
 	RUN(checkShapes);
 	RUN(checkPressShape);
 	RUN(checkSwitchRowsWrap);
-	RUN(checkRestartNow);
 	RUN(checkDrawerOpensAtTop);
 	RUN(checkPopupsMirrored);
 	RUN(checkMonitorPausedWhole);
