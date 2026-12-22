@@ -375,6 +375,7 @@ QStringList latinTexts(QQuickWindow *window) {
 	/* the data shown as it is: the map's device name, a USB device's name and IDs; a register's name, group, value,
 	 * unit, decoded text, address and the device's error */
 	static const QStringList data{ QStringLiteral("mapText"), QStringLiteral("portText"), QStringLiteral("regName"),
+		QStringLiteral("pinName"), QStringLiteral("pinValue"), QStringLiteral("pinUnit"),
 		QStringLiteral("regGroup"), QStringLiteral("regValue"), QStringLiteral("regUnit"), QStringLiteral("regDecoded"),
 		QStringLiteral("regAddr"), QStringLiteral("regError"), QStringLiteral("sheetName"), QStringLiteral("sheetAddr"),
 		QStringLiteral("sheetValue"), QStringLiteral("sheetValueUnit"), QStringLiteral("sheetUnit"), QStringLiteral("sheetDecoded"),
