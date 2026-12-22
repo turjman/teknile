@@ -399,6 +399,7 @@ QStringList latinTexts(QQuickWindow *window) {
 	/* the data shown as it is: the map's device name, a USB device's name and IDs; a register's name, group, value,
 	 * unit, decoded text, address and the device's error */
 	static const QStringList data{ QStringLiteral("mapText"), QStringLiteral("portText"), QStringLiteral("regName"),
+		QStringLiteral("pinName"), QStringLiteral("pinValue"), QStringLiteral("pinUnit"),
 		QStringLiteral("regGroup"), QStringLiteral("regValue"), QStringLiteral("regUnit"), QStringLiteral("regDecoded"),
 		QStringLiteral("regAddr"), QStringLiteral("regError"), QStringLiteral("sheetName"), QStringLiteral("sheetAddr"),
 		QStringLiteral("sheetValue"), QStringLiteral("sheetValueUnit"), QStringLiteral("sheetUnit"), QStringLiteral("sheetDecoded"),
@@ -5291,7 +5292,8 @@ void checkChartLandscapeRoom() {
 			/* the tools' faces a gap apart, Record's too */
 			double faceEnd = -1;
 			for (const QString &name : names.mid(names.indexOf(QStringLiteral("lanesButton")))) {
-				const QRectF face = sceneRect(within(phone.item(name.toLatin1().constData()), QStringLiteral("barFace")));
+				const QRectF face = sceneRect(within(phone.item(name.toLatin1().constData()),
+						name == QLatin1String("chartRecord") ? QStringLiteral("recordFace") : QStringLiteral("barFace")));
 				const double gap = faceEnd < 0 ? 4 : rtl ? faceEnd - face.right() : face.left() - faceEnd;
 				if (gap < 3.5) bad << QStringLiteral("%1: %2 %3 dp from the one before").arg(where, name).arg(gap);
 				faceEnd = rtl ? face.left() : face.right();
