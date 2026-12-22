@@ -2966,6 +2966,51 @@ void checkRecentUsb() {
 
 /* this run's settings and recordings are its own (phone::useOwnFolder): an ini file in a folder of the run, not the
  * registry's key that two runs at once shared */
+void checkOwnSettings() {
+	QSettings settings;
+	const QString file = settings.fileName();
+	const QString folder = QFileInfo(PhoneSession::recordingsFolder()).absolutePath();
+	settings.setValue(QStringLiteral("test/own"), 1);
+	settings.sync();
+	const bool written = QFileInfo::exists(file);
+	settings.remove(QStringLiteral("test/own"));
+	const bool own = settings.format() == QSettings::IniFormat && file.startsWith(folder)
+			&& QDir(QDir::tempPath()).relativeFilePath(folder).startsWith(QLatin1String("..")) == false;
+	check(own && written, QStringLiteral("phone, isolation: this run's settings in an ini file of its own folder (%1), its "
+			"recordings beside it (%2): two runs at once share nothing").arg(file, PhoneSession::recordingsFolder()));
+}
+
+/* ---- B.5: the service, the screen kept on, the orientation, the Help, the back gesture */
+
+/* the system's stand-in: what the session asked of Android's (phone_system.h), noted */
+struct FakeSystem : SystemBridge {
+	int holds = 0, releases = 0, toBack = 0, buzzes = 0;
+	double scale = 1; /* the animator scale it says: 0, Remove animations */
+	bool serviceUp = false, screenOn = false;
+	QString text;
+	QStringList orientations, statusBars; /* "#181b21 light": the colour and the icons on it */
+	void holdService(const QString &, const QString &line) override {
+		++holds;
+		serviceUp = true;
+		text = line;
+	}
+	void releaseService() override {
+		++releases;
+		serviceUp = false;
+	}
+	void keepScreenOn(bool on) override { screenOn = on; }
+	void statusBar(const QColor &color, bool darkIcons) override {
+		statusBars << color.name() + (darkIcons ? QStringLiteral(" dark") : QStringLiteral(" light"));
+	}
+	void moveToBack() override { ++toBack; }
+	void haptic() override { ++buzzes; }
+	double animationScale() override { return scale; }
+	void requestOrientation(Orientation orientation) override {
+		orientations << (orientation == Portrait ? QStringLiteral("portrait")
+						: orientation == Landscape ? QStringLiteral("landscape") : QStringLiteral("any"));
+	}
+};
+
 /* a device as Recent keeps it, the last one connected to */
 void leaveRecent(const QJsonObject &device) {
 	QSettings().setValue(QStringLiteral("phone/recents"),
@@ -3039,18 +3084,7 @@ void checkConnectAtStart() {
  * notification, a back closes the app; the page and the screens stay as they are; there, it connects */
 void checkStartNotThere() {
 	const AsLeft left;
-	struct Quiet : SystemBridge {
-		QStringList held;
-		int backs = 0;
-		void holdService(const QString &, const QString &text) override { held << text; }
-		void releaseService() override {}
-		void keepScreenOn(bool) override {}
-		void requestOrientation(Orientation) override {}
-		void statusBar(const QColor &, bool) override {}
-		void moveToBack() override { ++backs; }
-		void haptic() override {}
-		double animationScale() override { return 1; }
-	} system;
+	FakeSystem system;
 	PhoneSession::setSystemBridgeForTests(&system);
 	/* a port that was free a moment ago: nobody there, then the fake device behind it */
 	quint16 port = 0;
@@ -3060,8 +3094,7 @@ void checkStartNotThere() {
 	}
 	leaveRecent(recentTcp(port));
 	QSet<QString> pills;
-	QStringList held;
-	int lines = 0;
+	int lines = 0, held = -1;
 	bool tried = false, backLeft = false, up = false, amber = false, heldThen = false;
 	{
 		Phone phone(PORTRAIT);
@@ -3076,8 +3109,8 @@ void checkStartNotThere() {
 		QObject::disconnect(watch);
 		for (int i = 0; session && i < session->log()->rowCount(); ++i)
 			lines += session->log()->data(session->log()->index(i), LogModel::TextRole).toString().startsWith(QLatin1String("not connected:"));
-		held = system.held;
-		backLeft = !pressBack(phone) && system.backs == 0;
+		held = system.holds;
+		backLeft = !pressBack(phone) && system.toBack == 0;
 		QTcpServer server;
 		QObject::connect(&server, &QTcpServer::newConnection, &server, [&] {
 			while (QTcpSocket *client = server.nextPendingConnection()) {
@@ -3089,16 +3122,16 @@ void checkStartNotThere() {
 		});
 		up = server.listen(QHostAddress::LocalHost, port) && waitForState(session, PhoneSession::Connected, 8000)
 				&& phone.drawerClosed();
-		heldThen = !system.held.isEmpty();
+		heldThen = system.serviceUp;
 	}
 	PhoneSession::setSystemBridgeForTests(nullptr);
-	check(tried && pills == QSet<QString>{ QStringLiteral("Not reached, trying again…") } && amber && lines == 1 && held.isEmpty()
+	check(tried && pills == QSet<QString>{ QStringLiteral("Not reached, trying again…") } && amber && lines == 1 && held == 0
 					&& backLeft && up && heldThen,
 			QStringLiteral("phone, the start, the last device not there: the header says \"%1\" in amber and keeps to it "
 					"through the tries, one line in the Log (%2), no notification (%3), a back closes the app (%4); there, it "
 					"connects by itself (%5), the notification then (%6)")
 					.arg(QStringList(pills.begin(), pills.end()).join(QStringLiteral(" / "))).arg(lines)
-					.arg(held.join(QStringLiteral(", "))).arg(backLeft).arg(up).arg(heldThen));
+					.arg(held).arg(backLeft).arg(up).arg(heldThen));
 }
 
 /* The last device is a USB one: plugged in at the start it is opened; not, the Registers say what is waited for, quietly,
@@ -3180,50 +3213,132 @@ void checkStartToken() {
 			"address filled in, the token's field in view with the cursor, upright and across %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
-void checkOwnSettings() {
-	QSettings settings;
-	const QString file = settings.fileName();
-	const QString folder = QFileInfo(PhoneSession::recordingsFolder()).absolutePath();
-	settings.setValue(QStringLiteral("test/own"), 1);
-	settings.sync();
-	const bool written = QFileInfo::exists(file);
-	settings.remove(QStringLiteral("test/own"));
-	const bool own = settings.format() == QSettings::IniFormat && file.startsWith(folder)
-			&& QDir(QDir::tempPath()).relativeFilePath(folder).startsWith(QLatin1String("..")) == false;
-	check(own && written, QStringLiteral("phone, isolation: this run's settings in an ini file of its own folder (%1), its "
-			"recordings beside it (%2): two runs at once share nothing").arg(file, PhoneSession::recordingsFolder()));
+/* the lines on the chart as its legend has them: "SUPPLY_V #59a14f, ..." */
+QString linesOn(const ChartItem *chart) {
+	QStringList lines;
+	if (chart)
+		for (const ChartLines::Entry &line : chart->legend()->entries()) lines << line.name + QLatin1Char(' ') + line.colour.name();
+	return lines.join(QStringLiteral(", "));
 }
 
-/* ---- B.5: the service, the screen kept on, the orientation, the Help, the back gesture */
+/* What was open comes back at the next start: the tab, the registers on the chart in their order and colours, the time
+ * window, lanes, the turn; at once, without a move. Allow writes starts off. Another map has lines of its own */
+void checkLeftOpen() {
+	const AsLeft left;
+	const OnePlot one(true);
+	QString before, after;
+	QStringList bad;
+	const QString example = phone::mapsFolder() + QStringLiteral("/example_device.json");
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = connectFake(phone);
+		if (!session || session->tab() != 0) bad << QStringLiteral("the first start not on the Registers");
+		ChartItem *chart = showChart(phone);
+		for (const char *reg : { "SUPPLY_V", "PRESSURE", "SUPPLY_I", "TEMPERATURE" }) session->setPlot(modelRow(session, QLatin1String(reg)), true);
+		session->setPlot(modelRow(session, QStringLiteral("SUPPLY_V")), false); /* the colours no longer count from the first */
+		session->setWritesEnabled(true);
+		session->setChartLanes(false);
+		session->setChartTurned(true);
+		chart->setWindowSeconds(27.5);
+		before = linesOn(chart);
+		/* another map: none of these lines on it, and they are back with their own */
+		session->loadMap(phone::mapsFolder() + QStringLiteral("/example_fast.json"));
+		if (chart->lineCount() != 0) bad << QStringLiteral("lines on another map: %1").arg(linesOn(chart));
+		session->loadMap(example);
+		if (linesOn(chart) != before) bad << QStringLiteral("back with the map: %1").arg(linesOn(chart));
+	}
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		const ChartItem *chart = phone.window ? phone.window->findChild<ChartItem *>(QStringLiteral("chartItem")) : nullptr;
+		after = linesOn(chart);
+		const QQuickItem *screen = phone.item("screenChart");
+		const QObject *motion = phone.object("tabMotion");
+		if (!session || session->tab() != 1 || !screen || !screen->isVisible() || screen->opacity() < 1 || phone.item("screenRegisters")->isVisible()
+				|| (motion && motion->property("running").toBool()))
+			bad << QStringLiteral("not on the Chart");
+		if (!chart || std::fabs(chart->windowSeconds() - 27.5) > 1e-6 || phone.text("windowButton") != QLatin1String("27.5 s"))
+			bad << QStringLiteral("window %1").arg(chart ? chart->windowSeconds() : -1);
+		if (!session || session->chartLanes() || !chart || chart->lanes() || !session->chartTurned()
+				|| session->orientation() != QLatin1String("landscape"))
+			bad << QStringLiteral("lanes or the turn");
+		if (!session || session->writesEnabled()) bad << QStringLiteral("writes allowed");
+		const int row = modelRow(session, QStringLiteral("PRESSURE"));
+		const int id = row >= 0 ? int(regKey(session->registers()->rows()[row].def)) : -1;
+		if (!waitForState(session, PhoneSession::Connected) || !QTest::qWaitFor([&] {
+				return chart && chart->series(id) && chart->series(id)->times.size() > 5; }, 4000))
+			bad << QStringLiteral("no samples on a line that came back");
+		phone.tap(phone.item("tabRegisters"));
+		const QQuickItem *bar = within(regRow(phone, QStringLiteral("PRESSURE")), QStringLiteral("rowSeriesBar"));
+		if (!bar || !bar->isVisible() || bar->property("color").value<QColor>() != chart->lineColour(id)) bad << QStringLiteral("the row without its colour");
+		for (const char *reg : { "PRESSURE", "SUPPLY_I", "TEMPERATURE" }) session->setPlot(modelRow(session, QLatin1String(reg)), false);
+	}
+	{
+		Phone phone(PORTRAIT);
+		const ChartItem *chart = phone.window ? phone.window->findChild<ChartItem *>(QStringLiteral("chartItem")) : nullptr;
+		if (!chart || chart->lineCount() != 0 || !phone.item("screenRegisters")->isVisible()) bad << QStringLiteral("taken off, still there");
+	}
+	QSettings().remove(QStringLiteral("phone/chartTurned"));
+	check(!before.isEmpty() && before == after && bad.isEmpty(),
+			QStringLiteral("phone, the start: what was open comes back at once: the Chart, its lines in their order and colours "
+					"(%1), the window of 27.5 s, one plot, the turn; the samples come on them; writes start off; each map has its "
+					"own lines %2").arg(after, bad.join(QStringLiteral(" | "))));
+}
 
-/* the system's stand-in: what the session asked of Android's (phone_system.h), noted */
-struct FakeSystem : SystemBridge {
-	int holds = 0, releases = 0, toBack = 0, buzzes = 0;
-	double scale = 1; /* the animator scale it says: 0, Remove animations */
-	bool serviceUp = false, screenOn = false;
-	QString text;
-	QStringList orientations, statusBars; /* "#181b21 light": the colour and the icons on it */
-	void holdService(const QString &, const QString &line) override {
-		++holds;
-		serviceUp = true;
-		text = line;
+/* A fast line that comes back does not switch its stream on in the device: the Chart says it is off, with a button */
+void checkLeftFast() {
+	const AsLeft left;
+	const QString fastMap = phone::mapsFolder() + QStringLiteral("/example_fast.json");
+	QProcess fake;
+	fake.start(QCoreApplication::applicationDirPath() + QStringLiteral("/evre_fake_fast"), { QString::number(FAKE_FAST_PORT), fastMap });
+	(void) fake.waitForStarted(3000);
+	(void) QTest::qWaitFor([&] {
+		QTcpSocket probe;
+		probe.connectToHost(QStringLiteral("127.0.0.1"), FAKE_FAST_PORT);
+		return probe.waitForConnected(200);
+	}, 5000);
+	QTest::qWait(300);
+	QString before, after, said;
+	qsizetype alone = -1, then = 0;
+	bool quiet = false, barShown = false, menuOff = false, gone = false;
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		ChartItem *chart = showChart(phone);
+		session->loadMap(fastMap);
+		session->setFastPlot(0, 1, true);
+		session->setFastPlot(0, 0, true);
+		quiet = session->fastOff().isEmpty(); /* switched on by hand: no strip */
+		before = linesOn(chart);
 	}
-	void releaseService() override {
-		++releases;
-		serviceUp = false;
+	leaveRecent(recentTcp(FAKE_FAST_PORT));
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		const ChartItem *chart = phone.window ? phone.window->findChild<ChartItem *>(QStringLiteral("chartItem")) : nullptr;
+		after = linesOn(chart);
+		(void) waitForState(session, PhoneSession::Connected);
+		QTest::qWait(1500);
+		alone = session->fastStore(0) ? session->fastStore(0)->size() : -1;
+		said = phone.text("fastOffText");
+		QQuickItem *button = phone.item("fastOffButton");
+		barShown = phone.item("fastOffBar")->isVisible() && button && button->isEnabled() && button->height() >= 47.5;
+		menuOff = !session->fastChannels().value(0).toMap().value(QStringLiteral("plotted")).toBool();
+		phone.tap(button);
+		(void) QTest::qWaitFor([&] { return session->fastStore(0)->size() > 1000; }, 5000);
+		then = session->fastStore(0)->size();
+		gone = !phone.item("fastOffBar")->isVisible();
+		session->setFastPlot(0, 0, false);
+		session->setFastPlot(0, 1, false);
+		session->loadMap(phone::mapsFolder() + QStringLiteral("/example_device.json"));
 	}
-	void keepScreenOn(bool on) override { screenOn = on; }
-	void statusBar(const QColor &color, bool darkIcons) override {
-		statusBars << color.name() + (darkIcons ? QStringLiteral(" dark") : QStringLiteral(" light"));
-	}
-	void moveToBack() override { ++toBack; }
-	void haptic() override { ++buzzes; }
-	double animationScale() override { return scale; }
-	void requestOrientation(Orientation orientation) override {
-		orientations << (orientation == Portrait ? QStringLiteral("portrait")
-						: orientation == Landscape ? QStringLiteral("landscape") : QStringLiteral("any"));
-	}
-};
+	fake.kill();
+	fake.waitForFinished(3000);
+	check(quiet && !before.isEmpty() && before == after && alone == 0 && barShown && menuOff && said.contains(QLatin1String("ADC")) && then > 1000 && gone,
+			QStringLiteral("phone, the start: fast lines come back (%1) with their stream off in the device (%2 records in 1.5 s); "
+					"the Chart says \"%3\", its button switches it on (%4 records) and the strip goes (%5)")
+					.arg(after).arg(alone).arg(said).arg(then).arg(gone));
+}
 
 /* the service follows the link (A.4, A-6): up with the link's state while one is wanted, the recording's time in it,
  * gone after Disconnect; the screen kept on while connected (A-5), not with the setting off */
@@ -9421,6 +9536,8 @@ int main(int argc, char **argv) {
 	RUN(checkStartNotThere);
 	RUN(checkStartUsb);
 	RUN(checkStartToken);
+	RUN(checkLeftOpen);
+	RUN(checkLeftFast);
 	RUN(checkOwnSettings);
 	RUN(checkService);
 	RUN(checkOrientation);

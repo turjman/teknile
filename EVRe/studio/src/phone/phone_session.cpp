@@ -52,9 +52,12 @@ const QString KEY_HINT_SEEN = QStringLiteral("phone/chartHintSeen");
 const QString KEY_PIN_HINT_SEEN = QStringLiteral("phone/pinHintSeen");
 const QString KEY_CHART_LANES = QStringLiteral("phone/chartLanes");
 const QString KEY_CHART_TURNED = QStringLiteral("phone/chartTurned");
+const QString KEY_CHART_WINDOW = QStringLiteral("phone/chartWindow"); /* seconds */
+const QString KEY_TAB = QStringLiteral("phone/tab");
 /* + the map's device name, its slashes made underscores (a key's "/" is a group of the settings) */
 const QString KEY_FOLDS = QStringLiteral("phone/foldedGroups/");
 const QString KEY_PINS = QStringLiteral("phone/pins/");
+const QString KEY_PLOTTED = QStringLiteral("phone/plotted/"); /* a list: "<regKey>:<colour>", "<stream>.<channel>:<colour>" */
 
 QString mapKey(const QString &key, const QString &device) {
 	QString name = device;
@@ -94,6 +97,10 @@ PhoneSession::PhoneSession(QObject *parent)
 	connect(ports_, &PortList::countChanged, this, &PhoneSession::recentsChanged);
 	chartLanes_ = settings.value(KEY_CHART_LANES, true).toBool();
 	chartTurned_ = settings.value(KEY_CHART_TURNED, false).toBool();
+	tab_ = std::clamp(settings.value(KEY_TAB, 0).toInt(), 0, 3);
+	windowTimer_.setSingleShot(true);
+	windowTimer_.setInterval(SAVE_MS);
+	connect(&windowTimer_, &QTimer::timeout, this, &PhoneSession::saveChartWindow);
 	serviceTimer_.setInterval(1000);
 	connect(&serviceTimer_, &QTimer::timeout, this, &PhoneSession::updateSystem);
 	connect(this, &PhoneSession::linkChanged, this, &PhoneSession::updateSystem);
@@ -132,6 +139,7 @@ PhoneSession::PhoneSession(QObject *parent)
 	connect(&idTimer_, &QTimer::timeout, this, &PhoneSession::retryDeviceId);
 	/* MainWindow's words for a refused Plot, and for lines a lower limit took off */
 	connect(model_, &RegisterModel::plotLimitReached, this, [this] {
+		if (restoring_) return;
 		const long rate = std::lround(sampleRateHz()); /* 0: not polling, no rate to name */
 		emit notice(rate > 0 ? tr("At most %1 registers on the chart at %2 samples a second: take one off first")
 							.arg(model_->plotLimit()).arg(rate)
@@ -147,6 +155,7 @@ PhoneSession::PhoneSession(QObject *parent)
 	/* Remove animations may be switched while the app is in the background */
 	connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
 		if (state == Qt::ApplicationActive) readMotion();
+		else if (windowTimer_.isActive()) saveChartWindow(); /* Android may end the app from here on */
 	});
 	startEngine();
 	reconnectTimer_.setSingleShot(true);
@@ -168,6 +177,7 @@ PhoneSession::PhoneSession(QObject *parent)
 /* the engine closes the link and a recording on its thread, then the thread ends (MainWindow::~MainWindow) */
 PhoneSession::~PhoneSession() {
 	reconnectTimer_.stop();
+	if (windowTimer_.isActive()) saveChartWindow();
 	if (SystemBridge *bridge = systemBridge()) {
 		if (!serviceText_.isEmpty()) bridge->releaseService();
 		if (screenKeptOn_) bridge->keepScreenOn(false);
@@ -221,6 +231,10 @@ void PhoneSession::startEngine() {
 	connect(engine_, &IoEngine::fastStreamSet, this, [this](int stream, bool on, double rate, const QString &err) {
 		if (stream < 0 || stream >= map_.streams.size()) return;
 		const QString name = map_.streams[stream].name;
+		if (!err.isEmpty() && on && stream < streamOn_.size()) {
+			streamOn_[stream] = false; /* its lines wait: offered again */
+			emit fastChanged();
+		}
 		if (!err.isEmpty())
 			addLog(LogModel::Error, (on ? tr("fast stream %1 not switched on: %2") : tr("fast stream %1 not switched off: %2"))
 					.arg(name, err));
@@ -229,8 +243,11 @@ void PhoneSession::startEngine() {
 		else
 			addLog(LogModel::Info, tr("fast stream %1 off").arg(name));
 	});
-	connect(engine_, &IoEngine::fastStreamNote, this, [this](int, const QString &text, bool) {
+	connect(engine_, &IoEngine::fastStreamNote, this, [this](int stream, const QString &text, bool stopped) {
 		addLog(LogModel::Warning, text);
+		if (!stopped || stream < 0 || stream >= streamOn_.size()) return;
+		streamOn_[stream] = false;
+		emit fastChanged();
 	});
 }
 
@@ -272,6 +289,7 @@ bool PhoneSession::loadMap(const QString &file) {
 				engine_->post([engine = engine_, i] { engine->setFastStream(i, false); });
 				break;
 			}
+	restoring_ = true; /* the lines of the map before go from the chart, not from what is kept of them */
 	map_ = loaded;
 	mapFile_ = path;
 	mapError_.clear();
@@ -279,12 +297,15 @@ bool PhoneSession::loadMap(const QString &file) {
 	pins_->set({});
 	model_->setDefinitions({}); /* another map: nothing of the one before stays */
 	if (chart_) chart_->removeAll(); /* its fast lines too */
+	chartLines_.clear();
 	updatePlotLimit();
 	model_->setDefinitions(map_.regs);
 	foldedGroups_ = QSettings().value(foldsKey(map_.device)).toStringList();
 	emit foldsChanged();
 	readPins();
 	resetStreams();
+	readPlotted();
+	restoring_ = false;
 	addLog(LogModel::Info, tr("map loaded: %1 (%2 registers)").arg(QDir::toNativeSeparators(path)).arg(map_.regs.size()));
 	pushMap();
 	pushLinkOptions();
@@ -515,6 +536,13 @@ void PhoneSession::setChartLanes(bool on) {
 	if (on == chartLanes_) return;
 	chartLanes_ = on;
 	QSettings().setValue(KEY_CHART_LANES, on);
+	emit settingsChanged();
+}
+
+void PhoneSession::setTab(int tab) {
+	if (tab == tab_ || tab < 0 || tab > 3) return;
+	tab_ = tab;
+	QSettings().setValue(KEY_TAB, tab);
 	emit settingsChanged();
 }
 
@@ -1399,27 +1427,112 @@ void PhoneSession::pushMonitor() {
 
 void PhoneSession::setChart(ChartItem *chart) {
 	if (chart == chart_) return;
-	if (chart_) chart_->removeAll();
+	if (chart_) {
+		chart_->removeAll();
+		disconnect(chart_, &ChartItem::windowSecondsChanged, this, nullptr);
+	}
 	chart_ = chart;
 	if (chart_) {
 		/* the samples' time base, as MainWindow gives ChartTab the engine's clock */
 		chart_->setClock([engine = engine_] { return engine->now(); });
 		chart_->setGapSeconds(lineGapSeconds());
-		for (int row = 0; row < model_->rows().size(); ++row)
-			if (model_->rows()[row].plot) onPlotChanged(row, true);
+		chart_->setWindowSeconds(QSettings().value(KEY_CHART_WINDOW, chart_->windowSeconds()).toDouble());
+		connect(chart_, &ChartItem::windowSecondsChanged, this, [this] { windowTimer_.start(); });
+		showLines();
 	}
 	emit chartChanged();
+	emit fastChanged();
+}
+
+void PhoneSession::saveChartWindow() {
+	windowTimer_.stop();
+	if (chart_) QSettings().setValue(KEY_CHART_WINDOW, chart_->windowSeconds());
+}
+
+/* every line of chartLines_ that the chart does not have yet, in their order and colours */
+void PhoneSession::showLines() {
+	if (!chart_) return;
+	for (const ChartLine &line : std::as_const(chartLines_)) {
+		if (chart_->hasLine(line.id)) continue;
+		if (line.id >= FAST_LINE) {
+			const int stream = (line.id - FAST_LINE) / 256, channel = (line.id - FAST_LINE) % 256;
+			const StreamDef &def = map_.streams[stream];
+			chart_->addThemedLine(line.id, line.colour, def.name + QLatin1Char('.') + def.channels[channel].name,
+					def.channels[channel].unit, stores_[stream], channel);
+			continue;
+		}
+		for (const RegisterModel::Row &row : model_->rows())
+			if (row.plot && int(regKey(row.def)) == line.id) {
+				chart_->addThemedLine(line.id, line.colour, row.def.name, row.def.unit);
+				break;
+			}
+	}
+}
+
+/* the map's lines as they were left; one the map no longer has, or past the limit of lines now, is left out. The
+ * streams stay off in the device: a start alone switches nothing on */
+void PhoneSession::readPlotted() {
+	const QStringList kept = QSettings().value(mapKey(KEY_PLOTTED, map_.device)).toStringList();
+	int next = 0;
+	for (const QString &entry : kept) {
+		const qsizetype at = entry.lastIndexOf(QLatin1Char(':'));
+		const QString name = entry.left(at);
+		const int colour = std::max(0, entry.mid(at + 1).toInt());
+		if (at <= 0 || chartLines_.size() >= RegisterModel::MAX_PLOTTED) continue;
+		bool found = false;
+		for (int row = 0; row < model_->rows().size() && !found; ++row) {
+			const RegKey key = regKey(model_->rows()[row].def);
+			if (QString::number(key) != name || model_->rows()[row].plot) continue;
+			found = true;
+			chartLines_ << ChartLine{ int(key), colour }; /* its colour, before the model says it is plotted */
+			if (!model_->setPlot(row, true)) chartLines_.removeLast();
+		}
+		for (int i = 0; i < map_.streams.size() && !found; ++i)
+			for (int c = 0; c < map_.streams[i].channels.size() && !found; ++c) {
+				if (map_.streams[i].name + QLatin1Char('.') + map_.streams[i].channels[c].name != name) continue;
+				found = true;
+				chartLines_ << ChartLine{ fastLineId(i, c), colour };
+			}
+		if (found) next = std::max(next, colour + 1);
+	}
+	if (next > 0) nextColour_ = next;
+	showLines();
+	updatePlotLimit();
+	emit fastChanged();
+}
+
+void PhoneSession::savePlotted() const {
+	if (restoring_) return;
+	QStringList list;
+	for (const ChartLine &line : chartLines_) {
+		QString name = QString::number(line.id);
+		if (line.id >= FAST_LINE) {
+			const StreamDef &def = map_.streams[(line.id - FAST_LINE) / 256];
+			name = def.name + QLatin1Char('.') + def.channels[(line.id - FAST_LINE) % 256].name;
+		}
+		list << name + QLatin1Char(':') + QString::number(line.colour);
+	}
+	QSettings settings;
+	if (list.isEmpty()) settings.remove(mapKey(KEY_PLOTTED, map_.device));
+	else settings.setValue(mapKey(KEY_PLOTTED, map_.device), list);
 }
 
 /* MainWindow::onPlotChanged and ChartTab::plotRegister: the register's line on or off, keyed by regKey */
 void PhoneSession::onPlotChanged(int row, bool on) {
-	if (row >= 0 && row < model_->rows().size() && chart_) {
-		const RegDef &def = model_->rows()[row].def;
-		const int id = int(regKey(def));
-		if (on) chart_->addThemedLine(id, nextColour_, def.name, def.unit);
-		else chart_->removeLine(id);
-		list_->setSeries(row, on ? nextColour_ : -1); /* the row in its line's colour */
-		if (on) nextColour_++;
+	if (row >= 0 && row < model_->rows().size()) {
+		const int id = int(regKey(model_->rows()[row].def));
+		const auto at = std::find_if(chartLines_.begin(), chartLines_.end(), [id](const ChartLine &line) { return line.id == id; });
+		int colour = -1;
+		if (!on) {
+			if (at != chartLines_.end()) chartLines_.erase(at);
+			if (chart_) chart_->removeLine(id);
+		} else {
+			colour = at != chartLines_.end() ? at->colour : nextColour_++; /* a line that comes back has its own */
+			if (at == chartLines_.end()) chartLines_ << ChartLine{ id, colour };
+			showLines();
+		}
+		list_->setSeries(row, colour); /* the row in its line's colour */
+		savePlotted();
 	}
 	pushPlotted();
 }
@@ -1435,6 +1548,7 @@ void PhoneSession::pushPlotted() {
 /* a store per stream of the map, empty (ChartView::setFastStream) */
 void PhoneSession::resetStreams() {
 	stores_.clear();
+	streamOn_.fill(false, map_.streams.size());
 	for (const StreamDef &def : std::as_const(map_.streams)) stores_ << std::make_shared<fast::Store>(def);
 	emit fastChanged();
 }
@@ -1447,38 +1561,64 @@ QVariantList PhoneSession::fastChannels() const {
 			list << QVariantMap{ { QStringLiteral("stream"), i }, { QStringLiteral("channel"), c },
 				{ QStringLiteral("name"), map_.streams[i].name + QLatin1Char('.') + channel.name },
 				{ QStringLiteral("unit"), channel.unit },
-				{ QStringLiteral("plotted"), chart_ && chart_->hasLine(fastLineId(i, c)) } };
+				{ QStringLiteral("plotted"), streamOn_.value(i) && chart_ && chart_->hasLine(fastLineId(i, c)) } };
 		}
 	return list;
 }
 
+bool PhoneSession::streamPlotted(int stream) const {
+	return std::any_of(chartLines_.cbegin(), chartLines_.cend(),
+			[stream](const ChartLine &line) { return line.id >= FAST_LINE && (line.id - FAST_LINE) / 256 == stream; });
+}
+
+QString PhoneSession::fastOff() const {
+	QStringList names;
+	for (int i = 0; i < map_.streams.size(); ++i)
+		if (!streamOn_.value(i) && streamPlotted(i)) names << map_.streams[i].name;
+	return names.join(QStringLiteral(", "));
+}
+
+void PhoneSession::turnFastOn() {
+	for (int i = 0; i < map_.streams.size(); ++i)
+		if (!streamOn_.value(i) && streamPlotted(i)) setStream(i, true);
+	emit fastChanged();
+}
+
+void PhoneSession::setStream(int stream, bool on) {
+	streamOn_[stream] = on;
+	engine_->post([engine = engine_, stream, on] { engine->setFastStream(stream, on); });
+}
+
 /* ChartTab::plotFastChannel and the sidebar's stream button in one: the first channel of a stream on the chart switches
- * the stream on, the last one off switches it off (its records kept, as the desktop keeps a stream's store) */
+ * the stream on (one that came back at the start too, when it is asked for again), the last one off switches it off (its
+ * records kept, as the desktop keeps a stream's store) */
 bool PhoneSession::setFastPlot(int stream, int channel, bool on) {
 	if (!chart_ || stream < 0 || stream >= map_.streams.size() || stream >= stores_.size() || channel < 0
 			|| channel >= map_.streams[stream].channels.size())
 		return false;
-	const StreamDef &def = map_.streams[stream];
 	const int id = fastLineId(stream, channel);
-	const auto linesOf = [&] {
-		int n = 0;
-		for (int c = 0; c < def.channels.size(); ++c) n += chart_->hasLine(fastLineId(stream, c));
-		return n;
-	};
-	if (on == chart_->hasLine(id)) return true;
+	if (on == chart_->hasLine(id)) {
+		if (on && !streamOn_[stream]) {
+			setStream(stream, true);
+			emit fastChanged();
+		}
+		return true;
+	}
 	if (on) {
 		if (chart_->lineCount() >= RegisterModel::MAX_PLOTTED) {
 			emit notice(tr("At most %1 lines on the chart, registers and fast lines together: take one off first")
 					.arg(RegisterModel::MAX_PLOTTED));
 			return false;
 		}
-		const StreamChannel &c = def.channels[channel];
-		chart_->addThemedLine(id, nextColour_++, def.name + QLatin1Char('.') + c.name, c.unit, stores_[stream], channel);
-		if (linesOf() == 1) engine_->post([engine = engine_, stream] { engine->setFastStream(stream, true); });
+		chartLines_ << ChartLine{ id, nextColour_++ };
+		showLines();
+		if (!streamOn_[stream]) setStream(stream, true);
 	} else {
+		chartLines_.removeIf([id](const ChartLine &line) { return line.id == id; });
 		chart_->removeLine(id);
-		if (linesOf() == 0) engine_->post([engine = engine_, stream] { engine->setFastStream(stream, false); });
+		if (!streamPlotted(stream)) setStream(stream, false);
 	}
+	savePlotted();
 	updatePlotLimit();
 	emit fastChanged();
 	return true;

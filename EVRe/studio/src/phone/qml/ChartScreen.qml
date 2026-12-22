@@ -338,6 +338,50 @@ Item {
                 font.pixelSize: 12
                 wrapMode: Text.WordWrap
             }
+            // fast lines on the chart whose stream is not on in the device: at a start they come back as they were left, but
+            // the app switches nothing on by itself
+            Rectangle {
+                id: fastOffBar
+                objectName: "fastOffBar"
+                visible: PhoneSession.fastOff.length > 0 && !screen.demo
+                Layout.fillWidth: true
+                implicitHeight: 49
+                color: PhoneTheme.surface
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: 1
+                    color: PhoneTheme.border
+                }
+                Label {
+                    objectName: "fastOffText"
+                    anchors.left: parent.left
+                    anchors.right: fastOffButton.left
+                    anchors.leftMargin: 16
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    horizontalAlignment: Text.AlignLeft
+                    // the names left to right in every language
+                    text: qsTr("Fast stream off: %1").arg("\u2066" + PhoneSession.fastOff + "\u2069")
+                    color: PhoneTheme.text
+                    font.pixelSize: 14
+                    elide: Text.ElideRight
+                }
+                Button {
+                    id: fastOffButton
+                    objectName: "fastOffButton"
+                    Material.roundedScale: Material.SmallScale
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
+                    height: 48
+                    flat: true
+                    Material.foreground: PhoneTheme.accent
+                    enabled: PhoneSession.connected
+                    text: qsTr("Turn on")
+                    onClicked: PhoneSession.turnFastOn()
+                }
+            }
         }
 
         Item {

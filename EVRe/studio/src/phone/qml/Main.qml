@@ -178,7 +178,10 @@ ApplicationWindow {
         id: tabBar
         objectName: "tabBar"
         visible: !root.p9 && !root.wide
-        onCurrentIndexChanged: root.chartBars = false
+        onCurrentIndexChanged: {
+            root.chartBars = false
+            if (root.started) PhoneSession.tab = currentIndex
+        }
         implicitHeight: root.wide ? 48 : 68
         LayoutMirroring.enabled: root.rtl
         LayoutMirroring.childrenInherit: true
@@ -431,7 +434,7 @@ ApplicationWindow {
             const towardEnd = currentIndex > lastIndex
             lastIndex = currentIndex
             tabMotion.stop()
-            if (!item || !PhoneSession.motion) {
+            if (!item || !PhoneSession.motion || !root.started) {
                 shift = 0
                 if (item) item.opacity = 1
                 return
@@ -479,8 +482,15 @@ ApplicationWindow {
         }
     }
 
+    // the start is over: from here a tab chosen is kept, and its screen moves in
+    property bool started: false
     Component.onCompleted: {
         if (chartDemo) tabBar.currentIndex = 1
+        else if (!p9 && !perf) {
+            // the screen it was left on
+            tabBar.currentIndex = PhoneSession.tab
+            started = true
+        }
         // the last device by itself; one that wants its token: Connect open on it
         if (!p9 && !chartDemo && PhoneSession.startLink()) drawer.openAtToken()
     }

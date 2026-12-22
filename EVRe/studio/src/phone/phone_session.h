@@ -38,6 +38,10 @@
  *                 unit; sync() hands it each poll's samples (engine takeSamples, as MainWindow::sync) on the engine's
  *                 clock; Unplot (unplotLine, the legend's chip) takes the register off as the card's menu does. A
  *                 disconnect keeps the lines and their samples, as on the desktop
+ *                 The lines (the fast ones too) are kept per map, in their order and colours (phone/plotted/<the map's
+ *                 device name>), and on the chart again with the map, as is the time window (phone/chartWindow). A fast
+ *                 line that comes back does not switch its stream on in the device: fastOff names the streams that wait,
+ *                 the Chart screen says so with a button (turnFastOn)
  *   the Monitor   the frames on the link (FrameLog, `frames`): the engine writes them (IoEngine::setMonitor) only while
  *                 the Monitor screen shows (monitorShown) and they are not paused; sync() takes them once a frame
  *   fast lines    a map's streams (Fast EVRe): a channel plotted (setFastPlot) switches its stream on, the last one
@@ -144,6 +148,8 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(bool monitorShown READ monitorShown WRITE setMonitorShown NOTIFY monitorChanged)
 	Q_PROPERTY(bool monitoring READ monitoring NOTIFY monitorChanged)
 	Q_PROPERTY(QVariantList fastChannels READ fastChannels NOTIFY fastChanged)
+	Q_PROPERTY(QString fastOff READ fastOff NOTIFY fastChanged)
+	Q_PROPERTY(int tab READ tab WRITE setTab NOTIFY settingsChanged)
 	Q_PROPERTY(bool keepScreenOn READ keepScreenOn WRITE setKeepScreenOn NOTIFY settingsChanged)
 	Q_PROPERTY(bool chartHintSeen READ chartHintSeen WRITE setChartHintSeen NOTIFY settingsChanged)
 	Q_PROPERTY(bool chartLanes READ chartLanes WRITE setChartLanes NOTIFY settingsChanged)
@@ -167,6 +173,7 @@ public:
 	static constexpr int AWAIT_MS = 1000;            /* a USB device waited for: looked for this often */
 	static constexpr int STATS_MS = 500;
 	static constexpr int RECORD_TIME_MS = 250; /* the Record button's time looked at: its second changes on time */
+	static constexpr int SAVE_MS = 500;      /* a pinch's window saved once it rests */
 	static constexpr int QUIET_MS = 5000;    /* no timeout, error or bad frame for this long: the link is well again */
 	static constexpr int SYNC_IDLE_MS = 50;  /* no frame drawn for this long: sync() by the timer (nothing moves) */
 	static constexpr int RECENTS = 5;        /* devices kept in the Connect drawer's Recent */
@@ -234,8 +241,12 @@ public:
 	bool monitoring() const { return monitoring_; } /* the engine writes the frames now */
 	void setChart(ChartItem *chart);
 	/* the map's streams' channels for the Chart screen's Fast lines menu: { stream, channel, name ("ADC.I_LOAD"), unit,
-	 * plotted } */
+	 * plotted (on the chart, its stream switched on) } */
 	QVariantList fastChannels() const;
+	/* the streams whose lines are on the chart and that are not switched on (lines come back at a start, a stream the
+	 * device stopped), by their names; and those switched on, by the chart's button */
+	QString fastOff() const;
+	Q_INVOKABLE void turnFastOn();
 	const fast::Store *fastStore(int stream) const { return stores_.value(stream).get(); }
 	RegisterModel *registers() const { return model_; }
 	const DeviceMap &map() const { return map_; }
@@ -300,6 +311,9 @@ public:
 	bool pinHintSeen() const { return pinHintSeen_; }
 	void setPinHintSeen(bool seen);
 	/* the Chart a lane per unit (on by default), or one plot: saved */
+	/* the screen shown (Main.qml's tab, 0 the Registers): saved, the next start opens on it */
+	int tab() const { return tab_; }
+	void setTab(int tab);
 	bool chartLanes() const { return chartLanes_; }
 	void setChartLanes(bool on);
 	/* the Chart turned across by its button, whichever way the phone is held (Main.qml asks Android for landscape while
@@ -398,6 +412,12 @@ private:
 	void onWriteDone(quint64 id, bool ok, const QString &err);
 	void updatePlotLimit();
 	void pushPlotted();
+	void showLines();
+	void readPlotted();
+	void savePlotted() const;
+	void saveChartWindow();
+	bool streamPlotted(int stream) const;
+	void setStream(int stream, bool on);
 	void onPlotChanged(int row, bool on);
 	void resetStreams();
 	void syncChart();
@@ -517,7 +537,15 @@ private:
 	/* the chart: its lines take the theme's series colours in turn (ChartTab's nextColor_) */
 	QPointer<ChartItem> chart_;
 	int nextColour_ = 0;
+	struct ChartLine {
+		int id = 0, colour = 0; /* the register's key or fastLineId; the theme's series colour */
+	};
+	QVector<ChartLine> chartLines_; /* in the order they were plotted, also while there is no chart to show them */
+	bool restoring_ = false;        /* another map's lines go and come: nothing saved, no word about the limit */
+	QTimer windowTimer_;            /* a pinch's window saved once it rests */
 	QVector<std::shared_ptr<fast::Store>> stores_; /* by stream of the map */
+	QVector<bool> streamOn_;        /* switched on from here, by stream */
+	int tab_ = 0;
 
 	FrameLog *frames_ = nullptr;
 	bool monitorShown_ = false, monitoring_ = false;
