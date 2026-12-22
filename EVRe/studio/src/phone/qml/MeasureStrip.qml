@@ -19,9 +19,10 @@ Rectangle {
     property var windowText: s => String(s)
 
     readonly property bool cursors: chart !== null && chart.cursorsOn
-    // upright a head is in two lines (the letter, its time): three columns fit beside the names at 384 dp
-    readonly property real headHeight: wide ? 24 : 38
-    readonly property real rowHeight: wide ? 25 : 32
+    // upright a head is in two lines (the letter, its time; a longer word's two): three columns fit beside the names at
+    // 384 dp. Across the strip is low: three rows and three lanes over them at 760 x 354
+    readonly property real headHeight: wide ? 22 : 38
+    readonly property real rowHeight: wide ? 24 : 32
     readonly property int maxRows: wide ? 3 : 5
     readonly property int rowCount: names.count
     readonly property real rowsShown: Math.min(rowCount, maxRows)
@@ -37,7 +38,7 @@ Rectangle {
                : key === "delta" ? chart.cursorSpanText : ""
     }
 
-    implicitHeight: 1 + 4 + headHeight + rowsShown * rowHeight + 8
+    implicitHeight: 1 + 3 + headHeight + rowsShown * rowHeight + 7
     color: PhoneTheme.surface
 
     // the widest text of any column and a gap: the least a column may be; it only grows while the strip is open, so the
@@ -89,8 +90,8 @@ Rectangle {
         anchors.fill: parent
         anchors.leftMargin: 16
         anchors.rightMargin: 16
-        anchors.topMargin: 5
-        anchors.bottomMargin: 8
+        anchors.topMargin: 4
+        anchors.bottomMargin: 7
         clip: true
         contentHeight: strip.headHeight + strip.rowCount * strip.rowHeight
         flickableDirection: Flickable.VerticalFlick
@@ -251,10 +252,18 @@ Rectangle {
                     color: PhoneTheme.surface
                     readonly property string time: strip.under(column.modelData)
                     readonly property bool cursor: column.modelData === "atA" || column.modelData === "atB"
-                    readonly property real letterWidth: cursor ? 18 : headText.implicitWidth
+                    // upright a head of two words is in two lines: its longest word counts
+                    readonly property bool wraps: !strip.wide && time.length === 0
+                    readonly property real letterWidth: cursor ? 18
+                        : wraps ? Math.max(...headText.text.split(" ").map(word => headMetrics.advanceWidth(word)))
+                                : headText.implicitWidth
                     readonly property real need: time.length === 0 ? letterWidth
                                                  : strip.wide ? letterWidth + 5 + timeText.implicitWidth
                                                               : Math.max(letterWidth, timeText.implicitWidth)
+                    FontMetrics {
+                        id: headMetrics
+                        font: headText.font
+                    }
                     // a cursor's letter as its tag on the plot
                     Rectangle {
                         visible: head.cursor
@@ -269,8 +278,11 @@ Rectangle {
                         id: headText
                         objectName: "measureHead"
                         readonly property real side: head.cursor ? (18 - implicitWidth) / 2 : 0
-                        x: parent.width - implicitWidth - side
+                        width: head.wraps ? parent.width - 6 : implicitWidth
+                        x: parent.width - width - side
                            - (strip.wide && head.time.length > 0 ? timeText.implicitWidth + 5 : 0)
+                        horizontalAlignment: Text.AlignRight
+                        wrapMode: head.wraps ? Text.WordWrap : Text.NoWrap
                         y: strip.wide || head.time.length === 0 ? (parent.height - height) / 2 : 3
                         text: strip.heads[column.modelData]
                         color: head.cursor ? PhoneTheme.bg : PhoneTheme.muted
@@ -335,7 +347,7 @@ Rectangle {
         readonly property real room: strip.rowsShown * strip.rowHeight
         readonly property real most: Math.max(1, rowsFlick.contentHeight - rowsFlick.height)
         x: Qt.application.layoutDirection === Qt.RightToLeft ? 6 : parent.width - 10
-        y: 5 + strip.headHeight + rowsFlick.contentY / most * (room - height)
+        y: 4 + strip.headHeight + rowsFlick.contentY / most * (room - height)
         width: 4
         height: room * strip.rowsShown / Math.max(1, strip.rowCount)
         radius: 1.5

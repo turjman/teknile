@@ -509,9 +509,12 @@ ApplicationWindow {
             monitorScreen.sheet.close()
             return true
         }
-        if (showing(chartScreen.linesSheet)) {
-            chartScreen.linesSheet.close()
-            return true
+        // the Chart's menus and sheets, the topmost first
+        for (const popup of chartScreen.popups) {
+            if (showing(popup)) {
+                popup.close()
+                return true
+            }
         }
         if (showing(drawer)) {
             drawer.close()

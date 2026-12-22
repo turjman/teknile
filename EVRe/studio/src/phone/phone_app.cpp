@@ -49,20 +49,32 @@ namespace {
  * what is open in order (a Help page, the Help, the write sheet, the drawer) and says whether it did. A popup takes a
  * back only while it has the keys, which the drawer and the sheet do not; what back() leaves goes on as usual. With
  * nothing open, while a link is wanted or a recording runs, back() moves the app to the background (as Home does) and
- * takes the back; otherwise Android has it and closes the app. */
+ * takes the back; otherwise Android has it and closes the app. The release of a back that was taken stops here too: a
+ * popup closes itself at it, so one back closed the Chart's menu and then what lay under it. */
 class BackKey : public QObject {
 public:
 	using QObject::QObject;
 
 protected:
 	bool eventFilter(QObject *watched, QEvent *event) override {
-		if (event->type() != QEvent::KeyPress || static_cast<QKeyEvent *>(event)->key() != Qt::Key_Back) return false;
+		if (event->type() != QEvent::KeyPress && event->type() != QEvent::KeyRelease) return false;
+		if (static_cast<QKeyEvent *>(event)->key() != Qt::Key_Back) return false;
+		if (event->type() == QEvent::KeyRelease) {
+			const bool taken = taken_;
+			taken_ = false;
+			if (taken) event->accept();
+			return taken;
+		}
 		QVariant answer; /* a QML function's return */
 		QMetaObject::invokeMethod(watched, "back", Q_RETURN_ARG(QVariant, answer));
 		const bool closed = answer.toBool();
 		if (closed) event->accept();
+		taken_ = closed;
 		return closed;
 	}
+
+private:
+	bool taken_ = false; /* the last press */
 };
 
 /* No circle on a press (the owner: "so much circles, I hate that"). Material's controls draw a press as a ripple: a

@@ -241,7 +241,7 @@ public:
 	static constexpr double TIME_LINE_SPACING = 90; /* dp at least between two time lines */
 	/* a lane, dp: its header line, the least height of all of it (room for two value labels in its plot), what is left
 	 * free under its plot, and its height with every line hidden (a touch target) */
-	static constexpr double LANE_HEAD = 22, LANE_MIN = 58, LANE_FOOT = 3, LANE_FOLDED = 44;
+	static constexpr double LANE_HEAD = 22, LANE_MIN = 56, LANE_FOOT = 3, LANE_FOLDED = 44;
 	static constexpr double LANE_LINE_LEFT = 8; /* where the line between two lanes starts, under the value labels */
 	static constexpr double VALUE_LABEL_H = 14; /* a value label's line, dp: two labels never closer than this */
 

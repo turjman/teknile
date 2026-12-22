@@ -60,7 +60,8 @@ Item {
     readonly property bool rtl: Qt.application.layoutDirection === Qt.RightToLeft
     // the legend's row over the one plot: the chips drawn 28 high in it (their touch 48, into the plot's top)
     readonly property real legendHeight: 34
-    readonly property alias linesSheet: linesSheet
+    // what a back closes here, the topmost first (Main.qml): the Y sheet and a line's menu open over the Lines sheet
+    readonly property var popups: [ySheet, chipMenu, windowMenu, moreMenu, fastMenu, linesSheet]
 
     // the Measure strip under the plot: its button's, or opened by the cursors (it goes with them then)
     property bool measureOpen: false
@@ -306,6 +307,12 @@ Item {
                         chosen: PhoneSession.chartTurned
                         onClicked: screen.turn()
                     }
+                    // Record's box fills its width: as far from the icon before it as the icons' faces are apart
+                    Item {
+                        visible: recordButton.visible
+                        width: 2
+                        height: 1
+                    }
                     // across the header, and Record in it, is away
                     BarButton {
                         id: recordButton
@@ -379,7 +386,7 @@ Item {
                 lanes: PhoneSession.chartLanes
                 // over the one plot the legend's row (its chips never over a line); a lane has its header line of its own.
                 // Upright with no line: room for the turn button
-                topPad: chart.lanesShown ? 4 : chart.lineCount > 0 || !screen.wide ? screen.legendHeight : 8
+                topPad: chart.lanesShown ? 3 : chart.lineCount > 0 || !screen.wide ? screen.legendHeight : 8
             }
 
             // the legend over the plot's top, as the desktop's: a chip per line (its colour, name, latest value in view
@@ -660,8 +667,9 @@ Item {
                 Text {
                     required property real at
                     required property string label
-                    // a cursor's tag in this row: the label under it gives way (the strip says the cursors' times)
-                    function under(tag) { return !isNaN(tag) && Math.abs(at - tag) < width / 2 + 12 + 3 }
+                    // a cursor's tag in this row (24 wide): a label under it, or closer than 6, gives way (the strip
+                    // says the cursors' times)
+                    function under(tag) { return !isNaN(tag) && Math.abs(at - tag) < width / 2 + 12 + 6 }
                     objectName: "timeLabel"
                     text: label
                     x: at - width / 2
@@ -1335,6 +1343,8 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             spacing: 8
+            LayoutMirroring.enabled: screen.rtl
+            LayoutMirroring.childrenInherit: true
             Label {
                 objectName: "ySheetTitle"
                 text: qsTr("Y range")
