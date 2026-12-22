@@ -128,6 +128,8 @@ QListWidget#busDevices::item:selected { background: %ACCENTA%; color: %TEXT%; }
 #card { background: %S2%; border: 1px solid %BORDER%; border-radius: 10px; }
 #card[lit="true"] { border-color: %ACCENT%; }
 #cardTitle { color: %MUTED%; font-size: 8pt; font-weight: 700; letter-spacing: 1px; }
+QLabel#guardHeading { font-size: 9pt; font-weight: 700; border-style: solid; border-color: %BORDER%;
+  border-width: 0 0 1px 0; padding-bottom: 3px; margin-top: 8px; }
 #muted, #chartInfo, #measureInfo, #triggerUnit, #fastStreamAbout { color: %MUTED%; }
 QLabel#fastStreamName { font-weight: 700; }
 QLabel#ramNeed { color: %MUTED%; }

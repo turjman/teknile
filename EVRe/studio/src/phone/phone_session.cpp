@@ -553,6 +553,7 @@ void PhoneSession::connectTcp(const QString &host, int port, const QString &toke
 void PhoneSession::connectLink() {
 	reconnectTimer_.stop();
 	loginStop_.clear(); /* a new try: its own login */
+	loginRequiredLogged_ = false;
 	connected_ = false;
 	clearHealth();
 	pushLinkOptions();
@@ -931,6 +932,7 @@ void PhoneSession::sync() {
 		const RegValue &value = values[row];
 		if (copiedVersions_[row] == value.version) continue;
 		copiedVersions_[row] = value.version;
+		logLoginRequired(value.error);
 		model_->applyValue(row, value.raw, value.valid, value.error, value.unavailable,
 				value.valid ? nowMs - value.updatedMs : 0);
 		const auto due = readBackFrom_.constFind(row);
@@ -943,6 +945,15 @@ void PhoneSession::sync() {
 		if (value.valid && def.canPlot() && value.raw.size() == def.size)
 			list_->sample(row, value.updatedMs, decodeNumber(def, value.raw));
 	}
+}
+
+/* MainWindow::logReadStateChange's word for a device with EVRe Guard and no session: it refuses every register with 13,
+ * told of once a connection, with the way out; the app does not log in again by itself */
+void PhoneSession::logLoginRequired(const QString &error) {
+	if (loginRequiredLogged_ || error != evre::errorName(LOGIN_REQUIRED_CODE)) return;
+	loginRequiredLogged_ = true;
+	addLog(LogModel::Error, tr("login required: the device takes no request without a session. Give its token in the "
+							   "Connect drawer and connect again"));
 }
 
 uint8_t PhoneSession::slaveOf(const RegDef &def) const { return requestSlave(def.slave, uint8_t(map_.slave)); }
@@ -973,8 +984,6 @@ QString PhoneSession::limitsText(int row) const {
 	return QString();
 }
 
-/* MainWindow::onWriteRequested's questions, in words for the sheet: past the map's min or max (a special value is
- * always allowed), then a danger register */
 /* a number as a phone's keypad may type it, as the engine reads it: Arabic-Indic and Eastern Arabic digits as 0-9, a
  * decimal comma (a comma locale's keypad) as a point; hex and binary (0x, 0b) and a text register's bytes as typed */
 QString PhoneSession::typedNumber(const RegDef &def, const QString &text) {
@@ -992,6 +1001,9 @@ QString PhoneSession::typedNumber(const RegDef &def, const QString &text) {
 	return out;
 }
 
+/* MainWindow::onWriteRequested's questions, in words for the sheet: past the map's min or max (a special value is
+ * always allowed, and any value of a register the device clamps), outside a closed set, a reserved bit set, then a
+ * danger register */
 QString PhoneSession::writeQuestion(int row, const QString &typed) const {
 	if (row < 0 || row >= model_->rows().size()) return QString();
 	const RegDef &def = model_->rows()[row].def;
@@ -1000,7 +1012,7 @@ QString PhoneSession::writeQuestion(int row, const QString &typed) const {
 	QString err;
 	if (!encodeValue(def, text, bytes, err)) return QString(); /* write() says why */
 	QStringList asked;
-	const QString outside = def.isNumeric() ? limitProblem(def, decodeNumber(def, bytes)) : QString();
+	const QString outside = writeProblem(def, bytes);
 	if (!outside.isEmpty())
 		asked << tr("%1 = %2 is %3 the map gives it. The map may be stricter than the device, or the device may not take "
 					"it.").arg(def.name, text.trimmed(), outside);

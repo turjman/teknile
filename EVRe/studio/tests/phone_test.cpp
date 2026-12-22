@@ -1299,6 +1299,10 @@ void checkReconnect() {
 	if (session) session->disconnectLink();
 }
 
+/* tests: evre_fake_fast on a port of its own (EVRE_FAKE_FAST_PORT; Docker holds 1221-1320 on the owner's PC) */
+const quint16 FAKE_FAST_PORT = quint16(qEnvironmentVariableIsSet("EVRE_FAKE_FAST_PORT")
+		? qEnvironmentVariableIntValue("EVRE_FAKE_FAST_PORT") : 1213);
+
 /* a refused token closes the link: one try, no more by itself, the drawer says what to do */
 void checkTokenStops() {
 	OnThread<RefusingDevice> device;
@@ -1737,6 +1741,77 @@ void checkRegisterRefused() {
 		session->disconnectLink();
 		session->loadMap(phone::mapsFolder() + QStringLiteral("/example_device.json"));
 	}
+}
+
+/* the map's EVRe Guard keys: the sheet asks as the desktop does. A register the device clamps takes a value past its
+ * maximum without a question, one outside a closed set is asked first */
+void checkGuardKeys() {
+	QTemporaryDir dir;
+	QFile in(phone::mapsFolder() + QStringLiteral("/example_device.json"));
+	QString json = in.open(QIODevice::ReadOnly) ? QString::fromUtf8(in.readAll()) : QString();
+	json.replace(QLatin1String("\"name\": \"FAN_SPEED\","), QLatin1String("\"name\": \"FAN_SPEED\", \"past_limits\": \"clamp\","));
+	json.replace(QLatin1String("\"name\": \"LED_MODE\","), QLatin1String("\"name\": \"LED_MODE\", \"closed\": true,"));
+	const QString file = dir.filePath(QStringLiteral("guard.json"));
+	QFile out(file);
+	if (out.open(QIODevice::WriteOnly)) out.write(json.toUtf8());
+	out.close();
+	Phone phone(PORTRAIT);
+	PhoneSession *session = phone.session();
+	const bool loaded = session && session->loadMap(file);
+	const int fan = modelRow(session, QStringLiteral("FAN_SPEED")), led = modelRow(session, QStringLiteral("LED_MODE"));
+	const QString clamped = loaded ? session->writeQuestion(fan, QStringLiteral("150")) : QString();
+	const QString unlisted = loaded ? session->writeQuestion(led, QStringLiteral("200")) : QString();
+	const QString listed = loaded ? session->writeQuestion(led, QStringLiteral("1")) : QString();
+	check(loaded && fan >= 0 && led >= 0 && clamped.isEmpty() && listed.isEmpty()
+					&& unlisted.startsWith(QLatin1String("LED_MODE = 200 is outside the closed set of values")),
+			QStringLiteral("phone, the Guard's keys: 150 for a FAN_SPEED the device clamps is not asked about (\"%1\"); 200 for a "
+					"closed LED_MODE is (\"%2\"), a listed value not").arg(clamped, unlisted));
+	if (session) session->loadMap(phone::mapsFolder() + QStringLiteral("/example_device.json"));
+}
+
+/* a device with EVRe Guard and no token given: every register refused with 13, said once in the Log with the way out,
+ * none marked "not available"; the link stays */
+void checkLoginRequired() {
+	const QString map = phone::mapsFolder() + QStringLiteral("/example_device.json");
+	QProcess fake;
+	fake.start(QCoreApplication::applicationDirPath() + QStringLiteral("/evre_fake_fast"),
+			{ QString::number(FAKE_FAST_PORT), map, QStringLiteral("a-token"), QStringLiteral("--login-required") });
+	const bool started = fake.waitForStarted(3000);
+	(void) QTest::qWaitFor([&] {
+		QTcpSocket probe;
+		probe.connectToHost(QStringLiteral("127.0.0.1"), FAKE_FAST_PORT);
+		return probe.waitForConnected(200);
+	}, 5000);
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		if (session) {
+			session->setPolling(true);
+			session->setIntervalMs(100);
+			session->connectTcp(QStringLiteral("127.0.0.1"), FAKE_FAST_PORT, QString());
+		}
+		const QString said = QStringLiteral("login required: the device takes no request without a session");
+		const int fan = modelRow(session, QStringLiteral("FAN_SPEED"));
+		const bool refused = session && fan >= 0 && QTest::qWaitFor([&] {
+			return session->registers()->rows()[fan].error == QLatin1String("login required") && session->log()->contains(said);
+		}, 5000);
+		QTest::qWait(1000); /* many polls, each refused */
+		int lines = 0;
+		if (session)
+			for (int i = 0; i < session->log()->rowCount(); i++)
+				for (const int role : session->log()->roleNames().keys())
+					if (session->log()->data(session->log()->index(i, 0), role).toString().contains(said)) {
+						lines++;
+						break;
+					}
+		check(started && refused && lines == 1 && !session->registers()->rows()[fan].unavailable
+						&& session->state() == PhoneSession::Connected,
+				QStringLiteral("phone, a device that requires a login, no token given: the registers show \"login required\", none "
+						"\"not available\", the Log says it once (%1) with the way out, the link stays").arg(lines));
+		if (session) session->disconnectLink();
+	}
+	fake.kill();
+	fake.waitForFinished(3000);
 }
 
 /* writes off, or no link: the sheet says so and offers the drawer, no Apply */
@@ -3259,10 +3334,6 @@ bool sameFastBins(const QVector<ChartData::Bin> &a, const QVector<ChartData::Bin
 	}
 	return true;
 }
-
-/* tests: evre_fake_fast on a port of its own (EVRE_FAKE_FAST_PORT; Docker holds 1221-1320 on the owner's PC) */
-const quint16 FAKE_FAST_PORT = quint16(qEnvironmentVariableIsSet("EVRE_FAKE_FAST_PORT")
-		? qEnvironmentVariableIntValue("EVRE_FAKE_FAST_PORT") : 1213);
 
 /* a map with a stream (maps/example_fast.json) against evre_fake_fast: Fast lines lists its channels, one plotted
  * switches the stream on, its records drawn as the desktop's binFast bins them */
@@ -7343,6 +7414,8 @@ int main(int argc, char **argv) {
 	RUN(checkRegisterWrite);
 	RUN(checkRegisterLimit);
 	RUN(checkRegisterRefused);
+	RUN(checkGuardKeys);
+	RUN(checkLoginRequired);
 	RUN(checkWritesOff);
 	RUN(checkRegisterGlow);
 	RUN(checkRegisterStale);

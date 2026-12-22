@@ -35,7 +35,7 @@ public:
 	struct Entry {
 		QByteArray bytes;   /* empty: refused */
 		QString refused;    /* encodeValue's reason */
-		QString outside;    /* limitProblem: "above the maximum 100 %"; empty inside them */
+		QString outside;    /* writeProblem: "above the maximum 100 %"; empty: it may go */
 	};
 	static Entry evaluate(const RegDef &def, const QString &text);
 	/* a value as the list (and the Log's "was") writes it: the table's text and the unit, or its name as well

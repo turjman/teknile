@@ -3189,92 +3189,6 @@ ack&lt;/b&gt; / &lt;b&gt;WRITE (بلا ack)&lt;/b&gt; لـ&lt;b&gt;بايتات�
     </message>
     <message>
         <source>
-&lt;h2&gt;Device maps (JSON)&lt;/h2&gt;
-&lt;p&gt;A map lists a device&apos;s registers. &lt;b&gt;Open…&lt;/b&gt; / &lt;b&gt;Save&lt;/b&gt; / &lt;b&gt;Save as…&lt;/b&gt; / &lt;b&gt;New&lt;/b&gt;; it is made and
-changed on the &lt;b&gt;Map editor&lt;/b&gt; tab (its own help page). The file is plain JSON, and a save changes it only where
-it was edited:&lt;/p&gt;
-%CODE%{ &quot;format&quot;: &quot;evre-map/1&quot;, &quot;device&quot;: &quot;My device&quot;, &quot;device_id&quot;: &quot;0x1001&quot;, &quot;slave&quot;: 1,
-  &quot;usb&quot;: { &quot;vid&quot;: &quot;0x1234&quot;, &quot;pid&quot;: &quot;0xABCD&quot; },
-  &quot;login&quot;: { &quot;addr&quot;: &quot;0xF000&quot;, &quot;size&quot;: 16 },
-  &quot;registers&quot;: [
-    { &quot;addr&quot;: &quot;0xD004&quot;, &quot;name&quot;: &quot;SUPPLY_V&quot;, &quot;type&quot;: &quot;f32&quot;, &quot;unit&quot;: &quot;V&quot;,
-      &quot;access&quot;: &quot;ro&quot;, &quot;group&quot;: &quot;Power&quot;, &quot;desc&quot;: &quot;supply voltage&quot; },
-    { &quot;addr&quot;: &quot;0xD010&quot;, &quot;name&quot;: &quot;STATE&quot;, &quot;type&quot;: &quot;u16&quot;, &quot;access&quot;: &quot;ro&quot;,
-      &quot;fields&quot;: [ { &quot;name&quot;: &quot;MODE&quot;, &quot;bits&quot;: &quot;1:0&quot;,
-                    &quot;values&quot;: { &quot;0&quot;: &quot;idle&quot;, &quot;1&quot;: &quot;run&quot;, &quot;2&quot;: &quot;fault&quot; } } ] },
-    { &quot;addr&quot;: &quot;0xD085&quot;, &quot;name&quot;: &quot;LED_MODE&quot;, &quot;type&quot;: &quot;u8&quot;, &quot;access&quot;: &quot;rw&quot;,
-      &quot;enum&quot;: { &quot;0&quot;: &quot;off&quot;, &quot;1&quot;: &quot;on&quot;, &quot;2&quot;: &quot;blink&quot; } },
-    { &quot;addr&quot;: &quot;0xD086&quot;, &quot;name&quot;: &quot;MOTOR_SPEED&quot;, &quot;type&quot;: &quot;i16&quot;, &quot;access&quot;: &quot;rw&quot;, &quot;danger&quot;: true }
-  ] }&lt;/pre&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;type&lt;/b&gt;: &lt;code&gt;u8 i8 u16 i16 u32 i32 f32&lt;/code&gt;, or &lt;code&gt;bytes&lt;/code&gt; with &lt;code&gt;&quot;size&quot;&lt;/code&gt;. Little
-endian.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;scale&lt;/b&gt; / &lt;b&gt;offset&lt;/b&gt;: shown = raw × scale + offset (writes are converted back).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;format&lt;/b&gt;: &lt;code&gt;&quot;hex&quot;&lt;/code&gt; shows the value in hex.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;danger&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = confirm every write, and API clients need the ⚠ switch.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;plot&lt;/b&gt;: &lt;code&gt;false&lt;/code&gt; = a fixed value (an ID, a command): no Plot box, left out by Plot shown.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;usb&lt;/b&gt; (top level): the device&apos;s USB VID/PID, to mark and pick its port.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;login&lt;/b&gt; (top level, optional): the register the token box is written to after connecting, and its size in
-bytes (the token is cut or padded with zeros to it). Without it, no token is sent.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;access&lt;/b&gt;: &lt;code&gt;ro&lt;/code&gt;, &lt;code&gt;rw&lt;/code&gt;, or &lt;code&gt;wo&lt;/code&gt; (written only, never polled);
-&lt;b&gt;write&lt;/b&gt;: &lt;code&gt;action&lt;/code&gt; or &lt;code&gt;w1c&lt;/code&gt;; &lt;b&gt;persist&lt;/b&gt;: kept across a reset.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;min&lt;/b&gt; / &lt;b&gt;max&lt;/b&gt; / &lt;b&gt;default&lt;/b&gt; (shown units), &lt;b&gt;decimals&lt;/b&gt;; &lt;b&gt;special&lt;/b&gt;:
-&lt;code&gt;{ &quot;-1&quot;: &quot;not measured&quot; }&lt;/code&gt;, names for single values of a number.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;notes&lt;/b&gt; (a register, the map), &lt;b&gt;protocol&lt;/b&gt; (transport, baud, tcp_port, timeout_ms, auto_send),
-&lt;b&gt;groups&lt;/b&gt; (notes per group), and on a field &lt;b&gt;access&lt;/b&gt; and &lt;b&gt;desc&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;extends&lt;/b&gt;: &lt;code&gt;&quot;base.json&quot;&lt;/code&gt; makes the map an overlay that changes another one.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;streams&lt;/b&gt; (top level, optional): a device&apos;s fast streams, each its window, rate, switches and channels
-(the &lt;i&gt;Fast streams&lt;/i&gt; page).&lt;/li&gt;
-&lt;li&gt;Keys the Studio does not know are kept. &lt;code&gt;docs/evre-map-1.schema.json&lt;/code&gt; describes the format.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;Registers close together are read in one request (same 256-byte page, gaps up to 8 bytes).
-A block the device refuses is split; an address it refuses is dropped.&lt;/p&gt;
-</source>
-        <translation>
-&lt;h2&gt;خرائط الأجهزة (JSON)&lt;/h2&gt;
-&lt;p&gt;الخريطة تسرد مسجّلات الجهاز. &lt;b&gt;فتح…&lt;/b&gt; / &lt;b&gt;حفظ&lt;/b&gt; / &lt;b&gt;حفظ باسم…&lt;/b&gt; / &lt;b&gt;جديد&lt;/b&gt;؛ وتُصنع
-وتُغيَّر في لسان &lt;b&gt;محرر الخريطة&lt;/b&gt; (له صفحة مساعدة خاصة). الملف JSON عادي، والحفظ لا يغيّره إلا حيث
-حُرّر:&lt;/p&gt;
-%CODE%{ &quot;format&quot;: &quot;evre-map/1&quot;, &quot;device&quot;: &quot;My device&quot;, &quot;device_id&quot;: &quot;0x1001&quot;, &quot;slave&quot;: 1,
-  &quot;usb&quot;: { &quot;vid&quot;: &quot;0x1234&quot;, &quot;pid&quot;: &quot;0xABCD&quot; },
-  &quot;login&quot;: { &quot;addr&quot;: &quot;0xF000&quot;, &quot;size&quot;: 16 },
-  &quot;registers&quot;: [
-    { &quot;addr&quot;: &quot;0xD004&quot;, &quot;name&quot;: &quot;SUPPLY_V&quot;, &quot;type&quot;: &quot;f32&quot;, &quot;unit&quot;: &quot;V&quot;,
-      &quot;access&quot;: &quot;ro&quot;, &quot;group&quot;: &quot;Power&quot;, &quot;desc&quot;: &quot;supply voltage&quot; },
-    { &quot;addr&quot;: &quot;0xD010&quot;, &quot;name&quot;: &quot;STATE&quot;, &quot;type&quot;: &quot;u16&quot;, &quot;access&quot;: &quot;ro&quot;,
-      &quot;fields&quot;: [ { &quot;name&quot;: &quot;MODE&quot;, &quot;bits&quot;: &quot;1:0&quot;,
-                    &quot;values&quot;: { &quot;0&quot;: &quot;idle&quot;, &quot;1&quot;: &quot;run&quot;, &quot;2&quot;: &quot;fault&quot; } } ] },
-    { &quot;addr&quot;: &quot;0xD085&quot;, &quot;name&quot;: &quot;LED_MODE&quot;, &quot;type&quot;: &quot;u8&quot;, &quot;access&quot;: &quot;rw&quot;,
-      &quot;enum&quot;: { &quot;0&quot;: &quot;off&quot;, &quot;1&quot;: &quot;on&quot;, &quot;2&quot;: &quot;blink&quot; } },
-    { &quot;addr&quot;: &quot;0xD086&quot;, &quot;name&quot;: &quot;MOTOR_SPEED&quot;, &quot;type&quot;: &quot;i16&quot;, &quot;access&quot;: &quot;rw&quot;, &quot;danger&quot;: true }
-  ] }&lt;/pre&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;type&lt;/b&gt;: &lt;code&gt;u8 i8 u16 i16 u32 i32 f32&lt;/code&gt;، أو &lt;code&gt;bytes&lt;/code&gt; مع &lt;code&gt;&quot;size&quot;&lt;/code&gt;. ترتيب
-little endian.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;scale&lt;/b&gt; / &lt;b&gt;offset&lt;/b&gt;: المعروض = الخام × scale + offset (وتُحوَّل الكتابات بالعكس).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;format&lt;/b&gt;: &lt;code&gt;&quot;hex&quot;&lt;/code&gt; يعرض القيمة بالست عشري.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;danger&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = أكّد كل كتابة، وعملاء API يحتاجون مفتاح ⚠.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;plot&lt;/b&gt;: &lt;code&gt;false&lt;/code&gt; = قيمة ثابتة (معرّف، أمر): بلا مربع «رسم»، ويتجاوزه «رسم المعروض».&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;usb&lt;/b&gt; (في المستوى الأعلى): VID/PID الخاصان بـ USB للجهاز، لتعليم منفذه واختياره.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;login&lt;/b&gt; (في المستوى الأعلى، اختياري): المسجّل الذي يُكتب فيه مربع رمز الدخول بعد الاتصال، وحجمه
-بالبايت (يُقصّ الرمز أو يُكمَّل بالأصفار إليه). بدونه لا يُرسل رمز دخول.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;access&lt;/b&gt;: &lt;code&gt;ro&lt;/code&gt; أو &lt;code&gt;rw&lt;/code&gt; أو &lt;code&gt;wo&lt;/code&gt; (يُكتب فقط، لا يُستطلع أبدًا)؛
-&lt;b&gt;write&lt;/b&gt;: &lt;code&gt;action&lt;/code&gt; أو &lt;code&gt;w1c&lt;/code&gt;؛ &lt;b&gt;persist&lt;/b&gt;: يبقى بعد إعادة التشغيل.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;min&lt;/b&gt; / &lt;b&gt;max&lt;/b&gt; / &lt;b&gt;default&lt;/b&gt; (بالوحدات المعروضة)، و&lt;b&gt;decimals&lt;/b&gt;؛ &lt;b&gt;special&lt;/b&gt;:
-&lt;code&gt;{ &quot;-1&quot;: &quot;not measured&quot; }&lt;/code&gt;، أسماء لقيم مفردة من عدد.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;notes&lt;/b&gt; (لمسجّل، وللخريطة)، و&lt;b&gt;protocol&lt;/b&gt; (transport، baud، tcp_port، timeout_ms، auto_send)،
-و&lt;b&gt;groups&lt;/b&gt; (ملاحظات لكل مجموعة)، وعلى الحقل &lt;b&gt;access&lt;/b&gt; و&lt;b&gt;desc&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;extends&lt;/b&gt;: &lt;code&gt;&quot;base.json&quot;&lt;/code&gt; يجعل الخريطة طبقة تغيّر خريطة أخرى.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;streams&lt;/b&gt; (المستوى الأعلى، اختياري): التدفقات السريعة للجهاز، لكل منها نافذته ومعدّله ومفاتيحه
-وقنواته (صفحة &lt;i&gt;التدفقات السريعة&lt;/i&gt;).&lt;/li&gt;
-&lt;li&gt;المفاتيح التي لا يعرفها البرنامج تُحفظ. &lt;code&gt;docs/evre-map-1.schema.json&lt;/code&gt; يصف الصيغة.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;المسجّلات المتقاربة تُقرأ في طلب واحد (الصفحة نفسها من 256 بايت، فجوات حتى 8 بايت).
-الكتلة التي يرفضها الجهاز تُقسم؛ والعنوان الذي يرفضه يُسقط.&lt;/p&gt;
-</translation>
-    </message>
-    <message>
-        <source>
 &lt;h2&gt;Log &amp;amp; pop-ups&lt;/h2&gt;
 &lt;p&gt;The &lt;b&gt;Log&lt;/b&gt; tab lists what happened, with the time: connecting, connected, lost (and why), the
 device ID, a token refused, every &lt;b&gt;write&lt;/b&gt; (register, value, bytes, address) and its result: written,
@@ -3608,212 +3522,6 @@ ADC&lt;/i&gt;). والمسجّل فيها يُثبَّت عند آخر قيمة 
     </message>
     <message>
         <source>
-&lt;h2&gt;Polling &amp;amp; speed&lt;/h2&gt;
-&lt;p&gt;A &lt;b&gt;poll&lt;/b&gt; reads every register of the map once. The registers are not asked one by one: they are
-merged into a few &lt;b&gt;block reads&lt;/b&gt;, and the sidebar says how many: &lt;i&gt;15 registers in 3 reads&lt;/i&gt;.&lt;/p&gt;
-&lt;h3&gt;How the reads are made&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;Registers in the same &lt;b&gt;256-byte page&lt;/b&gt; (the same high byte of the address: 0xA0.., 0xD0..) with
-gaps of &lt;b&gt;8 bytes or less&lt;/b&gt; between them become &lt;b&gt;one read&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;A read never crosses a page: devices often keep separate banks there, and some refuse a read across them.&lt;/li&gt;
-&lt;li&gt;If the device still refuses a block, it is split into single registers; an address it does not have is
-dropped (&lt;i&gt;not available&lt;/i&gt;) and not asked again.&lt;/li&gt;
-&lt;li&gt;Byte arrays larger than 32 bytes (a message buffer) are not polled: right-click → &lt;b&gt;Read now&lt;/b&gt;.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;The number of reads comes from the map&apos;s layout, not from a setting. Registers in the same 256-byte page
-with gaps of at most 8 bytes are read together, so a map whose registers sit in three separate address ranges
-needs three reads per poll. The example map (&lt;code&gt;maps/example_device.json&lt;/code&gt;) is one:
-&lt;code&gt;0xA000–0xA006&lt;/code&gt; (protocol: DEVICE_ID, STATUS, CONFIG…), &lt;code&gt;0xD000–0xD015&lt;/code&gt; (UPTIME … PRESSURE)
-and &lt;code&gt;0xD080–0xD087&lt;/code&gt; (SETPOINT … MOTOR_SPEED); the last two share a page, but more than 8 bytes lie
-between them.&lt;/p&gt;
-&lt;h3&gt;What sets the rate&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Interval&lt;/b&gt;: the poll you ask for (10 ms = 100 polls/s, 1 ms = 1000/s, &lt;b&gt;max&lt;/b&gt; = back to back).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Latency&lt;/b&gt; (status bar): how long one answer takes: well under 1 ms on USB or this PC, 1–5 ms over Wi-Fi.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;In flight&lt;/b&gt;: how many requests may wait for their answers at once. A poll is one request per read, so
-polls can overlap only when In flight covers several of them: &lt;i&gt;polls at once = In flight ÷ reads&lt;/i&gt;.
-With 3 reads and In flight 4, one poll at a time: the rate is 1 ÷ latency (1000/s at 1 ms, 200/s at 5 ms).
-In flight 12 lets 4 polls overlap: up to 4× that.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;When the polls are slower than asked, the status bar says why, in amber (hover it for the whole text):&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;i&gt;Slower than asked: a poll is 36 reads, sent 1 at a time…&lt;/i&gt; or &lt;i&gt;…In flight 4 runs 1 poll at once…&lt;/i&gt;:
-raise &lt;b&gt;In flight&lt;/b&gt; to the number it suggests.&lt;/li&gt;
-&lt;li&gt;&lt;i&gt;Slower than asked: … ms per answer is the link&apos;s limit&lt;/i&gt;: In flight is already high enough; the link or the
-device is the limit (a longer interval, or fewer registers in the map).&lt;/li&gt;
-&lt;li&gt;&lt;i&gt;… on the serial link …&lt;/i&gt;: a serial link answers one request at a time; a longer interval, fewer registers, or
-a faster baud rate on a UART (USB CDC ignores the baud rate).&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;Measured: 4000 polls/s to a fast test device on this PC. Over a link with several ms per answer the rate
-follows the rule above, polls at once ÷ latency: one poll at a time at 5 ms per answer is about 200 polls/s.
-A &lt;b&gt;serial&lt;/b&gt; port (a UART) takes one request at a time: keep In flight at &lt;b&gt;1&lt;/b&gt; there. In flight is kept
-separately for TCP and serial.&lt;/p&gt;
-&lt;p&gt;Polls run on their own thread: the window, the chart and the table never slow them, and the CSV and the
-chart get every poll.&lt;/p&gt;
-&lt;h3&gt;Auto send&lt;/h3&gt;
-&lt;p&gt;A device whose STATUS has &lt;b&gt;CAP_AUTO_SEND&lt;/b&gt; can send its read-only block (0xD000 on) by itself, with no
-request and no answer time. Tick &lt;b&gt;Auto send&lt;/b&gt; in the polling card and pick a rate: the 16 the device makes
-exactly, 8000 Hz ÷ (prescaler + 1), from 4000 Hz down to 40 Hz (the prescaler is the device timer&apos;s reload, never 0;
-default 100 Hz; the rate is remembered, the tick is not: it changes the device). Not offered, the greyed list says why
-(&lt;i&gt;not connected&lt;/i&gt;, &lt;i&gt;not offered&lt;/i&gt;, &lt;i&gt;not on a bus&lt;/i&gt;). No frame within 2 s (a gateway that does not pass
-them on): it is switched off again, the Log says so, and the registers are polled.&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;The Studio writes CONFIG: AUTO_SEND (bit 3) and the prescaler, MSG_ENABLE kept, SYS_RESET and DFU 0.&lt;/li&gt;
-&lt;li&gt;Each frame fills the table and is one chart point and &lt;b&gt;one CSV row&lt;/b&gt;; the polls read only the rest.
-The sidebar shows both, frames and polls a second: &lt;i&gt;Auto send 99.8/s · 10.0 polls/s&lt;/i&gt;.&lt;/li&gt;
-&lt;li&gt;CONFIG is read every 100 ms meanwhile, even with Poll off, so the device&apos;s host watchdog stays fed. If the
-device clears it by itself (a reset), the Log says so once and the box unticks.&lt;/li&gt;
-&lt;li&gt;On a &lt;b&gt;UART&lt;/b&gt; (&lt;b&gt;Link&lt;/b&gt; in the Connection card) the frames may take at most 70% of the baud rate: a faster rate
-is lowered, and the Log says so. &lt;b&gt;USB CDC&lt;/b&gt; ignores the baud rate: the rate asked for is kept, as on TCP.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Disconnect&lt;/b&gt; (and closing the Studio) switches it off on the device first. After a lost link it is switched
-on again by itself.&lt;/li&gt;
-&lt;li&gt;One device only: on a bus the box is disabled (devices sending by themselves would collide), and a broadcast
-that switches AUTO_SEND on is refused.&lt;/li&gt;
-&lt;li&gt;A device on a main loop makes fewer rates than a timer: on a 1 ms tick at most 1000 frames a second, others only as
-1000 ÷ n. Its map can say so (&lt;code&gt;&quot;auto_send&quot;: { &quot;max_hz&quot;: 1000, &quot;tick_hz&quot;: 1000 }&lt;/code&gt; in its &lt;code&gt;protocol&lt;/code&gt;,
-or the Map settings&apos; Protocol page): the list then offers only the rates it makes (1000, 500, 250, 200, 100, 50, 40 Hz).
-A saved rate it does not make shows as the nearest below it; the saved one comes back with a map that allows it.&lt;/li&gt;
-&lt;li&gt;The two lines under the rate say what differs: fewer frames than asked for 2 s (&lt;i&gt;only 727/s of 1000 Hz …&lt;/i&gt;,
-in amber: the device&apos;s limit, the link or this PC&apos;s load; hover it for the numbers), a lower rate a UART set
-(&lt;i&gt;250 Hz: the UART at 115200 baud caps the 1000 Hz asked&lt;/i&gt;), or the saved rate the map moved
-(&lt;i&gt;1000 Hz: the saved 4000 Hz is over the map&apos;s top rate&lt;/i&gt;).&lt;/li&gt;
-&lt;/ul&gt;
-</source>
-        <translation>
-&lt;h2&gt;الاستطلاع والسرعة&lt;/h2&gt;
-&lt;p&gt;&lt;b&gt;الاستطلاع&lt;/b&gt; يقرأ كل مسجّل في الخريطة مرة واحدة. لا تُسأل المسجّلات واحدًا واحدًا: تُدمج في
-بضع &lt;b&gt;قراءات كتل&lt;/b&gt;، ويقول الشريط الجانبي كم عددها: &lt;i&gt;15 مسجّلًا في 3 قراءات&lt;/i&gt;.&lt;/p&gt;
-&lt;h3&gt;كيف تُصنع القراءات&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;المسجّلات في &lt;b&gt;الصفحة نفسها من 256 بايت&lt;/b&gt; (البايت الأعلى نفسه من العنوان: 0xA0..، 0xD0..) بفجوات
-&lt;b&gt;8 بايت أو أقل&lt;/b&gt; بينها تصير &lt;b&gt;قراءة واحدة&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;القراءة لا تعبر صفحة أبدًا: كثيرًا ما تحفظ الأجهزة بنوكًا منفصلة هناك، وبعضها يرفض قراءة عبرها.&lt;/li&gt;
-&lt;li&gt;إن ظل الجهاز يرفض كتلة، تُقسم إلى مسجّلات مفردة؛ والعنوان الذي لا يملكه
-يُسقط (&lt;i&gt;غير متاح&lt;/i&gt;) ولا يُسأل من جديد.&lt;/li&gt;
-&lt;li&gt;مصفوفات البايتات الأكبر من 32 بايتًا (مخزن رسائل) لا تُستطلع: النقر بالزر الأيمن ← &lt;b&gt;قراءة الآن&lt;/b&gt;.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;عدد القراءات يأتي من ترتيب الخريطة، لا من إعداد. المسجّلات في الصفحة نفسها من 256 بايت
-بفجوات 8 بايت على الأكثر تُقرأ معًا، فالخريطة التي تقع مسجّلاتها في ثلاثة نطاقات عناوين منفصلة
-تحتاج ثلاث قراءات لكل استطلاع. خريطة المثال (&lt;code&gt;maps/example_device.json&lt;/code&gt;) واحدة منها:
-&lt;code&gt;0xA000–0xA006&lt;/code&gt; (البروتوكول: DEVICE_ID، STATUS، CONFIG…)، و&lt;code&gt;0xD000–0xD015&lt;/code&gt; (UPTIME … PRESSURE)
-و&lt;code&gt;0xD080–0xD087&lt;/code&gt; (SETPOINT … MOTOR_SPEED)؛ الأخيران يتشاركان صفحة، لكن بينهما أكثر من 8
-بايت.&lt;/p&gt;
-&lt;h3&gt;ما الذي يحدد المعدّل&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;الفاصل&lt;/b&gt;: الاستطلاع الذي تطلبه (⁦10 ms⁩ = 100 استطلاع/ث، ⁦1 ms⁩ = 1000/ث، &lt;b&gt;أقصى&lt;/b&gt; = بلا فاصل).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;زمن الاستجابة&lt;/b&gt; (شريط الحالة): كم يستغرق الجواب الواحد: أقل بكثير من ⁦1 ms⁩ عبر USB أو على هذا الحاسوب، و1–⁦5 ms⁩ عبر Wi-Fi.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;قيد الإرسال&lt;/b&gt;: كم طلبًا يجوز أن ينتظر أجوبته معًا. الاستطلاع طلب واحد لكل قراءة، فلا
-تتداخل الاستطلاعات إلا حين يغطي «قيد الإرسال» عدة منها: &lt;i&gt;الاستطلاعات معًا = قيد الإرسال ÷ القراءات&lt;/i&gt;.
-مع 3 قراءات و«قيد الإرسال» 4، استطلاع واحد في كل مرة: المعدّل 1 ÷ زمن الاستجابة (1000/ث عند ⁦1 ms⁩، و200/ث عند ⁦5 ms⁩).
-«قيد الإرسال» 12 يتيح تداخل 4 استطلاعات: حتى 4× ذلك.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;حين تكون الاستطلاعات أبطأ مما طُلب، يقول شريط الحالة لماذا، بالكهرماني (مرّر الفأرة فوقه للنص كله):&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;i&gt;أبطأ مما طُلب: الاستطلاع 36 قراءة، تُرسل 1 في كل مرة…&lt;/i&gt; أو &lt;i&gt;…«قيد الإرسال» 4 يشغّل استطلاعًا واحدًا معًا…&lt;/i&gt;:
-ارفع &lt;b&gt;قيد الإرسال&lt;/b&gt; إلى العدد الذي يقترحه.&lt;/li&gt;
-&lt;li&gt;&lt;i&gt;أبطأ مما طُلب: … ms لكل جواب هو حد الوصلة&lt;/i&gt;: «قيد الإرسال» عالٍ بما يكفي؛ الوصلة أو
-الجهاز هو الحد (فاصل أطول، أو مسجّلات أقل في الخريطة).&lt;/li&gt;
-&lt;li&gt;&lt;i&gt;… على الوصلة التسلسلية …&lt;/i&gt;: الوصلة التسلسلية تجيب طلبًا واحدًا في كل مرة؛ فاصل أطول، أو مسجّلات أقل، أو
-معدّل بود أسرع على UART (‏USB CDC يتجاهل معدّل البود).&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;المقيس: 4000 استطلاع/ث إلى جهاز اختبار سريع على هذا الحاسوب. عبر وصلة بعدة ms لكل جواب يتبع المعدّل
-القاعدة أعلاه، الاستطلاعات معًا ÷ زمن الاستجابة: استطلاع واحد في كل مرة عند ⁦5 ms⁩ لكل جواب نحو 200 استطلاع/ث.
-المنفذ &lt;b&gt;التسلسلي&lt;/b&gt; (UART) يأخذ طلبًا واحدًا في كل مرة: أبقِ «قيد الإرسال» على &lt;b&gt;1&lt;/b&gt; هناك. و«قيد الإرسال» يُحفظ
-منفصلًا لـ TCP وللتسلسلي.&lt;/p&gt;
-&lt;p&gt;تعمل الاستطلاعات على خيطها الخاص: النافذة والمخطط والجدول لا تبطئها أبدًا، ويحصل CSV و
-المخطط على كل استطلاع.&lt;/p&gt;
-&lt;h3&gt;الإرسال التلقائي&lt;/h3&gt;
-&lt;p&gt;الجهاز الذي يحمل STATUS فيه &lt;b&gt;CAP_AUTO_SEND&lt;/b&gt; يستطيع إرسال كتلته للقراءة فقط (من 0xD000) من تلقاء نفسه، بلا
-طلب ولا زمن جواب. فعّل &lt;b&gt;الإرسال التلقائي&lt;/b&gt; في بطاقة الاستطلاع واختر معدّلًا: الـ16 التي يصنعها الجهاز
-تمامًا، ⁦8000 Hz⁩ ÷ (المقسّم + 1)، من ⁦4000 Hz⁩ نزولًا إلى ⁦40 Hz⁩ (المقسّم هو قيمة إعادة تحميل مؤقت الجهاز، وليس 0 أبدًا؛
-الافتراضي ⁦100 Hz⁩؛ يُتذكَّر المعدّل، لا التفعيل: إنه يغيّر الجهاز). حين لا يُعرض، تقول القائمة الرمادية لماذا
-(&lt;i&gt;غير متصل&lt;/i&gt;، &lt;i&gt;غير معروض&lt;/i&gt;، &lt;i&gt;ليس على ناقل&lt;/i&gt;). لا إطار خلال ⁦2 s⁩ (بوابة لا تمرّرها):
-يُعطَّل من جديد، ويقول السجل ذلك، وتُستطلع المسجّلات.&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;يكتب البرنامج CONFIG: ‏AUTO_SEND (البت 3) والمقسّم، مع إبقاء MSG_ENABLE، وSYS_RESET وDFU على 0.&lt;/li&gt;
-&lt;li&gt;كل إطار يملأ الجدول وهو نقطة على المخطط و&lt;b&gt;صف CSV واحد&lt;/b&gt;؛ والاستطلاعات تقرأ الباقي فقط.
-يعرض الشريط الجانبي كليهما، الإطارات والاستطلاعات في الثانية: &lt;i&gt;الإرسال التلقائي 99.8/s · 10.0 استطلاع/ث&lt;/i&gt;.&lt;/li&gt;
-&lt;li&gt;يُقرأ CONFIG كل ⁦100 ms⁩ في الأثناء، حتى مع تعطيل الاستطلاع، فيبقى مراقب المضيف في الجهاز مُغذّى. إن
-مسحه الجهاز من تلقاء نفسه (إعادة تشغيل)، يقول السجل ذلك مرة ويُلغى تفعيل المربع.&lt;/li&gt;
-&lt;li&gt;على &lt;b&gt;UART&lt;/b&gt; (&lt;b&gt;الوصلة&lt;/b&gt; في بطاقة الاتصال) لا يجوز أن تأخذ الإطارات أكثر من 70% من معدّل البود: يُخفَّض
-المعدّل الأسرع، ويقول السجل ذلك. و&lt;b&gt;USB CDC&lt;/b&gt; يتجاهل معدّل البود: يبقى المعدّل المطلوب، كما على TCP.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;قطع الاتصال&lt;/b&gt; (وإغلاق البرنامج) يعطّله على الجهاز أولًا. وبعد فقد الوصلة يُفعَّل
-من جديد تلقائيًا.&lt;/li&gt;
-&lt;li&gt;جهاز واحد فقط: على الناقل يُعطَّل المربع (الأجهزة التي ترسل من تلقاء نفسها ستتصادم)، ويُرفض البث
-الذي يفعّل AUTO_SEND.&lt;/li&gt;
-&lt;li&gt;الجهاز الذي يعمل بحلقة رئيسية يصنع معدّلات أقل من المؤقت: على نبضة ⁦1 ms⁩ ألف إطار في الثانية على الأكثر، وغيرها
-فقط بصيغة 1000 ÷ n. وتستطيع خريطته أن تقول ذلك (&lt;code&gt;&quot;auto_send&quot;: { &quot;max_hz&quot;: 1000, &quot;tick_hz&quot;: 1000 }&lt;/code&gt; في
-&lt;code&gt;protocol&lt;/code&gt; الخاص بها، أو صفحة البروتوكول في إعدادات الخريطة): فلا تعرض القائمة حينها إلا المعدّلات التي يصنعها
-(1000، 500، 250، 200، 100، 50، ⁦40 Hz⁩). والمعدّل المحفوظ الذي لا يصنعه يظهر بأقرب معدّل أدنى منه؛ ويعود المحفوظ مع
-خريطة تسمح به.&lt;/li&gt;
-&lt;li&gt;يقول السطران تحت المعدّل ما يختلف: إطارات أقل من المطلوب لمدة ⁦2 s⁩ (&lt;i&gt;⁦727/s⁩ فقط من ⁦1000 Hz⁩ …&lt;/i&gt;، بالكهرماني: حدّ الجهاز أو الوصلة أو حِمل هذا الحاسوب؛ مرّر الفأرة فوقه للأرقام)، أو
-معدّلًا أدنى ضبطه UART (&lt;i&gt;⁦250 Hz⁩: الـUART على ⁦115200⁩ بود يحدّ ⁦1000 Hz⁩ المطلوبة&lt;/i&gt;)، أو المعدّل المحفوظ الذي نقلته
-الخريطة (&lt;i&gt;⁦1000 Hz⁩: المحفوظ ⁦4000 Hz⁩ فوق أعلى معدّل في الخريطة&lt;/i&gt;).&lt;/li&gt;
-&lt;/ul&gt;
-</translation>
-    </message>
-    <message>
-        <source>
-&lt;h2&gt;Map editor&lt;/h2&gt;
-&lt;p&gt;Make a map from nothing, or change one. Every change is an undo step: &lt;b&gt;Undo&lt;/b&gt; (Ctrl+Z), &lt;b&gt;Redo&lt;/b&gt;
-(Ctrl+Y).&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;The table&lt;/b&gt;: one row per register, edited in place (double-click or type). With several rows selected, a
-cell set in one of them is set in all (a bulk edit). The red or amber dot: what the checks found.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;+ Register&lt;/b&gt;, &lt;b&gt;Duplicate&lt;/b&gt; (Ctrl+D), &lt;b&gt;Delete&lt;/b&gt; (Del); Ctrl+C / Ctrl+V copy and paste registers as
-JSON, also between maps.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;The form&lt;/b&gt; at the right: &lt;i&gt;General&lt;/i&gt; (type, access, write behaviour, group, persist, danger, plot,
-scale, decimals, min, max, default), &lt;i&gt;Values&lt;/i&gt; (value names, special values; &lt;i&gt;Paste lines&lt;/i&gt; takes &quot;0 off&quot;),
-&lt;i&gt;Bit fields&lt;/i&gt; (drag across bits to make a field, click one to edit it), &lt;i&gt;Notes&lt;/i&gt;. The card over them shows
-the name, address, type, access and the LIVE value read the way it is being defined (the dot: green with a value,
-amber past a limit, grey without one; hover it for a long value in full).
-A click below the rows, or &lt;b&gt;Esc&lt;/b&gt;, selects none (the same in the checks, the fields and the value names; a click
-on the bit strip&apos;s empty room picks no field); with no register selected, a note in the middle says so. A page the register cannot have (&lt;i&gt;Bit fields&lt;/i&gt; of
-a bytes or f32 register, &lt;i&gt;Values&lt;/i&gt; with several selected) has a warning sign on its tab: hover it, or open the
-page, for why.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Checks&lt;/b&gt; under the table: names used twice, registers sharing bytes, fields past the bits, min above
-max… Click one to go there.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Map settings…&lt;/b&gt;: device, IDs, slave, USB, login, protocol, notes on the map and its groups, and the fast streams (the &lt;i&gt;Streams&lt;/i&gt; page).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Export&lt;/b&gt;: a Markdown specification, a C header, a Python module or CSV, for whoever implements or uses
-the device, and the &lt;i&gt;device table&lt;/i&gt; for firmware on the EVRe library (the images, their addresses checked, a
-bind function; the library needs every read-only register below the writable ones). &lt;b&gt;Import CSV…&lt;/b&gt; reads a
-sheet back.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;On the Registers tab, &lt;b&gt;+ Register&lt;/b&gt; and &lt;i&gt;Edit definition…&lt;/i&gt; come here. The live values stay while a
-register is edited, as long as it is read the same way.&lt;/p&gt;
-</source>
-        <translation>
-&lt;h2&gt;محرر الخريطة&lt;/h2&gt;
-&lt;p&gt;اصنع خريطة من لا شيء، أو غيّر واحدة. كل تغيير خطوة تراجع: &lt;b&gt;تراجع&lt;/b&gt; (Ctrl+Z)، &lt;b&gt;إعادة&lt;/b&gt;
-(Ctrl+Y).&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;الجدول&lt;/b&gt;: صف لكل مسجّل، يُحرّر في مكانه (نقر مزدوج أو كتابة). مع تحديد عدة صفوف، الخلية
-التي تُضبط في أحدها تُضبط فيها كلها (تحرير جماعي). النقطة الحمراء أو الكهرمانية: ما وجدته الفحوص.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;+ مسجّل&lt;/b&gt;، &lt;b&gt;تكرار&lt;/b&gt; (Ctrl+D)، &lt;b&gt;حذف&lt;/b&gt; (Del)؛ وCtrl+C / Ctrl+V تنسخان المسجّلات وتلصقانها بصيغة
-JSON، وبين الخرائط أيضًا.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;النموذج&lt;/b&gt; على الجانب: &lt;i&gt;عام&lt;/i&gt; (النوع، الوصول، سلوك الكتابة، المجموعة، persist، danger، plot،
-المعامل، المنازل العشرية، الأدنى، الأعلى، الافتراضي)، &lt;i&gt;القيم&lt;/i&gt; (أسماء القيم، القيم الخاصة؛ و&lt;i&gt;لصق أسطر&lt;/i&gt; يأخذ &quot;0 off&quot;)،
-&lt;i&gt;حقول البتات&lt;/i&gt; (اسحب عبر البتات لتصنع حقلًا، وانقر على واحد لتحرّره)، &lt;i&gt;ملاحظات&lt;/i&gt;. البطاقة فوقها تعرض
-الاسم، والعنوان، والنوع، والوصول، والقيمة الحيّة مقروءة بالطريقة التي يُعرَّف بها (النقطة: خضراء مع قيمة،
-كهرمانية بعد حدّ، رمادية بلا قيمة؛ مرّر الفأرة فوقها لقيمة طويلة كاملة).
-النقر تحت الصفوف، أو &lt;b&gt;Esc&lt;/b&gt;، لا يحدّد شيئًا (وكذلك في الفحوص والحقول وأسماء القيم؛ والنقر على موضع
-فارغ في شريط البتات لا يختار حقلًا)؛ وبلا مسجّل محدّد، تقول ملاحظة في الوسط ذلك. والصفحة التي لا يمكن أن تكون للمسجّل (&lt;i&gt;حقول البتات&lt;/i&gt; لمسجّل
-bytes أو f32، و&lt;i&gt;القيم&lt;/i&gt; مع تحديد عدة) عليها علامة تحذير في لسانها: مرّر الفأرة فوقها، أو افتح
-الصفحة، لتعرف لماذا.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;الفحوص&lt;/b&gt; تحت الجدول: أسماء مستخدمة مرتين، مسجّلات تتشارك بايتات، حقول تتجاوز البتات، أدنى فوق
-أعلى… انقر على واحد لتذهب إليه.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;إعدادات الخريطة…&lt;/b&gt;: الجهاز، والمعرّفات، والتابع، وUSB، والدخول، والبروتوكول، وملاحظات على الخريطة ومجموعاتها، والتدفقات السريعة (صفحة &lt;i&gt;التدفقات&lt;/i&gt;).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;تصدير&lt;/b&gt;: مواصفة Markdown، أو ترويسة C، أو وحدة Python أو CSV، لمن ينفّذ الجهاز أو يستخدمه،
-و&lt;i&gt;جدول الجهاز&lt;/i&gt; لبرمجيات ثابتة على مكتبة EVRe (الصور، بعناوين مفحوصة، ودالة
-ربط؛ والمكتبة تحتاج كل مسجّل للقراءة فقط تحت القابلة للكتابة). &lt;b&gt;استيراد CSV…&lt;/b&gt; يقرأ
-جدولًا عائدًا.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;في لسان المسجّلات، &lt;b&gt;+ مسجّل&lt;/b&gt; و&lt;i&gt;تحرير التعريف…&lt;/i&gt; يأتيان إلى هنا. وتبقى القيم الحية بينما
-يُحرَّر مسجّل، ما دام يُقرأ بالطريقة نفسها.&lt;/p&gt;
-</translation>
-    </message>
-    <message>
-        <source>
 &lt;h2&gt;Dump&lt;/h2&gt;
 &lt;p&gt;The &lt;b&gt;Dump&lt;/b&gt; tab shows the device&apos;s bytes as the reads bring them: one &lt;b&gt;card&lt;/b&gt; per block the polling reads,
 in address order. Each card has the request the Studio sent (&lt;i&gt;→ REQUEST  READ 22 bytes @ 0xD000&lt;/i&gt;) and the reply
@@ -3900,245 +3608,6 @@ kept).&lt;/li&gt;
 أو التدفق المتوقف بالكهرماني؛ و&lt;b&gt;تثبيت&lt;/b&gt; يُبقي الكتلة المعروضة. الفأرة على قناة تضيئها في كل صف.
 والنسخ يعطي الكتلة ست عشريًا أو مصفوفة C، أو السجلات بصيغة CSV.&lt;/li&gt;
 &lt;li&gt;لا يحتفظ اللسان بشيء ما دام لسان آخر معروضًا: تأتي بطاقاته من جديد مع الردود التالية (وتبقى آخر كتابة).&lt;/li&gt;
-&lt;/ul&gt;
-</translation>
-    </message>
-    <message>
-        <source>
-&lt;h2&gt;Connecting&lt;/h2&gt;
-&lt;h3&gt;TCP&lt;/h3&gt;
-&lt;p&gt;Host and port of any EVRe-over-TCP server: a device with a network port, a TCP gateway to a device,
-or another EVRe Studio&apos;s API (port 1219).
-A device that asks for a &lt;b&gt;token&lt;/b&gt; gets it from the token box: after connecting, the Studio writes it to
-the &lt;b&gt;login register&lt;/b&gt; the map declares (&lt;code&gt;&quot;login&quot;&lt;/code&gt;, see &lt;i&gt;Device maps&lt;/i&gt;). It is not stored.
-With no login register in the map the token is not sent, and the Log says so.&lt;/p&gt;
-&lt;h3&gt;Serial / USB&lt;/h3&gt;
-&lt;p&gt;Ports are listed as &lt;i&gt;COM10 · its description · 0483:5740&lt;/i&gt;: the name, the driver&apos;s description and the USB
-IDs. A long name is cut with an ellipsis: hover it, or open the list, for the whole. A map that names its device&apos;s USB
-ID (&lt;code&gt;&quot;usb&quot;&lt;/code&gt;) marks that port with the device&apos;s name, and picks it by itself when no port was chosen before.
-A port can be open in &lt;b&gt;one program&lt;/b&gt; only: close other tools first (&lt;i&gt;COM10 is busy or not allowed&lt;/i&gt; otherwise).&lt;/p&gt;
-&lt;p&gt;When a link fails or is lost, the pill says what happened in plain words (&lt;i&gt;COM10 is gone: unplugged or
-reset?&lt;/i&gt;, &lt;i&gt;COM10 not found&lt;/i&gt;); hover it for the system&apos;s own text, which the Log has too. The line under it keeps
-the device&apos;s ID as &lt;i&gt;last seen: Device ID …&lt;/i&gt; while the link is down, until the next connect reads it again.
-Connected, the pill names the link: &lt;i&gt;COM13 @ 115200&lt;/i&gt; on a UART, &lt;i&gt;COM13 · USB CDC&lt;/i&gt; on USB CDC, where the
-baud rate means nothing (the Log keeps the number).&lt;/p&gt;
-&lt;h3&gt;Listen&lt;/h3&gt;
-&lt;p&gt;&lt;b&gt;Listen&lt;/b&gt; shows what &lt;b&gt;another program&lt;/b&gt; says to a USB device, on a port that program holds. The Studio reads
-the USB traffic under the port with the system&apos;s capture, and &lt;b&gt;sends nothing&lt;/b&gt;. USB devices only: USB CDC boards and
-USB-UART bridges; not a motherboard&apos;s COM port, RS-485 without a USB bridge, Bluetooth or a virtual port. It sees
-everything on that USB device.&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;The port box is the one of Serial / USB; the line under it says what can be heard, or why not.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Windows&lt;/b&gt;: &lt;b&gt;USBPcap&lt;/b&gt;, a capture driver. &lt;b&gt;Get USBPcap…&lt;/b&gt; opens its page; install it once as administrator,
-then unplug and plug the device again: it joins a device when that is plugged in. If the line then reads &lt;i&gt;USBPcap is
-not on this device yet&lt;/i&gt;, restart the PC. USBPcap lets only an administrator capture, so each time you press
-&lt;b&gt;Listen&lt;/b&gt; Windows asks for your permission; the pill reads &lt;i&gt;Asking Windows for permission…&lt;/i&gt; for as long as you
-take, and if you do not see the prompt, it may be waiting on the taskbar. Because a prompt must never come up with nobody
-there, &lt;b&gt;Reconnect by itself&lt;/b&gt; does not start a capture: a lost one waits for you to press &lt;b&gt;Listen&lt;/b&gt; again. Started
-with &lt;b&gt;Run as administrator&lt;/b&gt; the Studio needs no prompt, and Reconnect by itself works. To find the endpoints, the
-device&apos;s USB descriptor is read when the line looks at a port and once when &lt;b&gt;Listen&lt;/b&gt; starts; while a capture runs nothing
-reaches the device. The Studio captures that
-one device, never a whole bus, and one capture can hold a bus at a time, so stop Wireshark there first. &lt;b&gt;Stop&lt;/b&gt;, closing
-the Studio or a crash end the capture; Task Manager&apos;s Details tab should show no &lt;code&gt;USBPcapCMD.exe&lt;/code&gt; after it.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Linux&lt;/b&gt;: &lt;b&gt;usbmon&lt;/b&gt;, in the kernel. &lt;b&gt;Copy the commands&lt;/b&gt; gives &lt;code&gt;sudo modprobe usbmon&lt;/code&gt;,
-&lt;code&gt;sudo chgrp &quot;$(id -gn)&quot; /dev/usbmon2&lt;/code&gt; and &lt;code&gt;sudo chmod g+r /dev/usbmon2&lt;/code&gt;, for the port&apos;s own bus, good
-until the PC restarts. What lasts takes three steps. The
-module at every start: &lt;code&gt;usbmon&lt;/code&gt; in &lt;code&gt;/etc/modules-load.d/usbmon.conf&lt;/code&gt;. The udev rule:
-&lt;code&gt;SUBSYSTEM==&quot;usbmon&quot;, GROUP=&quot;dialout&quot;, MODE=&quot;0640&quot;&lt;/code&gt; in &lt;code&gt;/etc/udev/rules.d/60-usbmon.rules&lt;/code&gt;, then
-&lt;code&gt;sudo udevadm control --reload&lt;/code&gt; and &lt;code&gt;sudo udevadm trigger&lt;/code&gt;. You in the group:
-&lt;code&gt;sudo usermod -aG dialout $USER&lt;/code&gt;, then log in again. Whoever can read &lt;code&gt;/dev/usbmon2&lt;/code&gt; reads all the
-traffic of bus 2, a keyboard&apos;s too, so think before giving a shared PC this rule.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Listen&lt;/b&gt; starts it, &lt;b&gt;Stop&lt;/b&gt; ends it. The pill reads &lt;i&gt;Listening · COM13 · USB CDC&lt;/i&gt; on blue; its tooltip
-says what is heard, and what a capture may have lost.&lt;/li&gt;
-&lt;li&gt;The table, the chart, the CSV and the Dump fill from the answers to the other program&apos;s reads, one chart point and one
-CSV row per round of its reads, for the registers read in that round alone: one it no longer reads gets no more points, and
-its CSV cells stay empty. A register it never reads stays &lt;i&gt;—&lt;/i&gt;. A heard write shows in the Dump&apos;s write card and
-the Monitor; the table changes at the next heard read.&lt;/li&gt;
-&lt;li&gt;Whatever would send is disabled, each control saying why: Poll, Allow writes, Quick write, the Monitor&apos;s request row,
-Auto send, a stream&apos;s Start; a running API is stopped. Record CSV, the chart and Reconnect by itself work.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;Options&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Baud&lt;/b&gt; (serial): pick a rate or type any, 300 to 20000000; only digits can be typed, and an empty box does not
-connect. A UART must match the device; USB CDC ignores it. While the Link row means USB CDC the number is muted and
-&lt;i&gt;USB CDC: the baud rate is not used&lt;/i&gt; stands right under the box; the box stays editable, for a UART.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Link&lt;/b&gt; (serial): &lt;b&gt;Auto&lt;/b&gt; tells a USB CDC port (a board&apos;s own USB: full speed, the baud rate ignored) from a
-UART or a USB-to-UART bridge (FTDI, CP210x, CH340, PL2303, a debug probe&apos;s port such as ST-Link&apos;s or J-Link&apos;s: the baud
-rate is the real speed) by the port&apos;s USB IDs, and
-shows what it found (&lt;i&gt;Auto: USB CDC&lt;/i&gt;). Choose &lt;b&gt;USB CDC&lt;/b&gt; or &lt;b&gt;UART&lt;/b&gt; when it guesses wrong. On a UART,
-Auto send is kept under the baud rate.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Slave&lt;/b&gt;: the EVRe address (1 for most devices). 0 is the broadcast address, which no device answers.
-On a bus each device has its own (below).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Timeout&lt;/b&gt;: how long an answer may take. Slow radio links need more.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Interval&lt;/b&gt; (Polling): time between polls, down to 0.05 ms; &lt;b&gt;max&lt;/b&gt; (0) polls back to back.
-Type it, or use the arrows / wheel: they step by a tenth (10 → 9, 1 → 0.9 → … 0.1 → 0.09).
-0.25 ms is 4000 polls/s: the device and the link must keep up, the poll rate below says what they do,
-and &lt;i&gt;why&lt;/i&gt; when it is slower than asked (in amber).
-Polls run on their own thread: the window drawing never slows them, and CSV gets every one.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Show values&lt;/b&gt; (Polling): how often the numbers on screen change, in the table and in the chart&apos;s
-legend: 2, 5, &lt;b&gt;10&lt;/b&gt; (default) or 30 per second, or every frame. A number that changes at every frame
-cannot be read. The polls, the CSV file and the chart&apos;s lines are not slowed by it.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;In flight&lt;/b&gt;: requests sent before their answers come. &lt;b&gt;1&lt;/b&gt; for a device on a UART;
-&lt;b&gt;4&lt;/b&gt; (default for TCP) pipelines them, so a poll of several blocks costs one round trip
-instead of one per block. Kept separately for TCP and serial.
-A poll is one read per block, so polls &lt;b&gt;overlap&lt;/b&gt; only with In flight ≥ 2 × blocks: with 3 blocks
-and In flight 4 there is one poll at a time and the rate is 1 / latency (≈ 200/s at 5 ms over Wi-Fi).
-Faster needs about &lt;i&gt;polls/s × latency&lt;/i&gt; polls at once: In flight 12 (4 polls) for ~800/s at 5 ms.
-More in &lt;b&gt;Polling &amp;amp; speed&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Reconnect by itself&lt;/b&gt;: after a lost link, try again (0.5 s after a drop, every 2 s after a failed
-attempt).&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;Several devices on one link&lt;/h3&gt;
-&lt;p&gt;An RS-485 line or a gateway may carry several devices, each at its own slave address. &lt;b&gt;Devices on the
-link&lt;/b&gt; (sidebar): &lt;b&gt;New bus&lt;/b&gt; makes a bus of the map&apos;s device; &lt;b&gt;+ Device&lt;/b&gt; adds one (a name, a slave
-address, a map: several devices may share one); &lt;b&gt;Bus file &amp;gt; Save&lt;/b&gt; keeps it as a bus file
-(&lt;code&gt;evre-bus/1&lt;/code&gt;), opened again at the next start. A row of the list reads &lt;i&gt;D1 · slave 1 · map&lt;/i&gt;.&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;Every register is named after its device: &lt;b&gt;D1_SUPPLY_V&lt;/b&gt;, &lt;b&gt;D2_STATUS&lt;/b&gt;. The chart, math lines, CSV and
-the API use those names: any device&apos;s register by its name alone.&lt;/li&gt;
-&lt;li&gt;The Registers tab shows the device selected in the list, or &lt;b&gt;All devices&lt;/b&gt; (its own picker); the Map
-editor edits the selected device&apos;s map, says which devices share it, and &lt;b&gt;Live values from&lt;/b&gt; picks whose values
-its live line shows. Every picker shows a device as the list does: its dot (green answers, red offline, grey not
-connected), then &lt;i&gt;D1 · slave 1&lt;/i&gt;; a long name is cut, its row&apos;s tooltip has it whole.&lt;/li&gt;
-&lt;li&gt;A device with a token of its own: type it in its &lt;b&gt;Edit…&lt;/b&gt; dialog (never saved).&lt;/li&gt;
-&lt;li&gt;A device that misses %OFFLINE_MISSES% answers in a row is &lt;b&gt;offline&lt;/b&gt; (red dot): left out of the polls, asked
-again every %OFFLINE_RETRY_S% s, so the others keep their rate. Its timeouts are not logged again while it is offline;
-another device&apos;s are.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;Broadcast&lt;/h3&gt;
-&lt;p&gt;Slave &lt;b&gt;0&lt;/b&gt; reaches every device at once, and none answers. The Studio sends one only when it means the same to
-every device: into the reserved bank&apos;s writable registers (&lt;code&gt;0xA004&lt;/code&gt; … &lt;code&gt;0xA105&lt;/code&gt;: CONFIG, the
-messages) always; anywhere else only when every device on the link has the same map. Never one that switches
-CONFIG&apos;s AUTO_SEND on: every device would send by itself at once, over the others. &lt;b&gt;To all devices&lt;/b&gt; in quick
-write broadcasts the value typed, then reads every device back; the Monitor&apos;s Slave &lt;b&gt;0&lt;/b&gt; sends raw bytes; the
-&lt;b&gt;Broadcast&lt;/b&gt; menu of the Devices card keeps broadcasts by name in the bus file (&lt;i&gt;Stop all&lt;/i&gt;), each sent after a
-confirmation, then each device read back. They are offered while connected with &lt;b&gt;Allow writes&lt;/b&gt; on; a preset&apos;s
-tooltip says why when it is not.&lt;/p&gt;
-&lt;h3&gt;If it does not connect&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;i&gt;Connection timed out&lt;/i&gt;: wrong address, or this PC is not on that network.&lt;/li&gt;
-&lt;li&gt;&lt;i&gt;Connects, then drops after a few seconds&lt;/i&gt;: the server wants a token and it is missing or wrong, or the
-map has no &lt;code&gt;&quot;login&quot;&lt;/code&gt; to send it to (see the Log).&lt;/li&gt;
-&lt;li&gt;&lt;i&gt;COM10 is busy or not allowed: another program holds it, or you have no permission for it&lt;/i&gt; (serial): close
-the other program; on Linux, add your user to the &lt;code&gt;dialout&lt;/code&gt; group.&lt;/li&gt;
-&lt;li&gt;Registers &quot;not available&quot;: the device refused the address (a register the map has and this device
-or this link does not). Not an error.&lt;/li&gt;
-&lt;/ul&gt;
-</source>
-        <translation>
-&lt;h2&gt;الاتصال&lt;/h2&gt;
-&lt;h3&gt;TCP&lt;/h3&gt;
-&lt;p&gt;المضيف والمنفذ لأي خادم EVRe عبر TCP: جهاز بمنفذ شبكة، أو بوابة TCP إلى جهاز،
-أو API لبرنامج EVRe Studio آخر (المنفذ 1219).
-الجهاز الذي يطلب &lt;b&gt;رمز دخول&lt;/b&gt; يأخذه من مربع رمز الدخول: بعد الاتصال يكتبه البرنامج في
-&lt;b&gt;مسجّل الدخول&lt;/b&gt; الذي تعلنه الخريطة (&lt;code&gt;&quot;login&quot;&lt;/code&gt;، انظر &lt;i&gt;خرائط الأجهزة&lt;/i&gt;). لا يُحفظ.
-إن لم يكن في الخريطة مسجّل دخول لا يُرسل الرمز، ويقول السجل ذلك.&lt;/p&gt;
-&lt;h3&gt;تسلسلي / USB&lt;/h3&gt;
-&lt;p&gt;تُعرض المنافذ هكذا: &lt;i&gt;⁦COM10 · وصفه · 0483:5740⁩&lt;/i&gt;: الاسم، ووصف برنامج التشغيل، ومعرّفات USB.
-الاسم الطويل يُقطع بنقاط حذف: مرّر الفأرة فوقه، أو افتح القائمة، لتراه كله. الخريطة التي تسمّي معرّف USB لجهازها
-(&lt;code&gt;&quot;usb&quot;&lt;/code&gt;) تعلّم ذلك المنفذ باسم الجهاز، وتختاره وحدها حين لم يُختر منفذ من قبل.
-المنفذ لا يُفتح إلا في &lt;b&gt;برنامج واحد&lt;/b&gt;: أغلق الأدوات الأخرى أولًا (وإلا &lt;i&gt;⁦COM10⁩ مشغول أو ممنوع&lt;/i&gt;).&lt;/p&gt;
-&lt;p&gt;حين تفشل الوصلة أو تُفقد، تقول الشارة ما حدث بكلمات بسيطة (&lt;i&gt;⁦COM10⁩ اختفى: فُصل أو أُعيد
-تشغيله؟&lt;/i&gt;، &lt;i&gt;⁦COM10⁩ غير موجود&lt;/i&gt;)؛ مرّر الفأرة فوقها لنص النظام نفسه، وهو في السجل أيضًا. والسطر
-تحتها يُبقي معرّف الجهاز بصيغة &lt;i&gt;آخر ظهور: معرّف الجهاز …&lt;/i&gt; ما دامت الوصلة منقطعة، حتى يقرأه الاتصال التالي من
-جديد. وعند الاتصال تسمّي الشارة الوصلة: &lt;i&gt;⁦COM13 @ 115200⁩&lt;/i&gt; على UART، و&lt;i&gt;⁦COM13 · USB CDC⁩&lt;/i&gt; على USB CDC، حيث لا يعني معدّل البود شيئًا (ويُبقي السجل الرقم).&lt;/p&gt;
-&lt;h3&gt;الاستماع&lt;/h3&gt;
-&lt;p&gt;&lt;b&gt;الاستماع&lt;/b&gt; يعرض ما يقوله &lt;b&gt;برنامج آخر&lt;/b&gt; لجهاز ⁦USB⁩، على منفذ يحجزه ذلك البرنامج. يقرأ الاستوديو
-حركة ⁦USB⁩ تحت المنفذ بالتقاط النظام، و&lt;b&gt;لا يرسل شيئًا&lt;/b&gt;. أجهزة ⁦USB⁩ فقط: لوحات ⁦USB CDC⁩ وجسور
-⁦USB-UART⁩؛ لا منفذ ⁦COM⁩ على اللوحة الأم، ولا ⁦RS-485⁩ بلا جسر ⁦USB⁩، ولا بلوتوث ولا منفذ افتراضي.
-ويرى كل ما يمرّ على جهاز ⁦USB⁩ ذاك.&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;صندوق المنفذ هو نفسه في تسلسلي / USB؛ والسطر تحته يقول ما يمكن سماعه أو لماذا لا.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;ويندوز&lt;/b&gt;: &lt;b&gt;USBPcap&lt;/b&gt;، مشغّل التقاط. يفتح &lt;b&gt;تنزيل ⁦USBPcap⁩…&lt;/b&gt; صفحته؛ ثبّته مرة واحدة بصلاحية المسؤول،
-ثم افصل الجهاز وأعد توصيله: فهو ينضم إلى الجهاز عند توصيله. وإن قرأ السطر بعد ذلك &lt;i&gt;⁦USBPcap⁩ لم ينضم إلى هذا الجهاز بعد&lt;/i&gt;،
-فأعد تشغيل الحاسوب. ولا يسمح ⁦USBPcap⁩ بالالتقاط إلا للمسؤول، فيطلب ويندوز إذنك في كل مرة تضغط فيها &lt;b&gt;استماع&lt;/b&gt;؛ وتقرأ الشارة
-&lt;i&gt;يطلب الإذن من ويندوز…&lt;/i&gt; ما دمت لم تُجب، وإن لم تَرَ نافذة الطلب فقد تكون منتظرة في شريط المهام. ولأن نافذة الطلب يجب ألا تظهر
-في غياب أحد، لا تبدأ &lt;b&gt;إعادة الاتصال تلقائيًا&lt;/b&gt; التقاطًا: فالالتقاط المفقود ينتظر أن تضغط &lt;b&gt;استماع&lt;/b&gt; من جديد. وإذا بدأت
-الاستوديو بأمر &lt;b&gt;تشغيل كمسؤول&lt;/b&gt; فلا حاجة إلى نافذة الطلب، وتعمل إعادة الاتصال تلقائيًا. ولمعرفة نقاط النهاية يُقرأ واصف ⁦USB⁩ للجهاز حين يفحص السطر منفذًا، ومرة واحدة عند بدء
-&lt;b&gt;استماع&lt;/b&gt;؛ ولا يصل إلى الجهاز شيء أثناء الالتقاط. يلتقط الاستوديو ذلك الجهاز وحده، لا الناقل
-كله أبدًا، ولا يشغل الناقل إلا التقاط واحد في كل مرة، فأوقف ⁦Wireshark⁩ عليه أولًا. و&lt;b&gt;إيقاف&lt;/b&gt; أو إغلاق الاستوديو أو تعطّله ينهي
-الالتقاط؛ ويجب ألا يظهر ⁦&lt;code&gt;USBPcapCMD.exe&lt;/code&gt;⁩ بعده في تبويب «التفاصيل» في إدارة المهام.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;لينكس&lt;/b&gt;: &lt;b&gt;usbmon&lt;/b&gt;، في النواة. يعطي &lt;b&gt;نسخ الأوامر&lt;/b&gt; &lt;code&gt;sudo modprobe usbmon&lt;/code&gt; و
-&lt;code&gt;sudo chgrp &quot;$(id -gn)&quot; /dev/usbmon2&lt;/code&gt; و&lt;code&gt;sudo chmod g+r /dev/usbmon2&lt;/code&gt;، لناقل المنفذ نفسه، وهي صالحة حتى
-إعادة تشغيل الحاسوب. أما ما يدوم فثلاث خطوات. الوحدة عند كل تشغيل: &lt;code&gt;usbmon&lt;/code&gt; في &lt;code&gt;/etc/modules-load.d/usbmon.conf&lt;/code&gt;. قاعدة udev:
-&lt;code&gt;SUBSYSTEM==&quot;usbmon&quot;, GROUP=&quot;dialout&quot;, MODE=&quot;0640&quot;&lt;/code&gt; في &lt;code&gt;/etc/udev/rules.d/60-usbmon.rules&lt;/code&gt;، ثم
-&lt;code&gt;sudo udevadm control --reload&lt;/code&gt; و&lt;code&gt;sudo udevadm trigger&lt;/code&gt;. وأنت في المجموعة:
-&lt;code&gt;sudo usermod -aG dialout $USER&lt;/code&gt;، ثم سجّل الدخول من جديد. من يقرأ &lt;code&gt;/dev/usbmon2&lt;/code&gt; يقرأ كل حركة الناقل 2، حتى حركة لوحة المفاتيح، ففكّر قبل وضع هذه القاعدة على حاسوب مشترك.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;استماع&lt;/b&gt; يبدؤه و&lt;b&gt;إيقاف&lt;/b&gt; ينهيه. تقرأ الشارة &lt;i&gt;يستمع · ⁦COM13 · USB CDC⁩&lt;/i&gt; على الأزرق؛ ويقول تلميحها ما يُسمع،
-وما قد يكون الالتقاط فقده.&lt;/li&gt;
-&lt;li&gt;يمتلئ الجدول والمخطط وملف ⁦CSV⁩ وعرض الذاكرة من ردود قراءات البرنامج الآخر، نقطة واحدة في المخطط وصف واحد في
-⁦CSV⁩ لكل جولة من قراءاته، للمسجّلات المقروءة في تلك الجولة وحدها: فالمسجّل الذي توقف عن قراءته لا يحصل على نقاط جديدة،
-وتبقى خلاياه في ⁦CSV⁩ فارغة. والمسجّل الذي لا يقرأه يبقى &lt;i&gt;—&lt;/i&gt;. والكتابة المسموعة تظهر في بطاقة الكتابة في عرض الذاكرة
-وفي المراقبة؛ ويتغيّر الجدول عند القراءة المسموعة التالية.&lt;/li&gt;
-&lt;li&gt;كل ما يرسل معطّل، وكل عنصر يقول لماذا: الاستطلاع، والسماح بالكتابة، والكتابة السريعة، وصف الطلب في المراقبة، والإرسال
-التلقائي، وبدء التدفق؛ ويتوقف خادم API إن كان يعمل. أما تسجيل ⁦CSV⁩ والمخطط وإعادة الاتصال تلقائيًا فتعمل.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;الخيارات&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;البود&lt;/b&gt; (تسلسلي): اختر معدّلًا أو اكتب أي معدّل، من 300 إلى 20000000؛ لا تُكتب إلا الأرقام، والمربع الفارغ
-لا يتصل. على UART يجب أن يطابق الجهاز؛ وUSB CDC يتجاهله. وما دام صف «الوصلة» يعني USB CDC يظهر الرقم باهتًا وتحت المربع مباشرة
-&lt;i&gt;USB CDC: معدّل البود غير مستخدم&lt;/i&gt;؛ ويبقى المربع قابلًا للتحرير، من أجل UART.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;الوصلة&lt;/b&gt; (تسلسلي): &lt;b&gt;تلقائي&lt;/b&gt; يميّز منفذ USB CDC (منفذ USB الخاص باللوحة: سرعة كاملة، ويُتجاهل معدّل البود)
-من UART أو جسر USB إلى UART (FTDI وCP210x وCH340 وPL2303، ومنفذ مسبار التنقيح مثل ST-Link أو J-Link: معدّل البود
-هو السرعة الحقيقية) بمعرّفات USB للمنفذ،
-ويعرض ما وجده (&lt;i&gt;تلقائي: USB CDC&lt;/i&gt;). اختر &lt;b&gt;USB CDC&lt;/b&gt; أو &lt;b&gt;UART&lt;/b&gt; حين يخطئ. على UART يبقى الإرسال التلقائي
-دون معدّل البود.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;التابع&lt;/b&gt;: عنوان EVRe (1 لمعظم الأجهزة). 0 عنوان البث، ولا يجيب عليه أي جهاز.
-على الناقل لكل جهاز عنوانه (أدناه).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;المهلة&lt;/b&gt;: كم يجوز أن يستغرق الجواب. الوصلات الراديوية البطيئة تحتاج أكثر.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;الفاصل&lt;/b&gt; (الاستطلاع): الزمن بين الاستطلاعات، حتى ⁦0.05 ms⁩؛ و&lt;b&gt;أقصى&lt;/b&gt; (0) يستطلع بلا فاصل.
-اكتبه، أو استخدم الأسهم / العجلة: تخطو بعُشر (10 → 9، 1 → 0.9 → … 0.1 → 0.09).
-⁦0.25 ms⁩ تعني 4000 استطلاع/ث: على الجهاز والوصلة أن يجاريا، ومعدّل الاستطلاع أدناه يقول ما يفعلانه،
-و&lt;i&gt;لماذا&lt;/i&gt; حين يكون أبطأ مما طُلب (بالكهرماني).
-تعمل الاستطلاعات على خيطها الخاص: رسم النافذة لا يبطئها أبدًا، وCSV يحصل على كل واحد.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;عرض القيم&lt;/b&gt; (الاستطلاع): كم مرة تتغير الأعداد على الشاشة، في الجدول وفي مفتاح
-المخطط: 2 أو 5 أو &lt;b&gt;10&lt;/b&gt; (افتراضيًا) أو 30 في الثانية، أو كل إطار. العدد الذي يتغير في كل إطار
-لا يُقرأ. ولا يُبطئ ذلك الاستطلاعات ولا ملف CSV ولا خطوط المخطط.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;قيد الإرسال&lt;/b&gt;: طلبات تُرسل قبل وصول أجوبتها. &lt;b&gt;1&lt;/b&gt; لجهاز على UART؛
-و&lt;b&gt;4&lt;/b&gt; (افتراضي TCP) يتابعها، فيكلّف استطلاع عدة كتل رحلة ذهاب وإياب واحدة
-بدل واحدة لكل كتلة. يُحفظ منفصلًا لـ TCP وللتسلسلي.
-الاستطلاع قراءة واحدة لكل كتلة، فلا &lt;b&gt;تتداخل&lt;/b&gt; الاستطلاعات إلا مع «قيد الإرسال» ≥ 2 × الكتل: مع 3 كتل
-و«قيد الإرسال» 4 يكون استطلاع واحد في كل مرة والمعدّل 1 / زمن الاستجابة (≈ 200/ث عند ⁦5 ms⁩ عبر Wi-Fi).
-الأسرع يحتاج نحو &lt;i&gt;استطلاعات/ث × زمن الاستجابة&lt;/i&gt; استطلاعًا معًا: «قيد الإرسال» 12 (4 استطلاعات) لنحو 800/ث عند ⁦5 ms⁩.
-المزيد في &lt;b&gt;الاستطلاع والسرعة&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;إعادة الاتصال تلقائيًا&lt;/b&gt;: بعد فقد الوصلة، حاول من جديد (بعد ⁦0.5 s⁩ من الانقطاع، وكل ⁦2 s⁩ بعد محاولة
-فاشلة).&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;عدة أجهزة على وصلة واحدة&lt;/h3&gt;
-&lt;p&gt;قد يحمل خط RS-485 أو بوابة عدة أجهزة، لكل منها عنوان تابع خاص. &lt;b&gt;الأجهزة على
-الوصلة&lt;/b&gt; (الشريط الجانبي): &lt;b&gt;ناقل جديد&lt;/b&gt; يصنع ناقلًا من جهاز الخريطة؛ و&lt;b&gt;+ جهاز&lt;/b&gt; يضيف واحدًا (اسم، وعنوان
-تابع، وخريطة: يجوز لعدة أجهزة أن تتشارك واحدة)؛ و&lt;b&gt;ملف الناقل &amp;gt; حفظ&lt;/b&gt; يحفظه ملف ناقل
-(&lt;code&gt;evre-bus/1&lt;/code&gt;)، يُفتح من جديد عند التشغيل التالي. يُقرأ صف في القائمة هكذا: &lt;i&gt;D1 · التابع 1 · الخريطة&lt;/i&gt;.&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;يُسمّى كل مسجّل باسم جهازه: &lt;b&gt;D1_SUPPLY_V&lt;/b&gt;، &lt;b&gt;D2_STATUS&lt;/b&gt;. المخطط والخطوط الرياضية وCSV و
-API تستخدم هذه الأسماء: مسجّل أي جهاز باسمه وحده.&lt;/li&gt;
-&lt;li&gt;يعرض لسان المسجّلات الجهاز المحدّد في القائمة، أو &lt;b&gt;كل الأجهزة&lt;/b&gt; (له منتقٍ خاص)؛ ومحرر الخريطة
-يحرّر خريطة الجهاز المحدّد، ويقول أي الأجهزة تتشاركها، و&lt;b&gt;القيم الحية من&lt;/b&gt; تختار من تُعرض قيمه
-في سطره الحي. كل منتقٍ يعرض الجهاز كما تعرضه القائمة: نقطته (خضراء يجيب، حمراء غير مستجيب، رمادية غير
-متصل بعد)، ثم &lt;i&gt;D1 · التابع 1&lt;/i&gt;؛ والاسم الطويل يُقصّ، وتلميح صفه يحمله كاملًا.&lt;/li&gt;
-&lt;li&gt;جهاز له رمز دخول خاص: اكتبه في حوار &lt;b&gt;تحرير…&lt;/b&gt; الخاص به (لا يُحفظ أبدًا).&lt;/li&gt;
-&lt;li&gt;الجهاز الذي يفوته %OFFLINE_MISSES% أجوبة متتالية يصير &lt;b&gt;غير مستجيب&lt;/b&gt; (نقطة حمراء): يُخرج من الاستطلاعات، ويُسأل
-من جديد كل %OFFLINE_RETRY_S% s، فيحافظ الباقون على معدّلهم. لا تُسجَّل مهلاته من جديد ما دام غير مستجيب؛
-أما مهلات غيره فتُسجَّل.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;البث&lt;/h3&gt;
-&lt;p&gt;التابع &lt;b&gt;0&lt;/b&gt; يصل إلى كل جهاز معًا، ولا يجيب أحد. يرسل البرنامج بثًا فقط حين يعني الشيء نفسه
-لكل جهاز: إلى مسجّلات البنك المحجوز القابلة للكتابة (&lt;code&gt;0xA004&lt;/code&gt; … &lt;code&gt;0xA105&lt;/code&gt;: CONFIG،
-الرسائل) دائمًا؛ وإلى أي مكان آخر فقط حين يكون لكل جهاز على الوصلة الخريطة نفسها. ولا يرسل أبدًا ما يفعّل
-AUTO_SEND في CONFIG: سيرسل كل جهاز من تلقاء نفسه فورًا، فوق البقية. &lt;b&gt;إلى كل الأجهزة&lt;/b&gt; في الكتابة
-السريعة يبث القيمة المكتوبة، ثم يقرأ كل جهاز للتحقق؛ والتابع &lt;b&gt;0&lt;/b&gt; في المراقبة يرسل بايتات خامًا؛ وقائمة
-&lt;b&gt;البث&lt;/b&gt; في بطاقة الأجهزة تحفظ بثوثًا بأسمائها في ملف الناقل (&lt;i&gt;أوقف الكل&lt;/i&gt;)، كل منها يُرسل بعد
-تأكيد، ثم يُقرأ كل جهاز للتحقق. تُعرض ما دام متصلًا و&lt;b&gt;السماح بالكتابة&lt;/b&gt; مفعّل؛ وتلميح البث المحفوظ
-يقول لماذا حين لا يُعرض.&lt;/p&gt;
-&lt;h3&gt;إن لم يتصل&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;i&gt;Connection timed out&lt;/i&gt;: عنوان خاطئ، أو هذا الحاسوب ليس على تلك الشبكة.&lt;/li&gt;
-&lt;li&gt;&lt;i&gt;يتصل، ثم ينقطع بعد ثوانٍ&lt;/i&gt;: الخادم يريد رمز دخول وهو مفقود أو خاطئ، أو ليس في
-الخريطة &lt;code&gt;&quot;login&quot;&lt;/code&gt; لإرساله إليه (انظر السجل).&lt;/li&gt;
-&lt;li&gt;&lt;i&gt;⁦COM10⁩ مشغول أو ممنوع: يمسكه برنامج آخر، أو ليس لك إذن به&lt;/i&gt; (تسلسلي): أغلق
-البرنامج الآخر؛ وعلى Linux أضف مستخدمك إلى المجموعة &lt;code&gt;dialout&lt;/code&gt;.&lt;/li&gt;
-&lt;li&gt;مسجّلات «غير متاحة»: رفض الجهاز العنوان (مسجّل في الخريطة لا يملكه هذا الجهاز
-أو هذه الوصلة). ليس خطأ.&lt;/li&gt;
 &lt;/ul&gt;
 </translation>
     </message>
@@ -4996,6 +4465,559 @@ both go on; with no link it closes the app.&lt;/p&gt;
 والملاحظات.&lt;/p&gt;
 </translation>
     </message>
+    <message>
+        <source>
+&lt;h2&gt;Connecting&lt;/h2&gt;
+&lt;h3&gt;TCP&lt;/h3&gt;
+&lt;p&gt;Host and port of any EVRe-over-TCP server: a device with a network port, a TCP gateway to a device,
+or another EVRe Studio&apos;s API (port 1219).
+A device that asks for a &lt;b&gt;token&lt;/b&gt; gets it from the token box: after connecting, the Studio writes it to
+the &lt;b&gt;login register&lt;/b&gt; the map declares (&lt;code&gt;&quot;login&quot;&lt;/code&gt;, see &lt;i&gt;Device maps&lt;/i&gt;). It is not stored.
+With no login register in the map the token is not sent, and the Log says so.&lt;/p&gt;
+&lt;h3&gt;Serial / USB&lt;/h3&gt;
+&lt;p&gt;Ports are listed as &lt;i&gt;COM10 · its description · 0483:5740&lt;/i&gt;: the name, the driver&apos;s description and the USB
+IDs. A long name is cut with an ellipsis: hover it, or open the list, for the whole. A map that names its device&apos;s USB
+ID (&lt;code&gt;&quot;usb&quot;&lt;/code&gt;) marks that port with the device&apos;s name, and picks it by itself when no port was chosen before.
+A port can be open in &lt;b&gt;one program&lt;/b&gt; only: close other tools first (&lt;i&gt;COM10 is busy or not allowed&lt;/i&gt; otherwise).&lt;/p&gt;
+&lt;p&gt;When a link fails or is lost, the pill says what happened in plain words (&lt;i&gt;COM10 is gone: unplugged or
+reset?&lt;/i&gt;, &lt;i&gt;COM10 not found&lt;/i&gt;); hover it for the system&apos;s own text, which the Log has too. The line under it keeps
+the device&apos;s ID as &lt;i&gt;last seen: Device ID …&lt;/i&gt; while the link is down, until the next connect reads it again.
+Connected, the pill names the link: &lt;i&gt;COM13 @ 115200&lt;/i&gt; on a UART, &lt;i&gt;COM13 · USB CDC&lt;/i&gt; on USB CDC, where the
+baud rate means nothing (the Log keeps the number).&lt;/p&gt;
+&lt;h3&gt;Listen&lt;/h3&gt;
+&lt;p&gt;&lt;b&gt;Listen&lt;/b&gt; shows what &lt;b&gt;another program&lt;/b&gt; says to a USB device, on a port that program holds. The Studio reads
+the USB traffic under the port with the system&apos;s capture, and &lt;b&gt;sends nothing&lt;/b&gt;. USB devices only: USB CDC boards and
+USB-UART bridges; not a motherboard&apos;s COM port, RS-485 without a USB bridge, Bluetooth or a virtual port. It sees
+everything on that USB device.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;The port box is the one of Serial / USB; the line under it says what can be heard, or why not.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Windows&lt;/b&gt;: &lt;b&gt;USBPcap&lt;/b&gt;, a capture driver. &lt;b&gt;Get USBPcap…&lt;/b&gt; opens its page; install it once as administrator,
+then unplug and plug the device again: it joins a device when that is plugged in. If the line then reads &lt;i&gt;USBPcap is
+not on this device yet&lt;/i&gt;, restart the PC. USBPcap lets only an administrator capture, so each time you press
+&lt;b&gt;Listen&lt;/b&gt; Windows asks for your permission; the pill reads &lt;i&gt;Asking Windows for permission…&lt;/i&gt; for as long as you
+take, and if you do not see the prompt, it may be waiting on the taskbar. Because a prompt must never come up with nobody
+there, &lt;b&gt;Reconnect by itself&lt;/b&gt; does not start a capture: a lost one waits for you to press &lt;b&gt;Listen&lt;/b&gt; again. Started
+with &lt;b&gt;Run as administrator&lt;/b&gt; the Studio needs no prompt, and Reconnect by itself works. To find the endpoints, the
+device&apos;s USB descriptor is read when the line looks at a port and once when &lt;b&gt;Listen&lt;/b&gt; starts; while a capture runs nothing
+reaches the device. The Studio captures that
+one device, never a whole bus, and one capture can hold a bus at a time, so stop Wireshark there first. &lt;b&gt;Stop&lt;/b&gt;, closing
+the Studio or a crash end the capture; Task Manager&apos;s Details tab should show no &lt;code&gt;USBPcapCMD.exe&lt;/code&gt; after it.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Linux&lt;/b&gt;: &lt;b&gt;usbmon&lt;/b&gt;, in the kernel. &lt;b&gt;Copy the commands&lt;/b&gt; gives &lt;code&gt;sudo modprobe usbmon&lt;/code&gt;,
+&lt;code&gt;sudo chgrp &quot;$(id -gn)&quot; /dev/usbmon2&lt;/code&gt; and &lt;code&gt;sudo chmod g+r /dev/usbmon2&lt;/code&gt;, for the port&apos;s own bus, good
+until the PC restarts. What lasts takes three steps. The
+module at every start: &lt;code&gt;usbmon&lt;/code&gt; in &lt;code&gt;/etc/modules-load.d/usbmon.conf&lt;/code&gt;. The udev rule:
+&lt;code&gt;SUBSYSTEM==&quot;usbmon&quot;, GROUP=&quot;dialout&quot;, MODE=&quot;0640&quot;&lt;/code&gt; in &lt;code&gt;/etc/udev/rules.d/60-usbmon.rules&lt;/code&gt;, then
+&lt;code&gt;sudo udevadm control --reload&lt;/code&gt; and &lt;code&gt;sudo udevadm trigger&lt;/code&gt;. You in the group:
+&lt;code&gt;sudo usermod -aG dialout $USER&lt;/code&gt;, then log in again. Whoever can read &lt;code&gt;/dev/usbmon2&lt;/code&gt; reads all the
+traffic of bus 2, a keyboard&apos;s too, so think before giving a shared PC this rule.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Listen&lt;/b&gt; starts it, &lt;b&gt;Stop&lt;/b&gt; ends it. The pill reads &lt;i&gt;Listening · COM13 · USB CDC&lt;/i&gt; on blue; its tooltip
+says what is heard, and what a capture may have lost.&lt;/li&gt;
+&lt;li&gt;The table, the chart, the CSV and the Dump fill from the answers to the other program&apos;s reads, one chart point and one
+CSV row per round of its reads, for the registers read in that round alone: one it no longer reads gets no more points, and
+its CSV cells stay empty. A register it never reads stays &lt;i&gt;—&lt;/i&gt;. A heard write shows in the Dump&apos;s write card and
+the Monitor; the table changes at the next heard read.&lt;/li&gt;
+&lt;li&gt;Whatever would send is disabled, each control saying why: Poll, Allow writes, Quick write, the Monitor&apos;s request row,
+Auto send, a stream&apos;s Start; a running API is stopped. Record CSV, the chart and Reconnect by itself work.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Options&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Baud&lt;/b&gt; (serial): pick a rate or type any, 300 to 20000000; only digits can be typed, and an empty box does not
+connect. A UART must match the device; USB CDC ignores it. While the Link row means USB CDC the number is muted and
+&lt;i&gt;USB CDC: the baud rate is not used&lt;/i&gt; stands right under the box; the box stays editable, for a UART.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Link&lt;/b&gt; (serial): &lt;b&gt;Auto&lt;/b&gt; tells a USB CDC port (a board&apos;s own USB: full speed, the baud rate ignored) from a
+UART or a USB-to-UART bridge (FTDI, CP210x, CH340, PL2303, a debug probe&apos;s port such as ST-Link&apos;s or J-Link&apos;s: the baud
+rate is the real speed) by the port&apos;s USB IDs, and
+shows what it found (&lt;i&gt;Auto: USB CDC&lt;/i&gt;). Choose &lt;b&gt;USB CDC&lt;/b&gt; or &lt;b&gt;UART&lt;/b&gt; when it guesses wrong. On a UART,
+Auto send is kept under the baud rate.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Slave&lt;/b&gt;: the EVRe address (1 for most devices). 0 is the broadcast address, which no device answers.
+On a bus each device has its own (below).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Timeout&lt;/b&gt;: how long an answer may take. Slow radio links need more.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Interval&lt;/b&gt; (Polling): time between polls, down to 0.05 ms; &lt;b&gt;max&lt;/b&gt; (0) polls back to back.
+Type it, or use the arrows / wheel: they step by a tenth (10 → 9, 1 → 0.9 → … 0.1 → 0.09).
+0.25 ms is 4000 polls/s: the device and the link must keep up, the poll rate below says what they do,
+and &lt;i&gt;why&lt;/i&gt; when it is slower than asked (in amber).
+Polls run on their own thread: the window drawing never slows them, and CSV gets every one.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Show values&lt;/b&gt; (Polling): how often the numbers on screen change, in the table and in the chart&apos;s
+legend: 2, 5, &lt;b&gt;10&lt;/b&gt; (default) or 30 per second, or every frame. A number that changes at every frame
+cannot be read. The polls, the CSV file and the chart&apos;s lines are not slowed by it.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;In flight&lt;/b&gt;: requests sent before their answers come. &lt;b&gt;1&lt;/b&gt; for a device on a UART;
+&lt;b&gt;4&lt;/b&gt; (default for TCP) pipelines them, so a poll of several blocks costs one round trip
+instead of one per block. Kept separately for TCP and serial.
+A poll is one read per block, so polls &lt;b&gt;overlap&lt;/b&gt; only with In flight ≥ 2 × blocks: with 3 blocks
+and In flight 4 there is one poll at a time and the rate is 1 / latency (≈ 200/s at 5 ms over Wi-Fi).
+Faster needs about &lt;i&gt;polls/s × latency&lt;/i&gt; polls at once: In flight 12 (4 polls) for ~800/s at 5 ms.
+More in &lt;b&gt;Polling &amp;amp; speed&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Reconnect by itself&lt;/b&gt;: after a lost link, try again (0.5 s after a drop, every 2 s after a failed
+attempt).&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Several devices on one link&lt;/h3&gt;
+&lt;p&gt;An RS-485 line or a gateway may carry several devices, each at its own slave address. &lt;b&gt;Devices on the
+link&lt;/b&gt; (sidebar): &lt;b&gt;New bus&lt;/b&gt; makes a bus of the map&apos;s device; &lt;b&gt;+ Device&lt;/b&gt; adds one (a name, a slave
+address, a map: several devices may share one); &lt;b&gt;Bus file &amp;gt; Save&lt;/b&gt; keeps it as a bus file
+(&lt;code&gt;evre-bus/1&lt;/code&gt;), opened again at the next start. A row of the list reads &lt;i&gt;D1 · slave 1 · map&lt;/i&gt;.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Every register is named after its device: &lt;b&gt;D1_SUPPLY_V&lt;/b&gt;, &lt;b&gt;D2_STATUS&lt;/b&gt;. The chart, math lines, CSV and
+the API use those names: any device&apos;s register by its name alone.&lt;/li&gt;
+&lt;li&gt;The Registers tab shows the device selected in the list, or &lt;b&gt;All devices&lt;/b&gt; (its own picker); the Map
+editor edits the selected device&apos;s map, says which devices share it, and &lt;b&gt;Live values from&lt;/b&gt; picks whose values
+its live line shows. Every picker shows a device as the list does: its dot (green answers, red offline, grey not
+connected), then &lt;i&gt;D1 · slave 1&lt;/i&gt;; a long name is cut, its row&apos;s tooltip has it whole.&lt;/li&gt;
+&lt;li&gt;A device with a token of its own: type it in its &lt;b&gt;Edit…&lt;/b&gt; dialog (never saved).&lt;/li&gt;
+&lt;li&gt;A device that misses %OFFLINE_MISSES% answers in a row is &lt;b&gt;offline&lt;/b&gt; (red dot): left out of the polls, asked
+again every %OFFLINE_RETRY_S% s, so the others keep their rate. Its timeouts are not logged again while it is offline;
+another device&apos;s are.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Broadcast&lt;/h3&gt;
+&lt;p&gt;Slave &lt;b&gt;0&lt;/b&gt; reaches every device at once, and none answers. The Studio sends one only when it means the same to
+every device: into the reserved bank&apos;s writable registers (&lt;code&gt;0xA004&lt;/code&gt; … &lt;code&gt;0xA105&lt;/code&gt;: CONFIG, the
+messages) always; anywhere else only when every device on the link has the same map. Never one that switches
+CONFIG&apos;s AUTO_SEND on: every device would send by itself at once, over the others. &lt;b&gt;To all devices&lt;/b&gt; in quick
+write broadcasts the value typed, then reads every device back; the Monitor&apos;s Slave &lt;b&gt;0&lt;/b&gt; sends raw bytes; the
+&lt;b&gt;Broadcast&lt;/b&gt; menu of the Devices card keeps broadcasts by name in the bus file (&lt;i&gt;Stop all&lt;/i&gt;), each sent after a
+confirmation, then each device read back. They are offered while connected with &lt;b&gt;Allow writes&lt;/b&gt; on; a preset&apos;s
+tooltip says why when it is not.&lt;/p&gt;
+&lt;h3&gt;If it does not connect&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;i&gt;Connection timed out&lt;/i&gt;: wrong address, or this PC is not on that network.&lt;/li&gt;
+&lt;li&gt;&lt;i&gt;Connects, then drops after a few seconds&lt;/i&gt;: the server wants a token and it is missing or wrong, or the
+map has no &lt;code&gt;&quot;login&quot;&lt;/code&gt; to send it to (see the Log).&lt;/li&gt;
+&lt;li&gt;&lt;i&gt;COM10 is busy or not allowed: another program holds it, or you have no permission for it&lt;/i&gt; (serial): close
+the other program; on Linux, add your user to the &lt;code&gt;dialout&lt;/code&gt; group.&lt;/li&gt;
+&lt;li&gt;Registers &quot;not available&quot;: the device refused the address (a register the map has and this device
+or this link does not). Not an error.&lt;/li&gt;
+&lt;li&gt;&lt;i&gt;login required&lt;/i&gt; in the Log, every register &lt;i&gt;error&lt;/i&gt;: the device wants a login and has no session. Give
+its token and connect again: the Studio sends the token once, when it connects, and never again by itself.&lt;/li&gt;
+&lt;/ul&gt;
+</source>
+        <translation>
+&lt;h2&gt;الاتصال&lt;/h2&gt;
+&lt;h3&gt;TCP&lt;/h3&gt;
+&lt;p&gt;المضيف والمنفذ لأي خادم EVRe عبر TCP: جهاز بمنفذ شبكة، أو بوابة TCP إلى جهاز،
+أو API لبرنامج EVRe Studio آخر (المنفذ 1219).
+الجهاز الذي يطلب &lt;b&gt;رمز دخول&lt;/b&gt; يأخذه من مربع رمز الدخول: بعد الاتصال يكتبه البرنامج في
+&lt;b&gt;مسجّل الدخول&lt;/b&gt; الذي تعلنه الخريطة (&lt;code&gt;&quot;login&quot;&lt;/code&gt;، انظر &lt;i&gt;خرائط الأجهزة&lt;/i&gt;). لا يُحفظ.
+إن لم يكن في الخريطة مسجّل دخول لا يُرسل الرمز، ويقول السجل ذلك.&lt;/p&gt;
+&lt;h3&gt;تسلسلي / USB&lt;/h3&gt;
+&lt;p&gt;تُعرض المنافذ هكذا: &lt;i&gt;⁦COM10 · وصفه · 0483:5740⁩&lt;/i&gt;: الاسم، ووصف برنامج التشغيل، ومعرّفات USB.
+الاسم الطويل يُقطع بنقاط حذف: مرّر الفأرة فوقه، أو افتح القائمة، لتراه كله. الخريطة التي تسمّي معرّف USB لجهازها
+(&lt;code&gt;&quot;usb&quot;&lt;/code&gt;) تعلّم ذلك المنفذ باسم الجهاز، وتختاره وحدها حين لم يُختر منفذ من قبل.
+المنفذ لا يُفتح إلا في &lt;b&gt;برنامج واحد&lt;/b&gt;: أغلق الأدوات الأخرى أولًا (وإلا &lt;i&gt;⁦COM10⁩ مشغول أو ممنوع&lt;/i&gt;).&lt;/p&gt;
+&lt;p&gt;حين تفشل الوصلة أو تُفقد، تقول الشارة ما حدث بكلمات بسيطة (&lt;i&gt;⁦COM10⁩ اختفى: فُصل أو أُعيد
+تشغيله؟&lt;/i&gt;، &lt;i&gt;⁦COM10⁩ غير موجود&lt;/i&gt;)؛ مرّر الفأرة فوقها لنص النظام نفسه، وهو في السجل أيضًا. والسطر
+تحتها يُبقي معرّف الجهاز بصيغة &lt;i&gt;آخر ظهور: معرّف الجهاز …&lt;/i&gt; ما دامت الوصلة منقطعة، حتى يقرأه الاتصال التالي من
+جديد. وعند الاتصال تسمّي الشارة الوصلة: &lt;i&gt;⁦COM13 @ 115200⁩&lt;/i&gt; على UART، و&lt;i&gt;⁦COM13 · USB CDC⁩&lt;/i&gt; على USB CDC، حيث لا يعني معدّل البود شيئًا (ويُبقي السجل الرقم).&lt;/p&gt;
+&lt;h3&gt;الاستماع&lt;/h3&gt;
+&lt;p&gt;&lt;b&gt;الاستماع&lt;/b&gt; يعرض ما يقوله &lt;b&gt;برنامج آخر&lt;/b&gt; لجهاز ⁦USB⁩، على منفذ يحجزه ذلك البرنامج. يقرأ الاستوديو
+حركة ⁦USB⁩ تحت المنفذ بالتقاط النظام، و&lt;b&gt;لا يرسل شيئًا&lt;/b&gt;. أجهزة ⁦USB⁩ فقط: لوحات ⁦USB CDC⁩ وجسور
+⁦USB-UART⁩؛ لا منفذ ⁦COM⁩ على اللوحة الأم، ولا ⁦RS-485⁩ بلا جسر ⁦USB⁩، ولا بلوتوث ولا منفذ افتراضي.
+ويرى كل ما يمرّ على جهاز ⁦USB⁩ ذاك.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;صندوق المنفذ هو نفسه في تسلسلي / USB؛ والسطر تحته يقول ما يمكن سماعه أو لماذا لا.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;ويندوز&lt;/b&gt;: &lt;b&gt;USBPcap&lt;/b&gt;، مشغّل التقاط. يفتح &lt;b&gt;تنزيل ⁦USBPcap⁩…&lt;/b&gt; صفحته؛ ثبّته مرة واحدة بصلاحية المسؤول،
+ثم افصل الجهاز وأعد توصيله: فهو ينضم إلى الجهاز عند توصيله. وإن قرأ السطر بعد ذلك &lt;i&gt;⁦USBPcap⁩ لم ينضم إلى هذا الجهاز بعد&lt;/i&gt;،
+فأعد تشغيل الحاسوب. ولا يسمح ⁦USBPcap⁩ بالالتقاط إلا للمسؤول، فيطلب ويندوز إذنك في كل مرة تضغط فيها &lt;b&gt;استماع&lt;/b&gt;؛ وتقرأ الشارة
+&lt;i&gt;يطلب الإذن من ويندوز…&lt;/i&gt; ما دمت لم تُجب، وإن لم تَرَ نافذة الطلب فقد تكون منتظرة في شريط المهام. ولأن نافذة الطلب يجب ألا تظهر
+في غياب أحد، لا تبدأ &lt;b&gt;إعادة الاتصال تلقائيًا&lt;/b&gt; التقاطًا: فالالتقاط المفقود ينتظر أن تضغط &lt;b&gt;استماع&lt;/b&gt; من جديد. وإذا بدأت
+الاستوديو بأمر &lt;b&gt;تشغيل كمسؤول&lt;/b&gt; فلا حاجة إلى نافذة الطلب، وتعمل إعادة الاتصال تلقائيًا. ولمعرفة نقاط النهاية يُقرأ واصف ⁦USB⁩ للجهاز حين يفحص السطر منفذًا، ومرة واحدة عند بدء
+&lt;b&gt;استماع&lt;/b&gt;؛ ولا يصل إلى الجهاز شيء أثناء الالتقاط. يلتقط الاستوديو ذلك الجهاز وحده، لا الناقل
+كله أبدًا، ولا يشغل الناقل إلا التقاط واحد في كل مرة، فأوقف ⁦Wireshark⁩ عليه أولًا. و&lt;b&gt;إيقاف&lt;/b&gt; أو إغلاق الاستوديو أو تعطّله ينهي
+الالتقاط؛ ويجب ألا يظهر ⁦&lt;code&gt;USBPcapCMD.exe&lt;/code&gt;⁩ بعده في تبويب «التفاصيل» في إدارة المهام.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;لينكس&lt;/b&gt;: &lt;b&gt;usbmon&lt;/b&gt;، في النواة. يعطي &lt;b&gt;نسخ الأوامر&lt;/b&gt; &lt;code&gt;sudo modprobe usbmon&lt;/code&gt; و
+&lt;code&gt;sudo chgrp &quot;$(id -gn)&quot; /dev/usbmon2&lt;/code&gt; و&lt;code&gt;sudo chmod g+r /dev/usbmon2&lt;/code&gt;، لناقل المنفذ نفسه، وهي صالحة حتى
+إعادة تشغيل الحاسوب. أما ما يدوم فثلاث خطوات. الوحدة عند كل تشغيل: &lt;code&gt;usbmon&lt;/code&gt; في &lt;code&gt;/etc/modules-load.d/usbmon.conf&lt;/code&gt;. قاعدة udev:
+&lt;code&gt;SUBSYSTEM==&quot;usbmon&quot;, GROUP=&quot;dialout&quot;, MODE=&quot;0640&quot;&lt;/code&gt; في &lt;code&gt;/etc/udev/rules.d/60-usbmon.rules&lt;/code&gt;، ثم
+&lt;code&gt;sudo udevadm control --reload&lt;/code&gt; و&lt;code&gt;sudo udevadm trigger&lt;/code&gt;. وأنت في المجموعة:
+&lt;code&gt;sudo usermod -aG dialout $USER&lt;/code&gt;، ثم سجّل الدخول من جديد. من يقرأ &lt;code&gt;/dev/usbmon2&lt;/code&gt; يقرأ كل حركة الناقل 2، حتى حركة لوحة المفاتيح، ففكّر قبل وضع هذه القاعدة على حاسوب مشترك.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;استماع&lt;/b&gt; يبدؤه و&lt;b&gt;إيقاف&lt;/b&gt; ينهيه. تقرأ الشارة &lt;i&gt;يستمع · ⁦COM13 · USB CDC⁩&lt;/i&gt; على الأزرق؛ ويقول تلميحها ما يُسمع،
+وما قد يكون الالتقاط فقده.&lt;/li&gt;
+&lt;li&gt;يمتلئ الجدول والمخطط وملف ⁦CSV⁩ وعرض الذاكرة من ردود قراءات البرنامج الآخر، نقطة واحدة في المخطط وصف واحد في
+⁦CSV⁩ لكل جولة من قراءاته، للمسجّلات المقروءة في تلك الجولة وحدها: فالمسجّل الذي توقف عن قراءته لا يحصل على نقاط جديدة،
+وتبقى خلاياه في ⁦CSV⁩ فارغة. والمسجّل الذي لا يقرأه يبقى &lt;i&gt;—&lt;/i&gt;. والكتابة المسموعة تظهر في بطاقة الكتابة في عرض الذاكرة
+وفي المراقبة؛ ويتغيّر الجدول عند القراءة المسموعة التالية.&lt;/li&gt;
+&lt;li&gt;كل ما يرسل معطّل، وكل عنصر يقول لماذا: الاستطلاع، والسماح بالكتابة، والكتابة السريعة، وصف الطلب في المراقبة، والإرسال
+التلقائي، وبدء التدفق؛ ويتوقف خادم API إن كان يعمل. أما تسجيل ⁦CSV⁩ والمخطط وإعادة الاتصال تلقائيًا فتعمل.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;الخيارات&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;البود&lt;/b&gt; (تسلسلي): اختر معدّلًا أو اكتب أي معدّل، من 300 إلى 20000000؛ لا تُكتب إلا الأرقام، والمربع الفارغ
+لا يتصل. على UART يجب أن يطابق الجهاز؛ وUSB CDC يتجاهله. وما دام صف «الوصلة» يعني USB CDC يظهر الرقم باهتًا وتحت المربع مباشرة
+&lt;i&gt;USB CDC: معدّل البود غير مستخدم&lt;/i&gt;؛ ويبقى المربع قابلًا للتحرير، من أجل UART.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;الوصلة&lt;/b&gt; (تسلسلي): &lt;b&gt;تلقائي&lt;/b&gt; يميّز منفذ USB CDC (منفذ USB الخاص باللوحة: سرعة كاملة، ويُتجاهل معدّل البود)
+من UART أو جسر USB إلى UART (FTDI وCP210x وCH340 وPL2303، ومنفذ مسبار التنقيح مثل ST-Link أو J-Link: معدّل البود
+هو السرعة الحقيقية) بمعرّفات USB للمنفذ،
+ويعرض ما وجده (&lt;i&gt;تلقائي: USB CDC&lt;/i&gt;). اختر &lt;b&gt;USB CDC&lt;/b&gt; أو &lt;b&gt;UART&lt;/b&gt; حين يخطئ. على UART يبقى الإرسال التلقائي
+دون معدّل البود.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;التابع&lt;/b&gt;: عنوان EVRe (1 لمعظم الأجهزة). 0 عنوان البث، ولا يجيب عليه أي جهاز.
+على الناقل لكل جهاز عنوانه (أدناه).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;المهلة&lt;/b&gt;: كم يجوز أن يستغرق الجواب. الوصلات الراديوية البطيئة تحتاج أكثر.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;الفاصل&lt;/b&gt; (الاستطلاع): الزمن بين الاستطلاعات، حتى ⁦0.05 ms⁩؛ و&lt;b&gt;أقصى&lt;/b&gt; (0) يستطلع بلا فاصل.
+اكتبه، أو استخدم الأسهم / العجلة: تخطو بعُشر (10 → 9، 1 → 0.9 → … 0.1 → 0.09).
+⁦0.25 ms⁩ تعني 4000 استطلاع/ث: على الجهاز والوصلة أن يجاريا، ومعدّل الاستطلاع أدناه يقول ما يفعلانه،
+و&lt;i&gt;لماذا&lt;/i&gt; حين يكون أبطأ مما طُلب (بالكهرماني).
+تعمل الاستطلاعات على خيطها الخاص: رسم النافذة لا يبطئها أبدًا، وCSV يحصل على كل واحد.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;عرض القيم&lt;/b&gt; (الاستطلاع): كم مرة تتغير الأعداد على الشاشة، في الجدول وفي مفتاح
+المخطط: 2 أو 5 أو &lt;b&gt;10&lt;/b&gt; (افتراضيًا) أو 30 في الثانية، أو كل إطار. العدد الذي يتغير في كل إطار
+لا يُقرأ. ولا يُبطئ ذلك الاستطلاعات ولا ملف CSV ولا خطوط المخطط.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;قيد الإرسال&lt;/b&gt;: طلبات تُرسل قبل وصول أجوبتها. &lt;b&gt;1&lt;/b&gt; لجهاز على UART؛
+و&lt;b&gt;4&lt;/b&gt; (افتراضي TCP) يتابعها، فيكلّف استطلاع عدة كتل رحلة ذهاب وإياب واحدة
+بدل واحدة لكل كتلة. يُحفظ منفصلًا لـ TCP وللتسلسلي.
+الاستطلاع قراءة واحدة لكل كتلة، فلا &lt;b&gt;تتداخل&lt;/b&gt; الاستطلاعات إلا مع «قيد الإرسال» ≥ 2 × الكتل: مع 3 كتل
+و«قيد الإرسال» 4 يكون استطلاع واحد في كل مرة والمعدّل 1 / زمن الاستجابة (≈ 200/ث عند ⁦5 ms⁩ عبر Wi-Fi).
+الأسرع يحتاج نحو &lt;i&gt;استطلاعات/ث × زمن الاستجابة&lt;/i&gt; استطلاعًا معًا: «قيد الإرسال» 12 (4 استطلاعات) لنحو 800/ث عند ⁦5 ms⁩.
+المزيد في &lt;b&gt;الاستطلاع والسرعة&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;إعادة الاتصال تلقائيًا&lt;/b&gt;: بعد فقد الوصلة، حاول من جديد (بعد ⁦0.5 s⁩ من الانقطاع، وكل ⁦2 s⁩ بعد محاولة
+فاشلة).&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;عدة أجهزة على وصلة واحدة&lt;/h3&gt;
+&lt;p&gt;قد يحمل خط RS-485 أو بوابة عدة أجهزة، لكل منها عنوان تابع خاص. &lt;b&gt;الأجهزة على
+الوصلة&lt;/b&gt; (الشريط الجانبي): &lt;b&gt;ناقل جديد&lt;/b&gt; يصنع ناقلًا من جهاز الخريطة؛ و&lt;b&gt;+ جهاز&lt;/b&gt; يضيف واحدًا (اسم، وعنوان
+تابع، وخريطة: يجوز لعدة أجهزة أن تتشارك واحدة)؛ و&lt;b&gt;ملف الناقل &amp;gt; حفظ&lt;/b&gt; يحفظه ملف ناقل
+(&lt;code&gt;evre-bus/1&lt;/code&gt;)، يُفتح من جديد عند التشغيل التالي. يُقرأ صف في القائمة هكذا: &lt;i&gt;D1 · التابع 1 · الخريطة&lt;/i&gt;.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;يُسمّى كل مسجّل باسم جهازه: &lt;b&gt;D1_SUPPLY_V&lt;/b&gt;، &lt;b&gt;D2_STATUS&lt;/b&gt;. المخطط والخطوط الرياضية وCSV و
+API تستخدم هذه الأسماء: مسجّل أي جهاز باسمه وحده.&lt;/li&gt;
+&lt;li&gt;يعرض لسان المسجّلات الجهاز المحدّد في القائمة، أو &lt;b&gt;كل الأجهزة&lt;/b&gt; (له منتقٍ خاص)؛ ومحرر الخريطة
+يحرّر خريطة الجهاز المحدّد، ويقول أي الأجهزة تتشاركها، و&lt;b&gt;القيم الحية من&lt;/b&gt; تختار من تُعرض قيمه
+في سطره الحي. كل منتقٍ يعرض الجهاز كما تعرضه القائمة: نقطته (خضراء يجيب، حمراء غير مستجيب، رمادية غير
+متصل بعد)، ثم &lt;i&gt;D1 · التابع 1&lt;/i&gt;؛ والاسم الطويل يُقصّ، وتلميح صفه يحمله كاملًا.&lt;/li&gt;
+&lt;li&gt;جهاز له رمز دخول خاص: اكتبه في حوار &lt;b&gt;تحرير…&lt;/b&gt; الخاص به (لا يُحفظ أبدًا).&lt;/li&gt;
+&lt;li&gt;الجهاز الذي يفوته %OFFLINE_MISSES% أجوبة متتالية يصير &lt;b&gt;غير مستجيب&lt;/b&gt; (نقطة حمراء): يُخرج من الاستطلاعات، ويُسأل
+من جديد كل %OFFLINE_RETRY_S% s، فيحافظ الباقون على معدّلهم. لا تُسجَّل مهلاته من جديد ما دام غير مستجيب؛
+أما مهلات غيره فتُسجَّل.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;البث&lt;/h3&gt;
+&lt;p&gt;التابع &lt;b&gt;0&lt;/b&gt; يصل إلى كل جهاز معًا، ولا يجيب أحد. يرسل البرنامج بثًا فقط حين يعني الشيء نفسه
+لكل جهاز: إلى مسجّلات البنك المحجوز القابلة للكتابة (&lt;code&gt;0xA004&lt;/code&gt; … &lt;code&gt;0xA105&lt;/code&gt;: CONFIG،
+الرسائل) دائمًا؛ وإلى أي مكان آخر فقط حين يكون لكل جهاز على الوصلة الخريطة نفسها. ولا يرسل أبدًا ما يفعّل
+AUTO_SEND في CONFIG: سيرسل كل جهاز من تلقاء نفسه فورًا، فوق البقية. &lt;b&gt;إلى كل الأجهزة&lt;/b&gt; في الكتابة
+السريعة يبث القيمة المكتوبة، ثم يقرأ كل جهاز للتحقق؛ والتابع &lt;b&gt;0&lt;/b&gt; في المراقبة يرسل بايتات خامًا؛ وقائمة
+&lt;b&gt;البث&lt;/b&gt; في بطاقة الأجهزة تحفظ بثوثًا بأسمائها في ملف الناقل (&lt;i&gt;أوقف الكل&lt;/i&gt;)، كل منها يُرسل بعد
+تأكيد، ثم يُقرأ كل جهاز للتحقق. تُعرض ما دام متصلًا و&lt;b&gt;السماح بالكتابة&lt;/b&gt; مفعّل؛ وتلميح البث المحفوظ
+يقول لماذا حين لا يُعرض.&lt;/p&gt;
+&lt;h3&gt;إن لم يتصل&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;i&gt;Connection timed out&lt;/i&gt;: عنوان خاطئ، أو هذا الحاسوب ليس على تلك الشبكة.&lt;/li&gt;
+&lt;li&gt;&lt;i&gt;يتصل، ثم ينقطع بعد ثوانٍ&lt;/i&gt;: الخادم يريد رمز دخول وهو مفقود أو خاطئ، أو ليس في
+الخريطة &lt;code&gt;&quot;login&quot;&lt;/code&gt; لإرساله إليه (انظر السجل).&lt;/li&gt;
+&lt;li&gt;&lt;i&gt;⁦COM10⁩ مشغول أو ممنوع: يمسكه برنامج آخر، أو ليس لك إذن به&lt;/i&gt; (تسلسلي): أغلق
+البرنامج الآخر؛ وعلى Linux أضف مستخدمك إلى المجموعة &lt;code&gt;dialout&lt;/code&gt;.&lt;/li&gt;
+&lt;li&gt;مسجّلات «غير متاحة»: رفض الجهاز العنوان (مسجّل في الخريطة لا يملكه هذا الجهاز
+أو هذه الوصلة). ليس خطأ.&lt;/li&gt;
+&lt;li&gt;&lt;i&gt;login required&lt;/i&gt; في السجل، وكل مسجّل &lt;i&gt;خطأ&lt;/i&gt;: الجهاز يريد تسجيل دخول وليست له جلسة. أعطِ
+رمز دخوله واتصل من جديد: يرسل الاستوديو رمز الدخول مرة واحدة عند الاتصال، ولا يعيده من تلقاء نفسه أبدًا.&lt;/li&gt;
+&lt;/ul&gt;
+</translation>
+    </message>
+    <message>
+        <source>
+&lt;h2&gt;Polling &amp;amp; speed&lt;/h2&gt;
+&lt;p&gt;A &lt;b&gt;poll&lt;/b&gt; reads every register of the map once. The registers are not asked one by one: they are
+merged into a few &lt;b&gt;block reads&lt;/b&gt;, and the sidebar says how many: &lt;i&gt;15 registers in 3 reads&lt;/i&gt;.&lt;/p&gt;
+&lt;h3&gt;How the reads are made&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;Registers in the same &lt;b&gt;256-byte page&lt;/b&gt; (the same high byte of the address: 0xA0.., 0xD0..) with
+gaps of &lt;b&gt;8 bytes or less&lt;/b&gt; between them become &lt;b&gt;one read&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;A read never crosses a page: devices often keep separate banks there, and some refuse a read across them.&lt;/li&gt;
+&lt;li&gt;If the device still refuses a block, it is split into single registers; an address it does not have is
+dropped (&lt;i&gt;not available&lt;/i&gt;) and not asked again. A block refused with &lt;i&gt;login required&lt;/i&gt; is not split: it is
+asked again at the next poll.&lt;/li&gt;
+&lt;li&gt;Byte arrays larger than 32 bytes (a message buffer) are not polled: right-click → &lt;b&gt;Read now&lt;/b&gt;.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;The number of reads comes from the map&apos;s layout, not from a setting. Registers in the same 256-byte page
+with gaps of at most 8 bytes are read together, so a map whose registers sit in three separate address ranges
+needs three reads per poll. The example map (&lt;code&gt;maps/example_device.json&lt;/code&gt;) is one:
+&lt;code&gt;0xA000–0xA006&lt;/code&gt; (protocol: DEVICE_ID, STATUS, CONFIG…), &lt;code&gt;0xD000–0xD015&lt;/code&gt; (UPTIME … PRESSURE)
+and &lt;code&gt;0xD080–0xD087&lt;/code&gt; (SETPOINT … MOTOR_SPEED); the last two share a page, but more than 8 bytes lie
+between them.&lt;/p&gt;
+&lt;h3&gt;What sets the rate&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Interval&lt;/b&gt;: the poll you ask for (10 ms = 100 polls/s, 1 ms = 1000/s, &lt;b&gt;max&lt;/b&gt; = back to back).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Latency&lt;/b&gt; (status bar): how long one answer takes: well under 1 ms on USB or this PC, 1–5 ms over Wi-Fi.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;In flight&lt;/b&gt;: how many requests may wait for their answers at once. A poll is one request per read, so
+polls can overlap only when In flight covers several of them: &lt;i&gt;polls at once = In flight ÷ reads&lt;/i&gt;.
+With 3 reads and In flight 4, one poll at a time: the rate is 1 ÷ latency (1000/s at 1 ms, 200/s at 5 ms).
+In flight 12 lets 4 polls overlap: up to 4× that.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;When the polls are slower than asked, the status bar says why, in amber (hover it for the whole text):&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;i&gt;Slower than asked: a poll is 36 reads, sent 1 at a time…&lt;/i&gt; or &lt;i&gt;…In flight 4 runs 1 poll at once…&lt;/i&gt;:
+raise &lt;b&gt;In flight&lt;/b&gt; to the number it suggests.&lt;/li&gt;
+&lt;li&gt;&lt;i&gt;Slower than asked: … ms per answer is the link&apos;s limit&lt;/i&gt;: In flight is already high enough; the link or the
+device is the limit (a longer interval, or fewer registers in the map).&lt;/li&gt;
+&lt;li&gt;&lt;i&gt;… on the serial link …&lt;/i&gt;: a serial link answers one request at a time; a longer interval, fewer registers, or
+a faster baud rate on a UART (USB CDC ignores the baud rate).&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Measured: 4000 polls/s to a fast test device on this PC. Over a link with several ms per answer the rate
+follows the rule above, polls at once ÷ latency: one poll at a time at 5 ms per answer is about 200 polls/s.
+A &lt;b&gt;serial&lt;/b&gt; port (a UART) takes one request at a time: keep In flight at &lt;b&gt;1&lt;/b&gt; there. In flight is kept
+separately for TCP and serial.&lt;/p&gt;
+&lt;p&gt;Polls run on their own thread: the window, the chart and the table never slow them, and the CSV and the
+chart get every poll.&lt;/p&gt;
+&lt;h3&gt;Auto send&lt;/h3&gt;
+&lt;p&gt;A device whose STATUS has &lt;b&gt;CAP_AUTO_SEND&lt;/b&gt; can send its read-only block (0xD000 on) by itself, with no
+request and no answer time. Tick &lt;b&gt;Auto send&lt;/b&gt; in the polling card and pick a rate: the 16 the device makes
+exactly, 8000 Hz ÷ (prescaler + 1), from 4000 Hz down to 40 Hz (the prescaler is the device timer&apos;s reload, never 0;
+default 100 Hz; the rate is remembered, the tick is not: it changes the device). Not offered, the greyed list says why
+(&lt;i&gt;not connected&lt;/i&gt;, &lt;i&gt;not offered&lt;/i&gt;, &lt;i&gt;not on a bus&lt;/i&gt;). No frame within 2 s (a gateway that does not pass
+them on): it is switched off again, the Log says so, and the registers are polled.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;The Studio writes CONFIG: AUTO_SEND (bit 3) and the prescaler, MSG_ENABLE kept, SYS_RESET and DFU 0.&lt;/li&gt;
+&lt;li&gt;Each frame fills the table and is one chart point and &lt;b&gt;one CSV row&lt;/b&gt;; the polls read only the rest.
+The sidebar shows both, frames and polls a second: &lt;i&gt;Auto send 99.8/s · 10.0 polls/s&lt;/i&gt;.&lt;/li&gt;
+&lt;li&gt;CONFIG is read every 100 ms meanwhile, even with Poll off, so the device&apos;s host watchdog stays fed. If the
+device clears it by itself (a reset), the Log says so once and the box unticks.&lt;/li&gt;
+&lt;li&gt;On a &lt;b&gt;UART&lt;/b&gt; (&lt;b&gt;Link&lt;/b&gt; in the Connection card) the frames may take at most 70% of the baud rate: a faster rate
+is lowered, and the Log says so. &lt;b&gt;USB CDC&lt;/b&gt; ignores the baud rate: the rate asked for is kept, as on TCP.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Disconnect&lt;/b&gt; (and closing the Studio) switches it off on the device first. After a lost link it is switched
+on again by itself.&lt;/li&gt;
+&lt;li&gt;One device only: on a bus the box is disabled (devices sending by themselves would collide), and a broadcast
+that switches AUTO_SEND on is refused.&lt;/li&gt;
+&lt;li&gt;A device on a main loop makes fewer rates than a timer: on a 1 ms tick at most 1000 frames a second, others only as
+1000 ÷ n. Its map can say so (&lt;code&gt;&quot;auto_send&quot;: { &quot;max_hz&quot;: 1000, &quot;tick_hz&quot;: 1000 }&lt;/code&gt; in its &lt;code&gt;protocol&lt;/code&gt;,
+or the Map settings&apos; Protocol page): the list then offers only the rates it makes (1000, 500, 250, 200, 100, 50, 40 Hz).
+A saved rate it does not make shows as the nearest below it; the saved one comes back with a map that allows it.&lt;/li&gt;
+&lt;li&gt;The two lines under the rate say what differs: fewer frames than asked for 2 s (&lt;i&gt;only 727/s of 1000 Hz …&lt;/i&gt;,
+in amber: the device&apos;s limit, the link or this PC&apos;s load; hover it for the numbers), a lower rate a UART set
+(&lt;i&gt;250 Hz: the UART at 115200 baud caps the 1000 Hz asked&lt;/i&gt;), or the saved rate the map moved
+(&lt;i&gt;1000 Hz: the saved 4000 Hz is over the map&apos;s top rate&lt;/i&gt;).&lt;/li&gt;
+&lt;/ul&gt;
+</source>
+        <translation>
+&lt;h2&gt;الاستطلاع والسرعة&lt;/h2&gt;
+&lt;p&gt;&lt;b&gt;الاستطلاع&lt;/b&gt; يقرأ كل مسجّل في الخريطة مرة واحدة. لا تُسأل المسجّلات واحدًا واحدًا: تُدمج في
+بضع &lt;b&gt;قراءات كتل&lt;/b&gt;، ويقول الشريط الجانبي كم عددها: &lt;i&gt;15 مسجّلًا في 3 قراءات&lt;/i&gt;.&lt;/p&gt;
+&lt;h3&gt;كيف تُصنع القراءات&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;المسجّلات في &lt;b&gt;الصفحة نفسها من 256 بايت&lt;/b&gt; (البايت الأعلى نفسه من العنوان: 0xA0..، 0xD0..) بفجوات
+&lt;b&gt;8 بايت أو أقل&lt;/b&gt; بينها تصير &lt;b&gt;قراءة واحدة&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;القراءة لا تعبر صفحة أبدًا: كثيرًا ما تحفظ الأجهزة بنوكًا منفصلة هناك، وبعضها يرفض قراءة عبرها.&lt;/li&gt;
+&lt;li&gt;إن ظل الجهاز يرفض كتلة، تُقسم إلى مسجّلات مفردة؛ والعنوان الذي لا يملكه
+يُسقط (&lt;i&gt;غير متاح&lt;/i&gt;) ولا يُسأل من جديد. والكتلة المرفوضة بـ &lt;i&gt;login required&lt;/i&gt; لا تُقسم:
+تُسأل من جديد في الاستطلاع التالي.&lt;/li&gt;
+&lt;li&gt;مصفوفات البايتات الأكبر من 32 بايتًا (مخزن رسائل) لا تُستطلع: النقر بالزر الأيمن ← &lt;b&gt;قراءة الآن&lt;/b&gt;.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;عدد القراءات يأتي من ترتيب الخريطة، لا من إعداد. المسجّلات في الصفحة نفسها من 256 بايت
+بفجوات 8 بايت على الأكثر تُقرأ معًا، فالخريطة التي تقع مسجّلاتها في ثلاثة نطاقات عناوين منفصلة
+تحتاج ثلاث قراءات لكل استطلاع. خريطة المثال (&lt;code&gt;maps/example_device.json&lt;/code&gt;) واحدة منها:
+&lt;code&gt;0xA000–0xA006&lt;/code&gt; (البروتوكول: DEVICE_ID، STATUS، CONFIG…)، و&lt;code&gt;0xD000–0xD015&lt;/code&gt; (UPTIME … PRESSURE)
+و&lt;code&gt;0xD080–0xD087&lt;/code&gt; (SETPOINT … MOTOR_SPEED)؛ الأخيران يتشاركان صفحة، لكن بينهما أكثر من 8
+بايت.&lt;/p&gt;
+&lt;h3&gt;ما الذي يحدد المعدّل&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;الفاصل&lt;/b&gt;: الاستطلاع الذي تطلبه (⁦10 ms⁩ = 100 استطلاع/ث، ⁦1 ms⁩ = 1000/ث، &lt;b&gt;أقصى&lt;/b&gt; = بلا فاصل).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;زمن الاستجابة&lt;/b&gt; (شريط الحالة): كم يستغرق الجواب الواحد: أقل بكثير من ⁦1 ms⁩ عبر USB أو على هذا الحاسوب، و1–⁦5 ms⁩ عبر Wi-Fi.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;قيد الإرسال&lt;/b&gt;: كم طلبًا يجوز أن ينتظر أجوبته معًا. الاستطلاع طلب واحد لكل قراءة، فلا
+تتداخل الاستطلاعات إلا حين يغطي «قيد الإرسال» عدة منها: &lt;i&gt;الاستطلاعات معًا = قيد الإرسال ÷ القراءات&lt;/i&gt;.
+مع 3 قراءات و«قيد الإرسال» 4، استطلاع واحد في كل مرة: المعدّل 1 ÷ زمن الاستجابة (1000/ث عند ⁦1 ms⁩، و200/ث عند ⁦5 ms⁩).
+«قيد الإرسال» 12 يتيح تداخل 4 استطلاعات: حتى 4× ذلك.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;حين تكون الاستطلاعات أبطأ مما طُلب، يقول شريط الحالة لماذا، بالكهرماني (مرّر الفأرة فوقه للنص كله):&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;i&gt;أبطأ مما طُلب: الاستطلاع 36 قراءة، تُرسل 1 في كل مرة…&lt;/i&gt; أو &lt;i&gt;…«قيد الإرسال» 4 يشغّل استطلاعًا واحدًا معًا…&lt;/i&gt;:
+ارفع &lt;b&gt;قيد الإرسال&lt;/b&gt; إلى العدد الذي يقترحه.&lt;/li&gt;
+&lt;li&gt;&lt;i&gt;أبطأ مما طُلب: … ms لكل جواب هو حد الوصلة&lt;/i&gt;: «قيد الإرسال» عالٍ بما يكفي؛ الوصلة أو
+الجهاز هو الحد (فاصل أطول، أو مسجّلات أقل في الخريطة).&lt;/li&gt;
+&lt;li&gt;&lt;i&gt;… على الوصلة التسلسلية …&lt;/i&gt;: الوصلة التسلسلية تجيب طلبًا واحدًا في كل مرة؛ فاصل أطول، أو مسجّلات أقل، أو
+معدّل بود أسرع على UART (‏USB CDC يتجاهل معدّل البود).&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;المقيس: 4000 استطلاع/ث إلى جهاز اختبار سريع على هذا الحاسوب. عبر وصلة بعدة ms لكل جواب يتبع المعدّل
+القاعدة أعلاه، الاستطلاعات معًا ÷ زمن الاستجابة: استطلاع واحد في كل مرة عند ⁦5 ms⁩ لكل جواب نحو 200 استطلاع/ث.
+المنفذ &lt;b&gt;التسلسلي&lt;/b&gt; (UART) يأخذ طلبًا واحدًا في كل مرة: أبقِ «قيد الإرسال» على &lt;b&gt;1&lt;/b&gt; هناك. و«قيد الإرسال» يُحفظ
+منفصلًا لـ TCP وللتسلسلي.&lt;/p&gt;
+&lt;p&gt;تعمل الاستطلاعات على خيطها الخاص: النافذة والمخطط والجدول لا تبطئها أبدًا، ويحصل CSV و
+المخطط على كل استطلاع.&lt;/p&gt;
+&lt;h3&gt;الإرسال التلقائي&lt;/h3&gt;
+&lt;p&gt;الجهاز الذي يحمل STATUS فيه &lt;b&gt;CAP_AUTO_SEND&lt;/b&gt; يستطيع إرسال كتلته للقراءة فقط (من 0xD000) من تلقاء نفسه، بلا
+طلب ولا زمن جواب. فعّل &lt;b&gt;الإرسال التلقائي&lt;/b&gt; في بطاقة الاستطلاع واختر معدّلًا: الـ16 التي يصنعها الجهاز
+تمامًا، ⁦8000 Hz⁩ ÷ (المقسّم + 1)، من ⁦4000 Hz⁩ نزولًا إلى ⁦40 Hz⁩ (المقسّم هو قيمة إعادة تحميل مؤقت الجهاز، وليس 0 أبدًا؛
+الافتراضي ⁦100 Hz⁩؛ يُتذكَّر المعدّل، لا التفعيل: إنه يغيّر الجهاز). حين لا يُعرض، تقول القائمة الرمادية لماذا
+(&lt;i&gt;غير متصل&lt;/i&gt;، &lt;i&gt;غير معروض&lt;/i&gt;، &lt;i&gt;ليس على ناقل&lt;/i&gt;). لا إطار خلال ⁦2 s⁩ (بوابة لا تمرّرها):
+يُعطَّل من جديد، ويقول السجل ذلك، وتُستطلع المسجّلات.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;يكتب البرنامج CONFIG: ‏AUTO_SEND (البت 3) والمقسّم، مع إبقاء MSG_ENABLE، وSYS_RESET وDFU على 0.&lt;/li&gt;
+&lt;li&gt;كل إطار يملأ الجدول وهو نقطة على المخطط و&lt;b&gt;صف CSV واحد&lt;/b&gt;؛ والاستطلاعات تقرأ الباقي فقط.
+يعرض الشريط الجانبي كليهما، الإطارات والاستطلاعات في الثانية: &lt;i&gt;الإرسال التلقائي 99.8/s · 10.0 استطلاع/ث&lt;/i&gt;.&lt;/li&gt;
+&lt;li&gt;يُقرأ CONFIG كل ⁦100 ms⁩ في الأثناء، حتى مع تعطيل الاستطلاع، فيبقى مراقب المضيف في الجهاز مُغذّى. إن
+مسحه الجهاز من تلقاء نفسه (إعادة تشغيل)، يقول السجل ذلك مرة ويُلغى تفعيل المربع.&lt;/li&gt;
+&lt;li&gt;على &lt;b&gt;UART&lt;/b&gt; (&lt;b&gt;الوصلة&lt;/b&gt; في بطاقة الاتصال) لا يجوز أن تأخذ الإطارات أكثر من 70% من معدّل البود: يُخفَّض
+المعدّل الأسرع، ويقول السجل ذلك. و&lt;b&gt;USB CDC&lt;/b&gt; يتجاهل معدّل البود: يبقى المعدّل المطلوب، كما على TCP.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;قطع الاتصال&lt;/b&gt; (وإغلاق البرنامج) يعطّله على الجهاز أولًا. وبعد فقد الوصلة يُفعَّل
+من جديد تلقائيًا.&lt;/li&gt;
+&lt;li&gt;جهاز واحد فقط: على الناقل يُعطَّل المربع (الأجهزة التي ترسل من تلقاء نفسها ستتصادم)، ويُرفض البث
+الذي يفعّل AUTO_SEND.&lt;/li&gt;
+&lt;li&gt;الجهاز الذي يعمل بحلقة رئيسية يصنع معدّلات أقل من المؤقت: على نبضة ⁦1 ms⁩ ألف إطار في الثانية على الأكثر، وغيرها
+فقط بصيغة 1000 ÷ n. وتستطيع خريطته أن تقول ذلك (&lt;code&gt;&quot;auto_send&quot;: { &quot;max_hz&quot;: 1000, &quot;tick_hz&quot;: 1000 }&lt;/code&gt; في
+&lt;code&gt;protocol&lt;/code&gt; الخاص بها، أو صفحة البروتوكول في إعدادات الخريطة): فلا تعرض القائمة حينها إلا المعدّلات التي يصنعها
+(1000، 500، 250، 200، 100، 50، ⁦40 Hz⁩). والمعدّل المحفوظ الذي لا يصنعه يظهر بأقرب معدّل أدنى منه؛ ويعود المحفوظ مع
+خريطة تسمح به.&lt;/li&gt;
+&lt;li&gt;يقول السطران تحت المعدّل ما يختلف: إطارات أقل من المطلوب لمدة ⁦2 s⁩ (&lt;i&gt;⁦727/s⁩ فقط من ⁦1000 Hz⁩ …&lt;/i&gt;، بالكهرماني: حدّ الجهاز أو الوصلة أو حِمل هذا الحاسوب؛ مرّر الفأرة فوقه للأرقام)، أو
+معدّلًا أدنى ضبطه UART (&lt;i&gt;⁦250 Hz⁩: الـUART على ⁦115200⁩ بود يحدّ ⁦1000 Hz⁩ المطلوبة&lt;/i&gt;)، أو المعدّل المحفوظ الذي نقلته
+الخريطة (&lt;i&gt;⁦1000 Hz⁩: المحفوظ ⁦4000 Hz⁩ فوق أعلى معدّل في الخريطة&lt;/i&gt;).&lt;/li&gt;
+&lt;/ul&gt;
+</translation>
+    </message>
+    <message>
+        <source>
+&lt;h2&gt;Device maps (JSON)&lt;/h2&gt;
+&lt;p&gt;A map lists a device&apos;s registers. &lt;b&gt;Open…&lt;/b&gt; / &lt;b&gt;Save&lt;/b&gt; / &lt;b&gt;Save as…&lt;/b&gt; / &lt;b&gt;New&lt;/b&gt;; it is made and
+changed on the &lt;b&gt;Map editor&lt;/b&gt; tab (its own help page). The file is plain JSON, and a save changes it only where
+it was edited:&lt;/p&gt;
+%CODE%{ &quot;format&quot;: &quot;evre-map/1&quot;, &quot;device&quot;: &quot;My device&quot;, &quot;device_id&quot;: &quot;0x1001&quot;, &quot;slave&quot;: 1,
+  &quot;usb&quot;: { &quot;vid&quot;: &quot;0x1234&quot;, &quot;pid&quot;: &quot;0xABCD&quot; },
+  &quot;login&quot;: { &quot;addr&quot;: &quot;0xF000&quot;, &quot;size&quot;: 16 },
+  &quot;registers&quot;: [
+    { &quot;addr&quot;: &quot;0xD004&quot;, &quot;name&quot;: &quot;SUPPLY_V&quot;, &quot;type&quot;: &quot;f32&quot;, &quot;unit&quot;: &quot;V&quot;,
+      &quot;access&quot;: &quot;ro&quot;, &quot;group&quot;: &quot;Power&quot;, &quot;desc&quot;: &quot;supply voltage&quot; },
+    { &quot;addr&quot;: &quot;0xD010&quot;, &quot;name&quot;: &quot;STATE&quot;, &quot;type&quot;: &quot;u16&quot;, &quot;access&quot;: &quot;ro&quot;,
+      &quot;fields&quot;: [ { &quot;name&quot;: &quot;MODE&quot;, &quot;bits&quot;: &quot;1:0&quot;,
+                    &quot;values&quot;: { &quot;0&quot;: &quot;idle&quot;, &quot;1&quot;: &quot;run&quot;, &quot;2&quot;: &quot;fault&quot; } } ] },
+    { &quot;addr&quot;: &quot;0xD085&quot;, &quot;name&quot;: &quot;LED_MODE&quot;, &quot;type&quot;: &quot;u8&quot;, &quot;access&quot;: &quot;rw&quot;,
+      &quot;enum&quot;: { &quot;0&quot;: &quot;off&quot;, &quot;1&quot;: &quot;on&quot;, &quot;2&quot;: &quot;blink&quot; } },
+    { &quot;addr&quot;: &quot;0xD086&quot;, &quot;name&quot;: &quot;MOTOR_SPEED&quot;, &quot;type&quot;: &quot;i16&quot;, &quot;access&quot;: &quot;rw&quot;, &quot;danger&quot;: true }
+  ] }&lt;/pre&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;type&lt;/b&gt;: &lt;code&gt;u8 i8 u16 i16 u32 i32 f32&lt;/code&gt;, or &lt;code&gt;bytes&lt;/code&gt; with &lt;code&gt;&quot;size&quot;&lt;/code&gt;. Little
+endian.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;scale&lt;/b&gt; / &lt;b&gt;offset&lt;/b&gt;: shown = raw × scale + offset (writes are converted back).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;format&lt;/b&gt;: &lt;code&gt;&quot;hex&quot;&lt;/code&gt; shows the value in hex.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;danger&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = confirm every write, and API clients need the ⚠ switch.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;plot&lt;/b&gt;: &lt;code&gt;false&lt;/code&gt; = a fixed value (an ID, a command): no Plot box, left out by Plot shown.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;usb&lt;/b&gt; (top level): the device&apos;s USB VID/PID, to mark and pick its port.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;login&lt;/b&gt; (top level, optional): the register the token box is written to after connecting, and its size in
+bytes (the token is cut or padded with zeros to it). Without it, no token is sent.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;access&lt;/b&gt;: &lt;code&gt;ro&lt;/code&gt;, &lt;code&gt;rw&lt;/code&gt;, or &lt;code&gt;wo&lt;/code&gt; (written only, never polled);
+&lt;b&gt;write&lt;/b&gt;: &lt;code&gt;action&lt;/code&gt; or &lt;code&gt;w1c&lt;/code&gt;; &lt;b&gt;persist&lt;/b&gt;: kept across a reset.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;min&lt;/b&gt; / &lt;b&gt;max&lt;/b&gt; / &lt;b&gt;default&lt;/b&gt; (shown units), &lt;b&gt;decimals&lt;/b&gt;; &lt;b&gt;special&lt;/b&gt;:
+&lt;code&gt;{ &quot;-1&quot;: &quot;not measured&quot; }&lt;/code&gt;, names for single values of a number.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;past_limits&lt;/b&gt;: &lt;code&gt;&quot;clamp&quot;&lt;/code&gt; = the device takes a value past min or max and clamps it, so it is
+written without asking; &lt;code&gt;&quot;refuse&quot;&lt;/code&gt; (the default) = it is asked first, and a device with EVRe Guard refuses
+it (&lt;i&gt;value refused&lt;/i&gt;, 15). NaN and the infinities are never written.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;closed&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = only the value names, the specials and an action&apos;s idle value may be
+written; &lt;b&gt;reserved_zero&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = the bits no field covers are written 0. Any other value is asked
+first, and a device with EVRe Guard refuses it (15).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;notes&lt;/b&gt; (a register, the map), &lt;b&gt;protocol&lt;/b&gt; (transport, baud, tcp_port, timeout_ms, auto_send),
+&lt;b&gt;groups&lt;/b&gt; (notes per group), and on a field &lt;b&gt;access&lt;/b&gt; and &lt;b&gt;desc&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;extends&lt;/b&gt;: &lt;code&gt;&quot;base.json&quot;&lt;/code&gt; makes the map an overlay that changes another one.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;streams&lt;/b&gt; (top level, optional): a device&apos;s fast streams, each its window, rate, switches and channels
+(the &lt;i&gt;Fast streams&lt;/i&gt; page).&lt;/li&gt;
+&lt;li&gt;Keys the Studio does not know are kept. &lt;code&gt;docs/evre-map-1.schema.json&lt;/code&gt; describes the format.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Registers close together are read in one request (same 256-byte page, gaps up to 8 bytes).
+A block the device refuses is split; an address it refuses is dropped.&lt;/p&gt;
+</source>
+        <translation>
+&lt;h2&gt;خرائط الأجهزة (JSON)&lt;/h2&gt;
+&lt;p&gt;الخريطة تسرد مسجّلات الجهاز. &lt;b&gt;فتح…&lt;/b&gt; / &lt;b&gt;حفظ&lt;/b&gt; / &lt;b&gt;حفظ باسم…&lt;/b&gt; / &lt;b&gt;جديد&lt;/b&gt;؛ وتُصنع
+وتُغيَّر في لسان &lt;b&gt;محرر الخريطة&lt;/b&gt; (له صفحة مساعدة خاصة). الملف JSON عادي، والحفظ لا يغيّره إلا حيث
+حُرّر:&lt;/p&gt;
+%CODE%{ &quot;format&quot;: &quot;evre-map/1&quot;, &quot;device&quot;: &quot;My device&quot;, &quot;device_id&quot;: &quot;0x1001&quot;, &quot;slave&quot;: 1,
+  &quot;usb&quot;: { &quot;vid&quot;: &quot;0x1234&quot;, &quot;pid&quot;: &quot;0xABCD&quot; },
+  &quot;login&quot;: { &quot;addr&quot;: &quot;0xF000&quot;, &quot;size&quot;: 16 },
+  &quot;registers&quot;: [
+    { &quot;addr&quot;: &quot;0xD004&quot;, &quot;name&quot;: &quot;SUPPLY_V&quot;, &quot;type&quot;: &quot;f32&quot;, &quot;unit&quot;: &quot;V&quot;,
+      &quot;access&quot;: &quot;ro&quot;, &quot;group&quot;: &quot;Power&quot;, &quot;desc&quot;: &quot;supply voltage&quot; },
+    { &quot;addr&quot;: &quot;0xD010&quot;, &quot;name&quot;: &quot;STATE&quot;, &quot;type&quot;: &quot;u16&quot;, &quot;access&quot;: &quot;ro&quot;,
+      &quot;fields&quot;: [ { &quot;name&quot;: &quot;MODE&quot;, &quot;bits&quot;: &quot;1:0&quot;,
+                    &quot;values&quot;: { &quot;0&quot;: &quot;idle&quot;, &quot;1&quot;: &quot;run&quot;, &quot;2&quot;: &quot;fault&quot; } } ] },
+    { &quot;addr&quot;: &quot;0xD085&quot;, &quot;name&quot;: &quot;LED_MODE&quot;, &quot;type&quot;: &quot;u8&quot;, &quot;access&quot;: &quot;rw&quot;,
+      &quot;enum&quot;: { &quot;0&quot;: &quot;off&quot;, &quot;1&quot;: &quot;on&quot;, &quot;2&quot;: &quot;blink&quot; } },
+    { &quot;addr&quot;: &quot;0xD086&quot;, &quot;name&quot;: &quot;MOTOR_SPEED&quot;, &quot;type&quot;: &quot;i16&quot;, &quot;access&quot;: &quot;rw&quot;, &quot;danger&quot;: true }
+  ] }&lt;/pre&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;type&lt;/b&gt;: &lt;code&gt;u8 i8 u16 i16 u32 i32 f32&lt;/code&gt;، أو &lt;code&gt;bytes&lt;/code&gt; مع &lt;code&gt;&quot;size&quot;&lt;/code&gt;. ترتيب
+little endian.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;scale&lt;/b&gt; / &lt;b&gt;offset&lt;/b&gt;: المعروض = الخام × scale + offset (وتُحوَّل الكتابات بالعكس).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;format&lt;/b&gt;: &lt;code&gt;&quot;hex&quot;&lt;/code&gt; يعرض القيمة بالست عشري.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;danger&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = أكّد كل كتابة، وعملاء API يحتاجون مفتاح ⚠.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;plot&lt;/b&gt;: &lt;code&gt;false&lt;/code&gt; = قيمة ثابتة (معرّف، أمر): بلا مربع «رسم»، ويتجاوزه «رسم المعروض».&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;usb&lt;/b&gt; (في المستوى الأعلى): VID/PID الخاصان بـ USB للجهاز، لتعليم منفذه واختياره.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;login&lt;/b&gt; (في المستوى الأعلى، اختياري): المسجّل الذي يُكتب فيه مربع رمز الدخول بعد الاتصال، وحجمه
+بالبايت (يُقصّ الرمز أو يُكمَّل بالأصفار إليه). بدونه لا يُرسل رمز دخول.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;access&lt;/b&gt;: &lt;code&gt;ro&lt;/code&gt; أو &lt;code&gt;rw&lt;/code&gt; أو &lt;code&gt;wo&lt;/code&gt; (يُكتب فقط، لا يُستطلع أبدًا)؛
+&lt;b&gt;write&lt;/b&gt;: &lt;code&gt;action&lt;/code&gt; أو &lt;code&gt;w1c&lt;/code&gt;؛ &lt;b&gt;persist&lt;/b&gt;: يبقى بعد إعادة التشغيل.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;min&lt;/b&gt; / &lt;b&gt;max&lt;/b&gt; / &lt;b&gt;default&lt;/b&gt; (بالوحدات المعروضة)، و&lt;b&gt;decimals&lt;/b&gt;؛ &lt;b&gt;special&lt;/b&gt;:
+&lt;code&gt;{ &quot;-1&quot;: &quot;not measured&quot; }&lt;/code&gt;، أسماء لقيم مفردة من عدد.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;past_limits&lt;/b&gt;: &lt;code&gt;&quot;clamp&quot;&lt;/code&gt; = الجهاز يقبل قيمة خارج الأدنى أو الأعلى ويقصّها إلى الحد، فتُكتب
+دون سؤال؛ &lt;code&gt;&quot;refuse&quot;&lt;/code&gt; (الافتراضي) = يُسأل أولًا، والجهاز الذي فيه EVRe Guard يرفضها
+(&lt;i&gt;value refused&lt;/i&gt;، 15). ولا تُكتب NaN واللانهايات أبدًا.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;closed&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = لا يُكتب إلا أسماء القيم والقيم الخاصة وقيمة السكون لمسجّل الأمر؛
+&lt;b&gt;reserved_zero&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = البتات التي لا يغطيها حقل تُكتب 0. وأي قيمة أخرى يُسأل عنها
+أولًا، والجهاز الذي فيه EVRe Guard يرفضها (15).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;notes&lt;/b&gt; (لمسجّل، وللخريطة)، و&lt;b&gt;protocol&lt;/b&gt; (transport، baud، tcp_port، timeout_ms، auto_send)،
+و&lt;b&gt;groups&lt;/b&gt; (ملاحظات لكل مجموعة)، وعلى الحقل &lt;b&gt;access&lt;/b&gt; و&lt;b&gt;desc&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;extends&lt;/b&gt;: &lt;code&gt;&quot;base.json&quot;&lt;/code&gt; يجعل الخريطة طبقة تغيّر خريطة أخرى.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;streams&lt;/b&gt; (المستوى الأعلى، اختياري): التدفقات السريعة للجهاز، لكل منها نافذته ومعدّله ومفاتيحه
+وقنواته (صفحة &lt;i&gt;التدفقات السريعة&lt;/i&gt;).&lt;/li&gt;
+&lt;li&gt;المفاتيح التي لا يعرفها البرنامج تُحفظ. &lt;code&gt;docs/evre-map-1.schema.json&lt;/code&gt; يصف الصيغة.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;المسجّلات المتقاربة تُقرأ في طلب واحد (الصفحة نفسها من 256 بايت، فجوات حتى 8 بايت).
+الكتلة التي يرفضها الجهاز تُقسم؛ والعنوان الذي يرفضه يُسقط.&lt;/p&gt;
+</translation>
+    </message>
+    <message>
+        <source>
+&lt;h2&gt;Map editor&lt;/h2&gt;
+&lt;p&gt;Make a map from nothing, or change one. Every change is an undo step: &lt;b&gt;Undo&lt;/b&gt; (Ctrl+Z), &lt;b&gt;Redo&lt;/b&gt;
+(Ctrl+Y).&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;The table&lt;/b&gt;: one row per register, edited in place (double-click or type). With several rows selected, a
+cell set in one of them is set in all (a bulk edit). The red or amber dot: what the checks found.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;+ Register&lt;/b&gt;, &lt;b&gt;Duplicate&lt;/b&gt; (Ctrl+D), &lt;b&gt;Delete&lt;/b&gt; (Del); Ctrl+C / Ctrl+V copy and paste registers as
+JSON, also between maps.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;The form&lt;/b&gt; at the right: &lt;i&gt;General&lt;/i&gt; (type, access, write behaviour, group, persist, danger, plot,
+scale, decimals, min, max, default, and under the heading &lt;i&gt;EVRe Guard&lt;/i&gt; what the device checks: past limits,
+closed, reserved_zero), &lt;i&gt;Values&lt;/i&gt; (value names, special values; &lt;i&gt;Paste lines&lt;/i&gt; takes &quot;0 off&quot;),
+&lt;i&gt;Bit fields&lt;/i&gt; (drag across bits to make a field, click one to edit it), &lt;i&gt;Notes&lt;/i&gt;. The card over them shows
+the name, address, type, access and the LIVE value read the way it is being defined (the dot: green with a value,
+amber past a limit, grey without one; hover it for a long value in full).
+A click below the rows, or &lt;b&gt;Esc&lt;/b&gt;, selects none (the same in the checks, the fields and the value names; a click
+on the bit strip&apos;s empty room picks no field); with no register selected, a note in the middle says so. A page the register cannot have (&lt;i&gt;Bit fields&lt;/i&gt; of
+a bytes or f32 register, &lt;i&gt;Values&lt;/i&gt; with several selected) has a warning sign on its tab: hover it, or open the
+page, for why.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Checks&lt;/b&gt; under the table: names used twice, registers sharing bytes, fields past the bits, min above
+max… Click one to go there.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Map settings…&lt;/b&gt;: device, IDs, slave, USB, login, protocol, notes on the map and its groups, and the fast streams (the &lt;i&gt;Streams&lt;/i&gt; page).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Export&lt;/b&gt;: a Markdown specification, a C header, a Python module or CSV, for whoever implements or uses
+the device, and the &lt;i&gt;device table&lt;/i&gt; for firmware on the EVRe library (the images, their addresses checked, a
+bind function; library 1.0 needs every read-only register below the writable ones), the &lt;i&gt;device table for
+library 1.1&lt;/i&gt; (one image on ranges, in any order, with EVRe Guard&apos;s table tied to it), and the &lt;i&gt;EVRe Guard
+table&lt;/i&gt; a device checks every host write against (its .h and .cpp). &lt;b&gt;Import CSV…&lt;/b&gt; reads a sheet back.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;On the Registers tab, &lt;b&gt;+ Register&lt;/b&gt; and &lt;i&gt;Edit definition…&lt;/i&gt; come here. The live values stay while a
+register is edited, as long as it is read the same way.&lt;/p&gt;
+</source>
+        <translation>
+&lt;h2&gt;محرر الخريطة&lt;/h2&gt;
+&lt;p&gt;اصنع خريطة من لا شيء، أو غيّر واحدة. كل تغيير خطوة تراجع: &lt;b&gt;تراجع&lt;/b&gt; (Ctrl+Z)، &lt;b&gt;إعادة&lt;/b&gt;
+(Ctrl+Y).&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;الجدول&lt;/b&gt;: صف لكل مسجّل، يُحرّر في مكانه (نقر مزدوج أو كتابة). مع تحديد عدة صفوف، الخلية
+التي تُضبط في أحدها تُضبط فيها كلها (تحرير جماعي). النقطة الحمراء أو الكهرمانية: ما وجدته الفحوص.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;+ مسجّل&lt;/b&gt;، &lt;b&gt;تكرار&lt;/b&gt; (Ctrl+D)، &lt;b&gt;حذف&lt;/b&gt; (Del)؛ وCtrl+C / Ctrl+V تنسخان المسجّلات وتلصقانها بصيغة
+JSON، وبين الخرائط أيضًا.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;النموذج&lt;/b&gt; على الجانب: &lt;i&gt;عام&lt;/i&gt; (النوع، الوصول، سلوك الكتابة، المجموعة، persist، danger، plot،
+المعامل، المنازل العشرية، الأدنى، الأعلى، الافتراضي، وتحت العنوان &lt;i&gt;EVRe Guard&lt;/i&gt; ما يفحصه الجهاز: خارج الحدود،
+closed، reserved_zero)، &lt;i&gt;القيم&lt;/i&gt; (أسماء القيم، القيم الخاصة؛ و&lt;i&gt;لصق أسطر&lt;/i&gt; يأخذ &quot;0 off&quot;)،
+&lt;i&gt;حقول البتات&lt;/i&gt; (اسحب عبر البتات لتصنع حقلًا، وانقر على واحد لتحرّره)، &lt;i&gt;ملاحظات&lt;/i&gt;. البطاقة فوقها تعرض
+الاسم، والعنوان، والنوع، والوصول، والقيمة الحيّة مقروءة بالطريقة التي يُعرَّف بها (النقطة: خضراء مع قيمة،
+كهرمانية بعد حدّ، رمادية بلا قيمة؛ مرّر الفأرة فوقها لقيمة طويلة كاملة).
+النقر تحت الصفوف، أو &lt;b&gt;Esc&lt;/b&gt;، لا يحدّد شيئًا (وكذلك في الفحوص والحقول وأسماء القيم؛ والنقر على موضع
+فارغ في شريط البتات لا يختار حقلًا)؛ وبلا مسجّل محدّد، تقول ملاحظة في الوسط ذلك. والصفحة التي لا يمكن أن تكون للمسجّل (&lt;i&gt;حقول البتات&lt;/i&gt; لمسجّل
+bytes أو f32، و&lt;i&gt;القيم&lt;/i&gt; مع تحديد عدة) عليها علامة تحذير في لسانها: مرّر الفأرة فوقها، أو افتح
+الصفحة، لتعرف لماذا.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;الفحوص&lt;/b&gt; تحت الجدول: أسماء مستخدمة مرتين، مسجّلات تتشارك بايتات، حقول تتجاوز البتات، أدنى فوق
+أعلى… انقر على واحد لتذهب إليه.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;إعدادات الخريطة…&lt;/b&gt;: الجهاز، والمعرّفات، والتابع، وUSB، والدخول، والبروتوكول، وملاحظات على الخريطة ومجموعاتها، والتدفقات السريعة (صفحة &lt;i&gt;التدفقات&lt;/i&gt;).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;تصدير&lt;/b&gt;: مواصفة Markdown، أو ترويسة C، أو وحدة Python أو CSV، لمن ينفّذ الجهاز أو يستخدمه،
+و&lt;i&gt;جدول الجهاز&lt;/i&gt; لبرمجيات ثابتة على مكتبة EVRe (الصور، بعناوين مفحوصة، ودالة
+ربط؛ والمكتبة 1.0 تحتاج كل مسجّل للقراءة فقط تحت القابلة للكتابة)، و&lt;i&gt;جدول الجهاز للمكتبة
+1.1&lt;/i&gt; (صورة واحدة على نطاقات، بأي ترتيب، ومعها جدول EVRe Guard مربوطًا بها)، و&lt;i&gt;جدول EVRe Guard&lt;/i&gt; الذي يفحص به الجهاز
+كل كتابة من المضيف (ملفاه .h و .cpp). &lt;b&gt;استيراد CSV…&lt;/b&gt; يقرأ جدولًا عائدًا.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;في لسان المسجّلات، &lt;b&gt;+ مسجّل&lt;/b&gt; و&lt;i&gt;تحرير التعريف…&lt;/i&gt; يأتيان إلى هنا. وتبقى القيم الحية بينما
+يُحرَّر مسجّل، ما دام يُقرأ بالطريقة نفسها.&lt;/p&gt;
+</translation>
+    </message>
 </context>
 <context>
     <name>HelpScreen</name>
@@ -5523,10 +5545,6 @@ both go on; with no link it closes the app.&lt;/p&gt;
         <translation>خارج حدود الخريطة</translation>
     </message>
     <message>
-        <source>&lt;b&gt;%1&lt;/b&gt; = &lt;b&gt;%2&lt;/b&gt; is %3 the map gives it.&lt;br&gt;&lt;br&gt;The map may be stricter than the device, or the device may not take it. Write it anyway?</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt; = &lt;b&gt;%2&lt;/b&gt; %3 الذي تعطيه الخريطة.&lt;br&gt;&lt;br&gt;قد تكون الخريطة أشد من الجهاز، أو قد لا يقبلها الجهاز. أتكتبها مع ذلك؟</translation>
-    </message>
-    <message>
         <source>Write anyway</source>
         <translation>اكتب مع ذلك</translation>
     </message>
@@ -6006,6 +6024,18 @@ both go on; with no link it closes the app.&lt;/p&gt;
         <source>token refused: type the right token, then Connect</source>
         <translation>رُفض رمز الدخول: اكتب الرمز الصحيح ثم «اتصال»</translation>
     </message>
+    <message>
+        <source>login required: the device takes no request without a session. Give its token in the sidebar and connect again</source>
+        <translation>تسجيل الدخول مطلوب: لا يقبل الجهاز أي طلب دون جلسة. أعطِ رمز دخوله في الشريط الجانبي واتصل من جديد</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; = &lt;b&gt;%2&lt;/b&gt; is %3 the map gives it.&lt;br&gt;&lt;br&gt;The map may be stricter than the device, or the device may not take it (a device with EVRe Guard refuses it). Write it anyway?</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; = &lt;b&gt;%2&lt;/b&gt; %3 الذي تعطيه الخريطة.&lt;br&gt;&lt;br&gt;قد تكون الخريطة أشد من الجهاز، أو قد لا يقبلها الجهاز (الجهاز الذي فيه EVRe Guard يرفضها). أتكتبها مع ذلك؟</translation>
+    </message>
+    <message>
+        <source>%1 = %2 is past the map&apos;s limits: the device clamps it (&quot;past_limits&quot;: &quot;clamp&quot;)</source>
+        <translation>%1 = %2 خارج حدود الخريطة: الجهاز يقصّها إلى الحد (&quot;past_limits&quot;: &quot;clamp&quot;)</translation>
+    </message>
 </context>
 <context>
     <name>MapEditorTab</name>
@@ -6332,6 +6362,30 @@ both go on; with no link it closes the app.&lt;/p&gt;
     <message>
         <source>No room for them after the selection</source>
         <translation>لا مكان لها بعد التحديد</translation>
+    </message>
+    <message>
+        <source>Device table for library 1.1, with EVRe Guard (C++)…</source>
+        <translation>جدول الجهاز للمكتبة 1.1، مع EVRe Guard (C++)…</translation>
+    </message>
+    <message>
+        <source>EVRe Guard table (C++: .h and .cpp)…</source>
+        <translation>جدول EVRe Guard (C++: ملف .h و .cpp)…</translation>
+    </message>
+    <message>
+        <source>This map has no EVRe Guard table yet:</source>
+        <translation>ليس لهذه الخريطة جدول EVRe Guard بعد:</translation>
+    </message>
+    <message>
+        <source>C++ header, and its .cpp beside it (*.h)</source>
+        <translation>ترويسة C++، وملف .cpp بجانبها (*.h)</translation>
+    </message>
+    <message>
+        <source>A prefix for the names (MYDEV makes mydev_table and MYDEV_SPEED_RAW_MIN), or empty for the device&apos;s name:</source>
+        <translation>بادئة للأسماء (MYDEV تعطي mydev_table و MYDEV_SPEED_RAW_MIN)، أو فارغة لاسم الجهاز:</translation>
+    </message>
+    <message>
+        <source>A prefix for the names (MYDEV makes mydev_image_t and mydev_bind), or empty for the device&apos;s name:</source>
+        <translation>بادئة للأسماء (MYDEV تعطي mydev_image_t و mydev_bind)، أو فارغة لاسم الجهاز:</translation>
     </message>
 </context>
 <context>
@@ -7408,6 +7462,10 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
         <source>Latency %1 ms · TX %2 · RX %3 · Timeouts %4 · Errors %5 · Bad frames %6</source>
         <translation>زمن الاستجابة ⁦%1 ms⁩ · TX %2 · RX %3 · مهلات %4 · أخطاء %5 · إطارات تالفة %6</translation>
     </message>
+    <message>
+        <source>login required: the device takes no request without a session. Give its token in the Connect drawer and connect again</source>
+        <translation>تسجيل الدخول مطلوب: لا يقبل الجهاز أي طلب دون جلسة. أعطِ رمز دخوله في لوحة الاتصال واتصل من جديد</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -8253,6 +8311,122 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
         <source>not valid JSON</source>
         <translation>ليس JSON صالحًا</translation>
     </message>
+    <message>
+        <source>not a finite number: &quot;%1&quot;</source>
+        <translation>ليس عددًا منتهيًا: &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>%1 is past the largest f32 value</source>
+        <translation>%1 أكبر من أكبر قيمة f32</translation>
+    </message>
+    <message>
+        <source>outside the fields&apos; bits</source>
+        <translation>خارج بتات الحقول</translation>
+    </message>
+    <message>
+        <source>outside the closed set of values</source>
+        <translation>خارج مجموعة القيم المغلقة</translation>
+    </message>
+    <message>
+        <source>%1: &quot;past_limits&quot;, &quot;closed&quot; or &quot;reserved_zero&quot; in the reserved bank: EVRe Guard&apos;s table leaves that bank to the library, so it does nothing on the device</source>
+        <translation>%1: &quot;past_limits&quot; أو &quot;closed&quot; أو &quot;reserved_zero&quot; في البنك المحجوز: جدول EVRe Guard يترك هذا البنك للمكتبة، فلا أثر له على الجهاز</translation>
+    </message>
+    <message>
+        <source>%1: &quot;past_limits&quot;: &quot;clamp&quot; without min or max: there is nothing to clamp to</source>
+        <translation>%1: &quot;past_limits&quot;: &quot;clamp&quot; دون أدنى أو أعلى: لا حدّ يُقصّ إليه</translation>
+    </message>
+    <message>
+        <source>%1 .. %2, between %3 and %4, is no register: a device with EVRe Guard refuses a block write across it. Declare it as a bytes register if such a write must pass</source>
+        <translation>%1 .. %2، بين %3 و %4، ليس مسجّلًا: الجهاز الذي فيه EVRe Guard يرفض كتابة كتلة تعبره. صرّح به مسجّلَ bytes إن كان على كتابة كهذه أن تمرّ</translation>
+    </message>
+    <message>
+        <source>Past limits</source>
+        <translation>خارج الحدود</translation>
+    </message>
+    <message>
+        <source>the device takes a value past them and clamps it</source>
+        <translation>الجهاز يقبل قيمة خارجها ويقصّها إلى الحد</translation>
+    </message>
+    <message>
+        <source>Closed</source>
+        <translation>مغلق</translation>
+    </message>
+    <message>
+        <source>only the value names and special values may be written</source>
+        <translation>لا يُكتب إلا أسماء القيم والقيم الخاصة</translation>
+    </message>
+    <message>
+        <source>Reserved bits</source>
+        <translation>البتات المحجوزة</translation>
+    </message>
+    <message>
+        <source>the bits no field covers must be written 0</source>
+        <translation>البتات التي لا يغطيها حقل تُكتب 0</translation>
+    </message>
+    <message>
+        <source>%1: the %2 %3 is past the largest f32: taken as the type&apos;s end</source>
+        <translation>%1: قيمة %2 وهي %3 أكبر من أكبر f32: تؤخذ طرفَ النوع</translation>
+    </message>
+    <message>
+        <source>%1: the %2 %3 is not on a raw step: taken as %4</source>
+        <translation>%1: قيمة %2 وهي %3 ليست على خطوة خام: تؤخذ %4</translation>
+    </message>
+    <message>
+        <source>%1: the %2 %3 is outside the type %4: taken as the type&apos;s end</source>
+        <translation>%1: قيمة %2 وهي %3 خارج النوع %4: تؤخذ طرفَ النوع</translation>
+    </message>
+    <message>
+        <source>%1: &quot;closed&quot; or &quot;reserved_zero&quot; on a bytes register: it has no value</source>
+        <translation>%1: &quot;closed&quot; أو &quot;reserved_zero&quot; على مسجّل بايتات: لا قيمة له</translation>
+    </message>
+    <message>
+        <source>%1: no raw value is left between min and max</source>
+        <translation>%1: لا تبقى قيمة خام بين الأدنى والأعلى</translation>
+    </message>
+    <message>
+        <source>%1: the special value %2 is past the largest f32</source>
+        <translation>%1: القيمة الخاصة %2 أكبر من أكبر f32</translation>
+    </message>
+    <message>
+        <source>%1: the special value %2 is not a whole raw value of %3</source>
+        <translation>%1: القيمة الخاصة %2 ليست قيمة خام صحيحة من %3</translation>
+    </message>
+    <message>
+        <source>%1: &quot;closed&quot; on an f32 register: a closed set is for integers</source>
+        <translation>%1: &quot;closed&quot; على مسجّل f32: المجموعة المغلقة للأعداد الصحيحة</translation>
+    </message>
+    <message>
+        <source>%1: &quot;closed&quot; without value names: nothing could be written</source>
+        <translation>%1: &quot;closed&quot; بلا أسماء قيم: لا يمكن كتابة شيء</translation>
+    </message>
+    <message>
+        <source>%1: the value name %2 is outside min .. max: the closed set lets it through</source>
+        <translation>%1: اسم القيمة %2 خارج min .. max: المجموعة المغلقة تسمح به</translation>
+    </message>
+    <message>
+        <source>%1: an action register without a default: 0 is taken as its idle value</source>
+        <translation>%1: مسجّل أمر بلا قيمة افتراضية: تؤخذ 0 قيمةَ سكونه</translation>
+    </message>
+    <message>
+        <source>%1: &quot;reserved_zero&quot; without bit fields: no bit is reserved</source>
+        <translation>%1: &quot;reserved_zero&quot; بلا حقول بتات: لا بت محجوز</translation>
+    </message>
+    <message>
+        <source>%1: more than 255 listed values: use min and max</source>
+        <translation>%1: أكثر من 255 قيمة مدرجة: استعمل الأدنى والأعلى</translation>
+    </message>
+    <message>
+        <source>no register a host writes in the device bank 0xD000..0xDFFF</source>
+        <translation>لا مسجّل يكتبه المضيف في بنك الجهاز 0xD000..0xDFFF</translation>
+    </message>
+    <message>
+        <source>%1 .. %2 writes only part of %3: a device with EVRe Guard refuses it</source>
+        <translation>%1 .. %2 يكتب جزءًا فقط من %3: الجهاز الذي فيه EVRe Guard يرفضه</translation>
+    </message>
+    <message>
+        <source>%1 is not a finite number: no device takes it</source>
+        <translation>%1 ليس عددًا منتهيًا: لا جهاز يقبله</translation>
+    </message>
 </context>
 <context>
     <name>QuickWritePanel</name>
@@ -8815,6 +8989,54 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
     <message>
         <source>not a number: &quot;%1&quot;</source>
         <translation>ليس عددًا: &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>refused: the device refuses a value past them</source>
+        <translation>مرفوضة: الجهاز يرفض قيمة خارجها</translation>
+    </message>
+    <message>
+        <source>clamped: the device takes it and clamps it</source>
+        <translation>مقصوصة: الجهاز يقبلها ويقصّها إلى الحد</translation>
+    </message>
+    <message>
+        <source>What the device does with a value past min or max (&quot;past_limits&quot;). Refused: hosts ask before they send one, and a device with EVRe Guard refuses it (value refused, 15). Clamped: hosts send it as it is, and EVRe Guard checks only that it is a number of the type</source>
+        <translation>ما يفعله الجهاز بقيمة خارج الأدنى أو الأعلى (&quot;past_limits&quot;). مرفوضة: يسأل المضيف قبل أن يرسلها، والجهاز الذي فيه EVRe Guard يرفضها (value refused، 15). مقصوصة: يرسلها المضيف كما هي، ولا يتحقق EVRe Guard إلا من أنها عدد من النوع</translation>
+    </message>
+    <message>
+        <source>closed: only its value names and special values</source>
+        <translation>closed: أسماء قيمه وقيمه الخاصة فقط</translation>
+    </message>
+    <message>
+        <source>&quot;closed&quot;: a host writes only the register&apos;s value names, its special values and, for an action, its idle value; a device with EVRe Guard refuses any other value (15), whatever min and max say</source>
+        <translation>&quot;closed&quot;: لا يكتب المضيف إلا أسماء قيم المسجّل وقيمه الخاصة، وقيمة السكون لمسجّل الأمر؛ والجهاز الذي فيه EVRe Guard يرفض أي قيمة أخرى (15) أيًّا كان min و max</translation>
+    </message>
+    <message>
+        <source>reserved_zero: bits no field covers are 0</source>
+        <translation>reserved_zero: البتات التي لا يغطيها حقل تساوي 0</translation>
+    </message>
+    <message>
+        <source>&quot;reserved_zero&quot;: the bits no bit field covers must be written 0; a device with EVRe Guard refuses a value with one of them set (15). For a register with bit fields</source>
+        <translation>&quot;reserved_zero&quot;: البتات التي لا يغطيها حقل بتات تُكتب 0؛ والجهاز الذي فيه EVRe Guard يرفض قيمة فيها واحد منها مضبوط (15). لمسجّل ذي حقول بتات</translation>
+    </message>
+    <message>
+        <source>EVRe Guard</source>
+        <translation>EVRe Guard</translation>
+    </message>
+    <message>
+        <source>The device-side checks of EVRe Guard (library 1.1): what a device does with a value past the limits, a closed set of values, and reserved bits</source>
+        <translation>فحوص EVRe Guard على الجهاز (المكتبة 1.1): ما يفعله الجهاز بقيمة خارج الحدود، ومجموعة القيم المغلقة، والبتات المحجوزة</translation>
+    </message>
+    <message>
+        <source>Past limits</source>
+        <translation>خارج الحدود</translation>
+    </message>
+    <message>
+        <source>Closed</source>
+        <translation>مغلق</translation>
+    </message>
+    <message>
+        <source>Reserved bits</source>
+        <translation>البتات المحجوزة</translation>
     </message>
 </context>
 <context>

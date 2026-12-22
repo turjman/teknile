@@ -36,6 +36,12 @@ jobs:
             libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
             libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libfontconfig1 fonts-dejavu-core xvfb xauth libgl1-mesa-dri
           pip install jsonschema
+      - name: The compilers of the library's build matrix
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi libstdc++-arm-none-eabi-newlib gcc-avr avr-libc g++-multilib
+      - name: The library's suite (1.1 and EVRe Guard)
+        run: python3 tests/run_lib_tests.py
       - name: Build
         run: |
           cmake -S studio -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DEVRE_PHONE=ON
@@ -56,6 +62,8 @@ jobs:
         run: python3 studio/tests/sim_test.py build
       - name: Device table, compiled with lib/EVRe.cpp
         run: python3 studio/tests/device_table_test.py build
+      - name: EVRe Guard table, compiled with the library and the Guard
+        run: python3 studio/tests/guard_table_test.py build
       - name: Python package
         run: EVRE_BUILD=build python3 -m unittest discover -s studio/python/tests
       # its fake device ended with the step: the phone test's step starts its own on the same port (left running, it
@@ -96,6 +104,12 @@ jobs:
           export PATH="$IQTA_TOOLS/mingw1310_64/bin:$IQTA_TOOLS/Ninja:$PATH"
           cmake -S studio -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEVRE_PHONE=ON
           cmake --build build
+      - name: The library's suite (1.1 and EVRe Guard)
+        shell: bash
+        run: |
+          export PATH="$IQTA_TOOLS/mingw1310_64/bin:$PATH"
+          # the cross-compilers and the 32-bit libraries of the build matrix are installed on Linux only
+          python tests/run_lib_tests.py --skip m32,arm-none-eabi-g++,avr-g++
       - name: Tests without a window
         shell: bash
         run: |
@@ -107,6 +121,7 @@ jobs:
           python studio/tests/cli_test.py build
           python studio/tests/sim_test.py build
           python studio/tests/device_table_test.py build
+          python studio/tests/guard_table_test.py build --skip m32,arm-none-eabi-g++,avr-g++
           EVRE_BUILD=build python -m unittest discover -s studio/python/tests
       # the phone's window drawn by Direct3D 11 (WARP on a runner without a graphics card); the link's checks connect
       # to the fake device

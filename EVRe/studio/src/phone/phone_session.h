@@ -331,6 +331,8 @@ private:
 	void updateStaleAfter();
 	double lineGapSeconds() const;
 	double sampleRateHz() const;
+	static constexpr uint8_t LOGIN_REQUIRED_CODE = 13;
+	void logLoginRequired(const QString &error);
 	uint8_t slaveOf(const RegDef &def) const;
 	QString mapWarning(quint16 id) const;
 	void setState(State state, const QString &text, const QString &detail = QString());
@@ -355,6 +357,7 @@ private:
 	bool connected_ = false;
 	bool retrying_ = false;      /* a try by itself: not said again in the Log */
 	QString loginStop_;          /* a refused token or a device that wants one: why the next close stops the tries */
+	bool loginRequiredLogged_ = false; /* "login required" said in the Log, once a connection */
 	QTimer reconnectTimer_;
 	QTimer statsTimer_;
 	quint16 usbVid_ = 0, usbPid_ = 0; /* the USB device's IDs at Connect: found again by them */

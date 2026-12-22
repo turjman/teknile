@@ -53,8 +53,9 @@ BulkWriteDialog::Entry BulkWriteDialog::evaluate(const RegDef &def, const QStrin
 		entry.bytes.clear();
 		return entry;
 	}
-	/* a special value is never outside them */
-	if (def.isNumeric()) entry.outside = limitProblem(def, decodeNumber(def, entry.bytes));
+	/* as a single write asks: past min or max (never a special value, nor a register the device clamps), outside a
+	 * closed set, a reserved bit set */
+	entry.outside = writeProblem(def, entry.bytes);
 	return entry;
 }
 
