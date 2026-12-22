@@ -7,6 +7,9 @@
 // the fields in and asks for it. While a link is wanted these give way to its state: a dot in its colour and its
 // words, the device's ID, the link's health, what troubles it, and Disconnect (Cancel, Stop reconnecting); the map can
 // be changed with the link up. A link that closed says why at the top, over the lists.
+// A link asked for here closes the page once it is up, after a moment in which its green state is seen: the values are
+// under it. Not when the try fails (the reason stays in view), when a reconnect by itself comes through, or when the page
+// was opened with the link up (to look at it, or to disconnect).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -24,6 +27,37 @@ DrawerPage {
         // at its top every time (it kept the scroll it was left at)
         flick.contentY = 0
         drawer.askedFor = ""
+        drawer.askedHere = false
+        upSeen.stop()
+    }
+
+    // a try started by a tap on this page, still under way: its link up closes the page
+    property bool askedHere: false
+    Connections {
+        target: PhoneSession
+        enabled: drawer.askedHere
+        function onLinkChanged() {
+            switch (PhoneSession.state) {
+            case PhoneSession.Waiting:
+            case PhoneSession.Connecting:
+                break
+            case PhoneSession.Connected:
+                if (!upSeen.running) upSeen.start()
+                break
+            default: // refused, lost or stopped: what comes after is no longer this tap's
+                drawer.askedHere = false
+                upSeen.stop()
+            }
+        }
+    }
+    Timer {
+        id: upSeen
+        objectName: "upSeen"
+        interval: 900
+        onTriggered: {
+            drawer.askedHere = false
+            drawer.close()
+        }
     }
 
     // a board plugged in or out shows in the list while the drawer is open
@@ -49,6 +83,7 @@ DrawerPage {
 
     function connectTyped() {
         drawer.askedFor = ""
+        drawer.askedHere = true
         PhoneSession.connectTcp(hostField.text, parseInt(portField.text), tokenField.text)
     }
     function connectRecent(recent, index) {
@@ -57,7 +92,10 @@ DrawerPage {
             portField.text = recent.port
             tokenField.text = ""
         }
-        if (PhoneSession.connectRecent(index) || !recent.token) return
+        drawer.askedHere = true
+        if (PhoneSession.connectRecent(index)) return
+        drawer.askedHere = false
+        if (!recent.token) return
         drawer.askedFor = recent.name
         tokenField.forceActiveFocus()
     }
@@ -337,7 +375,10 @@ DrawerPage {
                     lit: true
                     title: mapped.length > 0 ? mapped : product.length > 0 ? product : qsTr("USB device")
                     detail: mapped.length > 0 ? qsTr("USB %1, found by its map").arg(ids) : qsTr("USB %1").arg(ids)
-                    onChosen: PhoneSession.connectUsb(name, PhoneSession.baudRates[baudBox.currentIndex])
+                    onChosen: {
+                        drawer.askedHere = true
+                        PhoneSession.connectUsb(name, PhoneSession.baudRates[baudBox.currentIndex])
+                    }
                 }
             }
             DrawerPage.Note {
