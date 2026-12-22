@@ -8991,28 +8991,28 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
         <translation>ليس عددًا: &quot;%1&quot;</translation>
     </message>
     <message>
-        <source>refused: the device refuses a value past them</source>
-        <translation>مرفوضة: الجهاز يرفض قيمة خارجها</translation>
+        <source>refused (a host asks first)</source>
+        <translation>مرفوضة (يُسأل عنها أولًا)</translation>
     </message>
     <message>
-        <source>clamped: the device takes it and clamps it</source>
-        <translation>مقصوصة: الجهاز يقبلها ويقصّها إلى الحد</translation>
+        <source>clamped by the device</source>
+        <translation>يقصّها الجهاز إلى الحد</translation>
     </message>
     <message>
         <source>What the device does with a value past min or max (&quot;past_limits&quot;). Refused: hosts ask before they send one, and a device with EVRe Guard refuses it (value refused, 15). Clamped: hosts send it as it is, and EVRe Guard checks only that it is a number of the type</source>
         <translation>ما يفعله الجهاز بقيمة خارج الأدنى أو الأعلى (&quot;past_limits&quot;). مرفوضة: يسأل المضيف قبل أن يرسلها، والجهاز الذي فيه EVRe Guard يرفضها (value refused، 15). مقصوصة: يرسلها المضيف كما هي، ولا يتحقق EVRe Guard إلا من أنها عدد من النوع</translation>
     </message>
     <message>
-        <source>closed: only its value names and special values</source>
-        <translation>closed: أسماء قيمه وقيمه الخاصة فقط</translation>
+        <source>closed: only its named values</source>
+        <translation>closed: قيمه المسمّاة فقط</translation>
     </message>
     <message>
         <source>&quot;closed&quot;: a host writes only the register&apos;s value names, its special values and, for an action, its idle value; a device with EVRe Guard refuses any other value (15), whatever min and max say</source>
         <translation>&quot;closed&quot;: لا يكتب المضيف إلا أسماء قيم المسجّل وقيمه الخاصة، وقيمة السكون لمسجّل الأمر؛ والجهاز الذي فيه EVRe Guard يرفض أي قيمة أخرى (15) أيًّا كان min و max</translation>
     </message>
     <message>
-        <source>reserved_zero: bits no field covers are 0</source>
-        <translation>reserved_zero: البتات التي لا يغطيها حقل تساوي 0</translation>
+        <source>reserved_zero: unused bits are 0</source>
+        <translation>reserved_zero: البتات غير المستعملة 0</translation>
     </message>
     <message>
         <source>&quot;reserved_zero&quot;: the bits no bit field covers must be written 0; a device with EVRe Guard refuses a value with one of them set (15). For a register with bit fields</source>

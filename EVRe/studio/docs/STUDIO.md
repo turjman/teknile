@@ -9315,9 +9315,8 @@ says so, and its tooltip names the three checks.
   special value is always allowed.
 - **Default** is the value after a reset (with *persist*: the factory value): a number, or one of the register's
   value names. The quick-write panel writes it with **Default** (5.1).
-- **Past limits** (`"past_limits"`) says what the device does with a value past min or max: *refused: the device
-  refuses a value past them* (the default: a device with EVRe Guard answers 15), or *clamped: the device takes it
-  and clamps it*: then the window, the API, `evre` and the Python package send such a value without asking, and the
+- **Past limits** (`"past_limits"`) says what the device does with a value past min or max: *refused (a host asks
+  first)* (the default: a device with EVRe Guard answers 15), or *clamped by the device*: then the window, the API, `evre` and the Python package send such a value without asking, and the
   Log says the device clamps it. Its tooltip says both. EVRe Guard's table gives a clamping register the type's full
   range (32.7).
 - **closed** (`"closed"`): only the value names, the specials and, for an action, its idle value may be written; any
