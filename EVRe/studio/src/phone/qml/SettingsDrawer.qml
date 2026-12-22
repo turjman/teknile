@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The Settings drawer, opened by the header's sliders (the rail's across): a page from the end edge (the right; the
-// left in Arabic), so it reads apart from Connect. Device: Allow writes, Reconnect by itself. Polling: on or off and its
+// left in Arabic), so it reads apart from Connect. Device: Allow writes, Reconnect by itself, Connect to the last device when the app opens. Polling: on or off and its
 // interval, the measured rate. Recording: where the file goes, or what the last one is (Record itself is in the
 // header). Display: the theme, the language with its restart, the screen kept on. Help at the end. A register's sheet
 // that wants writes opens it at Allow writes, that row lit for a moment (openAtWrites).
@@ -48,6 +48,12 @@ DrawerPage {
                 switchName: "reconnectSwitch"
                 checked: PhoneSession.autoReconnect
                 onToggled: on => PhoneSession.autoReconnect = on
+            }
+            DrawerPage.SwitchRow {
+                text: qsTr("Connect to the last device when the app opens")
+                switchName: "connectStartSwitch"
+                checked: PhoneSession.connectAtStart
+                onToggled: on => PhoneSession.connectAtStart = on
             }
         },
         DrawerPage.Group {

@@ -83,6 +83,7 @@
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QScreen>
+#include <QSet>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTcpServer>
@@ -183,6 +184,28 @@ struct SwapCounter {
 	}
 };
 
+/* A phone of a check starts as the app's first start does, whatever the checks before left: not connected by itself, on
+ * the Registers, no line on the chart. While an AsLeft lives, a start is the owner's next one: everything as saved */
+bool startsAsLeft = false;
+void forgetLast() {
+	QSettings settings;
+	settings.setValue(QStringLiteral("phone/connectAtStart"), false);
+	for (const char *key : { "phone/disconnected", "phone/tab", "phone/chartWindow", "phone/plotted" })
+		settings.remove(QLatin1String(key));
+}
+struct AsLeft {
+	AsLeft() {
+		forgetLast();
+		QSettings().remove(QStringLiteral("phone/connectAtStart")); /* the switch as it comes */
+		startsAsLeft = true;
+	}
+	~AsLeft() {
+		startsAsLeft = false;
+		forgetLast();
+		QSettings().remove(QStringLiteral("phone/recents"));
+	}
+};
+
 /* Main.qml in an engine of its own, as main_phone.cpp loads it, shown and drawn once; its QML warnings kept */
 struct Phone {
 	std::unique_ptr<QQmlApplicationEngine> engine;
@@ -193,6 +216,7 @@ struct Phone {
 		QObject::connect(engine.get(), &QQmlEngine::warnings, [this](const QList<QQmlError> &list) {
 			for (const QQmlError &error : list) warnings << error.toString();
 		});
+		if (!startsAsLeft) forgetLast();
 		window = phone::loadMain(*engine, p9, size, perf, chartDemo);
 		if (!window) return;
 		SwapCounter frames(window.data());
@@ -2942,6 +2966,220 @@ void checkRecentUsb() {
 
 /* this run's settings and recordings are its own (phone::useOwnFolder): an ini file in a folder of the run, not the
  * registry's key that two runs at once shared */
+/* a device as Recent keeps it, the last one connected to */
+void leaveRecent(const QJsonObject &device) {
+	QSettings().setValue(QStringLiteral("phone/recents"),
+			QString::fromUtf8(QJsonDocument(QJsonArray{ device }).toJson(QJsonDocument::Compact)));
+}
+QJsonObject recentTcp(quint16 port, bool token = false) {
+	return { { QStringLiteral("name"), QStringLiteral("Example device") }, { QStringLiteral("host"), QStringLiteral("127.0.0.1") },
+		{ QStringLiteral("port"), int(port) }, { QStringLiteral("token"), token } };
+}
+
+/* The app opens and connects to the last device by itself: the switch as it comes (on), then off; not after a
+ * Disconnect; not with no device yet; a Connect later makes the next start connect again */
+void checkConnectAtStart() {
+	const AsLeft left;
+	QStringList bad;
+	const auto connects = [&](const char *what, bool wanted) {
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		if (!wanted) QTest::qWait(1200);
+		const bool up = wanted ? waitForState(session, PhoneSession::Connected) : session && session->state() != PhoneSession::Off;
+		if (up != wanted || !phone.drawerClosed())
+			bad << QStringLiteral("%1: %2, state %3, Connect closed %4").arg(QLatin1String(what)).arg(up)
+						   .arg(session ? session->state() : -1).arg(phone.drawerClosed());
+	};
+	connects("no device yet", false);
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = connectFake(phone); /* closed with the link up, not disconnected */
+		(void) QTest::qWaitFor([&] { return session && !session->recents().isEmpty(); }, 3000);
+	}
+	connects("a device connected to", true);
+	{
+		Phone phone(PORTRAIT);
+		(void) waitForState(phone.session(), PhoneSession::Connected);
+		phone.openDrawer();
+		phone.tap(phone.item("connectButton"));
+	}
+	connects("after Disconnect", false);
+	{
+		Phone phone(PORTRAIT);
+		connectFake(phone);
+		phone.openSettings();
+		QQuickItem *toggle = phone.item("connectStartSwitch");
+		if (!toggle || !toggle->property("checked").toBool()) bad << QStringLiteral("the switch not on by default");
+		phone.tap(toggle);
+	}
+	connects("the switch off", false);
+	QSettings().remove(QStringLiteral("phone/connectAtStart"));
+	{
+		Phone phone(PORTRAIT);
+		(void) waitForState(phone.session(), PhoneSession::Connected);
+		if (phone.session()) phone.session()->disconnectLink();
+		connectFake(phone);
+	}
+	connects("Connect after Disconnect", true);
+	{
+		Phone phone(PORTRAIT);
+		if (phone.session()) {
+			phone.session()->disconnectLink();
+			phone.session()->connectTcp(QStringLiteral("127.0.0.1"), FAKE_DEVICE_PORT, QString());
+			phone.session()->forgetRecent(0);
+		}
+	}
+	connects("the device forgotten", false);
+	check(bad.isEmpty(), QStringLiteral("phone, the start: the app opened connects to the last device by itself, a switch in "
+			"Settings (on as it comes); not with it off, not after a Disconnect, not with no device or a forgotten one %1")
+			.arg(bad.join(QStringLiteral(" | "))));
+}
+
+/* The last device is not there at the start: the header says so quietly, one line in the Log however long, no
+ * notification, a back closes the app; the page and the screens stay as they are; there, it connects */
+void checkStartNotThere() {
+	const AsLeft left;
+	struct Quiet : SystemBridge {
+		QStringList held;
+		int backs = 0;
+		void holdService(const QString &, const QString &text) override { held << text; }
+		void releaseService() override {}
+		void keepScreenOn(bool) override {}
+		void requestOrientation(Orientation) override {}
+		void statusBar(const QColor &, bool) override {}
+		void moveToBack() override { ++backs; }
+		void haptic() override {}
+		double animationScale() override { return 1; }
+	} system;
+	PhoneSession::setSystemBridgeForTests(&system);
+	/* a port that was free a moment ago: nobody there, then the fake device behind it */
+	quint16 port = 0;
+	{
+		QTcpServer probe;
+		if (probe.listen(QHostAddress::LocalHost)) port = probe.serverPort();
+	}
+	leaveRecent(recentTcp(port));
+	QSet<QString> pills;
+	QStringList held;
+	int lines = 0;
+	bool tried = false, backLeft = false, up = false, amber = false, heldThen = false;
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		tried = waitForState(session, PhoneSession::Reconnecting, 8000);
+		QMetaObject::Connection watch = QObject::connect(session, &PhoneSession::linkChanged, phone.window.data(),
+				[&] { pills << phone.text("linkPillText"); });
+		pills << phone.text("linkPillText");
+		const QObject *dot = phone.object("linkPillDot");
+		amber = dot && near(dot->property("color").value<QColor>(), themeColor(&ThemeColors::warn), 2);
+		QTest::qWait(5000); /* two tries more */
+		QObject::disconnect(watch);
+		for (int i = 0; session && i < session->log()->rowCount(); ++i)
+			lines += session->log()->data(session->log()->index(i), LogModel::TextRole).toString().startsWith(QLatin1String("not connected:"));
+		held = system.held;
+		backLeft = !pressBack(phone) && system.backs == 0;
+		QTcpServer server;
+		QObject::connect(&server, &QTcpServer::newConnection, &server, [&] {
+			while (QTcpSocket *client = server.nextPendingConnection()) {
+				auto *device = new QTcpSocket(client);
+				device->connectToHost(QStringLiteral("127.0.0.1"), FAKE_DEVICE_PORT);
+				QObject::connect(client, &QTcpSocket::readyRead, device, [client, device] { device->write(client->readAll()); });
+				QObject::connect(device, &QTcpSocket::readyRead, client, [client, device] { client->write(device->readAll()); });
+			}
+		});
+		up = server.listen(QHostAddress::LocalHost, port) && waitForState(session, PhoneSession::Connected, 8000)
+				&& phone.drawerClosed();
+		heldThen = !system.held.isEmpty();
+	}
+	PhoneSession::setSystemBridgeForTests(nullptr);
+	check(tried && pills == QSet<QString>{ QStringLiteral("Not reached, trying again…") } && amber && lines == 1 && held.isEmpty()
+					&& backLeft && up && heldThen,
+			QStringLiteral("phone, the start, the last device not there: the header says \"%1\" in amber and keeps to it "
+					"through the tries, one line in the Log (%2), no notification (%3), a back closes the app (%4); there, it "
+					"connects by itself (%5), the notification then (%6)")
+					.arg(QStringList(pills.begin(), pills.end()).join(QStringLiteral(" / "))).arg(lines)
+					.arg(held.join(QStringLiteral(", "))).arg(backLeft).arg(up).arg(heldThen));
+}
+
+/* The last device is a USB one: plugged in at the start it is opened; not, the Registers say what is waited for, quietly,
+ * and it is opened when it comes, under its new name; a Connect to another device ends the wait */
+void checkStartUsb() {
+	const AsLeft left;
+	const QJsonObject board{ { QStringLiteral("usb"), true }, { QStringLiteral("name"), QStringLiteral("Example device") },
+		{ QStringLiteral("vid"), 0x0483 }, { QStringLiteral("pid"), 0x5740 }, { QStringLiteral("baud"), 921600 } };
+	FakeUsbBridge bridge;
+	PhoneSession::setUsbBridgeForTests(&bridge);
+	QStringList bad;
+	QString said;
+	leaveRecent(board);
+	bridge.list = { { USB_DEVICE, 0x0483, 0x5740, QString() } };
+	{
+		Phone phone(PORTRAIT);
+		if (!QTest::qWaitFor([&] { return bridge.opens == 1; }, 3000) || bridge.lastOpened() != USB_DEVICE)
+			bad << QStringLiteral("plugged in, not opened");
+	}
+	leaveRecent(board);
+	bridge.list.clear();
+	bridge.opens = 0;
+	const QString later = QStringLiteral("/dev/bus/usb/001/009");
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		QTest::qWait(1500);
+		said = phone.text("offlineText");
+		if (!session || session->state() != PhoneSession::Off || phone.text("linkPillText") != QLatin1String("Not connected")
+				|| !said.contains(QStringLiteral("Example device")) || !phone.drawerClosed() || bridge.opens != 0
+				|| session->log()->warningCount() + session->log()->errorCount() > 0)
+			bad << QStringLiteral("waiting: state %1, \"%2\"").arg(session ? session->state() : -1).arg(said);
+		bridge.list = { { later, 0x0483, 0x5740, QString() } };
+		if (!QTest::qWaitFor([&] { return bridge.opens == 1; }, 3000) || bridge.lastOpened() != later || session->baud() != 921600)
+			bad << QStringLiteral("plugged in later, not opened (%1)").arg(bridge.lastOpened());
+		(void) QTest::qWaitFor([&] { return bridge.sink != nullptr; }, 2000);
+		bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbOpened(); });
+		if (!waitForState(session, PhoneSession::Connected, 3000) || !session->waitingFor().isEmpty()) bad << QStringLiteral("not up");
+	}
+	leaveRecent(board);
+	bridge.list.clear();
+	bridge.opens = 0;
+	{
+		Phone phone(PORTRAIT);
+		connectFake(phone);
+		bridge.list = { { later, 0x0483, 0x5740, QString() } };
+		QTest::qWait(1500);
+		if (bridge.opens != 0 || !phone.session()->connected()) bad << QStringLiteral("opened over another link");
+	}
+	PhoneSession::setUsbBridgeForTests(nullptr);
+	check(bad.isEmpty(), QStringLiteral("phone, the start, a USB device last: opened when it is plugged in; else waited for "
+			"quietly (\"%1\"), opened when it comes, under its new name and its baud rate; not over another link %2")
+			.arg(said, bad.join(QStringLiteral(" | "))));
+}
+
+/* The last device wants a token: no try; Connect opens on it, its address in the fields, the cursor in the token's */
+void checkStartToken() {
+	const AsLeft left;
+	OnThread<RefusingDevice> device;
+	leaveRecent(recentTcp(device.stand->port, true));
+	QStringList bad;
+	for (QSize size : { PORTRAIT, LANDSCAPE }) {
+		Phone phone(size);
+		(void) QTest::qWaitFor([&] { return phone.drawerOpen(); }, 3000);
+		phone.settle();
+		const QQuickItem *field = phone.item("tokenField"), *note = phone.item("tokenAsked");
+		const QRectF view = sceneRect(phone.item("drawerFlick")), at = sceneRect(field);
+		if (!phone.drawerOpen() || !field || !field->hasActiveFocus() || !note || !note->isVisible()
+				|| !phone.text("tokenAsked").contains(QStringLiteral("Example device"))
+				|| phone.text("portField") != QString::number(device.stand->port) || !view.contains(at)
+				|| device.stand->connections != 0 || phone.session()->state() != PhoneSession::Off)
+			bad << QStringLiteral("%1: open %2, field %3, tries %4, \"%5\"").arg(sizeText(size)).arg(phone.drawerOpen())
+						   .arg(field && field->hasActiveFocus()).arg(device.stand->connections.load()).arg(phone.text("tokenAsked"));
+		phone.closeDrawer();
+		phone.openDrawer();
+		if (phone.item("tokenAsked")->isVisible()) bad << QStringLiteral("asked again at the next opening");
+	}
+	check(bad.isEmpty(), QStringLiteral("phone, the start, a device that wants a token: not tried; Connect opens on it, its "
+			"address filled in, the token's field in view with the cursor, upright and across %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
 void checkOwnSettings() {
 	QSettings settings;
 	const QString file = settings.fileName();
@@ -9179,6 +9417,10 @@ int main(int argc, char **argv) {
 	RUN(checkConnectCloses);
 	RUN(checkRecentToken);
 	RUN(checkRecentUsb);
+	RUN(checkConnectAtStart);
+	RUN(checkStartNotThere);
+	RUN(checkStartUsb);
+	RUN(checkStartToken);
 	RUN(checkOwnSettings);
 	RUN(checkService);
 	RUN(checkOrientation);

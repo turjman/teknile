@@ -41,6 +41,8 @@ const QString KEY_PORT = QStringLiteral("phone/port");
 const QString KEY_USB = QStringLiteral("phone/usbDevice");
 const QString KEY_BAUD = QStringLiteral("phone/baud");
 const QString KEY_RECONNECT = QStringLiteral("phone/reconnect");
+const QString KEY_CONNECT_START = QStringLiteral("phone/connectAtStart");
+const QString KEY_DISCONNECTED = QStringLiteral("phone/disconnected"); /* the last thing done with the link was Disconnect */
 const QString KEY_POLLING = QStringLiteral("phone/polling");
 const QString KEY_INTERVAL = QStringLiteral("phone/interval");
 const QString KEY_RECENTS = QStringLiteral("phone/recents"); /* a JSON list, no token in it */
@@ -81,6 +83,7 @@ PhoneSession::PhoneSession(QObject *parent)
 	usbDevice_ = settings.value(KEY_USB).toString();
 	baud_ = settings.value(KEY_BAUD, 115200).toInt();
 	autoReconnect_ = settings.value(KEY_RECONNECT, true).toBool();
+	connectAtStart_ = settings.value(KEY_CONNECT_START, true).toBool();
 	polling_ = settings.value(KEY_POLLING, true).toBool();
 	intervalMs_ = settings.value(KEY_INTERVAL, 100).toInt();
 	keepScreenOn_ = settings.value(KEY_SCREEN_ON, true).toBool();
@@ -148,6 +151,8 @@ PhoneSession::PhoneSession(QObject *parent)
 	startEngine();
 	reconnectTimer_.setSingleShot(true);
 	connect(&reconnectTimer_, &QTimer::timeout, this, &PhoneSession::retryConnect);
+	awaitTimer_.setInterval(AWAIT_MS);
+	connect(&awaitTimer_, &QTimer::timeout, this, &PhoneSession::lookForAwaited);
 	statsTimer_.setInterval(STATS_MS);
 	connect(&statsTimer_, &QTimer::timeout, this, &PhoneSession::refreshStats);
 	statsTimer_.start();
@@ -370,12 +375,20 @@ void PhoneSession::setAutoReconnect(bool on) {
 	if (on == autoReconnect_) return;
 	autoReconnect_ = on;
 	QSettings().setValue(KEY_RECONNECT, on);
-	/* off while a try waits: no try comes, the link says why it is down */
-	if (!on && state_ == Reconnecting) {
+	/* off while a try waits: no try comes, the link says why it is down. A try under way ends by itself */
+	if (!on && state_ == Reconnecting && reconnectTimer_.isActive()) {
 		reconnectTimer_.stop();
 		wantConnected_ = false;
 		setState(Closed, linkDetail_.isEmpty() ? tr("Not connected") : linkDetail_);
 	}
+	emit settingsChanged();
+}
+
+void PhoneSession::setConnectAtStart(bool on) {
+	if (on == connectAtStart_) return;
+	connectAtStart_ = on;
+	QSettings().setValue(KEY_CONNECT_START, on);
+	if (!on) stopAwaiting();
 	emit settingsChanged();
 }
 
@@ -532,7 +545,7 @@ void PhoneSession::setStatusBarColor(const QColor &color) {
  * while connected; each told to the system only when it changes */
 void PhoneSession::updateSystem() {
 	QString text;
-	if (wantConnected_ || state_ == Connected) {
+	if (heldOn()) {
 		text = linkText_;
 		if (recording_) {
 			const qint64 s = recordClock_.isValid() ? recordClock_.elapsed() / 1000 : 0;
@@ -579,7 +592,7 @@ void PhoneSession::buzz() {
 /* a back that finished the activity ended the process with it (Android 16): the link, the service and a recording
  * cut. While they run the task only goes to the background; without a system to ask (the desktop) Android's default */
 bool PhoneSession::backToBackground() {
-	if (!(wantConnected_ || state_ == Connected || recording_)) return false;
+	if (!heldOn() && !recording_) return false;
 	SystemBridge *bridge = systemBridge();
 	if (!bridge) return false;
 	bridge->moveToBack();
@@ -593,6 +606,11 @@ void PhoneSession::connectUsb(const QString &device, int baud) {
 		setState(Closed, tr("No USB device: plug the board in, then choose it"));
 		return;
 	}
+	askedByHand();
+	openUsb(device, baud);
+}
+
+void PhoneSession::openUsb(const QString &device, int baud) {
 	tcp_ = false;
 	usbDevice_ = device;
 	baud_ = baud > 0 ? baud : 115200;
@@ -619,8 +637,13 @@ void PhoneSession::connectTcp(const QString &host, int port, const QString &toke
 		setState(Closed, tr("Type the device's host and a port from 1 to 65535"));
 		return;
 	}
+	askedByHand();
+	openTcp(name, port, token);
+}
+
+void PhoneSession::openTcp(const QString &host, int port, const QString &token) {
 	tcp_ = true;
-	host_ = name;
+	host_ = host;
 	port_ = port;
 	token_ = token; /* never saved */
 	QSettings settings;
@@ -630,6 +653,55 @@ void PhoneSession::connectTcp(const QString &host, int port, const QString &toke
 	emit settingsChanged();
 	wantConnected_ = true;
 	connectLink();
+}
+
+/* Connect: what the start did gives way, and the next start connects again */
+void PhoneSession::askedByHand() {
+	startTry_ = wasUp_ = false;
+	lastFailure_.clear();
+	stopAwaiting();
+	QSettings().setValue(KEY_DISCONNECTED, false);
+}
+
+/* ------------------------------------------------- the last device, at the start */
+
+/* The map stays the one opened last (Recent's row would bring the device's own): it is what the person looked at, and its
+ * pins and lines are on the screens already. A device of another map says so by its ID, as always */
+bool PhoneSession::startLink() {
+	if (std::exchange(started_, true)) return false;
+	if (!connectAtStart_ || recents_.isEmpty() || QSettings().value(KEY_DISCONNECTED, false).toBool()) return false;
+	const Recent last = recents_.first();
+	if (last.token) return !last.usb; /* a token goes with a TCP link alone */
+	startTry_ = true;
+	if (last.usb) {
+		awaited_ = last;
+		if (awaited_.name.isEmpty()) awaited_.name = PortList::idsText(last.vid, last.pid);
+		awaitTimer_.start();
+		lookForAwaited();
+		if (!awaited_.name.isEmpty()) emit linkChanged(); /* waitingFor */
+	} else {
+		openTcp(last.host, last.port, QString());
+	}
+	return false;
+}
+
+/* the device waited for, plugged in now: opened. Not while the app is in the background: Android would show its
+ * permission's dialog over another app */
+void PhoneSession::lookForAwaited() {
+	if (QGuiApplication::applicationState() == Qt::ApplicationSuspended) return;
+	refreshPorts();
+	const QString device = ports_->nameOf(awaited_.vid, awaited_.pid);
+	if (device.isEmpty()) return;
+	const int baud = awaited_.baud;
+	stopAwaiting();
+	openUsb(device, baud);
+}
+
+void PhoneSession::stopAwaiting() {
+	awaitTimer_.stop();
+	if (awaited_.name.isEmpty()) return;
+	awaited_ = Recent();
+	emit linkChanged();
 }
 
 /* ------------------------------------------------- the devices connected to before */
@@ -738,6 +810,11 @@ bool PhoneSession::connectRecent(int index) {
 void PhoneSession::forgetRecent(int index) {
 	if (index < 0 || index >= recents_.size()) return;
 	recents_.removeAt(index);
+	/* the last one: the next start does not go to the one before it by itself */
+	if (index == 0) {
+		stopAwaiting();
+		QSettings().setValue(KEY_DISCONNECTED, true);
+	}
 	saveRecents();
 }
 
@@ -757,13 +834,14 @@ void PhoneSession::connectLink() {
 			addLog(LogModel::Info, tr("connecting to %1:%2%3").arg(host).arg(port)
 					.arg(token.isEmpty() ? QString() : tr(" (with a token)")));
 		engine_->post([engine = engine_, host, port, token] { engine->connectTcp(host, port, token); });
-		setState(Connecting, tr("Connecting to %1:%2…").arg(host).arg(port));
+		/* a try by itself keeps the state's words: they went to and fro every 2 s */
+		if (!retrying_) setState(Connecting, tr("Connecting to %1:%2…").arg(host).arg(port));
 	} else {
 		const QString device = usbDevice_;
 		const qint32 baud = baud_;
 		evre::UsbBridge *bridge = usbBridge();
 		if (!retrying_) addLog(LogModel::Info, tr("opening %1 at %2").arg(device).arg(baud));
-		setState(Connecting, tr("Connecting to %1…").arg(device));
+		if (!retrying_) setState(Connecting, tr("Connecting to %1…").arg(device));
 		engine_->post([engine = engine_, device, baud, bridge] { engine->connectUsb(device, baud, bridge); });
 	}
 }
@@ -798,6 +876,9 @@ void PhoneSession::findUsbAgain() {
 void PhoneSession::disconnectLink() {
 	const bool wasUp = connected_;
 	wantConnected_ = false;
+	startTry_ = false;
+	stopAwaiting();
+	QSettings().setValue(KEY_DISCONNECTED, true); /* the next start does not connect by itself */
 	reconnectTimer_.stop();
 	engine_->post([engine = engine_] { engine->disconnectLink(); });
 	connected_ = false;
@@ -811,7 +892,9 @@ void PhoneSession::disconnectLink() {
 
 void PhoneSession::onOpened(const QString &link) {
 	if (!wantConnected_) return; /* stopped meanwhile */
-	connected_ = true;
+	connected_ = wasUp_ = true;
+	startTry_ = false;
+	lastFailure_.clear();
 	idTries_ = 0;
 	clearHealth();
 	if (engine_) updateHealth(engine_->stats().master); /* the counters so far: a rise counts from here */
@@ -834,8 +917,10 @@ void PhoneSession::onClosed(const QString &why, const QString &detail) {
 	linkDown();
 	if (!why.isEmpty()) {
 		const QString both = detail.isEmpty() ? why : QStringLiteral("%1 (%2)").arg(why, detail);
-		addLog(wasUp ? LogModel::Error : LogModel::Warning,
-				(wasUp ? tr("connection lost: %1") : tr("not connected: %1")).arg(both));
+		if (wasUp || both != lastFailure_) /* a device away for an hour: not a line every 2 s */
+			addLog(wasUp ? LogModel::Error : LogModel::Warning,
+					(wasUp ? tr("connection lost: %1") : tr("not connected: %1")).arg(both));
+		lastFailure_ = wasUp ? QString() : both;
 	} else if (wasUp) {
 		addLog(LogModel::Info, tr("disconnected"));
 	}
@@ -853,7 +938,7 @@ void PhoneSession::onClosed(const QString &why, const QString &detail) {
 		addLog(LogModel::Info, tr("not reconnecting: %1").arg(why));
 	} else if (wantConnected_ && autoReconnect_) {
 		reconnectTimer_.start(wasUp ? RECONNECT_LOST_MS : RECONNECT_FAILED_MS);
-		setState(Reconnecting, tr("Reconnecting…"), why);
+		setState(Reconnecting, triesText(), why);
 	} else {
 		wantConnected_ = false;
 		if (why.isEmpty()) setState(Off, tr("Not connected"));
@@ -949,12 +1034,15 @@ QString PhoneSession::pillText() const {
 	case Waiting: return tr("Waiting for permission…");
 	case Connecting: return tr("Connecting…");
 	case Connected: return tr("Connected");
-	case Reconnecting: return tr("Reconnecting…");
+	case Reconnecting: return triesText();
 	case Off:
 	case Closed: break;
 	}
 	return tr("Not connected");
 }
+
+/* a link that was up is reconnected to; one that never was (the start's try, a device switched off) is not there yet */
+QString PhoneSession::triesText() const { return wasUp_ ? tr("Reconnecting…") : tr("Not reached, trying again…"); }
 
 QString PhoneSession::connectText() const {
 	switch (state_) {

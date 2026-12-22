@@ -479,7 +479,11 @@ ApplicationWindow {
         }
     }
 
-    Component.onCompleted: if (chartDemo) tabBar.currentIndex = 1
+    Component.onCompleted: {
+        if (chartDemo) tabBar.currentIndex = 1
+        // the last device by itself; one that wants its token: Connect open on it
+        if (!p9 && !chartDemo && PhoneSession.startLink()) drawer.openAtToken()
+    }
 
     // the poll rate as the link's line writes it: whole numbers (a tenth that came and went made it flicker), a tenth
     // under 2 (a slow poll's 0.5 Hz)

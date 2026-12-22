@@ -10,6 +10,11 @@
  *                 header's pill; Reconnect by itself tries again 0.5 s after a lost link and every 2 s after a failed
  *                 try, as the desktop does, except after a refused token, a device that wants one, or a refused USB
  *                 permission: those would only be refused again, so the link stays closed until Connect
+ *   at the start  the last device connected to by itself (startLink, called once by Main.qml; connectAtStart, a switch, on by
+ *                 default): the newest of recent, under the map opened last. Not after a Disconnect, the last thing done,
+ *                 nor with no device yet. A USB one that is not plugged in is waited for (waitingFor), looked for every
+ *                 AWAIT_MS; one that wants its token is not tried: startLink says so, and the Connect page opens on it.
+ *                 Until such a try has come through it is quiet: no notification, and a back closes the app
  *   recent        the last devices that answered (their DEVICE_ID was read), newest first, RECENTS at most: a TCP address
  *                 or a USB device's IDs, with the map it answered under, so a tap brings both back (connectRecent).
  *                 Whether one wants a token is kept, the token never: it is asked for again. Saved in phone/recents
@@ -114,6 +119,8 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(QVariantList baudRates READ baudRates CONSTANT)
 	Q_PROPERTY(QVariantList recents READ recents NOTIFY recentsChanged)
 	Q_PROPERTY(bool autoReconnect READ autoReconnect WRITE setAutoReconnect NOTIFY settingsChanged)
+	Q_PROPERTY(bool connectAtStart READ connectAtStart WRITE setConnectAtStart NOTIFY settingsChanged)
+	Q_PROPERTY(QString waitingFor READ waitingFor NOTIFY linkChanged)
 	Q_PROPERTY(bool polling READ polling WRITE setPolling NOTIFY settingsChanged)
 	Q_PROPERTY(int intervalMs READ intervalMs WRITE setIntervalMs NOTIFY settingsChanged)
 	Q_PROPERTY(double pollHz READ pollHz NOTIFY statsChanged)
@@ -157,6 +164,7 @@ public:
 	static constexpr int TIMEOUT_MS = 500;           /* an answer's time, the desktop's default */
 	static constexpr int RECONNECT_LOST_MS = 500;    /* a link that was up: again soon */
 	static constexpr int RECONNECT_FAILED_MS = 2000; /* a try that failed: not faster than this */
+	static constexpr int AWAIT_MS = 1000;            /* a USB device waited for: looked for this often */
 	static constexpr int STATS_MS = 500;
 	static constexpr int RECORD_TIME_MS = 250; /* the Record button's time looked at: its second changes on time */
 	static constexpr int QUIET_MS = 5000;    /* no timeout, error or bad frame for this long: the link is well again */
@@ -195,6 +203,10 @@ public:
 	QVariantList baudRates() const;
 	bool autoReconnect() const { return autoReconnect_; }
 	void setAutoReconnect(bool on);
+	bool connectAtStart() const { return connectAtStart_; }
+	void setConnectAtStart(bool on);
+	/* the USB device the start waits for, by its name; empty: none */
+	QString waitingFor() const { return awaited_.name; }
 	bool polling() const { return polling_; }
 	void setPolling(bool on);
 	int intervalMs() const { return intervalMs_; }
@@ -231,6 +243,9 @@ public:
 	/* the link: each saves what it was given (but the token), then connects; a try already under way is replaced */
 	Q_INVOKABLE void connectUsb(const QString &device, int baud);
 	Q_INVOKABLE void connectTcp(const QString &host, int port, const QString &token);
+	/* the app opened: the last device connected to (once a run, see above); true: it wants its token, which is never kept,
+	 * so the Connect page asks for it (recents' first) */
+	Q_INVOKABLE bool startLink();
 	/* the devices that answered before, newest first: { usb, name (the map's device), host, port, ids ("0483:5740"),
 	 * plugged (a USB one is there now), token (it wanted one) } */
 	QVariantList recents() const;
@@ -347,6 +362,13 @@ private:
 	void pushMap();
 	void pushPolling();
 	void pushLinkOptions();
+	void openUsb(const QString &device, int baud);
+	void openTcp(const QString &host, int port, const QString &token);
+	void askedByHand();
+	void lookForAwaited();
+	void stopAwaiting();
+	bool heldOn() const { return (wantConnected_ && !startTry_) || state_ == Connected; }
+	QString triesText() const;
 	void connectLink();
 	void retryConnect();
 	void onOpened(const QString &link);
@@ -409,6 +431,10 @@ private:
 	bool wantConnected_ = false; /* Connect pressed and not Disconnect: tries go on while Reconnect by itself is on */
 	bool connected_ = false;
 	bool retrying_ = false;      /* a try by itself: not said again in the Log */
+	bool wasUp_ = false;         /* the link wanted has been up: it is reconnected to; else not reached yet */
+	QString lastFailure_;        /* why the last try failed: the same reason again is not said again in the Log */
+	bool startTry_ = false;      /* the start's own try, not up yet */
+	bool started_ = false;       /* startLink came */
 	QString loginStop_;          /* a refused token or a device that wants one: why the next close stops the tries */
 	bool loginRequiredLogged_ = false; /* "login required" said in the Log, once a connection */
 	QTimer reconnectTimer_;
@@ -433,7 +459,7 @@ private:
 	QString token_;
 	QString usbDevice_;
 	int baud_ = 115200;
-	bool autoReconnect_ = true;
+	bool autoReconnect_ = true, connectAtStart_ = true;
 	bool polling_ = true;
 	int intervalMs_ = 100;
 	double pollHz_ = 0;
@@ -456,6 +482,8 @@ private:
 		int port = 0, vid = 0, pid = 0, baud = 0;
 	};
 	QVector<Recent> recents_;
+	Recent awaited_;             /* the USB device the start waits for (no name: none) */
+	QTimer awaitTimer_;
 
 	int deviceId_ = -1;          /* -1: not read on this link */
 	int revision_ = 0;

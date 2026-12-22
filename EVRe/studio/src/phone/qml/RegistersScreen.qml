@@ -459,7 +459,9 @@ Item {
                                     objectName: "offlineText"
                                     Layout.fillWidth: true
                                     horizontalAlignment: Text.AlignLeft
-                                    text: qsTr("The values show once the link is up.")
+                                    text: PhoneSession.waitingFor.length > 0
+                                          ? qsTr("Connects by itself once %1 is plugged in.").arg(PhoneSession.waitingFor)
+                                          : qsTr("The values show once the link is up.")
                                     color: PhoneTheme.muted
                                     font.pixelSize: 12
                                     wrapMode: Text.Wrap

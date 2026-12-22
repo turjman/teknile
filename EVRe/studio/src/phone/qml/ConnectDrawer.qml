@@ -7,6 +7,8 @@
 // the fields in and asks for it. While a link is wanted these give way to its state: a dot in its colour and its
 // words, the device's ID, the link's health, what troubles it, and Disconnect (Cancel, Stop reconnecting); the map can
 // be changed with the link up. A link that closed says why at the top, over the lists.
+// At the app's start the last device connects by itself; one that wants its token opens this page on it, its field ready
+// (openAtToken).
 // A link asked for here closes the page once it is up, after a moment in which its green state is seen: the values are
 // under it. Not when the try fails (the reason stays in view), when a reconnect by itself comes through, or when the page
 // was opened with the link up (to look at it, or to disconnect).
@@ -29,6 +31,17 @@ DrawerPage {
         drawer.askedFor = ""
         drawer.askedHere = false
         upSeen.stop()
+        if (atToken) drawer.askToken(PhoneSession.recents[0])
+    }
+    // the field once the page is in: the focus is the popup's until then
+    onOpened: {
+        if (atToken) tokenField.forceActiveFocus()
+        atToken = false
+    }
+    property bool atToken: false
+    function openAtToken() {
+        atToken = true
+        open()
     }
 
     // a try started by a tap on this page, still under way: its link up closes the page
@@ -86,12 +99,18 @@ DrawerPage {
         drawer.askedHere = true
         PhoneSession.connectTcp(hostField.text, parseInt(portField.text), tokenField.text)
     }
+    // a TCP device's address in the fields
+    function fillIn(recent) {
+        hostField.text = recent.host
+        portField.text = recent.port
+        tokenField.text = ""
+    }
+    function askToken(recent) {
+        drawer.fillIn(recent)
+        drawer.askedFor = recent.name
+    }
     function connectRecent(recent, index) {
-        if (!recent.usb) {
-            hostField.text = recent.host
-            portField.text = recent.port
-            tokenField.text = ""
-        }
+        if (!recent.usb) drawer.fillIn(recent)
         drawer.askedHere = true
         if (PhoneSession.connectRecent(index)) return
         drawer.askedHere = false
