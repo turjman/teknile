@@ -236,7 +236,7 @@ void RegisterList::sample(int source, qint64 ms, double value) {
 	const qint64 since = trend.size > 0 ? ms - trend.ms[newest] : 0;
 	if (since < 0 || since > TREND_AFRESH_MS) trend.head = trend.size = 0;
 	const int at = (trend.head + trend.size) % TREND_POINTS;
-	trend.starts[at] = trend.size > 0 && (trend.broken || since > model_->staleAfterMs());
+	trend.starts[at] = trend.size > 0 && (trend.broken || since > model_->staleAfterMs() + TREND_GAP_MS);
 	trend.broken = false;
 	trend.ms[at] = ms;
 	trend.values[at] = value;

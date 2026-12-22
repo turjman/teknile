@@ -325,6 +325,7 @@ Item {
             // plot's height goes first across (Help says it too); once a finger has pinched, dragged or double tapped
             // the plot the row goes to the plot for good (PhoneSession.chartHintSeen)
             Label {
+                id: chartHint
                 objectName: "chartHint"
                 visible: !screen.wide && !PhoneSession.chartHintSeen
                 Layout.fillWidth: true
@@ -345,6 +346,7 @@ Item {
                 objectName: "fastOffBar"
                 visible: PhoneSession.fastOff.length > 0 && !screen.demo
                 Layout.fillWidth: true
+                Layout.topMargin: chartHint.visible ? 6 : 0
                 implicitHeight: 49
                 color: PhoneTheme.surface
                 Rectangle {

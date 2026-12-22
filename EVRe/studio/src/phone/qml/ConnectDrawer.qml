@@ -36,7 +36,11 @@ DrawerPage {
     }
     // the field once the page is in: the focus is the popup's until then
     onOpened: {
-        if (atToken) tokenField.forceActiveFocus()
+        if (atToken) {
+            tokenField.forceActiveFocus()
+            // across, Connect under it in sight too
+            Qt.callLater(() => drawer.show(connectNew, 16))
+        }
         atToken = false
     }
     property bool atToken: false
@@ -552,6 +556,7 @@ DrawerPage {
                 color: PhoneTheme.bad
             }
             Button {
+                id: connectNew
                 objectName: drawer.linkUp ? "connectNewButton" : "connectButton"
                 Material.roundedScale: Material.SmallScale
                 Layout.fillWidth: true

@@ -7523,7 +7523,7 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
     </message>
     <message>
         <source>Not reached, trying again…</source>
-        <translation>تعذّر الوصول، يحاول من جديد…</translation>
+        <translation>تعذّر الوصول، يحاول…</translation>
     </message>
 </context>
 <context>

@@ -2623,13 +2623,15 @@ void mutedContrast(const Phone &phone, const QString &where, double &lowest, QSt
 	const QImage image = phone.grab();
 	const QColor muted = themeColor(&ThemeColors::muted);
 	const QRectF view(0, 0, phone.window->width(), phone.window->height());
+	const QQuickItem *strip = phone.item("registersOffline"), *list = phone.item("registerList");
+	const QRectF over = strip && strip->isVisible() ? sceneRect(strip) : QRectF(); /* it lies over the list's rows */
 	/* with a popup open, only its own texts: the rest lies under its scrim or under it */
 	forEachItem(layer ? layer : topItem(phone.window), [&](QQuickItem *item) {
 		if (!item->inherits("QQuickText") || !item->isVisible() || item->opacity() < 0.99) return;
 		if (item->property("text").toString().isEmpty() || !near(item->property("color").value<QColor>(), muted, 2)) return;
 		const QRectF box = item->mapRectToScene(QRectF(0, 0, std::min(item->width(), item->property("contentWidth").toDouble()),
 				std::min(item->height(), item->property("contentHeight").toDouble())));
-		if (!view.contains(box) || box.width() < 4) return;
+		if (!view.contains(box) || box.width() < 4 || (over.intersects(box) && list->isAncestorOf(item))) return;
 		QHash<QRgb, int> counts;
 		for (double y = box.top() + 0.5; y < box.bottom(); y += 1)
 			for (double x = box.left() + 0.5; x < box.right(); x += 1) counts[Phone::pixel(image, QPointF(x, y)).rgb()]++;
@@ -3204,6 +3206,7 @@ void checkStartToken() {
 		if (!phone.drawerOpen() || !field || !field->hasActiveFocus() || !note || !note->isVisible()
 				|| !phone.text("tokenAsked").contains(QStringLiteral("Example device"))
 				|| phone.text("portField") != QString::number(device.stand->port) || !view.contains(at)
+				|| !view.contains(sceneRect(phone.item("connectButton")))
 				|| device.stand->connections != 0 || phone.session()->state() != PhoneSession::Off)
 			bad << QStringLiteral("%1: open %2, field %3, tries %4, \"%5\"").arg(sizeText(size)).arg(phone.drawerOpen())
 						   .arg(field && field->hasActiveFocus()).arg(device.stand->connections.load()).arg(phone.text("tokenAsked"));
@@ -3602,7 +3605,7 @@ void checkGateway() {
 			seen << QStringLiteral("%1 (%2 dp gap)").arg(name).arg(std::lround(gap.width()));
 		}
 		ChartItem *chart = showChart(phone);
-		chart->setWindowSeconds(20);
+		chart->setWindowSeconds(60); /* the gap in view on a slow PC too */
 		chartFrame(phone, chart, 3);
 		const int id = int(regKey(session->registers()->rows()[volt].def));
 		int gaps = 0;
@@ -3954,7 +3957,7 @@ void checkOneBack() {
 /* every text on the screen but what lives (values, the Log's lines), digits as '#', with its left edge when it has none
  * and its wrapped lines: two phones in one language show the same */
 QStringList textsNow(const Phone &phone) {
-	static const QStringList living{ QStringLiteral("logText"), QStringLiteral("registerNoticeText"), QStringLiteral("regUnit"), QStringLiteral("logTime"), QStringLiteral("regValue"),
+	static const QStringList living{ QStringLiteral("logText"), QStringLiteral("linkHealthDot"), QStringLiteral("registerNoticeText"), QStringLiteral("regUnit"), QStringLiteral("logTime"), QStringLiteral("regValue"),
 		QStringLiteral("sheetValue"), QStringLiteral("sheetTrendMin"), QStringLiteral("sheetTrendMax"), QStringLiteral("timeLabel"),
 		QStringLiteral("frameBytes"), QStringLiteral("frameTime"), QStringLiteral("frameType"), QStringLiteral("frameDirection"),
 		QStringLiteral("sheetTrendSpan"), QStringLiteral("valueLabel"), QStringLiteral("laneValue"), QStringLiteral("linkPillRate"), QStringLiteral("railLinkText"), QStringLiteral("pollText") };

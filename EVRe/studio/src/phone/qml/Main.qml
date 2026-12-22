@@ -316,14 +316,15 @@ ApplicationWindow {
                 Label {
                     id: railLinkText
                     objectName: "railLinkText"
-                    x: 2
+                    x: 1
                     y: railLinkDot.y + railLinkDot.height + 3
-                    width: parent.width - 4
+                    width: parent.width - 2
                     horizontalAlignment: Text.AlignHCenter
                     // the rate a number and its unit, one piece left to right in every language
                     text: root.showRate ? "\u2066" + root.rateText(PhoneSession.pollHz) + " Hz\u2069" : PhoneSession.pillText
                     color: PhoneTheme.text
-                    font.pixelSize: 11
+                    // a long word ("Reconnecting…") a little smaller rather than cut
+                    font.pixelSize: root.showRate ? 11 : 10
                     wrapMode: Text.WordWrap
                     maximumLineCount: 2
                     elide: Text.ElideRight

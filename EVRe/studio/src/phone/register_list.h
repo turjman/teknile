@@ -17,7 +17,7 @@
  *             line says nothing; PhoneSession::sync gives them, at the values' pace), for the sheet's line and the rows'
  *             (TrendLine, told once a copy by trendsMoved); a ring per register, made at its first value, so the
  *             memory stays TREND_POINTS x 17 bytes a register at most; cleared with another map. Where no value came for
- *             the time one takes to go stale, or the link was lost (breakTrends), the line breaks, as the chart's; after
+ *             longer than one takes to go stale (and TREND_GAP_MS), or the link was lost (breakTrends), the line breaks, as the chart's; after
  *             TREND_AFRESH_MS without one it starts anew: the gap would leave it no room
  *   series    the chart's line of a plotted register, as the index of the theme's colour the chart gave it
  *             (PhoneSession): the row wears that colour
@@ -68,6 +68,7 @@ public:
 	};
 	static constexpr int STALE_CHECK_MS = 250;
 	static constexpr int TREND_POINTS = 120;
+	static constexpr qint64 TREND_GAP_MS = 1000; /* past the time a value goes stale: a busy screen's late copy is no gap */
 	static constexpr qint64 TREND_AFRESH_MS = 30000;
 
 	explicit RegisterList(RegisterModel *model, QObject *parent = nullptr);
