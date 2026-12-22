@@ -106,6 +106,7 @@
 #include <tuple>
 
 #include "evre/frame.h"
+#include "evre/registers.h"
 #include "evre/usb_bridge.h"
 #include "model/device_map.h"
 #include "model/register_model.h"
@@ -349,6 +350,9 @@ void closeSheet(const Phone &phone);
 QList<QQuickItem *> visibleNamed(QQuickItem *root, const QString &name);
 QQuickItem *groupHeader(const Phone &phone, const QString &group);
 ChartItem *chartWithFedLines(const Phone &phone, int count);
+ChartItem *chartWithUnits(const Phone &phone, int count, bool twoInFirst = false);
+QQuickItem *pinTile(const Phone &phone, const char *reg);
+QStringList laneNames(const Phone &phone);
 
 bool near(const QColor &a, const QColor &b, int tolerance = 6) {
 	return a.isValid() && std::abs(a.red() - b.red()) <= tolerance && std::abs(a.green() - b.green()) <= tolerance
@@ -1133,6 +1137,7 @@ public:
 			}
 		});
 		if (server->listen(QHostAddress::LocalHost)) port = server->serverPort();
+		server_ = server;
 	}
 	void drop() {
 		for (const QPointer<QTcpSocket> &client : std::as_const(clients_))
@@ -1140,7 +1145,15 @@ public:
 		clients_.clear();
 	}
 
+	/* gone for a while (the device switched off), then there again at the same port */
+	void leave() {
+		server_->close();
+		drop();
+	}
+	void come() { server_->listen(QHostAddress::LocalHost, port); }
+
 private:
+	QTcpServer *server_ = nullptr;
 	QList<QPointer<QTcpSocket>> clients_;
 };
 
@@ -1213,7 +1226,22 @@ public:
 		QMutexLocker lock(&mutex);
 		return opened;
 	}
-	void send(const QByteArray &) override {}
+	/* the board: each read answered at once, DEVICE_ID as the example map's, the rest zeros */
+	void send(const QByteArray &bytes) override {
+		parser.feed(bytes);
+		evre::Frame frame;
+		while (answers && parser.next(frame)) {
+			if (frame.fn != evre::READ) continue;
+			QByteArray data(frame.cnt, char(0));
+			if (frame.addr == evre::DEVICE_ID && data.size() >= 2) {
+				data[0] = 0x01;
+				data[1] = 0x10;
+			}
+			if (Sink *to = sink) to->usbBytes(evre::build(frame.slave, evre::READ_RESP, frame.addr, frame.cnt, data));
+		}
+	}
+	std::atomic<bool> answers{ true };
+	evre::Parser parser;
 	void close() override {
 		closes++;
 		sink = nullptr;
@@ -2388,23 +2416,23 @@ void checkSearchClear() {
 					"shown only while the field holds a text; a tap empties the field and shows every register").arg(strokes));
 }
 
-/* no link: the strip at the top of the Registers screen says so, its button opens the drawer */
+/* no link: the strip over the foot of the Registers' list says so, its button opens the drawer */
 void checkOfflineButton() {
 	Phone phone(PORTRAIT);
 	QQuickItem *card = phone.item("registersOffline");
 	const bool shown = card && card->isVisible() && !phone.text("offlineText").isEmpty();
-	/* a slim strip, no longer a card: 56 high (64 in Arabic's longer words at most), right over the list, in view */
+	/* a slim strip, no longer a card: 56 high (64 in Arabic's longer words at most), over the list's foot, in view */
 	const bool slim = card && card->height() <= 72;
 	const QRectF strip = sceneRect(card), view = sceneRect(phone.item("registerList"));
-	const bool inView = !strip.isEmpty() && strip.top() >= 48 && std::fabs(strip.bottom() - view.top()) <= 0.5;
+	const bool inView = !strip.isEmpty() && strip.top() >= 48 && std::fabs(strip.bottom() - view.bottom()) <= 0.5;
 	QQuickItem *button = phone.item("registersConnect");
 	const bool target = button && button->height() >= 48;
 	phone.tap(button);
 	(void) QTest::qWaitFor([&] { return phone.drawerOpen(); }, 3000);
 	const bool opened = phone.drawerOpen();
 	check(shown && slim && inView && target && opened, QStringLiteral("phone, not connected: the Registers screen says so in a "
-			"slim strip right over the list (%1 high at %2, the list from %3, \"%4\") and its Connect button (48 dp) opens the "
-			"Connect drawer").arg(card ? card->height() : -1).arg(strip.top()).arg(view.top()).arg(phone.text("offlineText")));
+			"slim strip over the list's foot (%1 high at %2, the list to %3, \"%4\") and its Connect button (48 dp) opens the "
+			"Connect drawer").arg(card ? card->height() : -1).arg(strip.top()).arg(view.bottom()).arg(phone.text("offlineText")));
 }
 
 /* the tab bar: an icon drawn over each name (beside it in landscape), no symbol glyph; the chosen tab in the accent on
@@ -3314,13 +3342,622 @@ void checkLeftFast() {
 					.arg(after).arg(alone).arg(said).arg(then).arg(gone));
 }
 
+/* where the texts of the list's rows in view stand, each named by its register: "SUPPLY_V regName 20,312.5" */
+QMap<QString, QPointF> rowPlaces(const Phone &phone) {
+	QMap<QString, QPointF> places;
+	QQuickItem *list = phone.item("registerList");
+	const QRectF view = sceneRect(list);
+	forEachItem(list, [&](QQuickItem *item) {
+		if (!item->objectName().startsWith(QLatin1String("row_")) || !item->isVisible() || !view.intersects(sceneRect(item))) return;
+		const QQuickItem *name = within(item, QStringLiteral("regName")), *value = within(item, QStringLiteral("regValue"));
+		if (name) places.insert(item->objectName() + QStringLiteral(" name"), sceneRect(name).topLeft());
+		if (value) places.insert(item->objectName() + QStringLiteral(" value"), QPointF(0, sceneRect(value).top()));
+	});
+	return places;
+}
+double farthest(const QMap<QString, QPointF> &a, const QMap<QString, QPointF> &b) {
+	if (a.keys() != b.keys()) return 1e6;
+	double most = 0;
+	for (auto it = a.cbegin(); it != a.cend(); ++it) most = std::max(most, (it.value() - b.value(it.key())).manhattanLength());
+	return most;
+}
+
+/* The link lost for some seconds, the device then back: the last values stay, greyed, no row moves at any moment, also at
+ * the list's foot; the header says it, the strip comes over the foot and goes; the values come alive in place. A blink of
+ * the link brings no strip. Another device's rows start empty */
+void checkLinkLost() {
+	QStringList bad, seen;
+	for (QSize size : { PORTRAIT, LANDSCAPE }) {
+		for (const bool atFoot : { false, true }) {
+			OnThread<DroppingProxy> proxy;
+			Phone phone(size);
+			PhoneSession *session = connectFake(phone, proxy.stand->port);
+			session->setPin(modelRow(session, QStringLiteral("TEMPERATURE")), true);
+			const QString where = QStringLiteral("%1 %2").arg(sizeText(size), atFoot ? "at the foot" : "in the middle");
+			QObject *list = phone.object("registerList");
+			phone.settle(1800);
+			if (atFoot) QMetaObject::invokeMethod(list, "positionViewAtEnd");
+			else list->setProperty("contentY", list->property("contentY").toDouble() + 137);
+			phone.settle(300);
+			const QMap<QString, QPointF> places = rowPlaces(phone);
+			const QQuickItem *strip = phone.item("registersOffline");
+			double moved = 0;
+			bool blank = false, stripSoon = false;
+			const auto watch = [&](int ms) {
+				QElapsedTimer t;
+				t.start();
+				while (t.elapsed() < ms) {
+					QTest::qWait(40);
+					moved = std::max(moved, farthest(places, rowPlaces(phone)));
+					blank = blank || modelValue(session, QStringLiteral("SUPPLY_V")).startsWith(QStringLiteral("—"));
+				}
+			};
+			/* a blink: back half a second later */
+			proxy.run([](DroppingProxy *stand) { stand->drop(); });
+			(void) waitForState(session, PhoneSession::Reconnecting, 3000);
+			QTest::qWait(200);
+			stripSoon = strip->isVisible();
+			watch(1800);
+			if (stripSoon || strip->isVisible() || session->state() != PhoneSession::Connected) bad << where + QStringLiteral(": a strip for a blink");
+			/* away */
+			proxy.run([](DroppingProxy *stand) { stand->leave(); });
+			(void) waitForState(session, PhoneSession::Reconnecting, 3000);
+			watch(3600);
+			const QString kept = modelValue(session, QStringLiteral("SUPPLY_V"));
+			QQuickItem *tile = pinTile(phone, "TEMPERATURE");
+			if (!atFoot && tile && within(tile, QStringLiteral("pinValue"))->property("color").value<QColor>() != themeColor(&ThemeColors::muted))
+				bad << where + QStringLiteral(": the tile not greyed");
+			int grey = 0, said = 0, rows = 0;
+			forEachItem(phone.item("registerList"), [&](QQuickItem *item) {
+				/* those in view (a row kept for later use is not told of changes) that have a value */
+				if (!item->objectName().startsWith(QLatin1String("row_")) || !item->isVisible()
+						|| !sceneRect(phone.item("registerList")).intersects(sceneRect(item))) return;
+				const QQuickItem *value = within(item, QStringLiteral("regValue")), *tag = within(item, QStringLiteral("regStale"));
+				if (!value || value->property("text").toString().startsWith(QStringLiteral("—"))) return;
+				++rows;
+				grey += value && near(value->property("color").value<QColor>(), themeColor(&ThemeColors::muted), 2);
+				said += tag && tag->isVisible();
+			});
+			const QRectF over = sceneRect(strip), view = sceneRect(phone.item("registerList"));
+			const QString pill = size == PORTRAIT ? phone.text("linkPillText") : phone.text("railLinkText");
+			if (grey != rows || rows < 3 || said || kept.isEmpty() || kept.startsWith(QStringLiteral("—")) || pill != QStringLiteral("Reconnecting…")
+					|| !strip->isVisible() || std::fabs(over.bottom() - view.bottom()) > 0.5
+					|| phone.text("offlineText") != QLatin1String("The last values stay until the link is back."))
+				bad << QStringLiteral("%1: greyed %2 of %3, \"not refreshed\" %4, SUPPLY_V %5, the header \"%6\", the strip %7 \"%8\"").arg(where)
+							   .arg(grey).arg(rows).arg(said).arg(kept, pill).arg(strip->isVisible()).arg(phone.text("offlineText"));
+			if (atFoot) { /* the last row is over the strip, not behind it */
+				double last = 0;
+				for (const QPointF &at : places) last = std::max(last, at.y());
+				if (last + 20 > over.top()) bad << QStringLiteral("%1: the last row at %2 behind the strip from %3").arg(where).arg(last).arg(over.top());
+			}
+			proxy.run([](DroppingProxy *stand) { stand->come(); });
+			const bool back = waitForState(session, PhoneSession::Connected, 6000);
+			watch(2500);
+			const QQuickItem *value = nullptr;
+			forEachItem(phone.item("registerList"), [&](QQuickItem *item) {
+				if (item->objectName() == QLatin1String("regValue") && item->isVisible()) value = item;
+			});
+			if (!back || blank || moved > 0.6 || strip->isVisible() || modelValue(session, QStringLiteral("SUPPLY_V")) == kept || !value
+					|| near(value->property("color").value<QColor>(), themeColor(&ThemeColors::muted), 2))
+				bad << QStringLiteral("%1: back %2, a value blank %3, the rows moved %4, the strip still there %5").arg(where).arg(back).arg(blank)
+							   .arg(moved).arg(strip->isVisible());
+			seen << QStringLiteral("%1 %2 dp").arg(where).arg(moved);
+			session->setPin(modelRow(session, QStringLiteral("TEMPERATURE")), false);
+			/* another address: not the last device's values */
+			session->setPolling(false);
+			session->connectTcp(QStringLiteral("127.0.0.1"), FAKE_DEVICE_PORT, QString());
+			(void) waitForState(session, PhoneSession::Connected);
+			phone.settle(300);
+			if (!modelValue(session, QStringLiteral("SUPPLY_V")).startsWith(QStringLiteral("—"))) bad << where + QStringLiteral(": another device with the last one's values");
+			session->setPolling(true);
+			session->disconnectLink();
+		}
+	}
+	check(bad.isEmpty(), QStringLiteral("phone, a lost link: the last values stay in their rows, greyed, the header says it, a "
+			"strip over the list's foot after 2 s; nothing moves, then or when it is back (%1), the values go on in place %2")
+			.arg(seen.join(QStringLiteral(", ")), bad.join(QStringLiteral(" | "))));
+}
+
+/* A gateway whose device is off: it takes the connection and closes it at once (adb's port forward does), or takes it and
+ * stays silent, or it is gone itself and refuses. DroppingProxy's clients, by `mode` */
+class Gateway : public QObject {
+public:
+	enum Mode { Pass, Closes, Silent, Refuses };
+	std::atomic<quint16> port{ 0 };
+	std::atomic<int> connections{ 0 };
+
+	void start() {
+		server_ = new QTcpServer(this);
+		QObject::connect(server_, &QTcpServer::newConnection, this, [this] {
+			while (QTcpSocket *client = server_->nextPendingConnection()) {
+				connections++;
+				clients_ << client;
+				QObject::connect(client, &QTcpSocket::disconnected, client, &QObject::deleteLater);
+				if (mode_ == Closes) {
+					client->disconnectFromHost();
+					continue;
+				}
+				auto *device = new QTcpSocket(client);
+				QObject::connect(client, &QTcpSocket::readyRead, device, [this, client, device] {
+					const QByteArray bytes = client->readAll();
+					if (mode_ == Silent) return;
+					if (device->state() == QAbstractSocket::UnconnectedState) device->connectToHost(QStringLiteral("127.0.0.1"), FAKE_DEVICE_PORT);
+					device->write(bytes);
+				});
+				QObject::connect(device, &QTcpSocket::readyRead, client, [client, device] { client->write(device->readAll()); });
+			}
+		});
+		if (server_->listen(QHostAddress::LocalHost)) port = server_->serverPort();
+	}
+	/* the device switched off or on again behind it; `cut`: the clients' connections end with it */
+	void become(Mode mode, bool cut) {
+		mode_ = mode;
+		if (mode == Refuses) server_->close();
+		else if (!server_->isListening()) server_->listen(QHostAddress::LocalHost, port);
+		for (const QPointer<QTcpSocket> &client : std::as_const(clients_))
+			if (client && cut) client->disconnectFromHost();
+		if (cut) clients_.clear();
+	}
+
+private:
+	Mode mode_ = Pass;
+	QTcpServer *server_ = nullptr;
+	QList<QPointer<QTcpSocket>> clients_;
+};
+
+/* The device gone behind such a gateway, 5 s, in its three ways and for a link that stays open but silent: every value
+ * stays with its decoded text, greyed, no row changes its lines; the header never says connected meanwhile, one word all
+ * through; the device back, the values go on, the trends (rows, tiles, the sheet's) and the chart's line broken where nothing
+ * came. A first connect to such a device is never green either */
+void checkGateway() {
+	QStringList bad, seen;
+	struct Way {
+		const char *name;
+		Gateway::Mode mode;
+		bool cut;
+		QString words;
+	};
+	const Way ways[] = { { "takes and closes", Gateway::Closes, true, QStringLiteral("Reconnecting…") },
+		{ "takes and is silent", Gateway::Silent, true, QStringLiteral("Reconnecting…") },
+		{ "refuses", Gateway::Refuses, true, QStringLiteral("Reconnecting…") },
+		{ "goes silent", Gateway::Silent, false, QStringLiteral("No answer") } };
+	OnThread<Gateway> gate;
+	QSettings().setValue(QStringLiteral("phone/pinHintSeen"), true);
+	for (const Way &way : ways) {
+		const QString name = QLatin1String(way.name);
+		Phone phone(PORTRAIT);
+		PhoneSession *session = connectFake(phone, gate.stand->port);
+		const int volt = modelRow(session, QStringLiteral("SUPPLY_V"));
+		session->setPin(volt, true);
+		session->setPlot(volt, true);
+		QTest::qWait(3000);
+		const auto texts = [&] { /* every row's value and what it means */
+			QStringList list;
+			for (int row = 0; row < session->registers()->rows().size(); ++row) {
+				const QVariantMap entry = session->registerList()->entry(row);
+				list << entry.value(QStringLiteral("value")).toString() + QLatin1Char('|') + entry.value(QStringLiteral("decoded")).toString();
+			}
+			return list;
+		};
+		const QMap<QString, QPointF> places = rowPlaces(phone);
+		/* a register no poll reads has no value at any time */
+		const auto blanksIn = [](const QStringList &list) {
+			return int(std::count_if(list.begin(), list.end(), [](const QString &text) { return text.startsWith(QStringLiteral("—")); }));
+		};
+		const int never = blanksIn(texts());
+		gate.run([&](Gateway *stand) { stand->become(way.mode, way.cut); });
+		if (way.cut) (void) waitForState(session, PhoneSession::Reconnecting, 3000);
+		else (void) QTest::qWaitFor([&] { return session->silent(); }, 6000);
+		const QStringList kept = texts();
+		QSet<QString> pills;
+		int green = 0, changed = 0, told = 0, moved = 0;
+		const qint64 linesBefore = session->log()->warningCount() + session->log()->errorCount();
+		QElapsedTimer t;
+		t.start();
+		while (t.elapsed() < 5000) {
+			QTest::qWait(30);
+			pills << phone.text("linkPillText");
+			green += phone.window->property("linkTone").toString() == QLatin1String("good");
+			changed += texts() != kept;
+			moved += farthest(places, rowPlaces(phone)) > 0.6;
+			forEachItem(phone.item("registerList"), [&](QQuickItem *item) {
+				told += item->objectName() == QLatin1String("regStale") && item->isVisible();
+			});
+		}
+		const qint64 lines = session->log()->warningCount() + session->log()->errorCount() - linesBefore;
+		const bool grey = near(within(regRow(phone, QStringLiteral("SUPPLY_V")), QStringLiteral("regValue"))->property("color").value<QColor>(),
+				themeColor(&ThemeColors::muted), 2);
+		const int blanks = blanksIn(kept) - never;
+		if (pills != QSet<QString>{ way.words } || green || changed || told || moved || !grey || blanks || lines > 2)
+			bad << QStringLiteral("%1: the header \"%2\", green %3 times, values changed %4 times, blank %5, \"not refreshed\" %6, moved %7, "
+					"greyed %8, %9 lines in the Log").arg(name, QStringList(pills.begin(), pills.end()).join(QStringLiteral(" / "))).arg(green)
+						   .arg(changed).arg(blanks).arg(told).arg(moved).arg(grey).arg(lines);
+		gate.run([](Gateway *stand) { stand->become(Gateway::Pass, false); });
+		const bool back = QTest::qWaitFor([&] {
+			return session->state() == PhoneSession::Connected && !session->silent()
+					&& phone.window->property("linkTone").toString() != QLatin1String("bad") && texts() != kept;
+		}, 8000);
+		QTest::qWait(2500);
+		const int anyBlank = blanksIn(texts()) - never;
+		if (!back || anyBlank || farthest(places, rowPlaces(phone)) > 0.6) bad << QStringLiteral("%1: back %2, blank %3").arg(name).arg(back).arg(anyBlank);
+		/* the lines broken: the row's, the tile's, the sheet's, the chart's */
+		const auto *row = qobject_cast<TrendLine *>(within(regRow(phone, QStringLiteral("SUPPLY_V")), QStringLiteral("rowTrend")));
+		const auto *tile = qobject_cast<TrendLine *>(within(pinTile(phone, "SUPPLY_V"), QStringLiteral("pinTrend")));
+		const QVariantMap sheet = session->registerList()->trend(volt);
+		const qsizetype sheetStarts = sheet.value(QStringLiteral("starts")).toList().size();
+		if (!row || row->starts().size() != 1 || !tile || tile->starts().size() != 1 || sheetStarts != 1)
+			bad << QStringLiteral("%1: the trends' pieces: the row %2, the tile %3, the sheet %4").arg(name).arg(row ? row->starts().size() : -1)
+						   .arg(tile ? tile->starts().size() : -1).arg(sheetStarts);
+		if (row && row->starts().size() == 1 && row->points().size() > row->starts()[0]) {
+			/* nothing of the line in the gap, in the picture */
+			const QPointF from = row->points()[row->starts()[0] - 1], to = row->points()[row->starts()[0]];
+			const QImage image = phone.grab();
+			const qreal dpr = image.devicePixelRatio();
+			const QRectF gap(row->mapToScene(QPointF(from.x() + 3, 0)), row->mapToScene(QPointF(to.x() - 3, row->height())));
+			const QColor base = Phone::pixel(image, gap.topLeft() - QPointF(0, 3));
+			int drawn = 0;
+			for (int y = int(gap.top() * dpr); y < int(gap.bottom() * dpr); ++y)
+				for (int x = int(gap.left() * dpr); x < int(gap.right() * dpr); ++x) drawn += distance(image.pixelColor(x, y), base) > 60;
+			if (gap.width() < 8 || drawn) bad << QStringLiteral("%1: %2 pixels in the trend's gap of %3 dp").arg(name).arg(drawn).arg(gap.width());
+			seen << QStringLiteral("%1 (%2 dp gap)").arg(name).arg(std::lround(gap.width()));
+		}
+		ChartItem *chart = showChart(phone);
+		chart->setWindowSeconds(20);
+		chartFrame(phone, chart, 3);
+		const int id = int(regKey(session->registers()->rows()[volt].def));
+		int gaps = 0;
+		for (const ChartData::Bin &bin : chart->bins(id)) gaps += bin.gap;
+		if (!chart->lanesShown() || gaps != 1) bad << QStringLiteral("%1: the chart's line in %2 pieces, lanes %3").arg(name).arg(gaps + 1).arg(chart->lanesShown());
+		phone.tap(phone.item("tabRegisters"));
+		session->setPlot(volt, false);
+		session->setPin(volt, false);
+		session->disconnectLink();
+	}
+	/* a first connect */
+	for (const Gateway::Mode mode : { Gateway::Closes, Gateway::Silent }) {
+		gate.run([mode](Gateway *stand) { stand->become(mode, true); });
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		session->setAutoReconnect(true);
+		session->connectTcp(QStringLiteral("127.0.0.1"), gate.stand->port, QString());
+		QSet<QString> pills;
+		QElapsedTimer t;
+		t.start();
+		int up = 0;
+		while (t.elapsed() < 5000) {
+			QTest::qWait(30);
+			pills << phone.text("linkPillText");
+			up += session->connected() || phone.window->property("linkTone").toString() == QLatin1String("good");
+		}
+		if (up || pills.size() > 2 || (mode == Gateway::Silent && session->linkDetail() != QLatin1String("The link is open, but the device does not answer.")))
+			bad << QStringLiteral("a first connect, mode %1: up %2 times, \"%3\", \"%4\"").arg(mode).arg(up)
+						   .arg(QStringList(pills.begin(), pills.end()).join(QStringLiteral(" / ")), session->linkDetail());
+		session->disconnectLink();
+		gate.run([](Gateway *stand) { stand->become(Gateway::Pass, true); });
+	}
+	QSettings().remove(QStringLiteral("phone/pinHintSeen"));
+	check(bad.isEmpty(), QStringLiteral("phone, a gateway whose device is off (%1): the last values stay with their decoded text, "
+			"greyed, nothing moves, the header keeps to one word and is never green; back, the values go on, the trends and the "
+			"chart's line broken where nothing came; a first connect is up only once the device answers %2")
+			.arg(seen.join(QStringLiteral(", ")), bad.join(QStringLiteral(" | "))));
+}
+
+/* ... and with a register's sheet open, a value being typed: the sheet, its field and Write stay where they are, Write
+ * waits; the Chart stands still on its last samples and goes on once the link is back */
+void checkLinkLostOpen() {
+	OnThread<DroppingProxy> proxy;
+	QStringList bad;
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = connectFake(phone, proxy.stand->port);
+		session->setWritesEnabled(true);
+		openSheet(phone, QStringLiteral("FAN_SPEED"));
+		focusField(phone, "sheetField");
+		phone.type("sheetField", QStringLiteral("4"));
+		phone.settle(1500);
+		const auto places = [&] {
+			QList<QRectF> list;
+			for (const char *name : { "sheetName", "sheetValue", "sheetPlot", "sheetField", "sheetApply" }) list << sceneRect(phone.item(name));
+			return list;
+		};
+		const auto apart = [](const QList<QRectF> &a, const QList<QRectF> &b) {
+			double most = 0;
+			for (int i = 0; i < a.size(); ++i) most = std::max(most, std::fabs(a[i].top() - b[i].top()) + std::fabs(a[i].left() - b[i].left()));
+			return most;
+		};
+		const QList<QRectF> before = places();
+		const QString value = phone.text("sheetValue");
+		proxy.run([](DroppingProxy *stand) { stand->leave(); });
+		(void) waitForState(session, PhoneSession::Reconnecting, 3000);
+		double moved = 0;
+		for (int i = 0; i < 60; ++i) {
+			QTest::qWait(50);
+			moved = std::max(moved, apart(before, places()));
+		}
+		QQuickItem *apply = phone.item("sheetApply");
+		if (!sheetOpen(phone) || moved > 0.6 || phone.text("sheetValue") != value || phone.text("sheetField") != QLatin1String("4")
+				|| !phone.item("sheetField")->hasActiveFocus() || apply->isEnabled() || phone.item("sheetBlocked")->isVisible()
+				|| phone.text("sheetLimits") != QLatin1String("waits for the link"))
+			bad << QStringLiteral("the sheet: open %1, moved %2, \"%3\", Write on %4, \"%5\"").arg(sheetOpen(phone)).arg(moved)
+						   .arg(phone.text("sheetField")).arg(apply->isEnabled()).arg(phone.text("sheetLimits"));
+		proxy.run([](DroppingProxy *stand) { stand->come(); });
+		(void) waitForState(session, PhoneSession::Connected, 6000);
+		phone.settle(600);
+		if (!apply->isEnabled() || apart(before, places()) > 0.6 || phone.text("sheetField") != QLatin1String("4"))
+			bad << QStringLiteral("back: Write on %1, moved %2").arg(apply->isEnabled()).arg(apart(before, places()));
+		closeSheet(phone);
+		session->disconnectLink();
+	}
+	double drawn = 0, gap = 0;
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = connectFake(phone, proxy.stand->port);
+		ChartItem *chart = showChart(phone);
+		const int row = modelRow(session, QStringLiteral("SUPPLY_V"));
+		session->setPlot(row, true);
+		chart->setWindowSeconds(10);
+		QTest::qWait(3000);
+		proxy.run([](DroppingProxy *stand) { stand->leave(); });
+		(void) waitForState(session, PhoneSession::Reconnecting, 3000);
+		QTest::qWait(300);
+		const double end = chart->viewEnd();
+		const QString value = laneNames(phone).join(QLatin1Char(',')) + phone.text("laneValue");
+		const qint64 frames = chart->polishes();
+		QTest::qWait(2500);
+		const ChartData::Series *s = chart->series(int(regKey(session->registers()->rows()[row].def)));
+		gap = end - (s && !s->times.isEmpty() ? s->times.last() : 0);
+		if (chart->viewEnd() != end || !chart->live() || chart->polishes() - frames > 2 || gap > 1.0 || value.isEmpty()
+				|| laneNames(phone).join(QLatin1Char(',')) + phone.text("laneValue") != value)
+			bad << QStringLiteral("the chart: its view's end from %1 to %2, live %3, %4 frames made").arg(end).arg(chart->viewEnd()).arg(chart->live())
+						   .arg(chart->polishes() - frames);
+		proxy.run([](DroppingProxy *stand) { stand->come(); });
+		(void) waitForState(session, PhoneSession::Connected, 6000);
+		QTest::qWait(1500);
+		drawn = chart->viewEnd() - end;
+		if (drawn < 2.5 || !s || s->times.last() < end + 2) bad << QStringLiteral("back: the view on by %1 s").arg(drawn);
+		session->setPlot(row, false);
+		session->disconnectLink();
+	}
+	check(bad.isEmpty(), QStringLiteral("phone, a lost link with a sheet open: it stays as it is with what is typed, Write waits; the "
+			"Chart stands on its last samples (%1 s before its end), live again once back (on by %2 s) %3").arg(gap, 0, 'f', 2)
+			.arg(drawn, 0, 'f', 1).arg(bad.join(QStringLiteral(" | "))));
+}
+
+/* the first register's row whole in view under the bar, and how far under it */
+QPair<QString, double> firstRow(const Phone &phone) {
+	const double under = std::max(sceneRect(phone.item("registersBar")).bottom(), sceneRect(phone.item("registerList")).top());
+	QString name;
+	double best = 1e9;
+	forEachItem(phone.item("registerList"), [&](QQuickItem *item) {
+		if (!item->objectName().startsWith(QLatin1String("row_")) || !item->isVisible()) return;
+		const double top = sceneRect(item).top();
+		if (top < under - 0.6 || top >= best) return;
+		best = top;
+		name = item->objectName();
+	});
+	return { name, best - under };
+}
+
+/* The phone turned across and back: the Registers' list keeps its first row, the Chart its window, its held view and the
+ * lane on top, an open sheet stays with the text typed in it, and Connect with its address. A tab left and come back to is
+ * where it was: the list's place, the Log's */
+void checkTurnKeeps() {
+	QStringList bad, seen;
+	const auto turn = [](const Phone &phone, QSize size) {
+		phone.window->resize(size);
+		phone.settle(700);
+	};
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = connectFake(phone);
+		QObject *list = phone.object("registerList");
+		for (const bool tiles : { false, true }) {
+			for (const char *reg : { "TEMPERATURE", "PRESSURE" }) session->setPin(modelRow(session, QLatin1String(reg)), tiles);
+			phone.settle(400);
+			const double top = list->property("originY").toDouble() - list->property("topMargin").toDouble();
+			for (const double down : { 0.0, 190.0, 330.0 }) {
+				list->setProperty("contentY", top + down + (tiles && down > 0 ? 120 : 0));
+				phone.settle(200);
+				const auto before = firstRow(phone);
+				turn(phone, LANDSCAPE);
+				const auto across = firstRow(phone);
+				turn(phone, PORTRAIT);
+				const auto back = firstRow(phone);
+				seen << before.first.mid(4);
+				/* at the very top the tiles may leave no room for a row across: it is at its top */
+				const bool atTop = down == 0 && std::fabs(list->property("contentY").toDouble() + list->property("topMargin").toDouble()
+						- list->property("originY").toDouble()) < 1;
+				if (before.first.isEmpty() || (down == 0 ? !atTop : across.first != before.first || std::fabs(across.second - before.second * 42 / 48) > 1)
+						|| back.first != before.first || std::fabs(back.second - before.second) > 1)
+					bad << QStringLiteral("%1 down%2: %3 at %4, across %5 at %6, back %7 at %8").arg(down).arg(tiles ? " with tiles" : "")
+								   .arg(before.first).arg(before.second).arg(across.first).arg(across.second).arg(back.first).arg(back.second);
+			}
+		}
+		for (const char *reg : { "TEMPERATURE", "PRESSURE" }) session->setPin(modelRow(session, QLatin1String(reg)), false);
+		phone.settle(300);
+		/* a tab and back */
+		list->setProperty("contentY", 203);
+		phone.settle(100);
+		for (int i = 0; i < 60; ++i) session->log()->add(LogModel::Info, QStringLiteral("line %1").arg(i));
+		phone.tap(phone.item("tabLog"));
+		QObject *log = phone.object("logList");
+		log->setProperty("following", false);
+		log->setProperty("contentY", 111);
+		phone.tap(phone.item("tabRegisters"));
+		const double there = list->property("contentY").toDouble();
+		phone.tap(phone.item("tabLog"));
+		if (std::fabs(there - 203) > 1 || std::fabs(log->property("contentY").toDouble() - 111) > 1)
+			bad << QStringLiteral("a tab come back to: the list at %1, the Log at %2").arg(there).arg(log->property("contentY").toDouble());
+		phone.tap(phone.item("tabRegisters"));
+		/* a sheet with a text typed */
+		session->setWritesEnabled(true);
+		openSheet(phone, QStringLiteral("FAN_SPEED"));
+		focusField(phone, "sheetField");
+		phone.type("sheetField", QStringLiteral("37"));
+		for (QSize size : { LANDSCAPE, PORTRAIT }) {
+			turn(phone, size);
+			const QRectF field = sceneRect(phone.item("sheetField"));
+			if (!sheetOpen(phone) || phone.text("sheetField") != QLatin1String("37") || !phone.item("sheetField")->hasActiveFocus()
+					|| !QRectF(QPointF(0, 0), QSizeF(phone.window->size())).contains(field))
+				bad << QStringLiteral("the sheet %1: open %2, \"%3\", the cursor there %4").arg(sizeText(size)).arg(sheetOpen(phone))
+							   .arg(phone.text("sheetField")).arg(phone.item("sheetField")->hasActiveFocus());
+		}
+		closeSheet(phone);
+		search(phone, QString());
+		session->disconnectLink();
+		phone.openDrawer();
+		focusField(phone, "hostField");
+		phone.type("hostField", QStringLiteral("192.168.7.9"));
+		turn(phone, LANDSCAPE);
+		if (!phone.drawerOpen() || phone.text("hostField") != QLatin1String("192.168.7.9") || !phone.item("hostField")->hasActiveFocus())
+			bad << QStringLiteral("Connect: \"%1\"").arg(phone.text("hostField"));
+		turn(phone, PORTRAIT);
+		phone.closeDrawer();
+	}
+	{
+		Phone phone(PORTRAIT);
+		const OnePlot one(true);
+		phone.session()->setChartLanes(true);
+		ChartItem *chart = chartWithUnits(phone, 8);
+		phone.window->resize(412, 560); /* eight lanes do not fit */
+		phone.settle(600);
+		chart->setWindowSeconds(7.5);
+		chart->setLive(false);
+		chart->setLaneScroll(chart->laneSnap(chart->laneContentHeight() / 3, 0));
+		chartFrame(phone, chart, 2);
+		const auto topLane = [&] {
+			for (const ChartLanes::Row &row : chart->laneModel()->rows())
+				if (row.y >= chart->plotRect().top() - 0.6) return row.unit;
+			return QString();
+		};
+		const QString lane = topLane();
+		const double end = chart->viewEnd();
+		for (QSize size : { QSize(844, 390), QSize(412, 560) }) {
+			turn(phone, size);
+			chartFrame(phone, chart, 2);
+			if (!chart->lanesOverflow() || topLane() != lane || lane.isEmpty() || chart->live() || chart->windowSeconds() != 7.5 || std::fabs(chart->viewEnd() - end) > 1e-6)
+				bad << QStringLiteral("the chart %1: the lane on top %2, not %3; live %4, the window %5").arg(sizeText(size), topLane(), lane)
+							   .arg(chart->live()).arg(chart->windowSeconds());
+		}
+	}
+	check(bad.isEmpty(), QStringLiteral("phone, turned across and back: the list keeps its first row (%1), the Chart its view, "
+			"window and top lane, an open sheet and Connect the text typed; a tab come back to is where it was left %2")
+			.arg(seen.join(QStringLiteral(", ")), bad.join(QStringLiteral(" | "))));
+}
+
+/* The start in the theme's background from the first frame: the window's own colour before anything is drawn, and
+ * Android's themes (android/res/values/themes.xml) of the same colours, the manifest's the dark one; no fade at the start */
+void checkFirstFrame() {
+	QStringList bad;
+	for (const bool dark : { true, false }) {
+		QSettings().setValue(QStringLiteral("ui/dark"), dark);
+		QQmlApplicationEngine engine;
+		forgetLast();
+		QQuickWindow *window = phone::loadMain(engine, false, PORTRAIT);
+		if (!window || window->color() != Theme::colorsFor(dark).bg) bad << QStringLiteral("the window's colour, dark %1").arg(dark);
+		const QQuickItem *strip = window ? window->findChild<QQuickItem *>(QStringLiteral("registersOffline")) : nullptr;
+		if (!strip || strip->opacity() < 1) bad << QStringLiteral("the strip fades in at the start");
+		QTest::qWait(300);
+		if (window) window->close();
+	}
+	QSettings().remove(QStringLiteral("ui/dark"));
+	const auto read = [&](const QString &name) {
+		QFile file(QStringLiteral(EVRE_ANDROID_DIR) + name);
+		if (!file.open(QIODevice::ReadOnly)) bad << name + QStringLiteral(" not read");
+		return QString::fromUtf8(file.readAll());
+	};
+	const QString themes = read(QStringLiteral("/res/values/themes.xml")), manifest = read(QStringLiteral("/AndroidManifest.xml"));
+	for (const bool dark : { true, false }) {
+		const ThemeColors c = Theme::colorsFor(dark);
+		const auto has = [&](const char *what, const QColor &colour) {
+			return themes.contains(QStringLiteral("<color name=\"evre_%1_%2\">%3</color>").arg(dark ? "dark" : "light", QLatin1String(what),
+					colour.name(QColor::HexArgb).toUpper()));
+		};
+		if (!has("bg", c.bg) || !has("surface", c.surface)) bad << QStringLiteral("themes.xml, dark %1: not the theme's colours").arg(dark);
+	}
+	if (!manifest.contains(QStringLiteral("android:theme=\"@style/EvreDark\""))) bad << QStringLiteral("the manifest without its theme");
+	check(bad.isEmpty(), QStringLiteral("phone, the first frame: the window in the theme's background before anything is drawn, dark and "
+			"light, and Android's own start in the same colours %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
+/* A word at the foot covers no button that is in use, nor pushes the content: over the strip's Connect on the Registers,
+ * over the Measure strip on the Chart */
+void checkNoticesClear() {
+	QStringList bad;
+	for (QSize size : { PORTRAIT, LANDSCAPE }) {
+		Phone phone(size);
+		const QRectF list = sceneRect(phone.item("registerList"));
+		QMetaObject::invokeMethod(phone.object("screenRegisters"), "showNotice", Q_ARG(QVariant, QStringLiteral("A word at the foot")));
+		phone.settle(400);
+		const QRectF word = sceneRect(phone.item("registerNotice")), strip = sceneRect(phone.item("registersOffline"));
+		if (!phone.item("registerNotice")->isVisible() || word.bottom() > strip.top() || sceneRect(phone.item("registerList")) != list)
+			bad << QStringLiteral("%1 Registers: the word to %2, the strip from %3").arg(sizeText(size)).arg(word.bottom()).arg(strip.top());
+		chartWithFedLines(phone, 3);
+		phone.tap(phone.item("measureButton"));
+		phone.settle(300);
+		const QRectF plot = sceneRect(phone.item("chartItem"));
+		QMetaObject::invokeMethod(phone.object("screenChart"), "showNotice", Q_ARG(QVariant, QStringLiteral("A word at the foot")));
+		phone.settle(400);
+		const QRectF onChart = sceneRect(phone.item("chartNotice")), measure = sceneRect(phone.item("measureStrip"));
+		if (!phone.item("measureStrip")->isVisible() || !phone.item("chartNotice")->isVisible() || onChart.bottom() > measure.top()
+				|| sceneRect(phone.item("chartItem")) != plot)
+			bad << QStringLiteral("%1 the Chart: the word to %2, Measure from %3").arg(sizeText(size)).arg(onChart.bottom()).arg(measure.top());
+	}
+	check(bad.isEmpty(), QStringLiteral("phone, a word at the foot: over the Registers' Connect and the Chart's Measure strip, not on "
+			"them, and nothing moves for it %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
+/* One back, one step: a list of choices closes before its page, a question before its sheet, a search before the app goes */
+void checkOneBack() {
+	QStringList bad;
+	Phone phone(PORTRAIT);
+	PhoneSession *session = connectFake(phone);
+	session->setWritesEnabled(true);
+	const auto open = [&](const char *box) {
+		QObject *list = phone.object(box);
+		return list && list->property("popup").value<QObject *>() && list->property("popup").value<QObject *>()->property("visible").toBool();
+	};
+	const auto lists = [&](const char *box, const char *page) {
+		phone.tap(phone.item(box));
+		const bool opened = open(box);
+		const bool first = pressBack(phone);
+		phone.settle(400);
+		const bool listOnly = !open(box) && phone.drawerOpen(page);
+		const bool second = pressBack(phone);
+		const bool gone = QTest::qWaitFor([&] { return phone.drawerClosed(page); }, 3000);
+		phone.settle(200);
+		if (!opened || !first || !listOnly || !second || !gone)
+			bad << QStringLiteral("%1: opened %2, the list alone %3, then the page %4").arg(QLatin1String(box)).arg(opened).arg(listOnly).arg(gone);
+	};
+	phone.openSettings();
+	lists("languageBox", "settingsDrawer");
+	phone.openDrawer();
+	lists("mapBox", "connectDrawer");
+	/* a question in the sheet */
+	openSheet(phone, QStringLiteral("FAN_SPEED"));
+	phone.type("sheetField", QStringLiteral("150"));
+	phone.tap(phone.item("sheetApply"));
+	const bool asked = phone.item("sheetQuestion")->isVisible();
+	const bool question = pressBack(phone) && sheetOpen(phone) && !phone.item("sheetQuestion")->isVisible()
+			&& phone.text("sheetField") == QLatin1String("150");
+	const bool sheet = pressBack(phone) && QTest::qWaitFor([&] { return !phone.object("registerSheet")->property("visible").toBool(); }, 3000);
+	if (!asked || !question || !sheet) bad << QStringLiteral("a question: asked %1, it alone %2, then the sheet %3").arg(asked).arg(question).arg(sheet);
+	search(phone, QStringLiteral("SUPPLY"));
+	const bool cleared = pressBack(phone) && phone.text("registerSearch").isEmpty() && session->registerList()->count() == session->registerList()->total();
+	if (!cleared) bad << QStringLiteral("a search not cleared");
+	session->disconnectLink();
+	if (pressBack(phone)) bad << QStringLiteral("with nothing open and no link not left to Android");
+	check(bad.isEmpty(), QStringLiteral("phone, one back, one step: an open list of choices, then its page; a question, then its "
+			"sheet; a search cleared; then Android's %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
 /* every text on the screen but what lives (values, the Log's lines), digits as '#', with its left edge when it has none
  * and its wrapped lines: two phones in one language show the same */
 QStringList textsNow(const Phone &phone) {
-	static const QStringList living{ QStringLiteral("logText"), QStringLiteral("regUnit"), QStringLiteral("logTime"), QStringLiteral("regValue"),
+	static const QStringList living{ QStringLiteral("logText"), QStringLiteral("registerNoticeText"), QStringLiteral("regUnit"), QStringLiteral("logTime"), QStringLiteral("regValue"),
 		QStringLiteral("sheetValue"), QStringLiteral("sheetTrendMin"), QStringLiteral("sheetTrendMax"), QStringLiteral("timeLabel"),
 		QStringLiteral("frameBytes"), QStringLiteral("frameTime"), QStringLiteral("frameType"), QStringLiteral("frameDirection"),
-		QStringLiteral("sheetTrendSpan"), QStringLiteral("linkPillRate"), QStringLiteral("railLinkText"), QStringLiteral("pollText") };
+		QStringLiteral("sheetTrendSpan"), QStringLiteral("valueLabel"), QStringLiteral("laneValue"), QStringLiteral("linkPillRate"), QStringLiteral("railLinkText"), QStringLiteral("pollText") };
 	static const QRegularExpression digits(QStringLiteral("[0-9][0-9.]*"));
 	QStringList list;
 	const QRectF rows = sceneRect(phone.item("registerList")); /* a list keeps some rows made out of its view */
@@ -3922,7 +4559,7 @@ void checkBackToBackground() {
 void checkBackKeyboard() {
 	FakeSystem system;
 	PhoneSession::setSystemBridgeForTests(&system);
-	bool connected = false, focused = false, taken = false, unfocused = false, stayed = false, rootNext = false;
+	bool connected = false, focused = false, taken = false, unfocused = false, stayed = false, cleared = false, rootNext = false;
 	{
 		Phone phone(PORTRAIT);
 		PhoneSession *session = connectFake(phone);
@@ -3936,15 +4573,16 @@ void checkBackKeyboard() {
 		unfocused = field && !field->hasActiveFocus();
 		stayed = system.toBack == 0 && session && session->state() == PhoneSession::Connected;
 		fakeKeyboard(phone, 0); /* Android hid it */
+		/* the search it left is a step of its own */
+		cleared = pressBack(phone) && system.toBack == 0 && phone.text("registerSearch").isEmpty();
 		rootNext = pressBack(phone) && system.toBack == 1;
-		search(phone, QString());
 	}
 	PhoneSession::setSystemBridgeForTests(nullptr);
-	check(connected && focused && taken && unfocused && stayed && rootNext,
+	check(connected && focused && taken && unfocused && stayed && cleared && rootNext,
 			QStringLiteral("phone, back: with the keyboard up over the search field a back only hides it and takes the "
 					"focus off the field (focused %1, taken %2, unfocused %3, still connected and not moved %4); the next "
-					"back is the root's, the app to the background (%5)")
-					.arg(focused).arg(taken).arg(unfocused).arg(stayed).arg(rootNext));
+					"back clears the search (%6), the one after is the root's, the app to the background (%5)")
+					.arg(focused).arg(taken).arg(unfocused).arg(stayed).arg(rootNext).arg(cleared));
 }
 
 /* a tap on a row while the search field has the focus: the sheet, then the list has the focus, not the field (whose
@@ -4063,8 +4701,8 @@ void checkDeviceLineAfterDisconnect() {
 		session->setAutoReconnect(false);
 		session->connectTcp(QStringLiteral("127.0.0.1"), device.stand->port, QString());
 	}
-	const bool up = waitForState(session, PhoneSession::Connected);
 	const bool reading = QTest::qWaitFor([&] { return session->deviceText() == QStringLiteral("reading the device ID…"); }, 3000);
+	const bool up = session->state() == PhoneSession::Connecting && !session->connected(); /* open, and never green */
 	if (session) session->disconnectLink();
 	QTest::qWait(1500);
 	const QString shown = phone.text("deviceText");
@@ -7638,7 +8276,7 @@ void checkChartMeasureColumns() {
 
 /* `count` slow sines (0.3 Hz over 0 .. 10 s) in a 10 s view, line i (from 1) in unit i of V, A, bar, °C, rpm, %, Hz, W, of
  * its own size, named as registers */
-ChartItem *chartWithUnits(const Phone &phone, int count, bool twoInFirst = false) {
+ChartItem *chartWithUnits(const Phone &phone, int count, bool twoInFirst) {
 	ChartItem *chart = showFedChart(phone);
 	if (!chart) return nullptr;
 	static const char *const names[] = { "SUPPLY_V", "SUPPLY_I", "PRESSURE", "TEMPERATURE", "MOTOR_SPEED", "HUMIDITY", "GRID_F", "POWER" };
@@ -9443,6 +10081,94 @@ void saveChartRedesignPictures(const QString &prefix) {
 	language::apply(*qApp, QStringLiteral("en"));
 }
 
+/* the seamless part's pictures for the eye (not checks): <prefix>_<en|ar>_<dark|light>_q_<name>_<w>x<h>.png: token (the
+ * start's Connect), notthere (the start's try, the strip), lost and lostfoot (the values kept, the strip over the foot),
+ * back (the trends broken), lostsheet, lostchart, backchart, fastoff, settings, notice. EVRE_PHONE_ONLY=seam saves only these */
+void saveSeamlessPictures(const QString &prefix) {
+	OnThread<Gateway> gate;
+	for (const QString &code : qEnvironmentVariable("EVRE_SHOT_CODES", QStringLiteral("en,ar")).split(QLatin1Char(','))) {
+		language::apply(*qApp, code);
+		for (bool dark : { true, false }) {
+			QSettings().setValue(QStringLiteral("ui/dark"), dark);
+			for (QSize size : { QSize(384, 832), QSize(760, 356) }) {
+				const auto save = [&](const Phone &phone, const char *what) {
+					phone.grab().save(QStringLiteral("%1_%2_%3_q_%4_%5x%6.png").arg(prefix, code, dark ? "dark" : "light", QLatin1String(what))
+											  .arg(size.width()).arg(size.height()));
+				};
+				{
+					const AsLeft left;
+					leaveRecent(recentTcp(NOBODY_PORT, true));
+					Phone phone(size);
+					phone.settle(700);
+					save(phone, "token");
+				}
+				{
+					const AsLeft left;
+					leaveRecent(recentTcp(NOBODY_PORT));
+					Phone phone(size);
+					phone.settle(6000);
+					save(phone, "notthere");
+				}
+				Phone phone(size);
+				PhoneSession *session = connectFake(phone, gate.stand->port);
+				session->setWritesEnabled(true);
+				for (const char *reg : { "SUPPLY_V", "TEMPERATURE" }) {
+					session->setPin(modelRow(session, QLatin1String(reg)), true);
+					session->setPlot(modelRow(session, QLatin1String(reg)), true);
+				}
+				QTest::qWait(6000);
+				gate.run([](Gateway *stand) { stand->become(Gateway::Closes, true); });
+				phone.settle(4500);
+				save(phone, "lost");
+				QMetaObject::invokeMethod(phone.object("screenRegisters"), "showNotice", Q_ARG(QVariant, QStringLiteral("SUPPLY_V")));
+				phone.settle(400);
+				save(phone, "notice");
+				QMetaObject::invokeMethod(phone.object("registerList"), "positionViewAtEnd");
+				phone.settle(4500);
+				save(phone, "lostfoot");
+				gate.run([](Gateway *stand) { stand->become(Gateway::Pass, false); });
+				(void) waitForState(session, PhoneSession::Connected, 6000);
+				QMetaObject::invokeMethod(phone.object("registerList"), "toTop");
+				phone.settle(4000);
+				save(phone, "back");
+				openSheet(phone, QStringLiteral("FAN_SPEED"));
+				phone.type("sheetField", QStringLiteral("37"));
+				gate.run([](Gateway *stand) { stand->become(Gateway::Refuses, true); });
+				phone.settle(3000);
+				save(phone, "lostsheet");
+				closeSheet(phone);
+				search(phone, QString());
+				ChartItem *chart = showChart(phone);
+				chart->setWindowSeconds(40);
+				phone.settle(600);
+				save(phone, "lostchart");
+				gate.run([](Gateway *stand) { stand->become(Gateway::Pass, false); });
+				(void) waitForState(session, PhoneSession::Connected, 6000);
+				phone.settle(4000);
+				save(phone, "backchart");
+				phone.tap(phone.item("tabRegisters"));
+				phone.openSettings();
+				save(phone, "settings");
+				phone.closeSettings();
+				for (const char *reg : { "SUPPLY_V", "TEMPERATURE" }) session->setPin(modelRow(session, QLatin1String(reg)), false);
+				session->disconnectLink();
+				/* fast lines as a start brings them back */
+				QSettings().setValue(QStringLiteral("phone/plotted/") + session->mapName(), QStringList());
+				session->loadMap(phone::mapsFolder() + QStringLiteral("/example_fast.json"));
+				QSettings().setValue(QStringLiteral("phone/plotted/") + session->mapName(),
+						QStringList{ QStringLiteral("ADC.V_BUS:0"), QStringLiteral("ADC.I_LOAD:1") });
+				session->loadMap(phone::mapsFolder() + QStringLiteral("/example_fast.json"));
+				showChart(phone);
+				phone.settle(600);
+				save(phone, "fastoff");
+				session->loadMap(phone::mapsFolder() + QStringLiteral("/example_device.json"));
+			}
+		}
+	}
+	QSettings().remove(QStringLiteral("ui/dark"));
+	language::apply(*qApp, QStringLiteral("en"));
+}
+
 void checkThreadWarnings() {
 	const int seen = threadWarnings.load();
 	check(seen == 0, QStringLiteral("phone: no Qt warnings about objects used across threads (%1 seen)").arg(seen));
@@ -9510,6 +10236,12 @@ int main(int argc, char **argv) {
 	/* the redesigned Chart's pictures alone */
 	if (qEnvironmentVariable("EVRE_PHONE_ONLY") == QLatin1String("partr")) {
 		saveChartRedesignPictures(qEnvironmentVariable("EVRE_PHONE_SHOT"));
+		QSettings().clear();
+		return 0;
+	}
+	/* the seamless part's pictures alone */
+	if (qEnvironmentVariable("EVRE_PHONE_ONLY") == QLatin1String("seam")) {
+		saveSeamlessPictures(qEnvironmentVariable("EVRE_PHONE_SHOT"));
 		QSettings().clear();
 		return 0;
 	}
@@ -9627,6 +10359,13 @@ int main(int argc, char **argv) {
 	RUN(checkLeftOpen);
 	RUN(checkLeftFast);
 	RUN(checkLanguageAtOnce);
+	RUN(checkLinkLost);
+	RUN(checkLinkLostOpen);
+	RUN(checkTurnKeeps);
+	RUN(checkFirstFrame);
+	RUN(checkNoticesClear);
+	RUN(checkOneBack);
+	RUN(checkGateway);
 	RUN(checkOwnSettings);
 	RUN(checkService);
 	RUN(checkOrientation);

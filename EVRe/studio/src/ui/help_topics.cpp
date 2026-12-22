@@ -900,7 +900,8 @@ it is the <b>Connect</b> and <b>Settings</b> pages; a click is a tap.</p>
 <p>At the top: the screen's name with the link's line under it (a tap opens <b>Connect</b>), <b>Record</b>, and
 <b>Settings</b> behind the two sliders.</p>
 <h3>Connecting</h3>
-<p>A tap on the line under the screen's name opens <b>Connect</b>. Once the link you asked for is up, the page closes by
+<p>The app connects to the last device by itself when it opens (a switch in <b>Settings</b>), and waits for a USB one until
+it is plugged in; not after you pressed <b>Disconnect</b>. A tap on the line under the screen's name opens <b>Connect</b>. Once the link you asked for is up, the page closes by
 itself and the values are there.</p>
 <ul>
 <li><b>Plugged in now</b>: the USB devices on the phone (a board through a USB OTG adapter); a tap connects. Android asks
@@ -914,13 +915,16 @@ for one, the map (<b>Open…</b> chooses another <code>.json</code>), then <b>Co
 page shows the link: the device's ID and its health, as the desktop's status bar (the latency, the frames sent and
 received, the timeouts, the error answers and the bad frames), and <b>Disconnect</b>. While timeouts or errors rise the
 line turns amber and the page says why; after a quiet while it is green again.</li>
+<li>A link lost: the last values stay, greyed, and the chart stands still, until the link is back; the line says
+<i>Reconnecting…</i>, or <i>No answer</i> when the link is open but the device is silent.</li>
 </ul>
 <h3>Settings</h3>
 <ul>
 <li><b>Allow writes</b> (off at every start) and <b>Reconnect by itself</b>, which brings a lost link back, also to a board
 that was reset or plugged in again.</li>
+<li><b>Connect to the last device when the app opens</b> (on at first).</li>
 <li><b>Polling</b>: on or off, and its interval (0 ms: as fast as the device answers).</li>
-<li>The dark theme, the language (applied when the app is opened again; <b>Restart now</b> under it does that at once),
+<li>The dark theme, the language (applied at once),
 <b>Keep the screen on while connected</b>, and <b>Help</b>.</li>
 </ul>
 <h3>Registers</h3>
@@ -944,7 +948,8 @@ device. Writing needs <b>Allow writes</b> on, in Settings.</li>
 <h3>Chart</h3>
 <ul>
 <li>The lines: registers plotted from their sheet (a tap on a row, <b>Plot</b>), and with <b>Fast lines</b> in the
-<b>more</b> menu (three dots; a map with streams) a stream's channels.</li>
+<b>more</b> menu (three dots; a map with streams) a stream's channels. They are there again when the app is opened again,
+with the window; a stream is not switched on in the device by that: <b>Turn on</b> under the buttons does it.</li>
 <li><b>Live</b> follows the newest samples, <b>Hold</b> (two bars) keeps the view still. The window's button shows its
 length (<i>1 min</i>): a tap offers <b>10 s</b>, <b>1 min</b> or <b>5 min</b>. A long press on an icon says what it
 does.</li>
@@ -996,7 +1001,8 @@ and the sheets move; with Android's <i>Remove animations</i> on, they do not.</l
 </ul>
 <h3>Back</h3>
 <p>Android's back gesture closes what is open, a step at a time: a Help page to the list, the Help, a register's or a
-frame's sheet, Settings, Connect; on the Chart it closes Measure, then brings the tabs back. With nothing open, while a link or a recording runs, the app goes to the background as with Home and
+frame's sheet, Settings, Connect (an open list in them first); it clears a search; on the Chart it closes Measure, then
+brings the tabs back. With nothing open, while a link or a recording runs, the app goes to the background as with Home and
 both go on; with no link it closes the app.</p>
 <p>Only on the desktop: the Map editor, the Dump, Listen, the API, math lines, the trigger and notes.</p>
 )HTML") },

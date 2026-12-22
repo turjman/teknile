@@ -793,6 +793,14 @@ Double-click to edit</source>
         <source>Lane %1. Auto follows the values in view. Or type a range: the value axis stays between these.</source>
         <translation>المسار %1. التلقائي يتبع القيم المعروضة. أو اكتب مدى: يبقى محور القيم بينهما.</translation>
     </message>
+    <message>
+        <source>Fast stream off: %1</source>
+        <translation>التدفق السريع متوقف: %1</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>تشغيل</translation>
+    </message>
 </context>
 <context>
     <name>ChartTab</name>
@@ -4774,7 +4782,8 @@ it is the &lt;b&gt;Connect&lt;/b&gt; and &lt;b&gt;Settings&lt;/b&gt; pages; a cl
 &lt;p&gt;At the top: the screen&apos;s name with the link&apos;s line under it (a tap opens &lt;b&gt;Connect&lt;/b&gt;), &lt;b&gt;Record&lt;/b&gt;, and
 &lt;b&gt;Settings&lt;/b&gt; behind the two sliders.&lt;/p&gt;
 &lt;h3&gt;Connecting&lt;/h3&gt;
-&lt;p&gt;A tap on the line under the screen&apos;s name opens &lt;b&gt;Connect&lt;/b&gt;. Once the link you asked for is up, the page closes by
+&lt;p&gt;The app connects to the last device by itself when it opens (a switch in &lt;b&gt;Settings&lt;/b&gt;), and waits for a USB one until
+it is plugged in; not after you pressed &lt;b&gt;Disconnect&lt;/b&gt;. A tap on the line under the screen&apos;s name opens &lt;b&gt;Connect&lt;/b&gt;. Once the link you asked for is up, the page closes by
 itself and the values are there.&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;b&gt;Plugged in now&lt;/b&gt;: the USB devices on the phone (a board through a USB OTG adapter); a tap connects. Android asks
@@ -4788,13 +4797,16 @@ for one, the map (&lt;b&gt;Open…&lt;/b&gt; chooses another &lt;code&gt;.json&l
 page shows the link: the device&apos;s ID and its health, as the desktop&apos;s status bar (the latency, the frames sent and
 received, the timeouts, the error answers and the bad frames), and &lt;b&gt;Disconnect&lt;/b&gt;. While timeouts or errors rise the
 line turns amber and the page says why; after a quiet while it is green again.&lt;/li&gt;
+&lt;li&gt;A link lost: the last values stay, greyed, and the chart stands still, until the link is back; the line says
+&lt;i&gt;Reconnecting…&lt;/i&gt;, or &lt;i&gt;No answer&lt;/i&gt; when the link is open but the device is silent.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;Settings&lt;/h3&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;b&gt;Allow writes&lt;/b&gt; (off at every start) and &lt;b&gt;Reconnect by itself&lt;/b&gt;, which brings a lost link back, also to a board
 that was reset or plugged in again.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Connect to the last device when the app opens&lt;/b&gt; (on at first).&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Polling&lt;/b&gt;: on or off, and its interval (0 ms: as fast as the device answers).&lt;/li&gt;
-&lt;li&gt;The dark theme, the language (applied when the app is opened again; &lt;b&gt;Restart now&lt;/b&gt; under it does that at once),
+&lt;li&gt;The dark theme, the language (applied at once),
 &lt;b&gt;Keep the screen on while connected&lt;/b&gt;, and &lt;b&gt;Help&lt;/b&gt;.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;Registers&lt;/h3&gt;
@@ -4818,7 +4830,8 @@ device. Writing needs &lt;b&gt;Allow writes&lt;/b&gt; on, in Settings.&lt;/li&gt
 &lt;h3&gt;Chart&lt;/h3&gt;
 &lt;ul&gt;
 &lt;li&gt;The lines: registers plotted from their sheet (a tap on a row, &lt;b&gt;Plot&lt;/b&gt;), and with &lt;b&gt;Fast lines&lt;/b&gt; in the
-&lt;b&gt;more&lt;/b&gt; menu (three dots; a map with streams) a stream&apos;s channels.&lt;/li&gt;
+&lt;b&gt;more&lt;/b&gt; menu (three dots; a map with streams) a stream&apos;s channels. They are there again when the app is opened again,
+with the window; a stream is not switched on in the device by that: &lt;b&gt;Turn on&lt;/b&gt; under the buttons does it.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Live&lt;/b&gt; follows the newest samples, &lt;b&gt;Hold&lt;/b&gt; (two bars) keeps the view still. The window&apos;s button shows its
 length (&lt;i&gt;1 min&lt;/i&gt;): a tap offers &lt;b&gt;10 s&lt;/b&gt;, &lt;b&gt;1 min&lt;/b&gt; or &lt;b&gt;5 min&lt;/b&gt;. A long press on an icon says what it
 does.&lt;/li&gt;
@@ -4870,7 +4883,8 @@ and the sheets move; with Android&apos;s &lt;i&gt;Remove animations&lt;/i&gt; on
 &lt;/ul&gt;
 &lt;h3&gt;Back&lt;/h3&gt;
 &lt;p&gt;Android&apos;s back gesture closes what is open, a step at a time: a Help page to the list, the Help, a register&apos;s or a
-frame&apos;s sheet, Settings, Connect; on the Chart it closes Measure, then brings the tabs back. With nothing open, while a link or a recording runs, the app goes to the background as with Home and
+frame&apos;s sheet, Settings, Connect (an open list in them first); it clears a search; on the Chart it closes Measure, then
+brings the tabs back. With nothing open, while a link or a recording runs, the app goes to the background as with Home and
 both go on; with no link it closes the app.&lt;/p&gt;
 &lt;p&gt;Only on the desktop: the Map editor, the Dump, Listen, the API, math lines, the trigger and notes.&lt;/p&gt;
 </source>
@@ -4882,7 +4896,8 @@ both go on; with no link it closes the app.&lt;/p&gt;
 &lt;p&gt;في الأعلى: اسم الشاشة وتحته سطر الوصلة (لمسة عليه تفتح &lt;b&gt;اتصال&lt;/b&gt;)، و&lt;b&gt;تسجيل&lt;/b&gt;، و&lt;b&gt;الإعدادات&lt;/b&gt; خلف
 المنزلقَين.&lt;/p&gt;
 &lt;h3&gt;الاتصال&lt;/h3&gt;
-&lt;p&gt;لمسة على السطر تحت اسم الشاشة تفتح &lt;b&gt;اتصال&lt;/b&gt;. وحين تقوم الوصلة التي طلبتها تُغلق الصفحة من تلقاء نفسها وتظهر
+&lt;p&gt;يتصل التطبيق بآخر جهاز تلقائيًا عند فتحه (بمفتاح في &lt;b&gt;الإعدادات&lt;/b&gt;)، وينتظر جهاز USB حتى يُوصَل؛ لا بعد أن تضغط
+&lt;b&gt;قطع الاتصال&lt;/b&gt;. لمسة على السطر تحت اسم الشاشة تفتح &lt;b&gt;اتصال&lt;/b&gt;. وحين تقوم الوصلة التي طلبتها تُغلق الصفحة من تلقاء نفسها وتظهر
 القيم.&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;b&gt;موصول الآن&lt;/b&gt;: أجهزة USB على الهاتف (لوحة عبر محوّل USB OTG)؛ لمسة تتصل. يسأل أندرويد هل يُسمح لـ EVRe Studio
@@ -4895,13 +4910,16 @@ both go on; with no link it closes the app.&lt;/p&gt;
 الصفحة الوصلة: معرّف الجهاز وصحتها كشريط الحالة في سطح المكتب (زمن الاستجابة، والإطارات المرسلة والمستقبلة، والمهلات،
 وردود الخطأ، والإطارات التالفة)، و&lt;b&gt;قطع الاتصال&lt;/b&gt;. وما دامت المهلات أو الأخطاء تتزايد يصفرّ السطر وتقول الصفحة السبب؛
 وبعد فترة هدوء يعود أخضر.&lt;/li&gt;
+&lt;li&gt;إن فُقدت الوصلة تبقى آخر القيم باهتةً ويقف المخطط ساكنًا حتى تعود؛ ويقول السطر &lt;i&gt;يعيد الاتصال…&lt;/i&gt;، أو &lt;i&gt;لا
+رد&lt;/i&gt; حين تكون الوصلة مفتوحة والجهاز صامتًا.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;الإعدادات&lt;/h3&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;b&gt;السماح بالكتابة&lt;/b&gt; (متوقف عند كل بدء) و&lt;b&gt;إعادة الاتصال تلقائيًا&lt;/b&gt; التي تعيد الوصلة المفقودة، وتعيدها أيضًا إلى
 لوحة أُعيد تشغيلها أو وُصلت من جديد.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;الاتصال بآخر جهاز عند فتح التطبيق&lt;/b&gt; (مفعّل في البداية).&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;الاستطلاع&lt;/b&gt;: تشغيله أو إيقافه، وفاصله (القيمة ⁦0 ms⁩: بأسرع ما يجيب الجهاز).&lt;/li&gt;
-&lt;li&gt;السمة الداكنة، واللغة (تُطبَّق حين يُفتح التطبيق مرة أخرى؛ و&lt;b&gt;إعادة التشغيل الآن&lt;/b&gt; تحتها تفعل ذلك في الحال)،
+&lt;li&gt;السمة الداكنة، واللغة (تُطبَّق في الحال)،
 و&lt;b&gt;إبقاء الشاشة مضاءة أثناء الاتصال&lt;/b&gt;، و&lt;b&gt;مساعدة&lt;/b&gt;.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;المسجّلات&lt;/h3&gt;
@@ -4924,7 +4942,8 @@ both go on; with no link it closes the app.&lt;/p&gt;
 &lt;h3&gt;المخطط&lt;/h3&gt;
 &lt;ul&gt;
 &lt;li&gt;الخطوط: المسجّلات المرسومة من ورقتها (لمسة على صف، ثم &lt;b&gt;رسم&lt;/b&gt;)، ومع &lt;b&gt;الخطوط السريعة&lt;/b&gt; في قائمة
-&lt;b&gt;المزيد&lt;/b&gt; (النقاط الثلاث؛ خريطة فيها تدفقات) قنوات تدفق سريع.&lt;/li&gt;
+&lt;b&gt;المزيد&lt;/b&gt; (النقاط الثلاث؛ خريطة فيها تدفقات) قنوات تدفق سريع. تعود الخطوط والنافذة عند فتح التطبيق مرة أخرى؛ ولا يُشغَّل
+التدفق في الجهاز بذلك: يشغّله &lt;b&gt;تشغيل&lt;/b&gt; تحت الأزرار.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;مباشر&lt;/b&gt; يتابع أحدث العينات، و&lt;b&gt;تثبيت&lt;/b&gt; (عمودان) يُبقي العرض ساكنًا. زر النافذة يُظهر طولها
 (&lt;i&gt;⁦1 min⁩&lt;/i&gt;): لمسة عليه تقدّم &lt;b&gt;⁦10 s⁩&lt;/b&gt; أو &lt;b&gt;⁦1 min⁩&lt;/b&gt; أو &lt;b&gt;⁦5 min⁩&lt;/b&gt;. والضغط المطوّل على أيقونة يقول
 ما تفعله.&lt;/li&gt;
@@ -4974,7 +4993,7 @@ A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمت�
 &lt;/ul&gt;
 &lt;h3&gt;الرجوع&lt;/h3&gt;
 &lt;p&gt;إيماءة الرجوع في أندرويد تغلق ما هو مفتوح، خطوةً خطوة: صفحة المساعدة إلى القائمة، ثم المساعدة، ثم ورقة المسجّل أو الإطار، ثم
-الإعدادات، ثم صفحة الاتصال؛ وفي المخطط يغلق القياسات، ثم يعيد الألسنة. وإن لم يكن شيء مفتوحًا والوصلة أو التسجيل قائمان، ينتقل التطبيق إلى الخلفية كما بزر الرئيسية ويستمر
+الإعدادات، ثم صفحة الاتصال (والقائمة المفتوحة فيهما أولًا)؛ ويمسح البحث؛ وفي المخطط يغلق القياسات، ثم يعيد الألسنة. وإن لم يكن شيء مفتوحًا والوصلة أو التسجيل قائمان، ينتقل التطبيق إلى الخلفية كما بزر الرئيسية ويستمر
 كلاهما؛ وبلا وصلة تُغلق التطبيق.&lt;/p&gt;
 &lt;p&gt;على سطح المكتب فقط: محرر الخريطة، وعرض الذاكرة، والاستماع، وواجهة API، والخطوط الرياضية، والقدح،
 والملاحظات.&lt;/p&gt;
@@ -7490,6 +7509,22 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
         <source>Writes are off: turn on Allow writes in Settings</source>
         <translation>الكتابة متوقفة: فعّل السماح بالكتابة في الإعدادات</translation>
     </message>
+    <message>
+        <source>The link is open, but the device does not answer.</source>
+        <translation>الوصلة مفتوحة، لكن الجهاز لا يجيب.</translation>
+    </message>
+    <message>
+        <source>the link to %1 is open, but the device does not answer</source>
+        <translation>الوصلة إلى %1 مفتوحة، لكن الجهاز لا يجيب</translation>
+    </message>
+    <message>
+        <source>No answer</source>
+        <translation>لا رد</translation>
+    </message>
+    <message>
+        <source>Not reached, trying again…</source>
+        <translation>تعذّر الوصول، يحاول من جديد…</translation>
+    </message>
 </context>
 <context>
     <name>PinTile</name>
@@ -9284,6 +9319,10 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
         <source>Open Settings</source>
         <translation>فتح الإعدادات</translation>
     </message>
+    <message>
+        <source>waits for the link</source>
+        <translation>بانتظار الوصلة</translation>
+    </message>
 </context>
 <context>
     <name>RegistersScreen</name>
@@ -9320,10 +9359,6 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
         <translation>لا مسجّل يطابق «%1».</translation>
     </message>
     <message>
-        <source>Not connected</source>
-        <translation>غير متصل</translation>
-    </message>
-    <message>
         <source>Open the Connect drawer</source>
         <translation>فتح لوحة الاتصال</translation>
     </message>
@@ -9358,6 +9393,14 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
     <message>
         <source>Hold a register to pin it at the top</source>
         <translation>اضغط مطوّلًا على مسجّل لتثبيته في الأعلى</translation>
+    </message>
+    <message>
+        <source>Connects by itself once %1 is plugged in.</source>
+        <translation>يتصل تلقائيًا حين يُوصَل %1.</translation>
+    </message>
+    <message>
+        <source>The last values stay until the link is back.</source>
+        <translation>تبقى آخر القيم حتى تعود الوصلة.</translation>
     </message>
 </context>
 <context>
@@ -9795,20 +9838,16 @@ Right-click the table to remove them again.</source>
         <translation>النظام</translation>
     </message>
     <message>
-        <source>The language changes when the app is opened again.</source>
-        <translation>تتغيّر اللغة عند فتح التطبيق مرة أخرى.</translation>
-    </message>
-    <message>
-        <source>Restart now</source>
-        <translation>إعادة التشغيل الآن</translation>
-    </message>
-    <message>
         <source>Keep the screen on while connected</source>
         <translation>إبقاء الشاشة مضاءة أثناء الاتصال</translation>
     </message>
     <message>
         <source>Help</source>
         <translation>مساعدة</translation>
+    </message>
+    <message>
+        <source>Connect to the last device when the app opens</source>
+        <translation>الاتصال بآخر جهاز عند فتح التطبيق</translation>
     </message>
 </context>
 <context>
