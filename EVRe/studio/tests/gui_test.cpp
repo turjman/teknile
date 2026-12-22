@@ -261,6 +261,34 @@ public:
 	}
 };
 
+/* ---- a device that answers every read with zeros and, while `silent`, keeps the link open and answers nothing, as a
+ * gateway whose device is switched off. On a thread of its own, as the one above */
+
+class SilentDevice : public QObject {
+public:
+	std::atomic<bool> silent{ false };
+	std::atomic<quint16> port{ 0 };
+
+	/* on its thread */
+	void start() {
+		auto *server = new QTcpServer(this);
+		QObject::connect(server, &QTcpServer::newConnection, this, [this, server] {
+			while (QTcpSocket *socket = server->nextPendingConnection()) {
+				auto parser = std::make_shared<evre::Parser>();
+				QObject::connect(socket, &QTcpSocket::readyRead, socket, [this, socket, parser] {
+					parser->feed(socket->readAll());
+					evre::Frame frame;
+					while (parser->next(frame))
+						if (!silent && frame.fn == evre::READ)
+							socket->write(evre::build(frame.slave, evre::READ_RESP, frame.addr, frame.cnt, QByteArray(frame.cnt, '\0')));
+				});
+				QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+			}
+		});
+		if (server->listen(QHostAddress::LocalHost)) port = server->serverPort();
+	}
+};
+
 /* ---- the other client: plain blocking EVRe over its own socket */
 
 class OtherClient {
@@ -765,6 +793,7 @@ public:
 		wrongTokenRefused();
 		loginRequired(); /* it ends connected to the fake device as before */
 		loginStopsReconnect();
+		silentDeviceNoPoints();
 		tokenWithoutLoginRegister(); /* the last check: the window keeps a map without the login */
 		docsPictures(); /* EVRE_DOCS_SHOT only: the docs' pictures, no check */
 		return true;
@@ -26773,6 +26802,79 @@ private:
 				"login required: done, the window polls the fake device of the other steps again");
 		fake.kill();
 		fake.waitForFinished(3000);
+	}
+
+	/* A device that goes silent on a link that stays open, on an engine of the test's own (its thread is this one): every
+	 * poll that timed out put the last value on the chart and in the recording once more, as a value just read. Now
+	 * the plotted register gets no point and its cell stays empty until the device answers again. */
+	void silentDeviceNoPoints() {
+		QThread deviceThread;
+		auto *device = new SilentDevice;
+		device->moveToThread(&deviceThread);
+		deviceThread.start();
+		QMetaObject::invokeMethod(device, [device] { device->start(); }, Qt::BlockingQueuedConnection);
+		DeviceMap map;
+		QString error;
+		const bool loaded = map.load(QCoreApplication::applicationDirPath() + QStringLiteral("/maps/example_device.json"), error);
+		QTemporaryDir folder;
+		const QString file = folder.filePath(QStringLiteral("silent.csv"));
+		const RegKey setpoint = regKey(0, 0xD080);
+		int before = 0, after = 0, filled = 0, empty = 0;
+		double longest = 0, longestCell = 0;
+		if (loaded) {
+			EngineDevice one;
+			one.name = map.device;
+			one.map = std::make_shared<const DeviceMap>(map);
+			IoEngine engine;
+			engine.setMap(map.regs, 1, one.name, { one });
+			engine.setLinkOptions(1, 200, 4);
+			engine.setPlotted({ setpoint });
+			engine.setPolling(true, 50);
+			QSignalSpy opened(&engine, &IoEngine::opened);
+			engine.connectTcp(QStringLiteral("127.0.0.1"), device->port, QString());
+			(void) QTest::qWaitFor([&] { return opened.count() == 1; }, 3000);
+			engine.startRecord(file, { setpoint });
+			double last = NAN;
+			const auto take = [&] {
+				const QVector<QPointF> points = engine.takeSamples().value(setpoint);
+				for (const QPointF &point : points) {
+					if (std::isfinite(last)) longest = std::max(longest, point.x() - last);
+					last = point.x();
+				}
+				return int(points.size());
+			};
+			QTest::qWait(1000);
+			before = take();
+			device->silent = true;
+			QTest::qWait(2500);
+			device->silent = false;
+			QTest::qWait(1000);
+			after = take();
+			engine.stopRecord();
+			engine.disconnectLink();
+			QFile csv(file);
+			const QStringList lines = csv.open(QIODevice::ReadOnly | QIODevice::Text)
+					? QString::fromUtf8(csv.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts) : QStringList();
+			last = NAN;
+			for (const QString &line : lines.mid(1)) {
+				const QStringList cells = line.split(QLatin1Char(','));
+				if (cells.value(2).isEmpty()) {
+					empty++;
+					continue;
+				}
+				filled++;
+				if (std::isfinite(last)) longestCell = std::max(longestCell, cells[0].toDouble() - last);
+				last = cells[0].toDouble();
+			}
+		}
+		QMetaObject::invokeMethod(device, [device] { delete device; }, Qt::BlockingQueuedConnection);
+		deviceThread.quit();
+		deviceThread.wait();
+		std::printf("     (points: %d before, %d from then on, %.2f s between two at most; the recording: %d filled, %d empty, "
+				"%.2f s between two filled at most)\n", before, after, longest, filled, empty, longestCell);
+		check(before >= 5 && after >= 5 && longest >= 2.2 && filled >= 10 && empty >= 1 && longestCell >= 2.2,
+				"a device silent for 2.5 s on an open link: no point on the chart and an empty cell in the recording until it "
+				"answers again, not its last value as a new one");
 	}
 
 	/* A device that refuses every request (ERROR_RESP permission denied) and closes the link right after, as a board

@@ -73,6 +73,13 @@ says what a device or a host must know, and `REVIEW.md` holds the review and its
 - `evre_fake_fast --login-required` plays a device whose login is required.
 - CI runs the library's suite (`tests/run_lib_tests.py`) on Linux and Windows.
 
+### EVRe Studio
+
+- **A silent device's last value was recorded and plotted as if it were new.** With the link open and the device not
+  answering (a gateway whose board is switched off), every poll that timed out repeated the last value on the chart and
+  in the CSV recording, on the desktop and the phone. The cells are empty now, and the chart gets no point, until the
+  device answers again. Recordings made before may hold such repeated values.
+
 ### The phone app
 
 - **It opens where it was left, and connects by itself.** The last device is connected to when the app opens (a switch

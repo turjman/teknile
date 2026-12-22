@@ -2940,7 +2940,7 @@ A register's column title is `NAME [unit]`, or `NAME` when it has no unit. A com
 - **`datetime`:** local clock time in ISO 8601 with milliseconds, for example `2026-09-25T14:03:12.345`.
 - **A numeric register:** the value **as shown**, with scale and offset applied, to 9 significant digits. Integers are written in decimal, even when the table shows them in hex.
 - **A byte array (up to 32 bytes):** hex digits without spaces.
-- **A register with no good value yet:** an empty cell.
+- **A register with no good value yet, or whose last read failed** (the device did not answer, or refused it): an empty cell, until it is read again. The last value is not repeated.
 
 Example, with the example map and the fake device:
 
@@ -5050,8 +5050,8 @@ queued request with "cancelled". The link is disconnected from the engine, close
    - A timeout or a link failure: `setError(row, message)` for its rows. They are tried again at the next poll.
 6. **Poll done.** When the last block is answered, `pollDone()` counts the poll for the rate and starts the next one
    if polls are waiting. It takes `t = now()`, appends one sample per plotted register (`appendSamples`), and
-   writes one CSV row (`writeCsvRow`). Registers without a valid value are skipped in the samples and left empty in
-   the CSV.
+   writes one CSV row (`writeCsvRow`). Registers without a valid value, or whose last read failed (a poll that timed
+   out is done too), are skipped in the samples and left empty in the CSV.
 7. **The window's next frame.** When the *Show values* pace says it is time (`ValuePacer::due`), `sync()` takes a
    snapshot, applies the rows whose version moved (`RegisterModel::applyValue`), and logs read errors that start or
    stop, at most one line per register every 5 s. At every frame it hands the samples to the chart
@@ -8565,8 +8565,8 @@ looks for messages that contain one of these phrases:
 The window lives in a block of its own and is destroyed before this check, so warnings raised while the window and
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
-Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1136 checks; with
-the phone test's 180 (26.11), 1316. The
+Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1137 checks; with
+the phone test's 180 (26.11), 1317. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 

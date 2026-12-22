@@ -3538,7 +3538,7 @@ private:
 /* The device gone behind such a gateway, 5 s, in its three ways and for a link that stays open but silent: every value
  * stays with its decoded text, greyed, no row changes its lines; the header never says connected meanwhile, one word all
  * through; the device back, the values go on, the trends (rows, tiles, the sheet's) and the chart's line broken where nothing
- * came. A first connect to such a device is never green either */
+ * came, and a recording has no old value as a new one. A first connect to such a device is never green either */
 void checkGateway() {
 	QStringList bad, seen;
 	struct Way {
@@ -3575,6 +3575,11 @@ void checkGateway() {
 			return int(std::count_if(list.begin(), list.end(), [](const QString &text) { return text.startsWith(QStringLiteral("—")); }));
 		};
 		const int never = blanksIn(texts());
+		if (!way.cut) { /* a recording goes on through the silence */
+			session->startRecord();
+			(void) QTest::qWaitFor([&] { return session->recording(); }, 3000);
+			QTest::qWait(500);
+		}
 		gate.run([&](Gateway *stand) { stand->become(way.mode, way.cut); });
 		if (way.cut) (void) waitForState(session, PhoneSession::Reconnecting, 3000);
 		else (void) QTest::qWaitFor([&] { return session->silent(); }, 6000);
@@ -3609,6 +3614,30 @@ void checkGateway() {
 		}, 8000);
 		QTest::qWait(2500);
 		const int anyBlank = blanksIn(texts()) - never;
+		if (session->recording()) {
+			/* no value of before the silence written as a new one: its cells are empty, the last filled one 4 s and more
+			 * before the next */
+			session->stopRecord();
+			(void) QTest::qWaitFor([&] { return !session->recording(); }, 3000);
+			QFile csv(session->recordFile());
+			QStringList lines;
+			if (csv.open(QIODevice::ReadOnly | QIODevice::Text)) lines = QString::fromUtf8(csv.readAll()).split(QLatin1Char('\n'));
+			csv.close();
+			const qsizetype column = lines.value(0).split(QLatin1Char(',')).indexOf(QStringLiteral("SUPPLY_V [V]"));
+			double last = NAN, longest = 0;
+			int filled = 0;
+			for (const QString &line : lines.mid(1)) {
+				const QStringList cells = line.split(QLatin1Char(','));
+				if (column < 0 || cells.value(column).isEmpty()) continue;
+				const double time = cells[0].toDouble();
+				if (filled++ > 0) longest = std::max(longest, time - last);
+				last = time;
+			}
+			if (filled < 10 || longest < 4)
+				bad << QStringLiteral("%1: the recording has old values in the silence (%2 filled, %3 s between two at most)").arg(name)
+							   .arg(filled).arg(longest, 0, 'f', 2);
+			QFile::remove(session->recordFile());
+		}
 		if (!back || anyBlank || farthest(places, rowPlaces(phone)) > 0.6) bad << QStringLiteral("%1: back %2, blank %3").arg(name).arg(back).arg(anyBlank);
 		/* the lines broken: the row's, the tile's, the sheet's, the chart's */
 		const auto *tile = qobject_cast<TrendLine *>(within(pinTile(phone, "SUPPLY_V"), QStringLiteral("pinTrend")));

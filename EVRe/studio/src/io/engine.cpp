@@ -1087,14 +1087,18 @@ void IoEngine::pollDone(double sentAt) {
 	writeCsvRow(t);
 }
 
-/* an offline device's registers get no point: its last value is not news */
+/* a register whose last read failed (no answer, a refusal) keeps its value in the table and gets no point: a poll that
+ * timed out is done too, and it put the last value on the chart and in the recording as one just read. An offline
+ * device's registers neither */
+static bool isNews(const RegValue &value) { return value.valid && value.error.isEmpty(); }
+
 void IoEngine::appendSamples(double t, const QSet<int> *only) {
 	if (plottedKeys_.isEmpty()) return;
 	const auto &rows = table_.rows();
 	QMutexLocker lock(&crossThreadMutex_);
 	for (RegKey key : plottedKeys_) {
 		const int row = rowOfKey_.value(key, -1);
-		if (row < 0 || !rows[row].valid || offline_.contains(rows[row].def.slave) || (only && !only->contains(row))) continue;
+		if (row < 0 || !isNews(rows[row]) || offline_.contains(rows[row].def.slave) || (only && !only->contains(row))) continue;
 		QVector<QPointF> &points = samples_[key];
 		if (points.size() >= MAX_SAMPLES) points.remove(0, MAX_SAMPLES / 10);
 		points.push_back(QPointF(t, decodeNumber(rows[row].def, rows[row].raw)));
@@ -2044,7 +2048,7 @@ void IoEngine::writeCsvRow(double t, const QSet<int> *only) {
 	for (RegKey key : csvColumns_) {
 		csvStream_ << ',';
 		const int row = rowOfKey_.value(key, -1);
-		if (row >= 0 && rows[row].valid && !offline_.contains(rows[row].def.slave) && (!only || only->contains(row)))
+		if (row >= 0 && isNews(rows[row]) && !offline_.contains(rows[row].def.slave) && (!only || only->contains(row)))
 			csvStream_ << csvCell(rows[row]);
 	}
 	csvStream_ << '\n';
