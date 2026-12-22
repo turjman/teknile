@@ -1181,7 +1181,15 @@ Item {
                             font.bold: true
                         }
                         Switch {
+                            id: shownSwitch
                             objectName: "linesSheetShown"
+                            // off, in the app's grey, as the settings' switches
+                            Binding {
+                                target: shownSwitch.indicator
+                                property: "color"
+                                when: !shownSwitch.checked
+                                value: PhoneTheme.surface2
+                            }
                             checked: lineRow.shown
                             Accessible.name: lineRow.shown ? qsTr("Hide %1").arg(lineRow.name) : qsTr("Show %1").arg(lineRow.name)
                             onToggled: chart.setLineShown(lineRow.lineId, checked)

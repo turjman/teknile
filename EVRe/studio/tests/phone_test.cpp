@@ -8249,7 +8249,11 @@ void checkChartMeasureColumns() {
 				}
 				return found;
 			};
-			for (int i = 0; i < 4 && values; ++i) {
+			/* as many swipes as it takes: on a slow machine one ends without momentum */
+			const auto atEnd = [&] {
+				return rtl ? std::fabs(sceneRect(bar).left() - view.left()) < 2 : std::fabs(sceneRect(bar).right() - view.right()) < 2;
+			};
+			for (int i = 0; i < 10 && values && (i < 4 || !atEnd()); ++i) {
 				dragBy(phone, values, (rtl ? 1 : -1) * view.width() * 0.45);
 				(void) QTest::qWaitFor([&] { return !values->property("moving").toBool(); }, 3000);
 				phone.settle(100);
@@ -8259,7 +8263,7 @@ void checkChartMeasureColumns() {
 			const bool lastWhole = !last.isEmpty() && last.left() >= view.left() - 0.5 && last.right() <= view.right() + 0.5;
 			const QRectF nameAfter = names.isEmpty() ? QRectF() : sceneRect(names.first());
 			const bool barMoved = rtl ? sceneRect(bar).left() < barBefore.left() - 5 : sceneRect(bar).left() > barBefore.left() + 5;
-			const bool barAtEnd = rtl ? std::fabs(sceneRect(bar).left() - view.left()) < 2 : std::fabs(sceneRect(bar).right() - view.right()) < 2;
+			const bool barAtEnd = atEnd();
 			if (!barShown || !startsAtA || !lastWhole || !barMoved || !barAtEnd || nameBefore.isEmpty() || nameBefore != nameAfter
 					|| !chart || !chart->live())
 				bad << QStringLiteral("%1: bar %2 moved %3 to the end %4, starts at A %5, the last whole %6, the names stay %7, live %8")
@@ -9270,6 +9274,11 @@ void checkPressShape() {
 		/* looked at before the long press pins it: the tile and the word at the foot are no press drawn outside */
 		hold(phone, regRow(phone, QStringLiteral("DEVICE_ID")), QStringLiteral("a register's row"), true, 400);
 		if (sheetOpen(phone)) closeSheet(phone);
+		/* on a slow machine the hold was a long press after all: its tile and its word gone before the next */
+		if (PhoneSession *session = phone.session(); session && session->pins()->rowCount() > 0) {
+			unpin();
+			phone.settle(4500);
+		}
 		hold(phone, groupHeader(phone, QStringLiteral("System")), QStringLiteral("a group's header"), true);
 		hold(phone, phone.item("registersConnect"), QStringLiteral("a Button (Connect…)"), true);
 		pressBack(phone);
@@ -9414,7 +9423,10 @@ void checkPopupsMirrored() {
 			if (!opened || items == 0 || wrong > 0)
 				bad << QStringLiteral("%1 %2: opened %3, %4 items, %5 at the wrong side").arg(code, what).arg(opened).arg(items)
 							   .arg(wrong);
-			if (popup) QMetaObject::invokeMethod(popup, "close");
+			if (popup) {
+				QMetaObject::invokeMethod(popup, "close");
+				(void) QTest::qWaitFor([&] { return !popup->property("visible").toBool(); }, 3000); /* it would take the next tap */
+			}
 			phone.settle(300);
 		};
 		phone.openDrawer();

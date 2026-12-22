@@ -175,6 +175,13 @@ Drawer {
                 Layout.rightMargin: -6
                 Accessible.name: name.text
                 onToggled: switchRow.toggled(checked)
+                // off, in the app's grey (Material's is a pink one in the light theme)
+                Binding {
+                    target: toggle.indicator
+                    property: "color"
+                    when: !toggle.checked
+                    value: PhoneTheme.surface2
+                }
             }
         }
     }
