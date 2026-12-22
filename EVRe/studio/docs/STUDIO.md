@@ -7356,7 +7356,7 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   (Accessibility; or the animator scale 0 in Developer options) none of it moves: `PhoneSession.motion` reads the
   animator scale (`Settings.Global.ANIMATOR_DURATION_SCALE`) at the start and each time the app comes back, and every
   transition is off while it is 0. A short buzz (the view's haptic feedback, `CONFIRM`; no VIBRATE permission, and
-  none when the phone's touch feedback is off) says the link came up and that the device took a write.
+  none when the phone's touch feedback is off) says the link came up, that the device took a write, and that a register was pinned or unpinned.
 - **Each tab its orientation** (A-16): the Chart and the Monitor landscape, either way up; the Registers and the Log
   follow the way the phone is held (Android's *unspecified*), so going back from the Chart no longer turns the phone
   upright (they asked for portrait, and a tap on Registers while holding the phone across flipped it). Android turns

@@ -490,6 +490,7 @@ bool PhoneSession::setPin(int row, bool on) {
 	QSettings settings;
 	if (keys.isEmpty()) settings.remove(mapKey(KEY_PINS, map_.device));
 	else settings.setValue(mapKey(KEY_PINS, map_.device), keys);
+	buzz(); /* the long press taken, felt before the finger lifts */
 	return true;
 }
 

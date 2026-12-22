@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // The Registers screen: every register of the map as a row (RegisterRow: the name, a small live trend, the value and
-// its unit, its line's colour while it is on the chart), in sections by group (each group's header in the list over its rows;
-// none is kept over the rows: on a phone it covered the row under it, its value cut), the values live while the link is up (PhoneSession.registerList, RegisterModel's values copied
-// once a frame). A tap on a row opens the register's sheet (Main.qml: its value, trend, Plot, Copy and Write). A search
-// field at the top (the desktop's search: name, description, group, unit or address), its magnifier and its clear cross
-// drawn; how many registers show, quietly at the list's foot. While no link is up a slim strip at the top says so, with
-// a button to the Connect drawer; with no map, or a search that finds nothing, the screen says so with one button (the
-// drawer, or clearing the search). What a sheet's Plot or Copy did shows a moment at the bottom too.
+// its unit, its line's colour while it is on the chart), in sections by group (each group's header in the list over its
+// rows; none is kept over the rows: on a phone it covered the row under it, its value cut), the values live while the
+// link is up (PhoneSession.registerList, RegisterModel's values copied once a frame). A tap on a row opens the register's
+// sheet (Main.qml: its value, trend, Plot, Pin, Copy and Write). A search field at the top (the desktop's search: name,
+// description, group, unit or address), its magnifier and its clear cross drawn; how many registers show, quietly at the
+// list's foot. While no link is up a slim strip at the top says so, with a button to the Connect drawer; with no map, or
+// a search that finds nothing, the screen says so with one button (the drawer, or clearing the search). What a sheet's
+// Plot, Pin or Copy did shows a moment at the bottom too.
 // Each group folds (the owner): its header, slim, with how many registers it holds, is a button with a drawn chevron at
-// its end ("v" open, ">" folded, mirrored in Arabic); folded, its rows go (a short fold of their height). The folds are kept per map (PhoneSession.foldedGroups); a search shows its matches in every group,
-// the folds left as they were for when it is cleared. A folded group's registers are polled as any.
+// its end ("v" open, ">" folded, mirrored in Arabic); folded, its rows go (a short fold of their height). The folds are
+// kept per map (PhoneSession.foldedGroups); a search shows its matches in every group, the folds left as they were for
+// when it is cleared. A folded group's registers are polled as any.
 // A long press on a row (or Pin in its sheet) pins the register as a tile over the list (PinTile): two columns upright,
 // more across, in the order they were pinned; the tiles scroll with the list, the search stops at the top. No pin: no
 // tile and no empty space.
@@ -122,10 +124,15 @@ Item {
                 // at its top it stays there as the tiles come, go or grow: it would keep its rows where they were, a new
                 // tile out of sight over them
                 property real marginWas: 0
+                property bool tiledWas: false
                 onTopMarginChanged: {
                     const atTop = !moving && contentY - originY + marginWas < 4
                     marginWas = topMargin
+                    // further down no row moves: with tiles the list reaches up under the bar, by the bar's height
+                    const under = screen.tiled === tiledWas ? 0 : screen.tiled ? -topBar.height : topBar.height
+                    tiledWas = screen.tiled
                     if (atTop) toTop()
+                    else contentY += under
                 }
                 function toTop() { contentY = originY - topMargin }
                 Connections {

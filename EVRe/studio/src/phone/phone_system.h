@@ -12,7 +12,7 @@
  *   to the background Android's back with nothing open while a link is wanted or a recording runs: the task moved
  *                     to the background as Home does (Activity.moveTaskToBack), not finished, so the link, the service
  *                     and the recording go on
- *   a short buzz      a write the device took, a link that came up: the view's haptic feedback (CONFIRM), which
+ *   a short buzz      a write the device took, a link that came up, a register pinned: the view's haptic feedback (CONFIRM), which
  *                     follows the phone's own touch feedback setting and needs no permission
  *   the animations    Android's animator scale (Settings, Developer options, or Remove animations in Accessibility,
  *                     which sets it to 0): 0 turns the app's own motion off (the tabs, the sheets)

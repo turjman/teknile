@@ -2597,6 +2597,7 @@ void checkConnectContrast() {
 	FakeUsbBridge bridge;
 	bridge.list = { { USB_DEVICE, 0x0483, 0x5740, QStringLiteral("STM32 Virtual ComPort") } };
 	PhoneSession::setUsbBridgeForTests(&bridge);
+	QSettings().remove(QStringLiteral("phone/recents")); /* the button in sight, whatever ran before */
 	QStringList seen;
 	bool ok = true;
 	for (bool dark : { true, false }) {
@@ -5156,12 +5157,16 @@ void checkPins() {
 				&& std::fabs(sceneRect(bar).top() - sceneRect(phone.item("screens")).top()) <= 0.5;
 	};
 	QString said, tile;
+	FakeSystem system; /* the long press is felt */
+	PhoneSession::setSystemBridgeForTests(&system);
 	{
 		Phone phone(PORTRAIT);
 		PhoneSession *session = connectFake(phone);
 		phone.settle(500);
 		if (!pinTiles(phone).isEmpty() || !flush(phone)) bad << QStringLiteral("no pin: a tile or an empty space");
+		const int buzzes = system.buzzes;
 		holdOn(phone, regRow(phone, QStringLiteral("SUPPLY_V")));
+		if (system.buzzes != buzzes + 1) bad << QStringLiteral("held: %1 buzzes").arg(system.buzzes - buzzes);
 		said = phone.text("registerNoticeText");
 		if (pinTiles(phone) != QStringList({ QStringLiteral("SUPPLY_V") }) || sheetOpen(phone))
 			bad << QStringLiteral("held: %1, the sheet %2").arg(pinTiles(phone).join(QLatin1Char(','))).arg(sheetOpen(phone));
@@ -5224,6 +5229,7 @@ void checkPins() {
 		if (!pinTiles(phone).isEmpty() || !flush(phone) || !QSettings().value(QStringLiteral("phone/pins/Example device")).isNull())
 			bad << QStringLiteral("the last unpinned: a tile, a space or a setting left");
 	}
+	PhoneSession::setSystemBridgeForTests(nullptr);
 	QSettings().remove(QStringLiteral("phone/pinHintSeen"));
 	check(bad.isEmpty() && said == QLatin1String("SUPPLY_V pinned at the top"),
 			QStringLiteral("phone, pins: a long press on a row (\"%1\") or Pin in its sheet makes a tile over the list, two side by "
@@ -5268,15 +5274,17 @@ void checkPinsScroll() {
 				bad << QStringLiteral("%1 down: the rows from %2, the search's foot %3").arg(down).arg(sceneRect(head).top()).arg(b.bottom());
 		}
 		/* further down: another pin moves no row */
-		if (session) session->setPin(modelRow(session, QStringLiteral("SETPOINT")), false);
-		if (session) session->setPin(modelRow(session, QStringLiteral("FAN_SPEED")), false);
-		phone.settle(300);
-		const QQuickItem *row = regRow(phone, QStringLiteral("UPTIME"));
-		const double before = sceneRect(row).top();
-		if (session) session->setPin(modelRow(session, QStringLiteral("FAN_SPEED")), true);
-		phone.settle(300);
-		if (!row || std::fabs(sceneRect(regRow(phone, QStringLiteral("UPTIME"))).top() - before) > 0.6)
-			bad << QStringLiteral("a pin moved the rows from %1 to %2").arg(before).arg(sceneRect(regRow(phone, QStringLiteral("UPTIME"))).top());
+		const auto movesNone = [&](const QString &name, bool on) {
+			const double before = sceneRect(regRow(phone, QStringLiteral("UPTIME"))).top();
+			if (session) session->setPin(modelRow(session, name), on);
+			phone.settle(300);
+			const double after = sceneRect(regRow(phone, QStringLiteral("UPTIME"))).top();
+			if (before <= top || std::fabs(after - before) > 0.6)
+				bad << QStringLiteral("%1 %2: the rows from %3 to %4").arg(name, on ? "pinned" : "unpinned").arg(before).arg(after);
+		};
+		/* the last tile gone and the first one back too, the list then under the bar and under the tiles again */
+		for (int i = int(names.size()) - 1; i >= 0; --i) movesNone(names[i], false);
+		for (int i = 0; i + 1 < names.size(); ++i) movesNone(names[i], true);
 		/* a search: no tile, the field at the top, its matches right under it */
 		search(phone, QStringLiteral("SUPPLY"));
 		waitStill(phone, [&] { return regRow(phone, QStringLiteral("SUPPLY_V")); });
@@ -7474,7 +7482,7 @@ int changedOutside(const QImage &before, const QImage &after, const QRectF &keep
 void checkPressShape() {
 	QStringList seen, bad;
 	int ripples = 0;
-	auto hold = [&](const Phone &phone, QQuickItem *item, const QString &what, bool still) {
+	auto hold = [&](const Phone &phone, QQuickItem *item, const QString &what, bool still, int most = 5000) {
 		if (!item || !item->isVisible()) {
 			bad << QStringLiteral("%1: not found").arg(what);
 			return;
@@ -7492,7 +7500,9 @@ void checkPressShape() {
 		 * fades (the owner's "fading circle") */
 		static QPointingDevice *finger = QTest::createTouchDevice();
 		QTest::touchEvent(phone.window, finger).press(0, r.center().toPoint(), phone.window.data());
-		for (int step = 0; step < 4; ++step) {
+		QElapsedTimer held;
+		held.start();
+		for (int step = 0; step < 4 && (step == 0 || held.elapsed() < most); ++step) {
 			QTest::qWait(step == 0 ? 150 : 280);
 			pressed << ripplesPressed(phone.window, ripples);
 			if (still) outside = std::max(outside, changedOutside(before, phone.grab(), r.adjusted(-3, -3, 3, 3)));
@@ -7508,6 +7518,14 @@ void checkPressShape() {
 	{
 		Phone phone(QSize(384, 832));
 		phone.settle(500);
+		/* a long press pins the row's register: a little down the list the new tile moves no row */
+		if (QQuickItem *list = phone.item("registerList")) list->setProperty("contentY", list->property("originY").toDouble() + 20);
+		phone.settle(200);
+		const auto unpin = [&] {
+			PhoneSession *session = phone.session();
+			if (session) session->setPin(modelRow(session, QStringLiteral("DEVICE_ID")), false);
+			phone.settle(300);
+		};
 		/* the owner's case: the row tinted at once to its far corner, nothing outside, gone after */
 		QQuickItem *row = regRow(phone, QStringLiteral("DEVICE_ID"));
 		if (row) {
@@ -7529,7 +7547,11 @@ void checkPressShape() {
 			seen << QStringLiteral("row's corner %1 at rest, %2 at 60 ms, %3 600 ms after").arg(rest.name(), early.name(), after.name());
 			if (!atOnce || !gone) bad << QStringLiteral("row's tint: at once %1, gone %2").arg(atOnce).arg(gone);
 		}
-		hold(phone, regRow(phone, QStringLiteral("DEVICE_ID")), QStringLiteral("a register's row"), true);
+		unpin();
+		phone.settle(4500); /* what was pinned, said at the screen's foot, gone */
+		/* looked at before the long press pins it: the tile and the word at the foot are no press drawn outside */
+		hold(phone, regRow(phone, QStringLiteral("DEVICE_ID")), QStringLiteral("a register's row"), true, 400);
+		if (sheetOpen(phone)) closeSheet(phone);
 		hold(phone, groupHeader(phone, QStringLiteral("System")), QStringLiteral("a group's header"), true);
 		hold(phone, phone.item("registersConnect"), QStringLiteral("a Button (Connect…)"), true);
 		pressBack(phone);
