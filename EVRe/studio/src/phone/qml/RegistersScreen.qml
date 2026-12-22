@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// The Registers screen: every register of the map as a row of the desktop's table (RegisterRow: the name and address,
-// the value lined up with the others, its unit), in sections by group (each group's header in the list over its rows;
+// The Registers screen: every register of the map as a row (RegisterRow: the name, a small live trend, the value and
+// its unit, its line's colour while it is on the chart), in sections by group (each group's header in the list over its rows;
 // none is kept over the rows: on a phone it covered the row under it, its value cut), the values live while the link is up (PhoneSession.registerList, RegisterModel's values copied
 // once a frame). A tap on a row opens the register's sheet (Main.qml: its value, trend, Plot, Copy and Write). A search
 // field at the top (the desktop's search: name, description, group, unit or address), its magnifier and its clear cross
 // drawn; how many registers show, quietly at the list's foot. While no link is up a slim strip at the top says so, with
 // a button to the Connect drawer; with no map, or a search that finds nothing, the screen says so with one button (the
 // drawer, or clearing the search). What a sheet's Plot or Copy did shows a moment at the bottom too.
-// Each group folds (the owner): its header, 48 dp, is a button with a drawn chevron at its end ("v" open, ">" folded,
-// mirrored in Arabic); folded, its rows go (a short fold of their height) and the header says how many it holds
-// ("Sensors · 2"). The folds are kept per map (PhoneSession.foldedGroups); a search shows its matches in every group,
+// Each group folds (the owner): its header, slim, with how many registers it holds, is a button with a drawn chevron at
+// its end ("v" open, ">" folded, mirrored in Arabic); folded, its rows go (a short fold of their height). The folds are kept per map (PhoneSession.foldedGroups); a search shows its matches in every group,
 // the folds left as they were for when it is cleared. A folded group's registers are polled as any.
 // With perf (phone_app.h) a bar runs at the top, so the window draws every frame and the speed line times frames.
 import QtQuick
@@ -25,8 +24,9 @@ Item {
     // in landscape the cards keep a phone's width, in the middle: a card 900 wide reads as a stretched line
     readonly property real columnWidth: 640
     // across (760 x 384 on the owner's phone, beside the rail): the search 40 high, the rows one line 42 high
-    // (RegisterRow's compact), so five rows show with their groups' headers (48 dp, they fold)
+    // (RegisterRow's compact), so five rows show with their groups' headers (36, they fold)
     readonly property bool wide: width > height
+    readonly property var seriesColours: PhoneTheme.series
     readonly property var folds: PhoneSession.foldedGroups
     readonly property bool searching: registers.search.length > 0
     // a tap's fold moves the rows' height; rows the list reuses while it scrolls take theirs at once
@@ -262,8 +262,9 @@ Item {
             section.criteria: ViewSection.FullString
             // the group's name over its rows, on the window's background, the rows on the surface, so each group reads
             // as a panel of its own. In the list only, not kept at the view's top: a header kept there lay over the
-            // rows passing under it and cut their values (the owner's phone). The whole header folds the group or
-            // opens it (48 dp, a chevron at its end); while a search is typed it is a header alone
+            // rows passing under it and cut their values (the owner's phone). Slim, as wide as the list: the whole
+            // header folds the group or opens it, its count and a chevron at its end; while a search is typed it is
+            // a header alone
             section.labelPositioning: ViewSection.InlineLabels
             section.delegate: Rectangle {
                 id: head
@@ -272,7 +273,7 @@ Item {
                 readonly property bool folded: named && !screen.searching && screen.folds.indexOf(section) >= 0
                 objectName: "groupHeader"
                 width: ListView.view.width
-                height: named ? 48 : 4
+                height: named ? screen.wide ? 36 : 40 : 4
                 color: PhoneTheme.bg
                 Accessible.role: Accessible.Button
                 Accessible.name: head.folded ? qsTr("Open %1").arg(head.section) : qsTr("Fold %1").arg(head.section)
@@ -280,38 +281,33 @@ Item {
                 PressTint {
                     pressed: headTap.pressed && head.named && !screen.searching
                 }
-                Row {
+                Label {
+                    id: groupName
+                    objectName: "regGroup"
                     anchors.left: parent.left
-                    anchors.right: chevron.left
+                    anchors.right: groupCount.left
                     anchors.leftMargin: 16
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 8
-                    Label {
-                        id: groupName
-                        objectName: "regGroup"
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, parent.width - (groupCount.visible ? groupCount.implicitWidth + 8 : 0))
-                        horizontalAlignment: Text.AlignLeft
-                        text: head.section
-                        color: PhoneTheme.accent
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
-                        font.letterSpacing: 0.4
-                        elide: Text.ElideRight
-                    }
-                    // folded: how many registers it holds, so it still says what is in it
-                    Label {
-                        id: groupCount
-                        objectName: "regGroupCount"
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: head.folded
-                        // the dot between the name and the number in either direction
-                        text: Qt.application.layoutDirection === Qt.RightToLeft
-                              ? PhoneSession.groupSize(head.section) + " \u00b7" : "\u00b7 " + PhoneSession.groupSize(head.section)
-                        color: PhoneTheme.muted
-                        font.pixelSize: 13
-                    }
+                    horizontalAlignment: Text.AlignLeft
+                    text: head.section
+                    color: PhoneTheme.muted
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                }
+                // how many registers it holds (not over a search's matches: they are the foot's to count)
+                Label {
+                    id: groupCount
+                    objectName: "regGroupCount"
+                    anchors.right: chevron.left
+                    anchors.rightMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: head.named && !screen.searching
+                    text: PhoneSession.groupSize(head.section)
+                    color: PhoneTheme.muted
+                    font.pixelSize: 13
+                    font.features: { "tnum": 1 }
                 }
                 // "v" open, ">" folded (in Arabic "<": the start is at the right)
                 PhoneIcon {
@@ -322,7 +318,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: head.named && !screen.searching
                     kind: !head.folded ? "down" : Qt.application.layoutDirection === Qt.RightToLeft ? "back" : "next"
-                    size: 18
+                    size: 16
                     color: PhoneTheme.muted
                 }
                 TapHandler {
@@ -335,6 +331,8 @@ Item {
             delegate: RegisterRow {
                 width: ListView.view.width
                 compact: screen.wide
+                seriesColours: screen.seriesColours
+                inView: y + height > list.contentY && y < list.contentY + list.height
                 folded: !screen.searching && screen.folds.indexOf(group) >= 0
                 foldMotion: screen.foldMoving
                 // the list takes the focus from the search field first: a closed sheet gives it back to what had it,

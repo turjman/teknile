@@ -113,6 +113,7 @@
 #include "phone/phone_system.h"
 #include "phone/phone_theme.h"
 #include "phone/register_list.h"
+#include "phone/trend_line.h"
 #include "ui/chart_data.h"
 #include "ui/language.h"
 #include "ui/help_topics.h"
@@ -1661,14 +1662,20 @@ void checkRegisterRows() {
 	/* the first section's header and row drawn: the map's first group and register */
 	QQuickItem *view = phone.item("registerList");
 	const QString header = view ? within(view, QStringLiteral("regGroup")) ? within(view, QStringLiteral("regGroup"))->property("text").toString() : QString() : QString();
-	const QString firstAddr = rowText(phone, map.regs.value(0).name, "regAddr");
+	/* the address is the sheet's and the search's: no row has it */
+	QStringList addresses;
+	forEachItem(view, [&](QQuickItem *item) {
+		if (item->inherits("QQuickText") && item->isVisible() && item->property("text").toString().startsWith(QLatin1String("0xA0")))
+			addresses << item->property("text").toString();
+	});
+	const bool rowSeen = regRow(phone, map.regs.value(0).name);
 	const bool offline = phone.item("registersOffline") && phone.item("registersOffline")->isVisible();
 	check(list && list->total() == map.regs.size() && list->count() == map.regs.size() && sortedNames == sortedMap && together
-					&& groups.size() == 5 && header == map.regs.value(0).group && firstAddr == QLatin1String("0xA000")
+					&& groups.size() == 5 && header == map.regs.value(0).group && rowSeen && addresses.isEmpty()
 					&& offline && phone.text("registerCount") == QStringLiteral("registers: %1").arg(map.regs.size()),
 			QStringLiteral("phone, Registers: a row per register of the map (%1 of %2), each group's together in sections "
-					"(%3), the first header \"%4\" and row's address %5; not connected, a strip says so with Connect")
-					.arg(names.size()).arg(map.regs.size()).arg(groups.join(QStringLiteral(", ")), header, firstAddr));
+					"(%3), the first header \"%4\", no address in a row %5; not connected, a strip says so with Connect")
+					.arg(names.size()).arg(map.regs.size()).arg(groups.join(QStringLiteral(", ")), header, addresses.join(QStringLiteral(", "))));
 }
 
 void checkRegisterValues() {
@@ -2022,8 +2029,8 @@ void checkRegisterPlot() {
 	const QQuickItem *sheetTag = phone.item("sheetPlottedTag");
 	const bool sheetMarked = sheetTag && sheetTag->isVisible();
 	closeSheet(phone);
-	const QQuickItem *mark = within(regRow(phone, QStringLiteral("SUPPLY_V")), QStringLiteral("regPlotted"));
-	const bool marked = mark && mark->isVisible() && mark->property("text").toString() == QLatin1String("on the chart");
+	const QQuickItem *mark = within(regRow(phone, QStringLiteral("SUPPLY_V")), QStringLiteral("rowSeriesBar"));
+	const bool marked = mark && mark->isVisible();
 
 	/* one line at most: the next is refused with the desktop's words, in the sheet */
 	if (model) model->setPlotLimit(1);
@@ -2044,7 +2051,7 @@ void checkRegisterPlot() {
 					&& marked && plotDone == QLatin1String("SUPPLY_V on the chart") && refused && doneShown && still
 					&& limitDone == QLatin1String("At most 1 registers on the chart at 10 samples a second: take one off first"),
 			QStringLiteral("phone, Plot: a row's sheet has Plot; it marks SUPPLY_V plotted (\"%1\", the button now \"%2\", \"on "
-					"the chart\" on the sheet and the row), the sheet as high as before (%4 -> %5) and its buttons where "
+					"the chart\" on the sheet, a bar at the row's start), the sheet as high as before (%4 -> %5) and its buttons where "
 					"they were; with a limit of one line the next is refused in the sheet: \"%3\"")
 					.arg(plotDone, offText, limitDone).arg(heightBefore).arg(heightAfter));
 	check(copied == QStringLiteral("SUPPLY_I = %1 A").arg(modelValue(session, QStringLiteral("SUPPLY_I")))
@@ -2068,14 +2075,13 @@ void checkDrawnSymbols() {
 	forEachItem(phone.item("settingsButton"), [&](QQuickItem *item) {
 		strokes += item->isVisible() && item->objectName() == QLatin1String("iconStroke");
 	});
-	search(phone, QStringLiteral("SUPPLY_V"));
-	const QQuickItem *chevron = within(regRow(phone, QStringLiteral("SUPPLY_V")), QStringLiteral("rowChevron"));
+	const QQuickItem *chevron = within(groupHeader(phone, QStringLiteral("Protocol")), QStringLiteral("groupChevron"));
 	const QQuickItem *pillChevron = phone.item("linkPillChevron");
-	const bool drawn = chevron && chevron->isVisible() && chevron->property("kind").toString() == QLatin1String("next")
+	const bool drawn = chevron && chevron->isVisible() && chevron->property("kind").toString() == QLatin1String("down")
 			&& pillChevron && pillChevron->isVisible() && pillChevron->property("kind").toString() == QLatin1String("down");
 	const QString label = phone.item("settingsButton") ? phone.item("settingsButton")->property("text").toString() : QStringLiteral("?");
 	check(found.isEmpty() && strokes == 4 && drawn && label.isEmpty(),
-			QStringLiteral("phone, symbols: Settings' sliders, a row's chevron and the link line's are drawn (%1 strokes, "
+			QStringLiteral("phone, symbols: Settings' sliders, a group's chevron and the link line's are drawn (%1 strokes, "
 					"chevrons %2), no Text holds a symbol a phone's font may lack (\"☰\" showed as a box on a Samsung phone) %3")
 					.arg(strokes).arg(drawn).arg(found.join(QStringLiteral(" | "))));
 }
@@ -2158,7 +2164,7 @@ void checkRegisterTexts() {
 			phone.settle(600);
 			for (const QString &text : textsOutside(phone.window, seen)) bad << code + QStringLiteral(" list: ") + text;
 			if (code == QLatin1String("ar")) latin << latinTexts(phone.window);
-			/* a row's parts: the name at the start edge, the value then its unit left to right, the chevron at the end */
+			/* a row's parts: the name at the start edge, the value then its unit left to right at the end */
 			search(phone, QStringLiteral("SETPOINT"));
 			QQuickItem *setpoint = regRow(phone, QStringLiteral("SETPOINT"));
 			auto x = [&](const char *part) {
@@ -2166,7 +2172,7 @@ void checkRegisterTexts() {
 				return item ? item->mapToScene(QPointF(item->width() / 2, 0)).x() : -1.0;
 			};
 			const double width = phone.window ? phone.window->width() : 0;
-			const double name = x("regName"), value = x("regValue"), unit = x("regUnit"), more = x("rowChevron");
+			const double name = x("regName"), value = x("regValue"), unit = x("regUnit");
 			const bool rtl = code == QLatin1String("ar");
 			/* the map's names (Latin) at the start edge too: their text, not only their item */
 			auto align = [&](QQuickItem *in, const char *part) {
@@ -2175,17 +2181,17 @@ void checkRegisterTexts() {
 			};
 			const int start = rtl ? Qt::AlignRight : Qt::AlignLeft;
 			const int nameAlign = align(setpoint, "regName"), groupAlign = align(phone.item("registerList"), "regGroup");
-			/* the name at the start edge, the value and the chevron at the end (the left in Arabic, the chevron outermost) */
+			/* the name at the start edge, the value at the end (the left in Arabic) */
 			auto left = [&](const char *part) {
 				const QQuickItem *item = within(setpoint, QLatin1String(part));
 				return item ? item->mapToScene(QPointF(0, 0)).x() : -1.0;
 			};
 			const bool ok = left("regValue") < left("regUnit")
-					&& (rtl ? (name > width / 2 && value < width / 2 && more < value) : (name < width / 2 && value > width / 2 && more > unit))
+					&& (rtl ? (name > width / 2 && value < width / 2 && unit < width / 2) : (name < width / 2 && value > width / 2 && unit > value))
 					&& nameAlign == start && groupAlign == start;
 			if (!ok)
-				mirror << QStringLiteral("%1: name %2, value %3, unit %4, more %5, aligned %6 %7").arg(code).arg(name).arg(value)
-								  .arg(unit).arg(more).arg(nameAlign).arg(groupAlign);
+				mirror << QStringLiteral("%1: name %2, value %3, unit %4, aligned %5 %6").arg(code).arg(name).arg(value)
+								  .arg(unit).arg(nameAlign).arg(groupAlign);
 			openSheet(phone, QStringLiteral("FAN_SPEED"));
 			phone.type("sheetField", QStringLiteral("150"));
 			phone.tap(phone.item("sheetApply"));
@@ -2200,7 +2206,7 @@ void checkRegisterTexts() {
 			"rows and a register's sheet asking first: every Text inside its parent and not cut (%1 seen) %2")
 			.arg(seen).arg(bad.join(QStringLiteral(" | "))));
 	check(latin.isEmpty() && mirror.isEmpty(), QStringLiteral("phone, Registers in Arabic: every text translated but the "
-			"map's names and the values; the row mirrored (its value and chevron at the left), the name and the group at the "
+			"map's names and the values; the row mirrored (its value at the left), the name and the group at the "
 			"right, the value and its unit left to right %1 %2").arg(latin.join(QStringLiteral(" | ")), mirror.join(QStringLiteral(" | "))));
 }
 
@@ -4818,10 +4824,8 @@ void checkMenuInside() {
 /* ---- the design pass (part A): the Registers screen as the desktop's table, a register's sheet, the pill */
 
 /* the cards fully in view at 412 x 915, connected, before the rows (phone_shots_b6: DEVICE_ID to MSG_BUFFER) */
-constexpr int CARDS_IN_VIEW_BEFORE = 5;
-
-/* rows as the desktop's table: about twice as many fully in view as the cards were, each at least 48 high, the second
- * line only with something to say, the values lined up at their right edge in tabular digits, a thin line under each */
+/* rows 48 high, a thin line under each, the groups' headers slim: 11 or more whole in view upright (8 before); the second
+ * line only with something to say; the value and its unit together end at one edge in every row, in tabular digits */
 void checkRowDensity() {
 	Phone phone(PORTRAIT);
 	PhoneSession *session = connectFake(phone);
@@ -4829,16 +4833,19 @@ void checkRowDensity() {
 	QQuickItem *list = phone.item("registerList");
 	const QRectF view = sceneRect(list);
 	int whole = 0, separated = 0;
-	double lowest = 1e9;
+	double lowest = 1e9, highest = 0;
 	forEachItem(list, [&](QQuickItem *item) {
 		if (!item->objectName().startsWith(QLatin1String("row_")) || !item->isVisible()) return;
 		const QRectF r = sceneRect(item);
 		if (r.top() < view.top() - 0.5 || r.bottom() > view.bottom() + 0.5) return;
 		whole++;
 		lowest = std::min(lowest, r.height());
+		highest = std::max(highest, r.height());
 		const QQuickItem *line = within(item, QStringLiteral("rowSeparator"));
 		separated += line && line->isVisible() && line->height() <= 1.01;
 	});
+	const QQuickItem *head = groupHeader(phone, QStringLiteral("Protocol"));
+	const double header = head ? head->height() : -1;
 	auto second = [&](const char *reg) {
 		const QQuickItem *line = within(regRow(phone, QLatin1String(reg)), QStringLiteral("rowSecond"));
 		return line && line->isVisible();
@@ -4847,23 +4854,159 @@ void checkRowDensity() {
 	QStringList edges;
 	QVector<double> rights;
 	bool tabular = true;
-	for (const char *reg : { "DEVICE_ID", "STATUS", "CONFIG", "MSG_CNT", "UPTIME" }) {
-		const QQuickItem *value = within(regRow(phone, QLatin1String(reg)), QStringLiteral("regValue"));
-		if (!value) continue;
-		const double right = value->mapToScene(QPointF(value->width(), 0)).x();
+	for (const char *reg : { "DEVICE_ID", "STATUS", "MSG_CNT", "UPTIME", "SUPPLY_V" }) {
+		QQuickItem *row = regRow(phone, QLatin1String(reg));
+		const QQuickItem *value = within(row, QStringLiteral("regValue")), *unit = within(row, QStringLiteral("regUnit"));
+		if (!value || !unit) continue;
+		const bool with = !unit->property("text").toString().isEmpty();
+		const double right = sceneRect(with ? unit : value).right();
 		rights << right;
 		edges << QStringLiteral("%1 %2").arg(QLatin1String(reg)).arg(right);
 		tabular = tabular && value->property("font").value<QFont>().featureValue(QFont::Tag("tnum")) == 1
-				&& value->property("effectiveHorizontalAlignment").toInt() == Qt::AlignRight;
+				&& (!with || std::fabs(sceneRect(unit).left() - sceneRect(value).right() - 4) <= 0.5);
 	}
 	const bool lined = rights.size() == 5 && *std::max_element(rights.begin(), rights.end())
 			- *std::min_element(rights.begin(), rights.end()) <= 0.5;
-	/* 9 before the groups' headers became 48 dp fold buttons (part D) */
-	check(whole >= CARDS_IN_VIEW_BEFORE * 8 / 5 && lowest >= 48 && separated == whole && secondLines && lined && tabular,
-			QStringLiteral("phone, Registers rows: at 412 x 915 connected %1 rows fully in view (the cards: %2), each at least "
-					"48 high (lowest %3) with a thin line under it (%4); a second line only with decoded text (STATUS, CONFIG; "
-					"not DEVICE_ID, UPTIME); the values right-aligned in tabular digits, their right edges lined up (%5)")
-					.arg(whole).arg(CARDS_IN_VIEW_BEFORE).arg(lowest).arg(separated).arg(edges.join(QStringLiteral(", "))));
+	check(whole >= 11 && lowest == 48 && highest == 48 && header == 40 && separated == whole && secondLines && lined && tabular,
+			QStringLiteral("phone, Registers rows: at 412 x 915 connected %1 rows whole in view (8 before), each 48 high (%2 to "
+					"%3) with a thin line under it (%4), the headers %5; a second line only with decoded text (STATUS, CONFIG; "
+					"not DEVICE_ID, UPTIME) %6; each value with its unit right after it ends at one edge, in tabular digits (%7)")
+					.arg(whole).arg(lowest).arg(highest).arg(separated).arg(header).arg(secondLines)
+					.arg(edges.join(QStringLiteral(", "))));
+	if (session) session->disconnectLink();
+}
+
+/* the rows' small live trends: a plain number that moves has one, one that holds still, an enum, a bit field and hex
+ * have none; at most a point every 2 dp; the line's pixels in the picture; made again at the values' pace, and only
+ * for rows in the list's view */
+void checkRowTrends() {
+	QStringList bad;
+	Phone phone(PORTRAIT);
+	PhoneSession *session = connectFake(phone);
+	RegisterList *registers = session ? session->registerList() : nullptr;
+	QQuickItem *list = phone.item("registerList");
+	const auto trendOf = [&](const char *reg) {
+		return qobject_cast<TrendLine *>(within(regRow(phone, QLatin1String(reg)), QStringLiteral("rowTrend")));
+	};
+	QTest::qWait(4000);
+	const TrendLine *supply = trendOf("SUPPLY_V");
+	const int points = supply ? int(supply->points().size()) : 0;
+	if (!supply || !supply->isVisible() || points < 8 || points > supply->width() / TrendLine::STEP + 2)
+		bad << QStringLiteral("SUPPLY_V: %1 points").arg(points);
+	if (supply) {
+		const QRectF room(0, 0, supply->width(), supply->height());
+		for (const QPointF &p : supply->points())
+			if (!room.contains(p)) bad << QStringLiteral("a point outside at %1,%2").arg(p.x()).arg(p.y());
+		const QImage image = phone.grab();
+		const QColor under = themeColor(&ThemeColors::surface);
+		int inked = 0;
+		for (double y = 0.5; y < supply->height(); ++y)
+			for (double x = 0.5; x < supply->width(); ++x) inked += distance(Phone::pixel(image, at(supply, x, y)), under) > 60;
+		if (inked < 40) bad << QStringLiteral("%1 pixels drawn").arg(inked);
+	}
+	for (const char *reg : { "DEVICE_ID", "STATUS", "MSG_CNT", "STATE" }) {
+		const TrendLine *none = trendOf(reg);
+		if (!none || none->isVisible()) bad << QLatin1String(reg) + QStringLiteral(": a trend");
+	}
+	/* two seconds: made at most once a copy (ValuePace), not at every frame */
+	const quint64 samples = registers ? registers->trendCount(modelRow(session, QStringLiteral("SUPPLY_V"))) : 0;
+	const int made = supply ? supply->made() : 0;
+	QTest::qWait(2000);
+	const int again = supply ? supply->made() - made : -1;
+	const int values = registers ? int(registers->trendCount(modelRow(session, QStringLiteral("SUPPLY_V"))) - samples) : -1;
+	if (again < 5 || again > values + 1) bad << QStringLiteral("made %1 times for %2 values").arg(again).arg(values);
+	/* scrolled away: still made only in view */
+	if (list) {
+		const double most = list->property("contentHeight").toDouble() - list->height();
+		list->setProperty("contentY", list->property("originY").toDouble() + most);
+	}
+	phone.settle(600);
+	const QRectF view = sceneRect(list);
+	QHash<TrendLine *, int> before;
+	forEachItem(list, [&](QQuickItem *item) {
+		if (auto *line = qobject_cast<TrendLine *>(item)) before.insert(line, line->made());
+	});
+	QTest::qWait(1000);
+	int outside = 0, moved = 0;
+	for (auto it = before.constBegin(); it != before.constEnd(); ++it) {
+		if (it.key()->made() == it.value()) continue;
+		(sceneRect(it.key()).intersects(view) ? moved : outside)++;
+	}
+	if (outside > 0 || moved < 1) bad << QStringLiteral("scrolled: %1 made in view, %2 out of it").arg(moved).arg(outside);
+	check(bad.isEmpty(), QStringLiteral("phone, the rows' trends: SUPPLY_V's last values as a thin line (%1 points), none for a "
+			"value that holds still, a bit field or hex; made again with each value (%2 for %3 in 2 s), only in the list's "
+			"view (%4 there, %5 out of it) %6").arg(points).arg(again).arg(values).arg(moved).arg(outside)
+			.arg(bad.join(QStringLiteral(" | "))));
+	if (session) session->disconnectLink();
+}
+
+/* a plotted register's row wears its line's colour: the bar at its start and its trend, the chart's own colour for that
+ * line, in both themes; taken off, the bar goes and the trend is muted */
+void checkRowSeries() {
+	QStringList bad, seen;
+	Phone phone(PORTRAIT);
+	PhoneSession *session = connectFake(phone);
+	auto *theme = phone.engine->singletonInstance<PhoneTheme *>("EVRe.Phone", "PhoneTheme");
+	if (session)
+		for (const char *reg : { "UPTIME", "SUPPLY_V", "SUPPLY_I" }) session->setPlot(modelRow(session, QLatin1String(reg)), true);
+	QTest::qWait(2500);
+	const auto part = [&](const char *reg, const char *name) { return within(regRow(phone, QLatin1String(reg)), QLatin1String(name)); };
+	for (bool dark : { true, false }) {
+		if (theme) theme->setDark(dark);
+		phone.settle(400);
+		const QImage image = phone.grab();
+		for (const char *reg : { "SUPPLY_V", "SUPPLY_I" }) {
+			const int row = modelRow(session, QLatin1String(reg));
+			const QColor line = session && session->chart() && row >= 0
+					? session->chart()->lineColour(int(regKey(session->registers()->rows()[row].def))) : QColor();
+			const QQuickItem *bar = part(reg, "rowSeriesBar"), *trend = part(reg, "rowTrend");
+			const QColor drawn = Phone::pixel(image, at(bar, 2, bar ? bar->height() / 2 : 0));
+			seen << QStringLiteral("%1 %2 %3").arg(QLatin1String(reg), dark ? "dark" : "light", drawn.name());
+			if (!line.isValid() || !bar || !bar->isVisible() || !near(drawn, line, 6) || !trend || !trend->isVisible()
+					|| !near(trend->property("color").value<QColor>(), line, 2))
+				bad << seen.last() + QStringLiteral(" for the line's ") + line.name();
+		}
+	}
+	if (theme) theme->setDark(true);
+	const QString other = seen.value(0).section(QLatin1Char(' '), 2), first = seen.value(1).section(QLatin1Char(' '), 2);
+	if (other == first) bad << QStringLiteral("both lines one colour");
+	if (session) session->setPlot(modelRow(session, QStringLiteral("SUPPLY_V")), false);
+	phone.settle(300);
+	const QQuickItem *bar = part("SUPPLY_V", "rowSeriesBar"), *trend = part("SUPPLY_V", "rowTrend");
+	if (!bar || bar->isVisible() || !trend || !near(trend->property("color").value<QColor>(), themeColor(&ThemeColors::muted), 2))
+		bad << QStringLiteral("taken off, still in its colour");
+	QSettings().remove(QStringLiteral("ui/dark"));
+	check(bad.isEmpty(), QStringLiteral("phone, a row on the chart: a bar at its start and its trend in its line's colour, dark "
+			"and light (%1), gone when it is taken off %2").arg(seen.join(QStringLiteral(", ")), bad.join(QStringLiteral(" | "))));
+	if (session) session->disconnectLink();
+}
+
+/* an enum's row: the value's name in the value's place, its number after it, no second line; a number the map gives no
+ * name shows as it is */
+void checkRowEnum() {
+	Phone phone(PORTRAIT);
+	PhoneSession *session = connectFake(phone);
+	if (session) session->setWritesEnabled(true);
+	search(phone, QStringLiteral("LED_MODE"));
+	const int row = modelRow(session, QStringLiteral("LED_MODE"));
+	const RegDef def = session && row >= 0 ? session->registers()->rows()[row].def : RegDef();
+	const QString wanted = def.enumValues.value(2);
+	const auto shows = [&](const QString &value, const QString &number) {
+		return QTest::qWaitFor([&] {
+			return rowText(phone, QStringLiteral("LED_MODE"), "regValue") == value
+					&& rowText(phone, QStringLiteral("LED_MODE"), "regUnit") == number;
+		}, 3000);
+	};
+	if (session) session->write(row, QStringLiteral("2"));
+	const bool named = !wanted.isEmpty() && shows(wanted, QStringLiteral("(2)"));
+	const QQuickItem *second = within(regRow(phone, QStringLiteral("LED_MODE")), QStringLiteral("rowSecond"));
+	const bool once = second && !second->isVisible();
+	if (session) session->write(row, QStringLiteral("77"));
+	const bool plain = shows(QStringLiteral("77"), def.unit) && second && second->isVisible();
+	if (session) session->write(row, QStringLiteral("0"));
+	(void) shows(def.enumValues.value(0), QStringLiteral("(0)"));
+	check(named && once && plain, QStringLiteral("phone, an enum's row: \"%1 (2)\" in the value's place, not said again under it "
+			"(%2, %3); 77, which has no name, as a number with a word under it (%4)").arg(wanted).arg(named).arg(once).arg(plain));
 	if (session) session->disconnectLink();
 }
 
@@ -7422,7 +7565,7 @@ void checkGroupFolds() {
 				const double y0 = sceneRect(head).top();
 				const QQuickItem *chevron = within(head, QStringLiteral("groupChevron"));
 				const bool open = chevron && chevron->isVisible() && chevron->property("kind").toString() == QLatin1String("down")
-						&& head->height() >= 47.5 && rowShown(phone, first);
+						&& head->height() >= (across ? 35.5 : 39.5) && rowShown(phone, first);
 				/* a tap without the settling after it, then the fold watched to its end, every few ms (the owner's phone:
 				 * every row shrinking at once showed thin slices of each, cut through the letters): the first row never
 				 * shown while cut (a height between none and its full one with its content not faded out), and moving
@@ -7440,7 +7583,7 @@ void checkGroupFolds() {
 				const QString countText = count && count->isVisible() ? count->property("text").toString() : QString();
 				const bool folded = !rowShown(phone, first) && !rowShown(phone, last)
 						&& chevron->property("kind").toString() == QLatin1String(rtl ? "back" : "next")
-						&& countText.contains(size_) && countText.contains(QChar(0x00b7));
+						&& countText == size_;
 				const double y1 = sceneRect(head).top();
 				/* opening the other way round, watched the same way */
 				{
@@ -7452,7 +7595,7 @@ void checkGroupFolds() {
 				}
 				foldWatch(phone, first, where + QStringLiteral(" opening"), bad);
 				phone.settle(500);
-				const bool openAgain = rowShown(phone, first) && count && !count->isVisible();
+				const bool openAgain = rowShown(phone, first) && count && count->isVisible();
 				seen << QStringLiteral("%1: header %2 dp at %3, folded at %4 (\"%5\")").arg(where).arg(head->height()).arg(y0)
 								.arg(y1).arg(countText);
 				if (!open || !folded || std::fabs(y1 - y0) > 1 || !openAgain)
@@ -7493,8 +7636,8 @@ void checkGroupFolds() {
 		}
 	}
 	language::apply(*qApp, QStringLiteral("en"));
-	check(bad.isEmpty(), QStringLiteral("phone, Registers: a group's header (48 dp, its chevron) folds it and opens it, in "
-										"place, its rows faded out before their room closes and faded in once it is open (never cut through their letters), its count shown folded; kept for the map in a new window, still polled; a "
+	check(bad.isEmpty(), QStringLiteral("phone, Registers: a group's header (slim, its count and its chevron) folds it and opens it, in "
+										"place, its rows faded out before their room closes and faded in once it is open (never cut through their letters); kept for the map in a new window, still polled; a "
 										"search finds a folded group's register (%1) %2")
 								 .arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
 }
@@ -7525,7 +7668,7 @@ void checkFoldedFits() {
 			const bool active = indicator && indicator->property("active").toBool();
 			const double sized = indicator ? indicator->property("size").toDouble() : -1;
 			const double want = content > 0 ? std::min(1.0, view / content) : 1;
-			/* five 48 dp headers and the foot: no more than 400 px */
+			/* five headers of 40 dp and the foot: no more than 400 px */
 			seen << QStringLiteral("%1 %2: content %3 of %4 px, moving %5, indicator active %6 size %7 (want %8)")
 							.arg(size.width()).arg(fresh ? QStringLiteral("new window") : QStringLiteral("folded"))
 							.arg(content, 0, 'f', 1).arg(view, 0, 'f', 1).arg(moving).arg(active).arg(sized, 0, 'f', 2)
@@ -7915,6 +8058,9 @@ int main(int argc, char **argv) {
 	RUN(checkDeviceLineAfterDisconnect);
 	RUN(checkTypedNumbers);
 	RUN(checkRowDensity);
+	RUN(checkRowTrends);
+	RUN(checkRowSeries);
+	RUN(checkRowEnum);
 	RUN(checkRowSheet);
 	RUN(checkWriteByEnter);
 	RUN(checkTrendBounded);

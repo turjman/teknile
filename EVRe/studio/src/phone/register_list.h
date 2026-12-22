@@ -11,13 +11,18 @@
  *   stale     a value not refreshed for a while (RegisterModel::setStaleAfterMs) is looked at every STALE_CHECK_MS, as
  *             time passes without a change
  *   trend     the last TREND_POINTS values a plottable plain number was read with (no enum, bit fields or hex: their
- *             line says nothing; PhoneSession::sync gives them, at the values' pace), for the sheet's small line; a ring per register, made at its first value, so the
+ *             line says nothing; PhoneSession::sync gives them, at the values' pace), for the sheet's line and the rows'
+ *             (TrendLine, told once a copy by trendsMoved); a ring per register, made at its first value, so the
  *             memory stays TREND_POINTS x 16 bytes a register at most; cleared with another map
+ *   series    the chart's line of a plotted register, as the index of the theme's colour the chart gave it
+ *             (PhoneSession): the row wears that colour
  *
  * The rows QML gets are this list's; `source` is the row in RegisterModel, which PhoneSession's write and plot take. */
 #pragma once
 
 #include <QAbstractListModel>
+#include <QHash>
+#include <QPointF>
 #include <QTimer>
 #include <QVariantMap>
 #include <QVector>
@@ -51,7 +56,9 @@ public:
 		PlottableRole, /* a number the map lets plot */
 		DangerRole,    /* a write moves, powers or changes something: asked first */
 		SourceRole,    /* the row in RegisterModel */
-		NumericRole    /* a number (not bytes): the sheet's field brings up the number pad */
+		NumericRole,   /* a number (not bytes): the sheet's field brings up the number pad */
+		SeriesRole,    /* its line's colour on the chart, an index into PhoneTheme.series; -1: not on the chart */
+		NamedRole      /* an enum's value by its name ("blink"), shown in place of the number; empty: none */
 	};
 	static constexpr int STALE_CHECK_MS = 250;
 	static constexpr int TREND_POINTS = 120;
@@ -78,11 +85,21 @@ public:
 	/* the trend for the sheet: { points: [Qt.point(seconds before the newest, value)], min, max (numbers), minText,
 	 * maxText (as the value column writes them), seconds (the span) }; empty under two points */
 	Q_INVOKABLE QVariantMap trend(int source) const;
+	/* the trend as a line of at most `most` points, 0 .. 1 across (the oldest at 0) and 0 .. 1 up (the lowest at 0), the
+	 * values averaged in groups; false: nothing to draw, under two values or all the same */
+	bool trendLine(int source, int most, QVector<QPointF> &line) const;
+	/* how many values the trend was ever given: another number, a new value */
+	quint64 trendCount(int source) const { return source >= 0 && source < trends_.size() ? trends_[source].count : 0; }
+	/* a copy of the values is over (PhoneSession::sync): the rows' trends look at theirs */
+	void endSamples();
+	/* the register's line on the chart has the theme's series colour `index`; -1: no line */
+	void setSeries(int source, int index);
 	int trendSize(int source) const { return source >= 0 && source < trends_.size() ? trends_[source].size : 0; }
 
 signals:
 	void searchChanged();
 	void countChanged();
+	void trendsMoved();
 
 private:
 	void rebuild();
@@ -104,6 +121,9 @@ private:
 		QVector<qint64> ms;
 		QVector<double> values;
 		int head = 0, size = 0;
+		quint64 count = 0;
 	};
 	QVector<Trend> trends_;
+	bool sampled_ = false;  /* a value taken since the last endSamples() */
+	QHash<int, int> series_; /* the plotted registers' colours, by source row */
 };

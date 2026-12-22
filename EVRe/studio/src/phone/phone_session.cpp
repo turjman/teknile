@@ -1088,11 +1088,12 @@ void PhoneSession::sync() {
 			readBackFrom_.erase(due);
 			emit readBack(row, model_->data(model_->index(row, RegisterModel::ColValue), Qt::DisplayRole).toString());
 		}
-		/* the detail sheet's small line: what was read, when */
+		/* the row's and the sheet's small lines: what was read, when */
 		const RegDef &def = model_->rows()[row].def;
 		if (value.valid && def.canPlot() && value.raw.size() == def.size)
 			list_->sample(row, value.updatedMs, decodeNumber(def, value.raw));
 	}
+	list_->endSamples();
 }
 
 /* MainWindow::logReadStateChange's word for a device with EVRe Guard and no session: it refuses every register with 13,
@@ -1263,8 +1264,10 @@ void PhoneSession::onPlotChanged(int row, bool on) {
 	if (row >= 0 && row < model_->rows().size() && chart_) {
 		const RegDef &def = model_->rows()[row].def;
 		const int id = int(regKey(def));
-		if (on) chart_->addThemedLine(id, nextColour_++, def.name, def.unit);
+		if (on) chart_->addThemedLine(id, nextColour_, def.name, def.unit);
 		else chart_->removeLine(id);
+		list_->setSeries(row, on ? nextColour_ : -1); /* the row in its line's colour */
+		if (on) nextColour_++;
 	}
 	pushPlotted();
 }

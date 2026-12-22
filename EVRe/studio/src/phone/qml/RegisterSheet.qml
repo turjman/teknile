@@ -40,6 +40,9 @@ Drawer {
     property bool doneOk: true
     readonly property bool canWrite: PhoneSession.connected && PhoneSession.writesEnabled
     readonly property bool writable: sheet.entry.writable === true
+    // its line's colour on the chart, as its row has it; the accent while it has none
+    readonly property color lineColour: sheet.entry.series >= 0
+                                        ? PhoneTheme.series[sheet.entry.series % PhoneTheme.series.length] : PhoneTheme.accent
     readonly property bool failed: (sheet.entry.error || "").length > 0
     // a number typed with digits: the number pad (not hex or binary, which need letters)
     property bool numberPad: false
@@ -409,7 +412,7 @@ Drawer {
                             objectName: "sheetPlottedTag"
                             visible: sheet.entry.plotted === true
                             color: PhoneTheme.accentSoft
-                            dot: PhoneTheme.accent
+                            dot: sheet.lineColour
                             text: qsTr("on the chart")
                             textColor: PhoneTheme.text
                             textName: "sheetPlotted"
@@ -470,7 +473,7 @@ Drawer {
                             const flat = high - low <= 0
                             const xOf = p => (1 + p.x / span) * (width - 4) + 1
                             const yOf = p => flat ? height / 2 : height - (p.y - low) / (high - low) * height
-                            ctx.strokeStyle = PhoneTheme.accent
+                            ctx.strokeStyle = sheet.lineColour
                             ctx.lineWidth = 2
                             ctx.lineJoin = "round"
                             ctx.beginPath()
@@ -478,7 +481,7 @@ Drawer {
                             for (let i = 1; i < points.length; ++i) ctx.lineTo(xOf(points[i]), yOf(points[i]))
                             ctx.stroke()
                             const last = points[points.length - 1]
-                            ctx.fillStyle = PhoneTheme.accent
+                            ctx.fillStyle = sheet.lineColour
                             ctx.beginPath()
                             ctx.roundedRect(xOf(last) - 3, yOf(last) - 3, 6, 6, 1.5, 1.5)
                             ctx.fill()

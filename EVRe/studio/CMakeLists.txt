@@ -297,6 +297,7 @@ if(EVRE_PHONE)
             src/phone/port_list.h       src/phone/port_list.cpp
             src/phone/log_model.h       src/phone/log_model.cpp
             src/phone/register_list.h   src/phone/register_list.cpp
+            src/phone/trend_line.h      src/phone/trend_line.cpp
             src/phone/p9_proof.h        src/phone/p9_proof.cpp
             src/phone/phone_system.h    src/phone/phone_system.cpp
             src/phone/phone_help.h      src/phone/phone_help.cpp

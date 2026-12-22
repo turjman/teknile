@@ -16,6 +16,7 @@ RegisterList::RegisterList(RegisterModel *model, QObject *parent) : QAbstractLis
 	filter_.setSourceModel(model_); /* before our own connections: it is reset first */
 	connect(model_, &QAbstractItemModel::modelReset, this, [this] {
 		trends_.clear(); /* another map: its rows are other registers */
+		series_.clear();
 		rebuild();
 	});
 	connect(model_, &QAbstractItemModel::dataChanged, this, &RegisterList::forward);
@@ -98,6 +99,10 @@ QVariant RegisterList::data(const QModelIndex &index, int role) const {
 	case DangerRole: return def.danger;
 	case SourceRole: return source;
 	case NumericRole: return def.isNumeric();
+	case SeriesRole: return row.plot ? series_.value(source, -1) : -1;
+	case NamedRole:
+		if (def.enumValues.isEmpty() || !row.valid || showsError(source) || row.raw.size() < def.size) return QString();
+		return def.enumValues.value(decodeRaw(def, row.raw));
 	default: return {};
 	}
 }
@@ -106,7 +111,8 @@ QHash<int, QByteArray> RegisterList::roleNames() const {
 	return { { NameRole, "name" }, { GroupRole, "group" }, { AddrRole, "addr" }, { ValueRole, "value" },
 		{ UnitRole, "unit" }, { DecodedRole, "decoded" }, { GlowRole, "glow" }, { DirectionRole, "direction" },
 		{ WritableRole, "writable" }, { PlottedRole, "plotted" }, { ErrorRole, "error" }, { StaleRole, "stale" },
-		{ PlottableRole, "plottable" }, { DangerRole, "danger" }, { SourceRole, "source" }, { NumericRole, "numeric" } };
+		{ PlottableRole, "plottable" }, { DangerRole, "danger" }, { SourceRole, "source" }, { NumericRole, "numeric" },
+		{ SeriesRole, "series" }, { NamedRole, "named" } };
 }
 
 /* RegisterModel's change, row by row: its columns become the roles a card shows. Its glow's own repaints (GlowRole
@@ -118,11 +124,11 @@ void RegisterList::forward(const QModelIndex &topLeft, const QModelIndex &bottom
 	auto spans = [&](int column) { return first <= column && column <= last; };
 	QList<int> changed;
 	if (!glowOnly) {
-		if (spans(RegisterModel::ColPlot)) changed << PlottedRole;
+		if (spans(RegisterModel::ColPlot)) changed << PlottedRole << SeriesRole;
 		if (spans(RegisterModel::ColName)) changed << NameRole << GroupRole << AddrRole << UnitRole << WritableRole
 				<< PlottableRole << DangerRole;
 		if (spans(RegisterModel::ColValue) || spans(RegisterModel::ColDecoded))
-			changed << ValueRole << DecodedRole << ErrorRole << StaleRole;
+			changed << ValueRole << DecodedRole << NamedRole << ErrorRole << StaleRole;
 	}
 	const bool valueSpan = spans(RegisterModel::ColValue);
 	for (int source = topLeft.row(); source <= bottomRight.row() && source < model_->rows().size(); ++source) {
@@ -189,6 +195,58 @@ void RegisterList::sample(int source, qint64 ms, double value) {
 	trend.values[at] = value;
 	if (trend.size < TREND_POINTS) trend.size++;
 	else trend.head = (trend.head + 1) % TREND_POINTS;
+	trend.count++;
+	sampled_ = true;
+}
+
+void RegisterList::endSamples() {
+	if (!sampled_) return;
+	sampled_ = false;
+	emit trendsMoved();
+}
+
+/* The groups' bounds are multiples of their size in the count of values ever read, not in the ring: a group keeps the
+ * same values as the ring turns, so its mean holds and the line only moves on. The scale is the raw values', so a peak
+ * inside a group reads a little under the top */
+bool RegisterList::trendLine(int source, int most, QVector<QPointF> &line) const {
+	line.clear();
+	if (source < 0 || source >= trends_.size() || trends_[source].size < 2) return false;
+	const Trend &trend = trends_[source];
+	double low = std::numeric_limits<double>::infinity(), high = -low;
+	for (int i = 0; i < trend.size; ++i) {
+		low = std::min(low, trend.values[i]);
+		high = std::max(high, trend.values[i]);
+	}
+	const double range = high - low;
+	if (!(range > 0) || !std::isfinite(range)) return false;
+	const quint64 oldest = trend.count - quint64(trend.size);
+	const quint64 group = quint64((trend.size + std::max(2, most) - 1) / std::max(2, most));
+	const double t0 = double(trend.ms[trend.head]);
+	const double span = std::max(1.0, double(trend.ms[(trend.head + trend.size - 1) % TREND_POINTS]) - t0);
+	line.reserve(trend.size / int(group) + 2);
+	double ms = 0, sum = 0;
+	int in = 0;
+	for (int i = 0; i < trend.size; ++i) {
+		const int at = (trend.head + i) % TREND_POINTS;
+		ms += double(trend.ms[at]) - t0;
+		sum += trend.values[at] - low;
+		in++;
+		if ((oldest + quint64(i) + 1) % group != 0 && i + 1 < trend.size) continue;
+		line << QPointF(ms / in / span, sum / in / range);
+		ms = sum = 0;
+		in = 0;
+	}
+	/* from edge to edge: a group's middle lies half its width inside */
+	line.first().setX(0);
+	line.last().setX(1);
+	return line.size() >= 2;
+}
+
+void RegisterList::setSeries(int source, int index) {
+	if (index < 0) series_.remove(source);
+	else series_.insert(source, index);
+	const int row = rowOf(source);
+	if (row >= 0) emit dataChanged(this->index(row), this->index(row), { SeriesRole });
 }
 
 QVariantMap RegisterList::trend(int source) const {
