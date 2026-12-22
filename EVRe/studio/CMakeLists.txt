@@ -255,7 +255,7 @@ endif() # NOT ANDROID
 # Q_IMPORT_QML_PLUGIN); the program sets the Material style and loads Main.qml (phone_app.cpp)
 if(EVRE_PHONE)
     # the screens at the module's root (qrc:/qt/qml/EVRe/Phone/Main.qml), where they find each other by name
-    foreach(screen Main ConnectDrawer LinkPill RecordButton LogScreen MonitorScreen PhoneIcon HelpScreen PlaceholderScreen P9Screen RegistersScreen RegisterRow
+    foreach(screen Main DrawerPage ConnectDrawer SettingsDrawer LinkPill RecordButton LogScreen MonitorScreen PhoneIcon HelpScreen PlaceholderScreen P9Screen RegistersScreen RegisterRow
             RegisterSheet EmptyState ChartScreen PhoneMenu FilterChip FrameSheet)
         set_source_files_properties(src/phone/qml/${screen}.qml PROPERTIES QT_RESOURCE_ALIAS ${screen}.qml)
     endforeach()
@@ -269,7 +269,9 @@ if(EVRE_PHONE)
         CLASS_NAME EVRePhonePlugin
         QML_FILES
             src/phone/qml/Main.qml
+            src/phone/qml/DrawerPage.qml
             src/phone/qml/ConnectDrawer.qml
+            src/phone/qml/SettingsDrawer.qml
             src/phone/qml/LinkPill.qml
             src/phone/qml/RecordButton.qml
             src/phone/qml/LogScreen.qml

@@ -10,6 +10,9 @@
  *                 header's pill; Reconnect by itself tries again 0.5 s after a lost link and every 2 s after a failed
  *                 try, as the desktop does, except after a refused token, a device that wants one, or a refused USB
  *                 permission: those would only be refused again, so the link stays closed until Connect
+ *   recent        the last devices that answered (their DEVICE_ID was read), newest first, RECENTS at most: a TCP address
+ *                 or a USB device's IDs, with the map it answered under, so a tap brings both back (connectRecent).
+ *                 Whether one wants a token is kept, the token never: it is asked for again. Saved in phone/recents
  *   polling       on or off and its interval; the measured rate twice a second while connected
  *   link health   as the desktop's status bar, twice a second while connected (healthText: "Latency 0.8 ms · TX 271 ·
  *                 RX 271 · Timeouts 0 · Errors 0 · Bad frames 0", the engine's counters, evre::Master::Stats); while
@@ -105,6 +108,7 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(QString usbDevice READ usbDevice NOTIFY settingsChanged)
 	Q_PROPERTY(int baud READ baud NOTIFY settingsChanged)
 	Q_PROPERTY(QVariantList baudRates READ baudRates CONSTANT)
+	Q_PROPERTY(QVariantList recents READ recents NOTIFY recentsChanged)
 	Q_PROPERTY(bool autoReconnect READ autoReconnect WRITE setAutoReconnect NOTIFY settingsChanged)
 	Q_PROPERTY(bool polling READ polling WRITE setPolling NOTIFY settingsChanged)
 	Q_PROPERTY(int intervalMs READ intervalMs WRITE setIntervalMs NOTIFY settingsChanged)
@@ -149,6 +153,7 @@ public:
 	static constexpr int RECORD_TIME_MS = 250; /* the Record button's time looked at: its second changes on time */
 	static constexpr int QUIET_MS = 5000;    /* no timeout, error or bad frame for this long: the link is well again */
 	static constexpr int SYNC_IDLE_MS = 50;  /* no frame drawn for this long: sync() by the timer (nothing moves) */
+	static constexpr int RECENTS = 5;        /* devices kept in the Connect drawer's Recent */
 	static constexpr int ID_RETRIES = 3;     /* a DEVICE_ID read without an answer: tried again this often */
 	static constexpr int ID_RETRY_MS = 1000;
 	/* a fast line's id on the chart: past every register's (regKey: 24 bits), 256 channels a stream */
@@ -217,6 +222,13 @@ public:
 	/* the link: each saves what it was given (but the token), then connects; a try already under way is replaced */
 	Q_INVOKABLE void connectUsb(const QString &device, int baud);
 	Q_INVOKABLE void connectTcp(const QString &host, int port, const QString &token);
+	/* the devices that answered before, newest first: { usb, name (the map's device), host, port, ids ("0483:5740"),
+	 * plugged (a USB one is there now), token (it wanted one) } */
+	QVariantList recents() const;
+	/* one of them connected to again, under the map it answered with; false: not connected to, a USB device that is
+	 * not plugged in, or one that wants its token (its map is loaded, the token typed goes with connectTcp) */
+	Q_INVOKABLE bool connectRecent(int index);
+	Q_INVOKABLE void forgetRecent(int index);
 	Q_INVOKABLE void disconnectLink(); /* Disconnect, Cancel and Stop reconnecting: no try comes by itself */
 	/* a map file: a path, a file: URL or a content:// one from the picker; false (and mapError) when it did not load */
 	Q_INVOKABLE bool loadMap(const QString &file);
@@ -288,6 +300,7 @@ signals:
 	void deviceChanged();
 	void mapChanged();
 	void settingsChanged();
+	void recentsChanged();
 	void systemChanged();
 	void statsChanged();
 	void healthChanged();
@@ -321,6 +334,11 @@ private:
 	void onRecordStopped(const QString &file, quint64 rows);
 	void updateRecordTime();
 	void findUsbAgain();
+	void readRecents();
+	void saveRecents();
+	void noteRecent();
+	void noteTokenWanted();
+	int recentOfLink() const;
 	static QString typedNumber(const RegDef &def, const QString &text);
 	void updateSystem();
 	void readMotion();
@@ -405,6 +423,14 @@ private:
 	bool countsSeen_ = false;
 	QElapsedTimer healthClock_;
 	QString healthText_, troubleText_;
+
+	/* a device that answered, over TCP (host, port) or USB (its IDs, and the baud rate it had) */
+	struct Recent {
+		bool usb = false, token = false;
+		QString name, map, host;
+		int port = 0, vid = 0, pid = 0, baud = 0;
+	};
+	QVector<Recent> recents_;
 
 	int deviceId_ = -1;          /* -1: not read on this link */
 	int revision_ = 0;

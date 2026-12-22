@@ -9,7 +9,7 @@
 // (PhoneSession.write, the desktop's path). A value past the map's limits, or a register that moves something
 // (danger), is asked first in a warning box: Write anyway or Cancel. The answer shows under it in its colour: written,
 // then what the device holds, read back; or the refusal's text. With no link, or with Allow writes off, the sheet says
-// so and offers the drawer.
+// so and offers Connect, or Settings at Allow writes.
 // The soft keyboard: keyboardLift (Main.qml) is what it covers of the window; the sheet grows by it and keeps its
 // content above it, scrolled so that the field and Write show while the field is typed in.
 import QtQuick
@@ -621,7 +621,7 @@ Drawer {
                     horizontalAlignment: Text.AlignLeft
                     visible: sheet.writable && !sheet.canWrite
                     text: !PhoneSession.connected ? qsTr("Not connected: connect in the Connect drawer first.")
-                                                  : qsTr("Writes are off: turn on Allow writes in the Connect drawer.")
+                                                  : qsTr("Writes are off: turn on Allow writes in Settings.")
                     color: PhoneTheme.warn
                     font.pixelSize: 15
                     wrapMode: Text.Wrap
@@ -631,7 +631,7 @@ Drawer {
                     Material.roundedScale: Material.SmallScale
                     Layout.fillWidth: true
                     visible: sheet.writable && !sheet.canWrite
-                    text: qsTr("Open the Connect drawer")
+                    text: PhoneSession.connected ? qsTr("Open Settings") : qsTr("Open the Connect drawer")
                     highlighted: true
                     Material.accent: PhoneTheme.accentFill
                     // the drawer once the sheet is gone: one popup at a time

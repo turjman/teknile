@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The phone's window (STUDIO.md 25.6): a header (the screen's name with the link's line under it, a tap opens Connect;
-// Record; Settings), Android's status bar in the header's colour, the Connect drawer, a tab bar at the
+// Record; Settings), Android's status bar in the header's colour, the Connect and Settings drawers, a tab bar at the
 // bottom (Registers, Chart, Monitor, Log, each with a drawn icon) and the screens above it. Material, coloured from PhoneTheme; right to left in Arabic (the header, the tab
 // bar, the screens and the drawer mirrored).
 // With p9 (phone_app.cpp) the window shows the proof P-9 alone; with perf the Registers screen keeps a bar running
@@ -34,7 +34,8 @@ ApplicationWindow {
     property bool p9: false
     property bool perf: false
     // the Registers screen in view: the speed line's seconds (phone_app.cpp)
-    readonly property bool registersShown: !p9 && tabBar.currentIndex === 0 && !drawer.opened && !registerSheet.opened
+    readonly property bool registersShown: !p9 && tabBar.currentIndex === 0 && !drawer.opened && !settings.opened
+                                          && !registerSheet.opened
     property bool chartDemo: false
     readonly property bool chartShown: !p9 && tabBar.currentIndex === 1 && !drawer.opened
     // the direction comes from the Arabic translation (language.cpp), as on the desktop
@@ -166,7 +167,7 @@ ApplicationWindow {
                 Layout.preferredHeight: 48
                 kind: "settings"
                 Accessible.name: qsTr("Settings")
-                onClicked: drawer.open()
+                onClicked: settings.open()
             }
         }
     }
@@ -405,7 +406,7 @@ ApplicationWindow {
                 height: 48
                 kind: "settings"
                 Accessible.name: qsTr("Settings")
-                onClicked: drawer.open()
+                onClicked: settings.open()
             }
         }
     }
@@ -518,6 +519,10 @@ ApplicationWindow {
             chartScreen.measureSheet.close()
             return true
         }
+        if (showing(settings)) {
+            settings.close()
+            return true
+        }
         if (showing(drawer)) {
             drawer.close()
             return true
@@ -556,12 +561,24 @@ ApplicationWindow {
         value: root.wantedOrientation
     }
 
+    // Connect from the start edge and Settings from the end edge, each a page over the whole window
     ConnectDrawer {
         id: drawer
         objectName: "connectDrawer"
         rtl: root.rtl
+        // a drag in from the start edge opens it too
         interactive: !root.p9
-        width: Math.min(root.width * 0.85, 360)
+        width: root.width
+        height: root.height
+        keyboardLift: root.keyboardLift
+        Overlay.modal: root.scrim
+        Overlay.modeless: root.scrim
+    }
+    SettingsDrawer {
+        id: settings
+        objectName: "settingsDrawer"
+        rtl: root.rtl
+        width: root.width
         height: root.height
         keyboardLift: root.keyboardLift
         Overlay.modal: root.scrim
@@ -582,8 +599,8 @@ ApplicationWindow {
         width: root.width
         interactive: opened
         keyboardLift: root.keyboardLift
-        // its button is "Open the Connect drawer" for writes: the drawer opens at Allow writes
-        onConnectAsked: PhoneSession.connected ? drawer.openAtWrites() : drawer.open()
+        // its button: with no link Connect, with writes off Settings at Allow writes
+        onConnectAsked: PhoneSession.connected ? settings.openAtWrites() : drawer.open()
         Overlay.modal: root.scrim
         Overlay.modeless: root.scrim
     }

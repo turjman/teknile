@@ -226,9 +226,10 @@ struct Phone {
 		reveal(on);
 		if (on) tap(on->mapToScene(QPointF(on->width() / 2, on->height() / 2)));
 	}
-	/* an item of the drawer scrolled into its view first: the drawer is taller than the screen */
+	/* an item of the Connect or the Settings drawer scrolled into its view first: they may be taller than the screen */
 	void reveal(const QQuickItem *on) const {
 		QQuickItem *flick = item("drawerFlick");
+		if (flick && on && !flick->isAncestorOf(on)) flick = item("settingsFlick");
 		if (!flick || !on || !flick->isAncestorOf(on)) return;
 		const double top = on->mapToItem(flick, QPointF(0, 0)).y();
 		if (top >= 0 && top + on->height() <= flick->height()) return;
@@ -260,24 +261,33 @@ struct Phone {
 
 	/* open and its slide ended (`opened`): a position over 0.99 alone came about a fifth of the slide early, and on a
 	 * busy PC what the step did next (a back, a tap) met a drawer still coming in */
-	bool drawerOpen() const {
-		const QObject *drawer = object("connectDrawer");
+	bool drawerOpen(const char *name = "connectDrawer") const {
+		const QObject *drawer = object(name);
 		return drawer && drawer->property("visible").toBool() && drawer->property("position").toReal() > 0.99
 				&& drawer->property("opened").toBool();
 	}
-	bool drawerClosed() const {
-		const QObject *drawer = object("connectDrawer");
+	bool drawerClosed(const char *name = "connectDrawer") const {
+		const QObject *drawer = object(name);
 		return drawer && !drawer->property("visible").toBool();
 	}
 	void openDrawer() const {
 		tap(item("linkPill"));
 		(void) QTest::qWaitFor([this] { return drawerOpen(); }, 3000);
 	}
-	/* a tap on the dimmed screen beside the drawer closes it */
+	/* its cross closes it */
 	void closeDrawer() const {
-		const bool rtl = QGuiApplication::layoutDirection() == Qt::RightToLeft;
-		tap(QPointF(rtl ? 16 : window->width() - 16, window->height() / 2.0));
+		tap(item("drawerClose"));
 		(void) QTest::qWaitFor([this] { return drawerClosed(); }, 3000);
+		settle();
+	}
+	bool settingsOpen() const { return drawerOpen("settingsDrawer"); }
+	void openSettings() const {
+		tap(item("settingsButton"));
+		(void) QTest::qWaitFor([this] { return settingsOpen(); }, 3000);
+	}
+	void closeSettings() const {
+		tap(item("settingsClose"));
+		(void) QTest::qWaitFor([this] { return drawerClosed("settingsDrawer"); }, 3000);
 		settle();
 	}
 };
@@ -302,6 +312,9 @@ QObject *Phone::object(const char *name) const {
 QRectF sceneRect(const QQuickItem *item);
 QList<QQuickItem *> visibleNamed(QQuickItem *root, const QString &name);
 QQuickItem *within(QQuickItem *root, const QString &name);
+QPointF at(const QQuickItem *item, double x, double y);
+bool sheetOpen(const Phone &phone);
+void closeSheet(const Phone &phone);
 QQuickItem *groupHeader(const Phone &phone, const QString &group);
 
 bool near(const QColor &a, const QColor &b, int tolerance = 6) {
@@ -422,35 +435,65 @@ void checkTabs() {
 			"header (%1)").arg(seen.trimmed()));
 }
 
+/* Connect from the start edge and Settings from the end edge, each a page over the whole window with its title and a
+ * cross that closes it; one at a time */
 void checkDrawer() {
-	Phone phone(PORTRAIT);
-	const bool closedAtStart = phone && phone.drawerClosed();
-	phone.openDrawer();
-	const bool opened = phone.drawerOpen();
-	QQuickItem *title = phone.item("drawerTitle");
-	const bool titleShown = title && title->isVisible();
-	const bool fromLeft = phone.object("connectDrawer") && phone.object("connectDrawer")->property("x").toReal() < 1;
-	phone.closeDrawer();
-	const bool closed = phone.drawerClosed();
-	check(closedAtStart && opened && titleShown && fromLeft && closed,
-			QStringLiteral("phone, drawer: closed at the start, a tap on the header's name and link line opens the Connect drawer from the left "
-					"(its title shown), a tap beside it closes it (opened %1, title %2, left %3, closed %4)")
-					.arg(opened).arg(titleShown).arg(fromLeft).arg(closed));
+	QStringList seen, bad;
+	for (QSize size : { PORTRAIT, LANDSCAPE }) {
+		Phone phone(size);
+		if (!phone.drawerClosed() || !phone.drawerClosed("settingsDrawer")) bad << QStringLiteral("open at the start");
+		for (const bool connect : { true, false }) {
+			const char *name = connect ? "connectDrawer" : "settingsDrawer";
+			const QObject *drawer = phone.object(name);
+			/* on its way in, from its own edge */
+			double slid = 0;
+			QMetaObject::Connection watch;
+			if (drawer)
+				watch = QObject::connect(phone.window.data(), &QQuickWindow::afterAnimating, phone.window.data(), [&] {
+					const double x = drawer->property("x").toDouble();
+					if (std::fabs(x) > std::fabs(slid)) slid = x;
+				});
+			if (connect) phone.openDrawer();
+			else phone.openSettings();
+			QObject::disconnect(watch);
+			const QQuickItem *title = phone.item(connect ? "drawerTitle" : "settingsTitle");
+			const bool opened = phone.drawerOpen(name), other = phone.drawerClosed(connect ? "settingsDrawer" : "connectDrawer");
+			const bool titled = title && title->isVisible()
+					&& title->property("text").toString() == QLatin1String(connect ? "Connect" : "Settings");
+			const bool whole = drawer && std::fabs(drawer->property("width").toDouble() - phone.window->width()) < 1
+					&& std::fabs(drawer->property("x").toDouble()) < 1;
+			const bool from = connect ? slid < 0 : slid > 0;
+			if (connect) phone.closeDrawer();
+			else phone.closeSettings();
+			const bool closed = phone.drawerClosed(name);
+			seen << QStringLiteral("%1 %2 from %3").arg(sizeText(size), QLatin1String(name)).arg(slid);
+			if (!opened || !other || !titled || !whole || !from || !closed)
+				bad << QStringLiteral("%1 %2: opened %3, the other closed %4, title %5, whole %6, from its edge %7, closed %8")
+							   .arg(sizeText(size), QLatin1String(name)).arg(opened).arg(other).arg(titled).arg(whole).arg(from)
+							   .arg(closed);
+		}
+	}
+	check(bad.isEmpty(), QStringLiteral("phone, drawers: closed at the start; a tap on the header's name and link line opens "
+			"Connect from the left, Settings' button Settings from the right, each over the whole window with its title, "
+			"its cross closes it (%1) %2").arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
 }
 
-/* behind the open drawer the screen darkens in both themes: Material's grey wash lightened the dark one */
+/* behind an open sheet the screen darkens in both themes: Material's grey wash lightened the dark one (the drawers
+ * cover the whole window) */
 void checkScrim() {
 	QStringList seen;
 	bool ok = true;
 	for (bool dark : { true, false }) {
 		QSettings().setValue(QStringLiteral("ui/dark"), dark);
 		Phone phone(PORTRAIT);
-		phone.tap(phone.item("tabMonitor")); /* a plain screen: its background at the spot */
-		const QPointF spot(phone.window ? phone.window->width() - 12 : 400, phone.item("header") ? phone.item("header")->height() + 30 : 90);
+		/* a group's header, over the sheet: the background at the spot */
+		const QPointF spot = at(within(phone.item("registerList"), QStringLiteral("groupHeader")), 4, 4);
 		const QColor before = Phone::pixel(phone.grab(), spot);
-		phone.openDrawer();
+		if (QObject *sheet = phone.object("registerSheet")) QMetaObject::invokeMethod(sheet, "openFor", Q_ARG(QVariant, 0));
+		(void) QTest::qWaitFor([&] { return sheetOpen(phone); }, 3000);
+		phone.settle(300);
 		const QColor behind = Phone::pixel(phone.grab(), spot);
-		phone.closeDrawer();
+		closeSheet(phone);
 		const QColor bg = Theme::colorsFor(dark).bg;
 		const bool darker = near(before, bg, 3) && behind.red() <= before.red() && behind.green() <= before.green()
 				&& behind.blue() <= before.blue() && behind.lightness() < before.lightness() - 3;
@@ -458,7 +501,7 @@ void checkScrim() {
 		ok = ok && darker;
 	}
 	QSettings().remove(QStringLiteral("ui/dark"));
-	check(ok, QStringLiteral("phone, drawer: the screen behind it darker than the background, in the dark theme too (%1)")
+	check(ok, QStringLiteral("phone, a sheet: the screen behind it darker than the background, in the dark theme too (%1)")
 			.arg(seen.join(QStringLiteral("; "))));
 }
 
@@ -473,24 +516,24 @@ void checkTheme() {
 	const QImage before = phone.grab();
 	const QColor bgBefore = Phone::pixel(before, inScreen), headerBefore = Phone::pixel(before, inHeader);
 
-	phone.openDrawer();
+	phone.openSettings();
 	QQuickItem *themeSwitch = phone.item("themeSwitch");
 	phone.tap(themeSwitch);
 	const bool switchedOff = themeSwitch && !themeSwitch->property("checked").toBool();
 	const bool saved = !QSettings().value(QStringLiteral("ui/dark"), true).toBool();
-	phone.closeDrawer();
+	phone.closeSettings();
 	const QImage after = phone.grab();
 	const QColor bgAfter = Phone::pixel(after, inScreen), headerAfter = Phone::pixel(after, inHeader);
 
-	phone.openDrawer();
+	phone.openSettings();
 	phone.tap(themeSwitch);
 	const bool back = QSettings().value(QStringLiteral("ui/dark"), false).toBool();
-	phone.closeDrawer();
+	phone.closeSettings();
 	const QColor bgBack = Phone::pixel(phone.grab(), inScreen);
 
 	check(near(bgBefore, dark.bg) && near(headerBefore, dark.surface) && switchedOff && saved
 			&& near(bgAfter, light.bg) && near(headerAfter, light.surface) && back && near(bgBack, dark.bg),
-			QStringLiteral("phone, theme: the drawer's switch turns dark to light and back; the window's background and "
+			QStringLiteral("phone, theme: Settings' switch turns dark to light and back; the window's background and "
 					"the header follow in the picture (dpr %1: %2 -> %3 -> %4, header %5 -> %6), saved in ui/dark")
 					.arg(before.devicePixelRatio()).arg(bgBefore.name(), bgAfter.name(), bgBack.name(),
 							headerBefore.name(), headerAfter.name()));
@@ -498,7 +541,7 @@ void checkTheme() {
 
 void checkLanguageChoice() {
 	Phone phone(PORTRAIT);
-	phone.openDrawer();
+	phone.openSettings();
 	QObject *box = phone.object("languageBox");
 	QQuickItem *note = phone.item("languageNote");
 	const bool noNoteAtStart = note && !note->isVisible();
@@ -520,7 +563,7 @@ void checkLanguageChoice() {
 			&& !note->isVisible();
 	QSettings().remove(QStringLiteral("ui/language"));
 	check(noNoteAtStart && saved && noteShown && notYet && english,
-			"phone, language: the drawer's list saves ui/language (Arabic), says the language changes when the app is "
+			"phone, language: Settings' list saves ui/language (Arabic), says the language changes when the app is "
 			"opened again, and changes nothing before; English chosen back, the note goes");
 }
 
@@ -536,16 +579,17 @@ void checkArabic() {
 		const double registers = centreX(phone.item("tabRegisters")), log = centreX(phone.item("tabLog"));
 		const QString title = phone.item("screenTitle") ? phone.item("screenTitle")->property("text").toString() : QString();
 		phone.openDrawer();
-		const QObject *drawer = phone.object("connectDrawer");
-		const bool drawerRight = phone.drawerOpen() && drawer
-				&& drawer->property("x").toReal() + drawer->property("width").toReal() > width - 1
-				&& drawer->property("x").toReal() > 1;
+		const bool drawerRight = phone.drawerOpen() && phone.object("connectDrawer")->property("edge").toInt() == Qt::RightEdge;
 		phone.closeDrawer();
+		phone.openSettings();
+		const bool settingsLeft = phone.settingsOpen()
+				&& phone.object("settingsDrawer")->property("edge").toInt() == Qt::LeftEdge;
+		phone.closeSettings();
 		check(phone && settings < width / 2 && pill > width / 2 && registers > log && title == QStringLiteral("المسجّلات")
-				&& drawerRight,
+				&& drawerRight && settingsLeft,
 				QStringLiteral("phone, Arabic: the header mirrored (the name and link line at the right, Settings at the left), "
-						"the tab bar mirrored (Registers the right-most tab), the texts in Arabic, the drawer from the "
-						"right (Settings %1, the link %2, Registers %3, Log %4 of %5)")
+						"the tab bar mirrored (Registers the right-most tab), the texts in Arabic, Connect from the "
+						"right, Settings from the left (Settings %1, the link %2, Registers %3, Log %4 of %5)")
 						.arg(settings).arg(pill).arg(registers).arg(log).arg(width));
 	}
 	language::apply(*qApp, QStringLiteral("en"));
@@ -573,12 +617,17 @@ void checkTexts() {
 				bad << QStringLiteral("%1 %2 drawer: %3").arg(code, sizeText(size), text);
 			if (code == QLatin1String("ar")) latin << latinTexts(phone.window);
 			phone.closeDrawer();
+			phone.openSettings();
+			for (const QString &text : textsOutside(phone.window, seen))
+				bad << QStringLiteral("%1 %2 settings: %3").arg(code, sizeText(size), text);
+			if (code == QLatin1String("ar")) latin << latinTexts(phone.window);
+			phone.closeSettings();
 		}
 	}
 	language::apply(*qApp, QStringLiteral("en"));
 	latin.removeDuplicates();
 	check(bad.isEmpty() && seen > 50, QStringLiteral("phone, texts: every Text inside its parent and not cut, at 412 x 915 "
-			"and 915 x 412, in English and Arabic, on each screen and in the drawer (%1 seen) %2")
+			"and 915 x 412, in English and Arabic, on each screen, in Connect and in Settings (%1 seen) %2")
 			.arg(seen).arg(bad.join(QStringLiteral(" | "))));
 	check(latin.isEmpty(), QStringLiteral("phone, Arabic: every text shown is translated (none left in English) %1")
 			.arg(latin.join(QStringLiteral(" | "))));
@@ -1152,7 +1201,6 @@ void checkTcpLink() {
 		session->setIntervalMs(100);
 	}
 	phone.openDrawer();
-	phone.tap(phone.item("linkTcp"));
 	phone.type("hostField", QStringLiteral("127.0.0.1"));
 	phone.type("portField", QString::number(FAKE_DEVICE_PORT));
 	phone.tap(phone.item("connectButton"));
@@ -1166,7 +1214,7 @@ void checkTcpLink() {
 					&& green && phone.text("connectButton") == QLatin1String("Disconnect")
 					&& session->log()->contains(QStringLiteral("connected: ") + wanted)
 					&& QSettings().value(QStringLiteral("phone/host")).toString() == QLatin1String("127.0.0.1"),
-			QStringLiteral("phone, connect: TCP chosen in the drawer, the host and port typed, Connect: connected to the fake "
+			QStringLiteral("phone, connect: in the drawer the host and port typed, Connect: connected to the fake "
 					"device, the drawer says \"%1\", the pill \"%2\" with a green dot, the button Disconnect, the Log "
 					"\"connected: ...\", the host saved").arg(link, pill));
 
@@ -1178,6 +1226,8 @@ void checkTcpLink() {
 			QStringLiteral("phone, DEVICE_ID: the drawer shows \"%1\" (the example map's 0x1001, no warning), the Log the "
 					"same").arg(device));
 
+	phone.closeDrawer();
+	phone.openSettings();
 	/* polling: 50 ms gives about 20 polls a second, 200 ms about 5, off none */
 	auto rateAfter = [&](int ms) {
 		QTest::qWait(ms);
@@ -1202,12 +1252,12 @@ void checkTcpLink() {
 					&& QSettings().value(QStringLiteral("phone/interval")).toInt() == 200 && !offText.contains(QLatin1String("polls"))
 					&& writes && writesOff,
 			QStringLiteral("phone, polling and writes: an interval of 50 ms polls %1 times a second, 200 ms %2, Polling off "
-					"none (%3; the drawer's line \"%4\"), both saved; Allow writes turns the registers' writes on and off")
+					"none (%3; Settings' line \"%4\"), both saved; Allow writes turns the registers' writes on and off")
 					.arg(fast, 0, 'f', 1).arg(slow, 0, 'f', 1).arg(off).arg(offText));
 
 	/* a recording: the header's Record, a while at 50 ms, Stop; the file in the app's folder, every row whole */
 	if (session) session->setIntervalMs(50);
-	phone.closeDrawer();
+	phone.closeSettings();
 	phone.tap(phone.item("recordButton"));
 	const bool recording = session && QTest::qWaitFor([&] { return session->recording(); }, 3000);
 	const QQuickItem *recordItem = phone.item("recordButton");
@@ -1233,7 +1283,7 @@ void checkTcpLink() {
 					&& saved == QStringLiteral("Saved %1 · rows: %2").arg(QFileInfo(file).fileName()).arg(rows)
 					&& session->log()->contains(QStringLiteral("CSV recording stopped: %1 rows").arg(rows)),
 			QStringLiteral("phone, recording: Record writes a CSV into the app's folder (%1), Stop closes it whole: %2 rows "
-					"of %3 columns each, the last ended by its newline; the drawer says \"%4\"")
+					"of %3 columns each, the last ended by its newline; Settings says \"%4\"")
 					.arg(QDir::toNativeSeparators(file)).arg(rows).arg(columns + 1).arg(saved));
 	QFile::remove(file);
 
@@ -1354,19 +1404,25 @@ void checkUsbPorts() {
 		const QString file = mapWithUsb(folder.path());
 		const bool loaded = session && !file.isEmpty() && session->loadMap(file);
 		phone.openDrawer();
-		phone.tap(phone.item("linkUsb"));
-		QObject *box = phone.object("portBox");
 		const QString first = session ? session->ports()->data(session->ports()->index(0), PortList::LabelRole).toString() : QString();
 		const QString second = session ? session->ports()->data(session->ports()->index(1), PortList::LabelRole).toString() : QString();
-		const bool listed = box && phone.item("portBox")->isVisible() && box->property("count").toInt() == 2
-				&& phone.item("noPorts") && !phone.item("noPorts")->isVisible() && phone.item("usbPanel")->isVisible()
-				&& !phone.item("tcpPanel")->isVisible();
+		const QList<QQuickItem *> rows = visibleNamed(phone.item("usbPanel"), QStringLiteral("portRow"));
+		QStringList texts;
+		for (QQuickItem *row : rows)
+			for (const char *part : { "deviceName", "deviceDetail" })
+				texts << within(row, QLatin1String(part))->property("text").toString();
+		const bool listed = texts == QStringList({ QStringLiteral("Example device"), QStringLiteral("USB 0483:5740, found by its map"),
+											   QStringLiteral("USB Serial"), QStringLiteral("USB 1a86:7523") })
+				&& phone.item("noPorts") && !phone.item("noPorts")->isVisible() && phone.item("baudBox")->isVisible();
 		bridge.list.removeLast();
 		const bool gone = session && QTest::qWaitFor([&] { return session->ports()->count() == 1; }, 4000);
-		check(loaded && listed && first == USB_DEVICE + QStringLiteral(" · Example device · 0483:5740")
+		const bool rowGone = QTest::qWaitFor([&] {
+			return visibleNamed(phone.item("usbPanel"), QStringLiteral("portRow")).size() == 1;
+		}, 2000);
+		check(loaded && listed && rowGone && first == USB_DEVICE + QStringLiteral(" · Example device · 0483:5740")
 						&& second == QStringLiteral("/dev/bus/usb/001/003 · USB Serial · 1a86:7523") && gone,
-				QStringLiteral("phone, USB ports: USB chosen in the drawer lists the bridge's devices, the map's own named by "
-						"the map (\"%1\", \"%2\"); one unplugged leaves the list while the drawer is open").arg(first, second));
+				QStringLiteral("phone, USB ports: Connect lists the bridge's devices under Plugged in now, the map's own named "
+						"by it (%1), their baud rate under them (labels \"%2\", \"%3\"); one unplugged leaves the list while the drawer is open").arg(texts.join(QStringLiteral(" / ")), first, second));
 		if (session) session->loadMap(phone::mapsFolder() + QStringLiteral("/example_device.json"));
 	}
 	PhoneSession::setUsbBridgeForTests(nullptr);
@@ -1381,16 +1437,15 @@ void checkUsbPermission() {
 		Phone phone(PORTRAIT);
 		PhoneSession *session = phone.session();
 		phone.openDrawer();
-		phone.tap(phone.item("linkUsb"));
 		if (session) session->setAutoReconnect(true);
-		phone.tap(phone.item("connectButton"));
+		phone.tap(phone.item("portRow"));
 		const bool asked = QTest::qWaitFor([&] { return bridge.opens == 1 && bridge.sink; }, 3000);
 		bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbAsking(); });
 		const bool waiting = waitForState(session, PhoneSession::Waiting, 3000);
 		const QString pill = phone.text("linkPillText"), hint = phone.text("linkDetail");
 		check(asked && waiting && pill == QStringLiteral("Waiting for permission…") && phone.text("linkText") == pill
 						&& hint.contains(USB_DEVICE) && phone.text("connectButton") == QLatin1String("Cancel"),
-				QStringLiteral("phone, USB permission: Connect opens the device through the bridge; Android's dialog up, the "
+				QStringLiteral("phone, USB permission: a tap on its row opens the device through the bridge; Android's dialog up, the "
 						"pill says \"%1\", the drawer names the device (\"%2\"), Cancel offered (asked %3, button %4)").arg(pill, hint)
 						.arg(asked).arg(phone.text("connectButton")));
 		bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbRefused(); });
@@ -1835,11 +1890,11 @@ void checkWritesOff() {
 	const QString writesOff = phone.text("sheetBlocked");
 	const bool writesOffShown = phone.item("sheetBlocked")->isVisible() && !phone.item("sheetApply")->isVisible();
 	phone.tap(phone.item("sheetConnect"));
-	(void) QTest::qWaitFor([&] { return phone.drawerOpen(); }, 3000);
-	const bool drawer = phone.drawerOpen() && !sheetOpen(phone);
+	(void) QTest::qWaitFor([&] { return phone.settingsOpen(); }, 3000);
+	const bool drawer = phone.settingsOpen() && !sheetOpen(phone);
 	const bool themeKept = QSettings().value(QStringLiteral("ui/dark"), true).toBool(); /* the tap reached nothing in it */
 	if (session) session->disconnectLink();
-	/* across, where the drawer scrolls: it opens at Allow writes, the switch whole in its view and its row lit */
+	/* across too: Settings opens at Allow writes, the switch whole in its view and its row lit */
 	QStringList atWrites;
 	{
 		Phone across(LANDSCAPE);
@@ -1847,23 +1902,23 @@ void checkWritesOff() {
 		if (link) link->setWritesEnabled(false);
 		openSheet(across, QStringLiteral("SETPOINT"));
 		across.tap(across.item("sheetConnect"));
-		(void) QTest::qWaitFor([&] { return across.drawerOpen(); }, 3000);
+		(void) QTest::qWaitFor([&] { return across.settingsOpen(); }, 3000);
 		QTest::qWait(400);
-		const QQuickItem *flick = across.item("drawerFlick"), *toggle = across.item("writesSwitch");
+		const QQuickItem *flick = across.item("settingsFlick"), *toggle = across.item("writesSwitch");
 		const QQuickItem *glow = across.item("writesGlow");
 		const QRectF view = sceneRect(flick), at = sceneRect(toggle);
 		const double contentY = flick ? flick->property("contentY").toDouble() : 0;
-		if (!flick || !toggle || contentY < 1 || at.top() < view.top() - 0.5 || at.bottom() > view.bottom() + 0.5)
+		if (!flick || !toggle || at.top() < view.top() - 0.5 || at.bottom() > view.bottom() + 0.5)
 			atWrites << QStringLiteral("the switch at %1..%2 in the view %3..%4 (scrolled %5)").arg(at.top()).arg(at.bottom())
 							.arg(view.top()).arg(view.bottom()).arg(contentY);
 		if (!glow || glow->opacity() < 0.5) atWrites << QStringLiteral("its row not lit (%1)").arg(glow ? glow->opacity() : -1);
 		if (link) link->disconnectLink();
 	}
 	check(themeKept && offlineShown && offline == QLatin1String("Not connected: connect in the Connect drawer first.") && writesOffShown
-					&& writesOff == QLatin1String("Writes are off: turn on Allow writes in the Connect drawer.") && drawer
+					&& writesOff == QLatin1String("Writes are off: turn on Allow writes in Settings.") && drawer
 					&& atWrites.isEmpty(),
 			QStringLiteral("phone, register sheet: with no link it says \"%1\", connected with Allow writes off \"%2\", no field and "
-					"no Apply; its button opens the Connect drawer, across at Allow writes with its row lit %3")
+					"no Apply; its button opens Settings at Allow writes, its row lit across too %3")
 					.arg(offline, writesOff, atWrites.join(QStringLiteral(", "))));
 }
 
@@ -2250,7 +2305,6 @@ void checkKeyboard() {
 		if (session) session->disconnectLink();
 
 		/* the drawer's token field, the lowest of its fields */
-		if (session) session->setTcp(true);
 		phone.openDrawer();
 		focusField(phone, "tokenField");
 		fakeKeyboard(phone, keyboard);
@@ -2263,7 +2317,7 @@ void checkKeyboard() {
 						.arg(sizeText(size)).arg(top).arg(field).arg(apply).arg(token).arg(shortHeight).arg(fieldShort).arg(applyShort);
 		ok = ok && sheetOk && resizedOk && drawerOk;
 	}
-	check(ok, QStringLiteral("phone, keyboard: the write sheet's field and Apply and the drawer's token field above the soft "
+	check(ok, QStringLiteral("phone, keyboard: the write sheet's field and Apply and Connect's token field above the soft "
 			"keyboard, and the sheet inside a window made smaller for it (%1)").arg(seen.join(QStringLiteral("; "))));
 }
 
@@ -2464,6 +2518,9 @@ void checkArabicStart() {
 		phone.openDrawer();
 		bad << notAtStart(phone.window, QStringLiteral("drawer"));
 		phone.closeDrawer();
+		phone.openSettings();
+		bad << notAtStart(phone.window, QStringLiteral("settings"));
+		phone.closeSettings();
 		phone.tap(phone.item("tabLog"));
 		bad << notAtStart(phone.window, QStringLiteral("log"));
 		if (session) session->disconnectLink();
@@ -2471,7 +2528,7 @@ void checkArabicStart() {
 	language::apply(*qApp, QStringLiteral("en"));
 	bad.removeDuplicates();
 	check(bad.isEmpty(), QStringLiteral("phone, Arabic: every text with room to spare at the start edge (the right), the "
-			"map's Latin names too, on the Registers screen, in the sheet, the drawer and the Log; the values and units left "
+			"map's Latin names too, on the Registers screen, in the sheet, Connect, Settings and the Log; the values and units left "
 			"to right %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
@@ -2522,40 +2579,218 @@ void mutedContrast(const Phone &phone, const QString &where, double &lowest, QSt
 	});
 }
 
-/* the drawer's USB / TCP choice: the chosen half's text white on the accent's fill, at least 4.5:1, in the picture, dark
- * and light (B.2b's light theme drew it black on blue); the other half's in the text colour */
-void checkSegmentContrast() {
+/* Connect's texts on their fills, in the picture: the lit row of a device plugged in now (its name, its IDs muted, on the
+ * accent's soft tone) and the Connect button's white on the accent's fill, each at least 4.5:1, dark and light */
+void checkConnectContrast() {
+	FakeUsbBridge bridge;
+	bridge.list = { { USB_DEVICE, 0x0483, 0x5740, QStringLiteral("STM32 Virtual ComPort") } };
+	PhoneSession::setUsbBridgeForTests(&bridge);
 	QStringList seen;
 	bool ok = true;
 	for (bool dark : { true, false }) {
 		QSettings().setValue(QStringLiteral("ui/dark"), dark);
 		const ThemeColors colors = Theme::colorsFor(dark);
 		Phone phone(PORTRAIT);
-		if (PhoneSession *session = phone.session()) session->setTcp(true);
 		phone.openDrawer();
-		QQuickItem *chosen = phone.item("linkTcp"), *other = phone.item("linkUsb");
-		const QQuickItem *label = chosen ? chosen->property("contentItem").value<QQuickItem *>() : nullptr;
-		const QQuickItem *otherLabel = other ? other->property("contentItem").value<QQuickItem *>() : nullptr;
-		const QColor text = label ? label->property("color").value<QColor>() : QColor();
 		const QImage image = phone.grab();
-		/* the fill: beside the text, inside the button's insets; the text's own pixels: near its colour */
-		const QColor fill = Phone::pixel(image, at(chosen, 12, chosen ? chosen->height() / 2 : 0));
-		int inked = 0;
-		if (label)
-			for (double y = 0.5; y < label->height(); y += 1)
-				for (double x = 0.5; x < label->width(); x += 1)
-					inked += distance(Phone::pixel(image, at(label, x, y)), text) < 60;
-		const double ratio = contrast(text, fill);
-		const bool otherText = otherLabel && near(otherLabel->property("color").value<QColor>(), colors.text, 2);
-		const bool fine = near(fill, colors.accentFill, 6) && near(text, Qt::white, 2) && ratio >= 4.5 && inked >= 10
-				&& otherText;
-		seen << QStringLiteral("%1: %2 on %3, %4:1, %5 px").arg(dark ? "dark" : "light", text.name(), fill.name())
-						.arg(ratio, 0, 'f', 2).arg(inked);
+		QQuickItem *row = phone.item("portRow"), *button = phone.item("connectButton");
+		const QColor lit = Phone::pixel(image, at(row, 8, row ? row->height() / 2 : 0));
+		const QColor fill = Phone::pixel(image, at(button, 16, button ? button->height() / 2 : 0));
+		const auto on = [&](const char *part) {
+			const QQuickItem *text = within(row, QLatin1String(part));
+			return text ? contrast(text->property("color").value<QColor>(), lit) : 0;
+		};
+		const double name = on("deviceName"), detail = on("deviceDetail"), white = contrast(Qt::white, fill);
+		const bool fine = near(lit, PhoneTheme().accentSoft(), 4) && near(fill, colors.accentFill, 6) && name >= 4.5
+				&& detail >= 4.5 && white >= 4.5;
+		seen << QStringLiteral("%1: %2 and %3 on %4, white %5 on %6").arg(dark ? "dark" : "light").arg(name, 0, 'f', 2)
+						.arg(detail, 0, 'f', 2).arg(lit.name()).arg(white, 0, 'f', 2).arg(fill.name());
 		ok = ok && fine;
 	}
 	QSettings().remove(QStringLiteral("ui/dark"));
-	check(ok, QStringLiteral("phone, USB / TCP: the chosen half's text white on the accent's fill in the picture, at least "
-			"4.5:1, dark and light; the other half's in the text colour (%1)").arg(seen.join(QStringLiteral("; "))));
+	PhoneSession::setUsbBridgeForTests(nullptr);
+	check(ok, QStringLiteral("phone, Connect's colours: a device plugged in now on the accent's soft tone, Connect white on "
+			"the accent's fill, every text at least 4.5:1 in the picture, dark and light (%1)").arg(seen.join(QStringLiteral("; "))));
+}
+
+/* the texts of the Recent rows shown, "name / detail" */
+QStringList recentRows(const Phone &phone) {
+	QStringList rows;
+	for (QQuickItem *row : visibleNamed(phone.item("recentPanel"), QStringLiteral("recentRow")))
+		rows << within(row, QStringLiteral("deviceName"))->property("text").toString() + QStringLiteral(" / ")
+						+ within(row, QStringLiteral("deviceDetail"))->property("text").toString();
+	return rows;
+}
+
+/* Recent: a device that answered is there, newest first, five at most, saved; a tap connects with the map it answered
+ * under; the cross forgets it; one refused, or where nothing answers, never comes in */
+void checkRecents() {
+	QStringList bad, first, again;
+	QTemporaryDir folder;
+	const QString usbMap = mapWithUsb(folder.path());
+	QSettings().remove(QStringLiteral("phone/recents"));
+	const QString fake = QStringLiteral("Example device / 127.0.0.1, port %1").arg(FAKE_DEVICE_PORT);
+	OnThread<DroppingProxy> proxy; /* the fake device at another port */
+	const QString other = QStringLiteral("Example device / 127.0.0.1, port %1").arg(proxy.stand->port);
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		phone.openDrawer();
+		if (!recentRows(phone).isEmpty() || phone.item("recentPanel")->isVisible()) bad << QStringLiteral("shown while empty");
+		/* nothing listens there: not a device */
+		if (session) {
+			session->setAutoReconnect(false);
+			session->connectTcp(QStringLiteral("127.0.0.1"), NOBODY_PORT, QString());
+			(void) waitForState(session, PhoneSession::Closed, 8000);
+			session->setAutoReconnect(true);
+		}
+		if (session && !session->recents().isEmpty()) bad << QStringLiteral("a refused address kept");
+		if (session) {
+			session->loadMap(usbMap);
+			session->connectTcp(QStringLiteral("127.0.0.1"), proxy.stand->port, QString());
+			(void) QTest::qWaitFor([&] { return session->deviceId() >= 0; }, 5000);
+			session->disconnectLink();
+			session->loadMap(phone::mapsFolder() + QStringLiteral("/example_device.json"));
+			session->connectTcp(QStringLiteral("127.0.0.1"), FAKE_DEVICE_PORT, QString());
+			(void) QTest::qWaitFor([&] { return session->deviceId() >= 0; }, 5000);
+			if (phone.item("recentPanel")->isVisible()) bad << QStringLiteral("shown over a link");
+			session->disconnectLink();
+		}
+		phone.settle();
+		first = recentRows(phone);
+		if (first != QStringList({ fake, other })) bad << QStringLiteral("not newest first");
+	}
+	{
+		/* another start: still there; a tap on the second connects to it, under its own map */
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		phone.openDrawer();
+		if (recentRows(phone) != first) bad << QStringLiteral("not kept");
+		QList<QQuickItem *> rows = visibleNamed(phone.item("recentPanel"), QStringLiteral("recentRow"));
+		phone.tap(rows.value(1));
+		const bool up = session && QTest::qWaitFor([&] { return session->deviceId() >= 0; }, 5000);
+		if (!up || session->port() != proxy.stand->port || session->mapFile() != usbMap)
+			bad << QStringLiteral("a tap: up %1, port %2, map %3").arg(up).arg(session ? session->port() : -1)
+						   .arg(session ? session->mapFile() : QString());
+		if (session) session->disconnectLink();
+		phone.settle();
+		again = recentRows(phone);
+		if (again != QStringList({ other, fake })) bad << QStringLiteral("not moved to the head");
+		/* the cross: the row goes, nothing connects */
+		rows = visibleNamed(phone.item("recentPanel"), QStringLiteral("recentRow"));
+		phone.tap(within(rows.value(0), QStringLiteral("deviceForget")));
+		if (recentRows(phone) != QStringList({ fake }) || !session || session->wantConnected())
+			bad << QStringLiteral("forgotten: %1").arg(recentRows(phone).join(QStringLiteral(", ")));
+		if (session) session->loadMap(phone::mapsFolder() + QStringLiteral("/example_device.json"));
+	}
+	/* seven saved by hand (an older or a broken file): five read */
+	QJsonArray many;
+	for (int i = 0; i < 7; ++i)
+		many << QJsonObject{ { QStringLiteral("name"), QStringLiteral("Device %1").arg(i) }, { QStringLiteral("host"), QStringLiteral("10.0.0.1") },
+			{ QStringLiteral("port"), 1210 + i } };
+	QSettings().setValue(QStringLiteral("phone/recents"), QString::fromUtf8(QJsonDocument(many).toJson(QJsonDocument::Compact)));
+	{
+		Phone phone(PORTRAIT);
+		phone.openDrawer();
+		if (recentRows(phone).size() != PhoneSession::RECENTS) bad << QStringLiteral("%1 rows").arg(recentRows(phone).size());
+	}
+	QSettings().remove(QStringLiteral("phone/recents"));
+	check(bad.isEmpty(), QStringLiteral("phone, Recent: the devices that answered, newest first (%1), five at most, kept for the "
+			"next start; a tap connects under the map it answered with, the cross forgets it, an address where nothing "
+			"answered is not there %2").arg(first.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
+}
+
+/* A recent device that wants a token: the token is in no setting; a tap fills the address in, asks for the token by
+ * the device's name with the cursor in the field, and connects only once it is typed */
+void checkRecentToken() {
+	const QString map = phone::mapsFolder() + QStringLiteral("/example_device.json");
+	const QString token = QStringLiteral("look-for-me");
+	QSettings().remove(QStringLiteral("phone/recents"));
+	QProcess fake;
+	fake.start(QCoreApplication::applicationDirPath() + QStringLiteral("/evre_fake_fast"),
+			{ QString::number(FAKE_FAST_PORT), map, token, QStringLiteral("--login-required") });
+	const bool started = fake.waitForStarted(3000);
+	(void) QTest::qWaitFor([&] {
+		QTcpSocket probe;
+		probe.connectToHost(QStringLiteral("127.0.0.1"), FAKE_FAST_PORT);
+		return probe.waitForConnected(200);
+	}, 5000);
+	bool noted = false, secret = true, asked = false, waits = false, up = false;
+	QString said;
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		if (session) {
+			session->connectTcp(QStringLiteral("127.0.0.1"), FAKE_FAST_PORT, token);
+			noted = QTest::qWaitFor([&] { return session->recents().size() == 1; }, 5000)
+					&& session->recents().constFirst().toMap().value(QStringLiteral("token")).toBool();
+			session->disconnectLink();
+		}
+		const QSettings settings;
+		for (const QString &key : settings.allKeys())
+			if (settings.value(key).toString().contains(token)) secret = false;
+		phone.openDrawer();
+		phone.type("hostField", QStringLiteral("elsewhere"));
+		phone.type("tokenField", QStringLiteral("old"));
+		phone.tap(phone.item("recentRow"));
+		phone.settle(300);
+		said = phone.text("tokenAsked");
+		const QQuickItem *field = phone.item("tokenField");
+		asked = phone.item("tokenAsked") && phone.item("tokenAsked")->isVisible() && field && field->hasActiveFocus()
+				&& phone.text("tokenField").isEmpty() && phone.text("hostField") == QLatin1String("127.0.0.1")
+				&& phone.text("portField") == QString::number(FAKE_FAST_PORT);
+		waits = session && !session->wantConnected();
+		phone.type("tokenField", token);
+		phone.tap(phone.item("connectButton"));
+		up = session && QTest::qWaitFor([&] { return session->deviceId() >= 0; }, 5000);
+		if (session) {
+			session->disconnectLink();
+		}
+	}
+	fake.kill();
+	fake.waitForFinished(3000);
+	QSettings().remove(QStringLiteral("phone/recents"));
+	check(started && noted && secret && asked && waits && up,
+			QStringLiteral("phone, Recent with a token: kept as wanting one (%1), the token in no setting (%2); a tap fills "
+					"the address in and asks (\"%3\", the cursor in the field %4), nothing connects before it is typed (%5), "
+					"then it does (%6)").arg(noted).arg(secret).arg(said).arg(asked).arg(waits).arg(up));
+}
+
+/* a USB device in Recent, known by its IDs: named and connected under the bus name it has now, off while it is not
+ * plugged in */
+void checkRecentUsb() {
+	FakeUsbBridge bridge;
+	bridge.list = { { QStringLiteral("/dev/bus/usb/001/009"), 0x0483, 0x5740, QString() } };
+	PhoneSession::setUsbBridgeForTests(&bridge);
+	QSettings().setValue(QStringLiteral("phone/recents"),
+			QStringLiteral("[{\"usb\":true,\"name\":\"Example device\",\"vid\":1155,\"pid\":22336,\"baud\":57600}]"));
+	QStringList plugged, gone;
+	bool connects = false, off = false, forgets = false;
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		phone.openDrawer();
+		plugged = recentRows(phone);
+		phone.tap(phone.item("recentRow"));
+		(void) QTest::qWaitFor([&] { return bridge.opens == 1; }, 3000);
+		connects = bridge.lastOpened() == QLatin1String("/dev/bus/usb/001/009") && session && session->baud() == 57600;
+		if (session) session->disconnectLink();
+		bridge.list.clear();
+		(void) QTest::qWaitFor([&] { return session && session->ports()->count() == 0; }, 4000);
+		phone.settle();
+		gone = recentRows(phone);
+		const QQuickItem *button = within(phone.item("recentRow"), QStringLiteral("deviceButton"));
+		off = button && !button->isEnabled() && session && !session->connectRecent(0);
+		phone.tap(phone.item("deviceForget"));
+		forgets = session && session->recents().isEmpty() && !phone.item("recentPanel")->isVisible();
+	}
+	PhoneSession::setUsbBridgeForTests(nullptr);
+	QSettings().remove(QStringLiteral("phone/recents"));
+	check(plugged == QStringList({ QStringLiteral("Example device / USB 0483:5740") }) && connects
+					&& gone == QStringList({ QStringLiteral("Example device / USB 0483:5740, not plugged in") }) && off && forgets,
+			QStringLiteral("phone, Recent over USB: known by its IDs, a tap opens it under its name now at its baud rate (%1, %2); "
+					"unplugged the row says so and is off (%3, %4), its cross still forgets it (%5)")
+					.arg(plugged.join(QStringLiteral(", "))).arg(connects).arg(gone.join(QStringLiteral(", "))).arg(off).arg(forgets));
 }
 
 /* this run's settings and recordings are its own (phone::useOwnFolder): an ini file in a folder of the run, not the
@@ -2804,9 +3039,9 @@ bool helpOpen(const Phone &phone) {
 
 /* the drawer's Help button: the Help screen over the window, its list */
 void openHelp(const Phone &phone) {
-	phone.openDrawer();
+	phone.openSettings();
 	phone.tap(phone.item("helpButton"));
-	(void) QTest::qWaitFor([&] { return helpOpen(phone) && phone.drawerClosed(); }, 3000);
+	(void) QTest::qWaitFor([&] { return helpOpen(phone) && phone.drawerClosed("settingsDrawer"); }, 3000);
 	phone.settle();
 }
 
@@ -2926,6 +3161,9 @@ void checkBackOrder() {
 	const bool drawerWasOpen = phone.drawerOpen();
 	const bool drawerBack = pressBack(phone);
 	const bool drawerClosed = QTest::qWaitFor([&] { return phone.drawerClosed(); }, 3000);
+	phone.openSettings();
+	const bool settingsBack = phone.settingsOpen() && pressBack(phone)
+			&& QTest::qWaitFor([&] { return phone.drawerClosed("settingsDrawer"); }, 3000);
 	openSheet(phone, QStringLiteral("FAN_SPEED"));
 	const bool sheetWasOpen = sheetOpen(phone);
 	const bool sheetBack = pressBack(phone);
@@ -2933,13 +3171,13 @@ void checkBackOrder() {
 			= QTest::qWaitFor([&] { return !phone.object("registerSheet")->property("visible").toBool(); }, 3000);
 	search(phone, QString());
 	const bool leftToAndroid = !pressBack(phone);
-	check(toList && helpClosed && drawerWasOpen && drawerBack && drawerClosed && sheetWasOpen && sheetBack && sheetClosed
+	check(toList && helpClosed && drawerWasOpen && drawerBack && drawerClosed && settingsBack && sheetWasOpen && sheetBack && sheetClosed
 					&& leftToAndroid,
-			QStringLiteral("phone, back: a Help page to the list (%1), the Help closed (%2), the drawer closed (open %3, "
-					"taken %4, closed %5), the write sheet closed (open %6, taken %7, closed %8); with nothing open the "
+			QStringLiteral("phone, back: a Help page to the list (%1), the Help closed (%2), Connect closed (open %3, "
+					"taken %4, closed %5), Settings closed (%10), the write sheet closed (open %6, taken %7, closed %8); with nothing open the "
 					"back is left to Android, which leaves the app (%9)")
 					.arg(toList).arg(helpClosed).arg(drawerWasOpen).arg(drawerBack).arg(drawerClosed).arg(sheetWasOpen)
-					.arg(sheetBack).arg(sheetClosed).arg(leftToAndroid));
+					.arg(sheetBack).arg(sheetClosed).arg(leftToAndroid).arg(settingsBack));
 }
 
 /* the owner's phone (Android 16): connected, nothing open, one back finished the activity and the process with it, the
@@ -3048,7 +3286,7 @@ void checkBackWhileOpening() {
 	Phone phone(PORTRAIT);
 	QStringList seen;
 	bool ok = true;
-	for (const char *name : { "connectDrawer", "helpScreen" }) {
+	for (const char *name : { "connectDrawer", "settingsDrawer", "helpScreen" }) {
 		QObject *popup = phone.object(name);
 		if (!popup) {
 			ok = false;
@@ -3191,6 +3429,11 @@ void checkMutedContrast() {
 			QQuickItem *drawerFlick = phone.item("drawerFlick");
 			mutedContrast(phone, QStringLiteral("drawer"), lowest, bad, seen, drawerFlick ? drawerFlick->parentItem() : nullptr);
 			phone.closeDrawer();
+			phone.openSettings();
+			QQuickItem *settingsFlick = phone.item("settingsFlick");
+			mutedContrast(phone, QStringLiteral("settings"), lowest, bad, seen,
+					settingsFlick ? settingsFlick->parentItem() : nullptr);
+			phone.closeSettings();
 			phone.tap(phone.item("tabLog"));
 			mutedContrast(phone, QStringLiteral("log"), lowest, bad, seen);
 			if (session) session->disconnectLink();
@@ -5768,16 +6011,11 @@ void savePictures(const QString &prefix) {
 				/* connected to the fake device: the drawer, then the Log */
 				Phone phone(PORTRAIT);
 				if (PhoneSession *session = phone.session()) {
-					session->setTcp(true);
 					session->connectTcp(QStringLiteral("127.0.0.1"), FAKE_DEVICE_PORT, QString());
 					(void) QTest::qWaitFor([&] { return session->deviceId() >= 0; }, 3000);
 				}
 				phone.openDrawer();
 				save(phone, name + QStringLiteral("connected.png"));
-				focusField(phone, "tokenField");
-				fakeKeyboard(phone, 330);
-				save(phone, name + QStringLiteral("drawerkb.png"), 330);
-				fakeKeyboard(phone, 0);
 				phone.closeDrawer();
 				phone.tap(phone.item("tabLog"));
 				save(phone, name + QStringLiteral("log.png"));
@@ -5996,7 +6234,7 @@ QStringList sheetMeasure(const Phone &phone, const QString &name) {
 void checkIntervalTyped() {
 	Phone phone(PORTRAIT);
 	PhoneSession *session = connectFake(phone);
-	phone.openDrawer();
+	phone.openSettings();
 	QQuickItem *box = phone.item("intervalBox");
 	QQuickItem *field = box ? box->property("contentItem").value<QQuickItem *>() : nullptr;
 	const int before = session ? session->intervalMs() : -1;
@@ -6624,19 +6862,24 @@ void checkShapes() {
 		walk(QStringLiteral("Log"));
 		phone.tap(phone.item("tabRegisters"));
 		phone.openDrawer();
-		walk(QStringLiteral("drawer"));
+		walk(QStringLiteral("Connect"));
+		phone.closeDrawer();
+		phone.openSettings();
 		phone.reveal(phone.item("keepScreenSwitch"));
 		phone.settle(300);
-		walk(QStringLiteral("drawer's foot"));
+		walk(QStringLiteral("Settings"));
 		phone.tap(phone.item("languageBox"));
 		phone.settle(500);
 		walk(QStringLiteral("the language list"));
 		closeComboPopup(phone.object("languageBox"));
 		phone.settle(300);
-		phone.closeDrawer();
+		phone.closeSettings();
 		if (session) session->disconnectLink();
 		phone.settle(500);
 		walk(QStringLiteral("registers, not connected"));
+		phone.openDrawer();
+		walk(QStringLiteral("Connect, not connected"));
+		phone.closeDrawer();
 		openHelp(phone);
 		walk(QStringLiteral("Help"));
 		pressBack(phone);
@@ -6681,7 +6924,7 @@ int changedOutside(const QImage &before, const QImage &after, const QRectF &keep
 
 /* A press without a circle (the owner, on the real phone: a long press on the Registers list drew a grey circle three
  * rows high over the rows around, a section's header and the gaps: the row's Ripple, unclipped). A finger held 1 s on
- * each kind of item: a register's row, a group's header, a Button, a ToolButton, a tab, a filter chip, a Switch, the USB / TCP choice, a
+ * each kind of item: a register's row, a group's header, a Button, a ToolButton, a tab, a filter chip, a Switch, a
  * ComboBox, a menu's item, a sheet's Plot. While it is down no Ripple runs its wave (none pressed, no Switch's halo)
  * and nothing is drawn outside the pressed item's rectangle; the row's tint is at its far corner at once (60 ms: a
  * circle from the finger would be small yet), and gone 600 ms after the finger lifts */
@@ -6754,15 +6997,13 @@ void checkPressShape() {
 		hold(phone, phone.item("logLevel0"), QStringLiteral("a filter chip (Info)"), true);
 		phone.tap(phone.item("logLevel0"));
 		phone.tap(phone.item("tabRegisters"));
-		phone.openDrawer();
+		phone.openSettings();
 		hold(phone, phone.item("reconnectSwitch"), QStringLiteral("a Switch (Reconnect)"), true);
 		phone.tap(phone.item("reconnectSwitch"));
-		hold(phone, phone.item("linkTcp"), QStringLiteral("the USB / TCP choice (TCP)"), true);
-		phone.tap(phone.item("linkUsb"));
 		hold(phone, phone.item("languageBox"), QStringLiteral("a ComboBox (Language)"), true);
 		closeComboPopup(phone.object("languageBox"));
 		phone.settle(300);
-		phone.closeDrawer();
+		phone.closeSettings();
 		openSheet(phone, QStringLiteral("SUPPLY_I"));
 		hold(phone, phone.item("sheetPlot"), QStringLiteral("a sheet's Plot"), true);
 		closeSheet(phone);
@@ -6782,7 +7023,7 @@ void checkPressShape() {
 					.arg(ripples).arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
 }
 
-/* The drawer's switch rows never cut their name: across (760 x 384) and upright, English and Arabic, "Keep the screen
+/* Settings' switch rows never cut their name: across (760 x 384) and upright, English and Arabic, "Keep the screen
  * on while connected" wraps to a second line rather than end in "...", inside its row, the switch at the end in the
  * middle of the two lines */
 void checkSwitchRowsWrap() {
@@ -6791,10 +7032,10 @@ void checkSwitchRowsWrap() {
 		language::apply(*qApp, code);
 		for (QSize size : { QSize(760, 384), QSize(384, 832) }) {
 			Phone phone(size);
-			phone.openDrawer();
+			phone.openSettings();
 			phone.reveal(phone.item("keepScreenSwitch"));
 			phone.settle(300);
-			for (QQuickItem *name : visibleNamed(phone.item("drawerFlick"), QStringLiteral("switchRowName"))) {
+			for (QQuickItem *name : visibleNamed(phone.item("settingsFlick"), QStringLiteral("switchRowName"))) {
 				const QQuickItem *toggle = nullptr;
 				for (QQuickItem *sibling : name->parentItem()->childItems())
 					if (sibling->inherits("QQuickSwitch")) toggle = sibling;
@@ -6817,7 +7058,7 @@ void checkSwitchRowsWrap() {
 	}
 	language::apply(*qApp, QStringLiteral("en"));
 	check(bad.isEmpty() && seen.size() >= 16,
-			QStringLiteral("phone, drawer: a switch's name wraps to two lines rather than end in \"...\" (Keep the screen on "
+			QStringLiteral("phone, Settings: a switch's name wraps to two lines rather than end in \"...\" (Keep the screen on "
 						   "while connected across), the switch in the middle of them, both languages (%1) %2")
 					.arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
 }
@@ -6829,7 +7070,7 @@ void checkRestartNow() {
 	int restarts = 0;
 	PhoneLanguage::setRestartForTests([&] { ++restarts; });
 	Phone phone(PORTRAIT);
-	phone.openDrawer();
+	phone.openSettings();
 	QObject *box = phone.object("languageBox");
 	QQuickItem *button = phone.item("restartButton");
 	const bool hiddenFirst = button && !button->isVisible();
@@ -6858,32 +7099,29 @@ void checkRestartNow() {
 						   "shown %3, gone %4)").arg(afterTap).arg(hiddenFirst).arg(shown).arg(gone));
 }
 
-/* The drawer opens at its top every time (Connect in sight), however far down it was left; a sheet that sends it to
- * Allow writes opens it there (openAtWrites) */
+/* Settings opens at its top every time, however far down it was left; Connect too, its first group in sight */
 void checkDrawerOpensAtTop() {
-	Phone phone(QSize(384, 832));
-	PhoneSession *session = connectFake(phone);
-	phone.openDrawer();
-	QQuickItem *flick = phone.item("drawerFlick");
-	const double most = flick ? flick->property("contentHeight").toDouble() - flick->height() : 0;
-	if (flick) flick->setProperty("contentY", most);
-	phone.settle(200);
-	phone.closeDrawer();
-	phone.openDrawer();
-	const double again = flick ? flick->property("contentY").toDouble() : -1;
-	const QQuickItem *connect = phone.item("connectButton");
-	const bool connectSeen = connect && flick && sceneRect(connect).bottom() <= sceneRect(flick).bottom() + 0.5;
-	phone.closeDrawer();
-	if (QObject *drawer = phone.object("connectDrawer")) QMetaObject::invokeMethod(drawer, "openAtWrites");
-	(void) QTest::qWaitFor([&] { return phone.drawerOpen(); }, 3000);
-	phone.settle(300);
-	const double writes = flick ? flick->property("contentY").toDouble() : -1;
-	phone.closeDrawer();
-	if (session) session->disconnectLink();
-	check(most > 50 && again == 0 && connectSeen && writes > 0,
-			QStringLiteral("phone, drawer: opens at its top each time (left %1 dp down, opened again at %2, Connect in "
-						   "sight %3); sent to Allow writes it opens there (%4 dp down)")
-					.arg(most).arg(again).arg(connectSeen).arg(writes));
+	QStringList seen, bad;
+	Phone phone(QSize(384, 600));
+	for (const bool connect : { true, false }) {
+		const char *name = connect ? "drawerFlick" : "settingsFlick";
+		const auto open = [&] { connect ? phone.openDrawer() : phone.openSettings(); };
+		const auto close = [&] { connect ? phone.closeDrawer() : phone.closeSettings(); };
+		open();
+		QQuickItem *flick = phone.item(name);
+		const double most = flick ? flick->property("contentHeight").toDouble() - flick->height() : 0;
+		if (flick) flick->setProperty("contentY", most);
+		phone.settle(200);
+		close();
+		open();
+		const double again = flick ? flick->property("contentY").toDouble() : -1;
+		close();
+		seen << QStringLiteral("%1 left %2 dp down, again at %3").arg(QLatin1String(name)).arg(most).arg(again);
+		if (most < 50 && !connect) bad << QStringLiteral("nothing to scroll");
+		if (again != 0) bad << QLatin1String(name);
+	}
+	check(bad.isEmpty(), QStringLiteral("phone, drawers: Connect and Settings open at their top each time (%1) %2")
+			.arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(", "))));
 }
 
 /* the text's rectangle of a MenuItem (its IconLabel's Text), in the window */
@@ -6906,6 +7144,9 @@ QRectF menuItemText(QQuickItem *menuItem) {
  * in English nearer its left */
 void checkPopupsMirrored() {
 	QStringList seen, bad;
+	FakeUsbBridge bridge; /* a device plugged in: the baud rate's list shows with it */
+	bridge.list = { { USB_DEVICE, 0x0483, 0x5740, QString() } };
+	PhoneSession::setUsbBridgeForTests(&bridge);
 	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
 		language::apply(*qApp, code);
 		const bool rtl = code == QLatin1String("ar");
@@ -6929,24 +7170,24 @@ void checkPopupsMirrored() {
 			if (popup) QMetaObject::invokeMethod(popup, "close");
 			phone.settle(300);
 		};
-		/* USB chosen: its baud rate's list shown */
-		PhoneSession *session = phone.session();
-		const bool tcp = session && session->property("tcp").toBool();
-		if (session) session->setProperty("tcp", false);
 		phone.openDrawer();
 		for (const char *name : { "baudBox", "mapBox", "languageBox" }) {
+			if (QLatin1String(name) == QLatin1String("languageBox")) {
+				phone.closeDrawer();
+				phone.openSettings();
+			}
 			QObject *box = phone.object(name);
 			phone.tap(phone.item(name));
 			inspect(QLatin1String(name), box ? box->property("popup").value<QObject *>() : nullptr);
 		}
-		phone.closeDrawer();
-		if (session) session->setProperty("tcp", tcp);
+		phone.closeSettings();
 		chartWithFedLines(phone, 2);
 		phone.tap(phone.item("windowButton"));
 		inspect(QStringLiteral("window menu"), phone.object("windowMenu"));
 		phone.tap(phone.item("chipMore"));
 		inspect(QStringLiteral("chip menu"), phone.object("chipMenu"));
 	}
+	PhoneSession::setUsbBridgeForTests(nullptr);
 	language::apply(*qApp, QStringLiteral("en"));
 	check(bad.isEmpty(), QStringLiteral("phone, popups: in Arabic the ComboBoxes' lists and the menus read from the right, in "
 										"English from the left (%1) %2").arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
@@ -7013,38 +7254,47 @@ void checkLinesSheetNamesAtStart() {
 										"(%1) %2").arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
 }
 
-/* Across (760 x 384) the drawer opens with Connect in sight, TCP and USB, English and Arabic: no title over the
- * sections there (Connect was under the drawer's foot, a scroll away); upright the title stays */
-void checkDrawerConnectAcross() {
+/* Connect opens with nothing to scroll for: across in the 356 dp a phone has there (two columns: the devices, the new
+ * address with its button), upright one column, with a device plugged in and two recent ones; every row, field and
+ * button whole in view, no text cut, in English and Arabic */
+void checkConnectInSight() {
 	QStringList seen, bad;
+	FakeUsbBridge bridge;
+	bridge.list = { { USB_DEVICE, 0x0483, 0x5740, QStringLiteral("STM32 Virtual ComPort") } };
+	PhoneSession::setUsbBridgeForTests(&bridge);
+	QSettings().setValue(QStringLiteral("phone/recents"),
+			QStringLiteral("[{\"name\":\"Example device\",\"host\":\"192.0.2.20\",\"port\":1210},"
+						   "{\"name\":\"Example device\",\"host\":\"192.0.2.31\",\"port\":1210,\"token\":true}]"));
 	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
 		language::apply(*qApp, code);
-		Phone phone(QSize(760, 384));
-		PhoneSession *session = phone.session();
-		const bool tcp = session && session->property("tcp").toBool();
-		for (bool kind : { true, false }) {
-			if (session) session->setProperty("tcp", kind);
+		for (QSize size : { QSize(760, 356), QSize(384, 832), PORTRAIT }) {
+			const bool across = size.width() > size.height();
+			const QString where = QStringLiteral("%1 %2").arg(code, sizeText(size));
+			Phone phone(size);
 			phone.openDrawer();
-			const QQuickItem *flick = phone.item("drawerFlick"), *connect = phone.item("connectButton");
-			const QRectF f = sceneRect(flick), c = sceneRect(connect);
-			const QQuickItem *title = phone.item("drawerTitle");
-			seen << QStringLiteral("%1 %2: Connect %3..%4 in %5").arg(code, kind ? "TCP" : "USB").arg(c.top()).arg(c.bottom())
-							.arg(f.bottom());
-			if (!connect || c.bottom() > f.bottom() + 0.5 || (title && title->isVisible()))
-				bad << QStringLiteral("%1 %2: Connect's foot %3, the drawer's %4").arg(code, kind ? "TCP" : "USB").arg(c.bottom())
-							   .arg(f.bottom());
-			phone.closeDrawer();
+			const QRectF view = sceneRect(phone.item("drawerFlick"));
+			const QRectF row = sceneRect(phone.item("portRow")), button = sceneRect(phone.item("connectButton"));
+			const bool beside = across == (std::max(row.left(), button.left()) >= std::min(row.right(), button.right()) - 0.5);
+			for (const char *name : { "portRow", "baudBox", "recentRow", "hostField", "portField", "tokenField", "mapBox",
+						 "openMap", "connectButton" }) {
+				/* across the third row may be under the foot: the first Recent is what is asked */
+				const QRectF r = sceneRect(phone.item(name));
+				if (r.isEmpty() || !view.adjusted(-0.5, -0.5, 0.5, 0.5).contains(r) || r.height() < 47.5)
+					bad << QStringLiteral("%1 %2: %3..%4 in %5..%6").arg(where, QLatin1String(name)).arg(r.top()).arg(r.bottom())
+								   .arg(view.top()).arg(view.bottom());
+			}
+			if (!beside) bad << where + QStringLiteral(": the columns");
+			int texts = 0;
+			for (const QString &text : textsOutside(phone.window, texts)) bad << where + QStringLiteral(": ") + text;
+			seen << QStringLiteral("%1: Connect to %2 of %3").arg(where).arg(button.bottom()).arg(view.bottom());
 		}
-		if (session) session->setProperty("tcp", tcp);
 	}
 	language::apply(*qApp, QStringLiteral("en"));
-	Phone upright(QSize(384, 832));
-	upright.openDrawer();
-	const QQuickItem *title = upright.item("drawerTitle");
-	const bool titled = title && title->isVisible();
-	check(bad.isEmpty() && titled, QStringLiteral("phone, drawer across: Connect in sight when it opens, TCP and USB, both "
-												  "languages (no title there; upright titled %1) (%2) %3")
-										   .arg(titled).arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
+	PhoneSession::setUsbBridgeForTests(nullptr);
+	QSettings().remove(QStringLiteral("phone/recents"));
+	check(bad.isEmpty(), QStringLiteral("phone, Connect in sight: a device plugged in, Recent, the new address and its button "
+			"without a scroll, two columns across, both languages (%1) %2")
+			.arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
 }
 
 /* The legend holds still while values change (the owner's phone across: four chips, then three and "+1" as a value's
@@ -7316,6 +7566,8 @@ void savePartDPictures(const QString &prefix) {
 					holdPress(phone, at(row, row->width() * 0.6, row->height() / 2), 1000, [&] { save(phone, "hold"); });
 				phone.openDrawer();
 				save(phone, "drawer");
+				phone.closeDrawer();
+				phone.openSettings();
 				QObject *box = phone.object("languageBox");
 				if (box) {
 					const int other = code == QLatin1String("ar") ? 1 : 2;
@@ -7336,7 +7588,7 @@ void savePartDPictures(const QString &prefix) {
 					QMetaObject::invokeMethod(box, "activated", Q_ARG(int, same));
 				}
 				QSettings().remove(QStringLiteral("ui/language"));
-				phone.closeDrawer();
+				phone.closeSettings();
 				session = connectFake(phone);
 				if (session) session->setWritesEnabled(true);
 				QTest::qWait(1500);
@@ -7440,13 +7692,31 @@ void saveScreenPictures(const QString &prefix) {
 				auto save = [&](const Phone &phone, const char *what) {
 					phone.grab().save(name + QStringLiteral("%1_%2.png").arg(QLatin1String(what), form));
 				};
+				FakeUsbBridge bridge;
+				bridge.list = { { USB_DEVICE, 0x0483, 0x5740, QStringLiteral("STM32 Virtual ComPort") } };
+				PhoneSession::setUsbBridgeForTests(&bridge);
+				QSettings().setValue(QStringLiteral("phone/recents"),
+						QStringLiteral("[{\"name\":\"Example device\",\"host\":\"192.0.2.20\",\"port\":1210,\"token\":true},"
+									   "{\"usb\":true,\"name\":\"Example device\",\"vid\":6790,\"pid\":29987}]"));
 				Phone phone(size);
 				save(phone, "off");
+				phone.openDrawer();
+				save(phone, "connect");
+				phone.tap(phone.item("recentRow"));
+				phone.settle(300);
+				save(phone, "token");
+				phone.closeDrawer();
+				phone.openSettings();
+				save(phone, "settings");
+				phone.closeSettings();
 				PhoneSession *session = connectFake(phone);
 				for (const char *reg : { "SUPPLY_V", "SUPPLY_I", "PRESSURE" })
 					if (session) session->setPlot(modelRow(session, QLatin1String(reg)), true);
 				QTest::qWait(6000);
 				save(phone, "registers");
+				phone.openDrawer();
+				save(phone, "connected");
+				phone.closeDrawer();
 				if (session) session->startRecord();
 				QTest::qWait(1500);
 				save(phone, "recording");
@@ -7454,9 +7724,11 @@ void saveScreenPictures(const QString &prefix) {
 				(void) QTest::qWaitFor([&] { return session && !session->recording(); }, 3000);
 				if (session) QFile::remove(session->recordFile());
 				if (session) session->disconnectLink();
+				PhoneSession::setUsbBridgeForTests(nullptr);
 			}
 		}
 	}
+	QSettings().remove(QStringLiteral("phone/recents"));
 	QSettings().remove(QStringLiteral("ui/dark"));
 	language::apply(*qApp, QStringLiteral("en"));
 }
@@ -7622,7 +7894,10 @@ int main(int argc, char **argv) {
 	RUN(checkEnumChoices);
 	RUN(checkArabicStart);
 	RUN(checkMutedContrast);
-	RUN(checkSegmentContrast);
+	RUN(checkConnectContrast);
+	RUN(checkRecents);
+	RUN(checkRecentToken);
+	RUN(checkRecentUsb);
 	RUN(checkOwnSettings);
 	RUN(checkService);
 	RUN(checkOrientation);
@@ -7674,7 +7949,7 @@ int main(int argc, char **argv) {
 	RUN(checkPopupsMirrored);
 	RUN(checkMonitorPausedWhole);
 	RUN(checkLinesSheetNamesAtStart);
-	RUN(checkDrawerConnectAcross);
+	RUN(checkConnectInSight);
 	RUN(checkChipsStill);
 	RUN(checkLegendBesideSheet);
 	RUN(checkIntervalTyped);

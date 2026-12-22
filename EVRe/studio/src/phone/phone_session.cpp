@@ -7,6 +7,9 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QStandardPaths>
@@ -40,6 +43,7 @@ const QString KEY_BAUD = QStringLiteral("phone/baud");
 const QString KEY_RECONNECT = QStringLiteral("phone/reconnect");
 const QString KEY_POLLING = QStringLiteral("phone/polling");
 const QString KEY_INTERVAL = QStringLiteral("phone/interval");
+const QString KEY_RECENTS = QStringLiteral("phone/recents"); /* a JSON list, no token in it */
 const QString KEY_MAP = QStringLiteral("phone/map");
 const QString KEY_SCREEN_ON = QStringLiteral("android/keepScreenOn"); /* the plan's A-5 */
 const QString KEY_HINT_SEEN = QStringLiteral("phone/chartHintSeen");
@@ -75,6 +79,9 @@ PhoneSession::PhoneSession(QObject *parent)
 	intervalMs_ = settings.value(KEY_INTERVAL, 100).toInt();
 	keepScreenOn_ = settings.value(KEY_SCREEN_ON, true).toBool();
 	chartHintSeen_ = settings.value(KEY_HINT_SEEN, false).toBool();
+	readRecents();
+	/* a USB one plugged in or out: its row says so */
+	connect(ports_, &PortList::countChanged, this, &PhoneSession::recentsChanged);
 	serviceTimer_.setInterval(1000);
 	connect(&serviceTimer_, &QTimer::timeout, this, &PhoneSession::updateSystem);
 	connect(this, &PhoneSession::linkChanged, this, &PhoneSession::updateSystem);
@@ -179,10 +186,12 @@ void PhoneSession::startEngine() {
 	connect(engine_, &IoEngine::loginRefused, this, [this](int, const QString &err) {
 		setDevice(-1, tr("token refused: %1").arg(err));
 		addLog(LogModel::Error, tr("token refused: %1").arg(err));
+		noteTokenWanted();
 		loginStop_ = tr("token refused: type the right token, then Connect");
 	});
 	connect(engine_, &IoEngine::loginNeeded, this, [this](int) {
 		addLog(LogModel::Error, tr("the device wants a login: its map has a login register, and no token was given"));
+		noteTokenWanted();
 		loginStop_ = tr("the device wants a token: type it in the Token box, then Connect");
 	});
 	connect(engine_, &IoEngine::loginSkipped, this, [this] {
@@ -264,6 +273,7 @@ bool PhoneSession::loadMap(const QString &file) {
 	pushLinkOptions();
 	refreshPorts(); /* the map's USB IDs name its device in the list */
 	if (deviceId_ >= 0) setDevice(deviceId_, deviceText_, mapWarning(quint16(deviceId_)));
+	if (connected_ && deviceId_ >= 0) noteRecent(); /* the device's map from now on */
 	emit mapChanged();
 	return true;
 }
@@ -558,6 +568,115 @@ void PhoneSession::connectTcp(const QString &host, int port, const QString &toke
 	connectLink();
 }
 
+/* ------------------------------------------------- the devices connected to before */
+
+void PhoneSession::readRecents() {
+	const QJsonArray list = QJsonDocument::fromJson(QSettings().value(KEY_RECENTS).toString().toUtf8()).array();
+	for (const QJsonValue &value : list) {
+		const QJsonObject o = value.toObject();
+		Recent recent;
+		recent.usb = o.value(QLatin1String("usb")).toBool();
+		recent.token = o.value(QLatin1String("token")).toBool();
+		recent.name = o.value(QLatin1String("name")).toString();
+		recent.map = o.value(QLatin1String("map")).toString();
+		recent.host = o.value(QLatin1String("host")).toString();
+		recent.port = o.value(QLatin1String("port")).toInt();
+		recent.vid = o.value(QLatin1String("vid")).toInt();
+		recent.pid = o.value(QLatin1String("pid")).toInt();
+		recent.baud = o.value(QLatin1String("baud")).toInt();
+		if ((recent.usb || !recent.host.isEmpty()) && recents_.size() < RECENTS) recents_ << recent;
+	}
+}
+
+/* "token" is whether one is wanted, never the token */
+void PhoneSession::saveRecents() {
+	QJsonArray list;
+	for (const Recent &recent : std::as_const(recents_)) {
+		QJsonObject o{ { QStringLiteral("usb"), recent.usb }, { QStringLiteral("token"), recent.token },
+			{ QStringLiteral("name"), recent.name }, { QStringLiteral("map"), recent.map } };
+		if (recent.usb) {
+			o.insert(QStringLiteral("vid"), recent.vid);
+			o.insert(QStringLiteral("pid"), recent.pid);
+			o.insert(QStringLiteral("baud"), recent.baud);
+		} else {
+			o.insert(QStringLiteral("host"), recent.host);
+			o.insert(QStringLiteral("port"), recent.port);
+		}
+		list << o;
+	}
+	QSettings().setValue(KEY_RECENTS, QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact)));
+	emit recentsChanged();
+}
+
+/* the link's own place in the list, -1: not there. A USB device is known by its IDs: its name on the bus changes each
+ * time it is plugged in */
+int PhoneSession::recentOfLink() const {
+	for (int i = 0; i < recents_.size(); ++i) {
+		const Recent &recent = recents_[i];
+		if (recent.usb == !tcp_
+				&& (tcp_ ? recent.host == host_ && recent.port == port_ : recent.vid == usbVid_ && recent.pid == usbPid_))
+			return i;
+	}
+	return -1;
+}
+
+/* the device answered: to the head of the list, under the map it has now */
+void PhoneSession::noteRecent() {
+	if (!tcp_ && usbVid_ == 0 && usbPid_ == 0) return; /* nothing to know it by the next time */
+	const int had = recentOfLink();
+	if (had >= 0) recents_.removeAt(had);
+	Recent recent;
+	recent.usb = !tcp_;
+	recent.token = tcp_ && !token_.isEmpty();
+	recent.name = map_.device;
+	recent.map = mapFile_;
+	recent.host = tcp_ ? host_ : QString();
+	recent.port = tcp_ ? port_ : 0;
+	recent.vid = tcp_ ? 0 : usbVid_;
+	recent.pid = tcp_ ? 0 : usbPid_;
+	recent.baud = baud_;
+	recents_.prepend(recent);
+	if (recents_.size() > RECENTS) recents_.resize(RECENTS);
+	saveRecents();
+}
+
+/* the device refused the link for its token: asked for before the next try */
+void PhoneSession::noteTokenWanted() {
+	const int at = recentOfLink();
+	if (at < 0 || recents_[at].token) return;
+	recents_[at].token = true;
+	saveRecents();
+}
+
+QVariantList PhoneSession::recents() const {
+	QVariantList list;
+	for (const Recent &recent : recents_)
+		list << QVariantMap{ { QStringLiteral("usb"), recent.usb }, { QStringLiteral("name"), recent.name },
+			{ QStringLiteral("host"), recent.host }, { QStringLiteral("port"), recent.port },
+			{ QStringLiteral("ids"), PortList::idsText(recent.vid, recent.pid) },
+			{ QStringLiteral("plugged"), recent.usb && !ports_->nameOf(recent.vid, recent.pid).isEmpty() },
+			{ QStringLiteral("token"), recent.token } };
+	return list;
+}
+
+bool PhoneSession::connectRecent(int index) {
+	if (index < 0 || index >= recents_.size()) return false;
+	const Recent recent = recents_[index];
+	const QString device = recent.usb ? ports_->nameOf(recent.vid, recent.pid) : QString();
+	if (recent.usb && device.isEmpty()) return false;
+	if (!recent.map.isEmpty() && recent.map != mapFile_) loadMap(recent.map); /* gone since: the map stays, the drawer says so */
+	if (recent.token) return false;
+	if (recent.usb) connectUsb(device, recent.baud);
+	else connectTcp(recent.host, recent.port, QString());
+	return true;
+}
+
+void PhoneSession::forgetRecent(int index) {
+	if (index < 0 || index >= recents_.size()) return;
+	recents_.removeAt(index);
+	saveRecents();
+}
+
 /* MainWindow::connectLink for TCP and the phone's USB; a try by itself is not said again in the Log */
 void PhoneSession::connectLink() {
 	reconnectTimer_.stop();
@@ -696,6 +815,7 @@ void PhoneSession::onDeviceInfo(int, bool ok, quint16 id, quint16 status, const 
 	}
 	revision_ = status & 0xFF;
 	setDevice(id, tr("Device ID %1 · protocol rev %2").arg(addrText(id)).arg(revision_), mapWarning(id));
+	noteRecent();
 	addLog(LogModel::Info, tr("device ID %1, protocol revision %2").arg(addrText(id)).arg(revision_));
 	if (map_.deviceId && id != map_.deviceId)
 		addLog(LogModel::Warning, tr("the map is for device %1, this is %2").arg(addrText(map_.deviceId), addrText(id)));
@@ -1055,7 +1175,7 @@ void PhoneSession::write(int row, const QString &typed) {
 	const RegDef def = model_->rows()[row].def;
 	const QString text = typedNumber(def, typed);
 	if (!model_->writesEnabled()) {
-		emit writeAnswered(row, false, tr("Writes are off: turn on Allow writes in the Connect drawer"));
+		emit writeAnswered(row, false, tr("Writes are off: turn on Allow writes in Settings"));
 		return;
 	}
 	if (!connected_) {

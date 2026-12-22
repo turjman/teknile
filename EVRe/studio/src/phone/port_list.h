@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* The USB devices plugged into the phone (PortList, a list model for QML): the Connect drawer's port list, from
+/* The USB devices plugged into the phone (PortList, a list model for QML): the Connect drawer's "Plugged in now", from
  * UsbBridge::devices() as the desktop's sidebar reads them on Android (Sidebar::refreshPorts). A device whose USB IDs
  * are the map's ("usb" in the map) is named by the map's device. PhoneSession refreshes it when the drawer opens and
- * every two seconds while the drawer is open on USB, so a board plugged in or out shows; the rows change only when
- * the devices did, so the box keeps its choice. */
+ * every two seconds while the drawer is open, so a board plugged in or out shows; the rows change only when
+ * the devices did. */
 #pragma once
 
 #include <QAbstractListModel>
@@ -21,7 +21,8 @@ class PortList : public QAbstractListModel {
 	Q_PROPERTY(int count READ count NOTIFY countChanged)
 
 public:
-	enum Role { NameRole = Qt::UserRole + 1, ProductRole, VidRole, PidRole, MappedRole, LabelRole };
+	enum Role { NameRole = Qt::UserRole + 1, ProductRole, VidRole, PidRole, MappedRole, LabelRole,
+		IdsRole /* "0483:5740", with its place on the bus when another device has the same */ };
 
 	explicit PortList(QObject *parent = nullptr);
 
@@ -33,6 +34,10 @@ public:
 	/* the bridge's devices now (none without a bridge: on a desktop), named by `map` where its USB IDs are theirs */
 	void refresh(evre::UsbBridge *bridge, const DeviceMap &map);
 	Q_INVOKABLE int indexOf(const QString &name) const;
+	/* a device with these IDs is plugged in: its name on the bus now, empty: none */
+	QString nameOf(int vid, int pid) const;
+	/* "0483:5740" */
+	static QString idsText(int vid, int pid);
 	/* "name · what · vid:pid", as the desktop's port box writes a port (Sidebar::addPort) */
 	static QString label(const evre::UsbBridge::Device &device, const QString &mapped);
 

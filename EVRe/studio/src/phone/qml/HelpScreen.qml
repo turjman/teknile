@@ -3,7 +3,7 @@
 // help_topics.cpp: "Using the phone app" first, then the desktop's) as a list, a tap opens a topic's page. The back
 // button at the header's start, and Android's back gesture, go from a page to the list and from the list out of the
 // Help. In Arabic the list and the header are mirrored and the pages run right to left (their code blocks left to
-// right). Opened from the drawer's Display section.
+// right). Opened from Settings.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
