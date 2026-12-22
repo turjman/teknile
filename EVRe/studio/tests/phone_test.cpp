@@ -1600,6 +1600,16 @@ QQuickItem *within(QQuickItem *root, const QString &name) {
 	return found;
 }
 
+/* the Registers' list scrolled until the row is whole in its view (a window cut by a low screen shows fewer rows) */
+void revealRow(const Phone &phone, const QQuickItem *row) {
+	QQuickItem *list = phone.item("registerList");
+	if (!list || !row) return;
+	const double under = row->mapToItem(list, QPointF(0, row->height())).y() - list->height();
+	if (under <= 0) return;
+	list->setProperty("contentY", list->property("contentY").toDouble() + under + 4);
+	phone.settle(600);
+}
+
 /* a register's row, by its name: created only while it is in the list's view (search for it first). The list's own
  * item for its index (ListView.itemAtIndex): a row the list keeps aside for reuse keeps the name it last had and its
  * place, and a tap there met nothing */
@@ -2789,22 +2799,36 @@ void checkConnectCloses() {
 		QTest::qWait(2000);
 		return phone.drawerOpen();
 	};
+	/* its green state, looked for all the while: a slow machine may be past it when the tap's wait ends */
+	const Phone *watched = nullptr;
+	bool green = false;
+	QTimer look;
+	QObject::connect(&look, &QTimer::timeout, &look, [&] {
+		const QQuickItem *dot = watched ? watched->item("linkDot") : nullptr;
+		green = green || (dot && watched->drawerOpen() && watched->session() && watched->session()->connected() && dot->isVisible()
+				&& near(dot->property("color").value<QColor>(), themeColor(&ThemeColors::good), 2));
+	});
+	const auto watchFor = [&](const Phone *phone) {
+		watched = phone;
+		green = false;
+		if (phone) look.start(10);
+		else look.stop();
+	};
 	/* how long the page stood after the link was up: -1, it did not close */
 	const auto closes = [&](const Phone &phone, const QString &what) {
 		if (!waitForState(phone.session(), PhoneSession::Connected)) {
+			watchFor(nullptr);
 			bad << what + QStringLiteral(": not connected");
 			return;
 		}
 		QElapsedTimer since;
 		since.start();
-		QTest::qWait(300);
-		const QQuickItem *dot = phone.item("linkDot");
-		const bool green = phone.drawerOpen() && dot && dot->isVisible()
-				&& near(dot->property("color").value<QColor>(), themeColor(&ThemeColors::good), 2);
 		const bool closed = QTest::qWaitFor([&] { return phone.drawerClosed(); }, 4000);
+		look.stop();
 		seen << QStringLiteral("%1 in %2 ms").arg(what).arg(since.elapsed());
 		if (!green || !closed || !phone.session()->connected() || !phone.item("screenRegisters")->isVisible())
 			bad << QStringLiteral("%1: green seen %2, closed %3").arg(what).arg(green).arg(closed);
+		watchFor(nullptr);
 		phone.settle();
 	};
 	{
@@ -2815,6 +2839,7 @@ void checkConnectCloses() {
 		phone.openDrawer();
 		phone.type("hostField", QStringLiteral("127.0.0.1"));
 		phone.type("portField", QString::number(proxy.stand->port));
+		watchFor(&phone);
 		phone.tap(phone.item("connectButton"));
 		closes(phone, QStringLiteral("a new address"));
 		(void) QTest::qWaitFor([&] { return session && session->deviceId() >= 0; }, 3000);
@@ -2826,6 +2851,7 @@ void checkConnectCloses() {
 		if (!waitForState(session, PhoneSession::Connected) || !stays(phone)) bad << QStringLiteral("back by itself, it closed");
 		if (session) session->disconnectLink();
 		phone.settle();
+		watchFor(&phone);
 		phone.tap(phone.item("recentRow"));
 		closes(phone, QStringLiteral("a recent device"));
 		if (session) session->disconnectLink();
@@ -2864,6 +2890,7 @@ void checkConnectCloses() {
 		(void) QTest::qWaitFor([&] { return bridge.opens == 1 && bridge.sink; }, 3000);
 		bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbAsking(); });
 		(void) waitForState(phone.session(), PhoneSession::Waiting, 3000);
+		watchFor(&phone);
 		bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbOpened(); });
 		closes(phone, QStringLiteral("a USB device"));
 		if (phone.session()) phone.session()->disconnectLink();
@@ -3584,13 +3611,15 @@ void checkGateway() {
 		const int anyBlank = blanksIn(texts()) - never;
 		if (!back || anyBlank || farthest(places, rowPlaces(phone)) > 0.6) bad << QStringLiteral("%1: back %2, blank %3").arg(name).arg(back).arg(anyBlank);
 		/* the lines broken: the row's, the tile's, the sheet's, the chart's */
-		const auto *row = qobject_cast<TrendLine *>(within(regRow(phone, QStringLiteral("SUPPLY_V")), QStringLiteral("rowTrend")));
 		const auto *tile = qobject_cast<TrendLine *>(within(pinTile(phone, "SUPPLY_V"), QStringLiteral("pinTrend")));
+		const qsizetype tileStarts = tile ? tile->starts().size() : -1;
+		revealRow(phone, regRow(phone, QStringLiteral("SUPPLY_V"))); /* its line is made in view alone */
+		const auto *row = qobject_cast<TrendLine *>(within(regRow(phone, QStringLiteral("SUPPLY_V")), QStringLiteral("rowTrend")));
 		const QVariantMap sheet = session->registerList()->trend(volt);
 		const qsizetype sheetStarts = sheet.value(QStringLiteral("starts")).toList().size();
-		if (!row || row->starts().size() != 1 || !tile || tile->starts().size() != 1 || sheetStarts != 1)
+		if (!row || row->starts().size() != 1 || tileStarts != 1 || sheetStarts != 1)
 			bad << QStringLiteral("%1: the trends' pieces: the row %2, the tile %3, the sheet %4").arg(name).arg(row ? row->starts().size() : -1)
-						   .arg(tile ? tile->starts().size() : -1).arg(sheetStarts);
+						   .arg(tileStarts).arg(sheetStarts);
 		if (row && row->starts().size() == 1 && row->points().size() > row->starts()[0]) {
 			/* nothing of the line in the gap, in the picture */
 			const QPointF from = row->points()[row->starts()[0] - 1], to = row->points()[row->starts()[0]];
@@ -6000,7 +6029,7 @@ QRectF sceneRect(const QQuickItem *item) {
 
 /* the bar whole on every phone: at 760 x 384, 844 x 390, 755 x 354 (under the status bar) and 915 x 412 across, and at 384
  * x 832 and 412 x 915 upright, English and Arabic, with a pinch's longest window text: every button shows, inside the
- * window, 48 dp high and 44 wide at least (48 across), its word whole, none over another; the view's at the start, the
+ * window, 48 dp high and 44 wide at least (48 across; 40 where a wide font fills the bar), its word whole, none over another; the view's at the start, the
  * tools at the end. Across the Chart is the whole window (no header nor tab bar, the chart's area at least 75 % of its
  * height, no line saying what a finger does) with Record in the bar and the turn button; upright the header, the tab bar
  * and the line show, and the turn button is over the plot */
@@ -6029,6 +6058,10 @@ void checkChartLandscapeRoom() {
 				QStringLiteral("chartMore") };
 			if (across) names = QStringList{ QStringLiteral("barsButton") } + names
 					+ QStringList{ QStringLiteral("turnButton"), QStringLiteral("chartRecord") };
+			/* upright, a font wider than a phone's (Linux's) takes from the four tools' 44, and only when the bar is full */
+			const QRectF last = sceneRect(phone.item("windowButton")), tool = sceneRect(phone.item("lanesButton"));
+			const bool full = !across && (rtl ? last.left() - tool.right() : tool.left() - last.right()) < 3;
+			const double least = across ? 47.5 : full ? 40 : 43.5;
 			QStringList widths;
 			double before = rtl ? size.width() : 0;
 			for (const QString &name : std::as_const(names)) {
@@ -6044,7 +6077,7 @@ void checkChartLandscapeRoom() {
 				const bool after = rtl ? r.right() <= before + 0.5 : r.left() >= before - 0.5;
 				before = rtl ? r.left() : r.right();
 				widths << QString::number(r.width(), 'f', 0);
-				if (!button || !button->isVisible() || r.width() < (across ? 47.5 : 43.5) || r.height() < 47.5 || r.left() < -0.5
+				if (!button || !button->isVisible() || r.width() < least || r.height() < 47.5 || r.left() < -0.5
 						|| r.right() > size.width() + 0.5 || !whole || !after)
 					bad << QStringLiteral("%1: %2 %3 x %4 at %5 (word whole %6, after the one before %7)").arg(where, name)
 							.arg(r.width()).arg(r.height()).arg(r.left()).arg(whole).arg(after);
@@ -6225,12 +6258,14 @@ void checkRowDensity() {
 	}
 	const bool lined = rights.size() == 5 && *std::max_element(rights.begin(), rights.end())
 			- *std::min_element(rights.begin(), rights.end()) <= 0.5;
-	check(whole >= 11 && lowest == 48 && highest == 48 && header == 40 && separated == whole && secondLines && lined && tabular,
-			QStringLiteral("phone, Registers rows: at 412 x 915 connected %1 rows whole in view (8 before), each 48 high (%2 to "
+	/* a low screen cuts the window (GitHub's Windows: 768 high): a row fewer for each 48 dp */
+	const int most = 11 - int(std::ceil(std::max(0, PORTRAIT.height() - phone.window->height()) / 48.0));
+	check(whole >= most && lowest == 48 && highest == 48 && header == 40 && separated == whole && secondLines && lined && tabular,
+			QStringLiteral("phone, Registers rows: at 412 x %8 connected %1 rows whole in view (8 before, at 915), each 48 high (%2 to "
 					"%3) with a thin line under it (%4), the headers %5; a second line only with decoded text (STATUS, CONFIG; "
 					"not DEVICE_ID, UPTIME) %6; each value with its unit right after it ends at one edge, in tabular digits (%7)")
 					.arg(whole).arg(lowest).arg(highest).arg(separated).arg(header).arg(secondLines)
-					.arg(edges.join(QStringLiteral(", "))));
+					.arg(edges.join(QStringLiteral(", "))).arg(phone.window->height()));
 	if (session) session->disconnectLink();
 }
 
@@ -6288,7 +6323,9 @@ void checkRowTrends() {
 	int outside = 0, moved = 0;
 	for (auto it = before.constBegin(); it != before.constEnd(); ++it) {
 		if (it.key()->made() == it.value()) continue;
-		(sceneRect(it.key()).intersects(view) ? moved : outside)++;
+		const QQuickItem *row = it.key(); /* in view by its row: a row cut by the edge is */
+		while (row->parentItem() && !row->objectName().startsWith(QLatin1String("row_"))) row = row->parentItem();
+		(sceneRect(row).intersects(view) ? moved : outside)++;
 	}
 	if (outside > 0 || moved < 1) bad << QStringLiteral("scrolled: %1 made in view, %2 out of it").arg(moved).arg(outside);
 	check(bad.isEmpty(), QStringLiteral("phone, the rows' trends: SUPPLY_V's last values as a thin line (%1 points), none for a "
@@ -6308,6 +6345,7 @@ void checkRowSeries() {
 	if (session)
 		for (const char *reg : { "UPTIME", "SUPPLY_V", "SUPPLY_I" }) session->setPlot(modelRow(session, QLatin1String(reg)), true);
 	QTest::qWait(2500);
+	revealRow(phone, regRow(phone, QStringLiteral("SUPPLY_I")));
 	const auto part = [&](const char *reg, const char *name) { return within(regRow(phone, QLatin1String(reg)), QLatin1String(name)); };
 	for (bool dark : { true, false }) {
 		if (theme) theme->setDark(dark);
@@ -8327,13 +8365,16 @@ void checkLanes() {
 			for (const ChartLanes::Row &row : rows) units << row.unit;
 			if (units != QStringList{ QStringLiteral("V"), QStringLiteral("A"), QStringLiteral("bar") })
 				bad << where + QStringLiteral(": lanes ") + units.join(QLatin1Char(','));
-			if (laneNames(phone) != QStringList{ QStringLiteral("SUPPLY_V"), QStringLiteral("BUS_V"), QStringLiteral("SUPPLY_I"),
-						QStringLiteral("PRESSURE") })
+			/* whole lines only: with a wide font (Linux's) at 384 the first lane has one and "+1" */
+			const bool both = visibleNamed(phone.item("chartArea"), QStringLiteral("laneMoreText")).isEmpty();
+			QStringList names{ QStringLiteral("SUPPLY_V"), QStringLiteral("BUS_V"), QStringLiteral("SUPPLY_I"), QStringLiteral("PRESSURE") };
+			if (!both) names.removeAt(1);
+			if (laneNames(phone) != names || (!both && size.width() > 400))
 				bad << where + QStringLiteral(": header lines ") + laneNames(phone).join(QLatin1Char(','));
 			QStringList values, want;
 			for (const QQuickItem *value : visibleNamed(phone.item("chartArea"), QStringLiteral("laneValue")))
 				values << value->property("text").toString();
-			for (int id : { 1, 20, 2, 3 })
+			for (int id : both ? QList<int>{ 1, 20, 2, 3 } : QList<int>{ 1, 2, 3 })
 				for (const ChartLines::Entry &entry : chart->legend()->entries())
 					if (entry.id == id) want << entry.value;
 			if (values != want || values.contains(QString())) bad << where + QStringLiteral(": values ") + values.join(QLatin1Char(','));

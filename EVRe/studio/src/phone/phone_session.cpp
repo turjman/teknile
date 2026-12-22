@@ -1567,7 +1567,10 @@ void PhoneSession::setChart(ChartItem *chart) {
 		chart_->setClock([engine = engine_] { return engine->now(); });
 		chart_->setGapSeconds(lineGapSeconds());
 		chart_->setWindowSeconds(QSettings().value(KEY_CHART_WINDOW, chart_->windowSeconds()).toDouble());
-		connect(chart_, &ChartItem::windowSecondsChanged, this, [this] { windowTimer_.start(); });
+		connect(chart_, &ChartItem::windowSecondsChanged, this, [this] {
+			chartWindow_ = chart_->windowSeconds();
+			windowTimer_.start();
+		});
 		showLines();
 	}
 	emit chartChanged();
@@ -1576,7 +1579,7 @@ void PhoneSession::setChart(ChartItem *chart) {
 
 void PhoneSession::saveChartWindow() {
 	windowTimer_.stop();
-	if (chart_) QSettings().setValue(KEY_CHART_WINDOW, chart_->windowSeconds());
+	QSettings().setValue(KEY_CHART_WINDOW, chartWindow_);
 }
 
 /* every line of chartLines_ that the chart does not have yet, in their order and colours */
