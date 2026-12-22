@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* The theme: the colours of the dark and the light look, and applying one to the
+/* The theme: applying the colours of the dark or the light look (theme_colors.cpp) to the
  * whole application (Fusion style, a palette for what Qt draws natively, the font,
  * and one style sheet filled in with the colours). */
 #include "ui/theme.h"
@@ -23,51 +23,6 @@ namespace {
 /* the theme applied last (Theme::apply), for colors() and isDark() */
 ThemeColors g_colors;
 bool g_dark = true;
-
-ThemeColors darkColors() {
-	ThemeColors c;
-	c.bg = QColor(0x0F, 0x12, 0x17);
-	c.surface = QColor(0x17, 0x1B, 0x22);
-	c.surface2 = QColor(0x1E, 0x23, 0x2C);
-	c.border = QColor(0x2A, 0x31, 0x3C);
-	c.text = QColor(0xE6, 0xE9, 0xEF);
-	c.muted = QColor(0x8B, 0x93, 0xA1);
-	c.accent = QColor(0x4F, 0x8C, 0xFF);
-	c.accentFill = QColor(0x25, 0x63, 0xEB); /* white on it 5.2:1 (on accent: 3.2) */
-	c.badFill = QColor(0xDC, 0x26, 0x26);    /* white on it 4.8:1 (on bad: 3.0) */
-	c.control = QColor(0x6B, 0x75, 0x86);    /* 3.4:1 or more to the window, panels and cards */
-	c.good = QColor(0x3E, 0xCF, 0x8E);
-	c.warn = QColor(0xFF, 0xB0, 0x20);
-	c.bad = QColor(0xFF, 0x5C, 0x5C);
-	c.grid = QColor(0x24, 0x2A, 0x33);
-	c.series = { QColor(0x4F, 0x8C, 0xFF), QColor(0x3E, 0xCF, 0x8E), QColor(0xFF, 0xB0, 0x20),
-		QColor(0xFF, 0x6B, 0x9A), QColor(0xA7, 0x8B, 0xFA), QColor(0x2D, 0xD4, 0xD4),
-		QColor(0xF9, 0x73, 0x16), QColor(0xE8, 0xE8, 0x5A) };
-	return c;
-}
-
-ThemeColors lightColors() {
-	ThemeColors c;
-	c.bg = QColor(0xF3, 0xF5, 0xF8);
-	c.surface = QColor(0xFF, 0xFF, 0xFF);
-	c.surface2 = QColor(0xEE, 0xF1, 0xF5);
-	c.border = QColor(0xD9, 0xDE, 0xE5);
-	c.text = QColor(0x17, 0x1B, 0x22);
-	c.muted = QColor(0x64, 0x6D, 0x7A);
-	c.accent = QColor(0x25, 0x63, 0xEB);
-	c.accentFill = c.accent;                 /* white on it 5.2:1 */
-	c.badFill = QColor(0xC8, 0x1E, 0x1E);    /* white on it 5.7:1 */
-	c.control = QColor(0x7F, 0x89, 0x98);    /* 3.1:1 or more to the window, panels and cards */
-	/* as text, 4.5:1 or more on white, the window and their tints (the ones of D9 77 06 and 16 A3 4A were 3.2) */
-	c.good = QColor(0x13, 0x77, 0x36);
-	c.warn = QColor(0x9A, 0x4F, 0x06);
-	c.bad = QColor(0xC8, 0x1E, 0x1E);
-	c.grid = QColor(0xE6, 0xE9, 0xEE);
-	c.series = { QColor(0x25, 0x63, 0xEB), QColor(0x16, 0xA3, 0x4A), QColor(0xD9, 0x77, 0x06),
-		QColor(0xDB, 0x27, 0x77), QColor(0x7C, 0x3A, 0xED), QColor(0x08, 0x91, 0xB2),
-		QColor(0xEA, 0x58, 0x0C), QColor(0x65, 0xA3, 0x0D) };
-	return c;
-}
 
 QString cssColor(const QColor &c) { return c.name(QColor::HexRgb); }
 
@@ -171,6 +126,7 @@ QListWidget#busDevices::item:selected { background: %ACCENTA%; color: %TEXT%; }
 #appTitle { font-size: 15pt; font-weight: 700; }
 #appSub { color: %MUTED%; font-size: 9pt; }
 #card { background: %S2%; border: 1px solid %BORDER%; border-radius: 10px; }
+#card[lit="true"] { border-color: %ACCENT%; }
 #cardTitle { color: %MUTED%; font-size: 8pt; font-weight: 700; letter-spacing: 1px; }
 QLabel#guardHeading { font-size: 9pt; font-weight: 700; border-style: solid; border-color: %BORDER%;
   border-width: 0 0 1px 0; padding-bottom: 3px; margin-top: 8px; }
@@ -178,6 +134,9 @@ QLabel#guardHeading { font-size: 9pt; font-weight: 700; border-style: solid; bor
 QLabel#fastStreamName { font-weight: 700; }
 QLabel#ramNeed { color: %MUTED%; }
 QLabel#ramNeed[warn="true"] { color: %WARN%; }
+QLabel#autoSendNote, QLabel#autoSendRates, QLabel#baudIgnored, QLabel#listenLine, QLabel#listenHint { color: %MUTED%; }
+QLabel#autoSendNote[warn="true"], QLabel#autoSendRates[warn="true"], QLabel#listenLine[warn="true"] { color: %WARN%; }
+QLabel#baudLabel { color: %MUTED%; }
 QLabel#dumpBanner { color: %WARN%; padding: 0 2px; }
 QFrame#dumpBannerLine { background: %WARN%; border: none; }
 QLabel#editorEmpty { color: %WARN%; background: %WARNA%; border: 1px solid %WARN%; border-radius: 10px;
@@ -192,7 +151,9 @@ QLabel#liveDot[state="none"] { background: %MUTED%; }
 		/* input boxes; spin boxes without their arrow buttons. The edge in the accent while focused, and while the mouse
 		 * is over one, as a button's (the rules after them keep a disabled, read-only or out-of-range edge). The trigger's
 		 * line box with no line chosen: its "choose a line" muted, a prompt (the style sheet draws a combo's text in Text,
-		 * not in the placeholder colour QComboBox asks for) */
+		 * not in the placeholder colour QComboBox asks for). The Baud box's number muted on USB CDC: a rule for an editable
+		 * combo's line edit is not used (it takes the combo's colours) and :focus never reaches a palette, so the rule is
+		 * on the box, and "typing" (Sidebar, while its line edit has the focus) gives the text colour back */
 		R"(
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit {
   background: %BG%; border: 1px solid %CONTROL%; border-radius: 7px; padding: 5px 8px;
@@ -204,12 +165,15 @@ QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabl
   color: %MUTED%; }
 QLineEdit:read-only { border-color: %BORDER%; color: %MUTED%; }
 QComboBox#triggerLine[prompt="true"] { color: %MUTED%; }
+QComboBox#baud[ignored="true"] { color: %MUTED%; }
+QComboBox#baud[ignored="true"][typing="true"] { color: %TEXT%; }
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox { min-height: 20px; max-height: 20px; }
 QAbstractItemView QLineEdit, QAbstractItemView QSpinBox, QAbstractItemView QDoubleSpinBox,
 QAbstractItemView QComboBox, QComboBox QLineEdit { min-height: 0px; max-height: 16777215px; }
 QComboBox::drop-down { border: none; width: 20px; }
 %COMBOARROW%
-QComboBox QAbstractItemView { background: %S2%; border: 1px solid %BORDER%; selection-background-color: %ACCENTA%; }
+QComboBox QAbstractItemView { background: %S2%; border: 1px solid %BORDER%; selection-background-color: %ACCENTA%;
+  selection-color: %TEXT%; }
 QSpinBox::up-button, QSpinBox::down-button,
 QDoubleSpinBox::up-button, QDoubleSpinBox::down-button { width: 0; border: none; }
 )"
@@ -223,6 +187,7 @@ QPushButton:checked { background: %ACCENTA%; border-color: %ACCENT%; }
 QPushButton#primary { background: %AFILL%; border: 1px solid %AFILL%; color: white; font-weight: 600;
   padding: 7px 11px; }
 QPushButton#primary:hover { background: %AFILLH%; border-color: %AFILLH%; }
+QPushButton#primary:disabled { background: %S2%; border-color: %BORDER%; color: %MUTED%; }
 QPushButton#hold[live="false"] { background: %AFILL%; border-color: %AFILL%; color: white; }
 QPushButton#hold[stopped="true"] { background: %WARNA%; border-color: %WARN%; color: %WARN%; }
 QPushButton#triggerArm[primary="true"] { background: %AFILL%; border-color: %AFILL%; color: white; font-weight: 600; }
@@ -255,6 +220,7 @@ QLabel#pill { border-radius: 12px; padding: 6px 12px; font-weight: 600; border: 
 QLabel#pill[state="idle"] { background: transparent; color: %MUTED%; }
 QLabel#pill[state="busy"] { background: %WARNA%; color: %WARN%; }
 QLabel#pill[state="ok"] { background: %GOODA%; color: %GOOD%; }
+QLabel#pill[state="listen"] { background: %LISTENA%; color: %LISTEN%; }
 QLabel#pill[state="error"] { background: %BADA%; color: %BAD%; }
 )"
 		/* tabs: text with an accent underline */
@@ -290,7 +256,8 @@ QScrollBar::handle:horizontal:hover, QScrollBar::handle:horizontal:pressed { bac
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 )"
-		/* status bar, menus, message boxes, splitters */
+		/* status bar, menus (an entry that cannot be used now muted, never highlighted: it must not look like the others),
+		 * message boxes, splitters */
 		R"(
 QStatusBar { background: %S1%; border-top: 1px solid %BORDER%; color: %MUTED%; }
 QStatusBar QLabel { color: %MUTED%; padding: 0 8px; }
@@ -299,6 +266,7 @@ QLabel#problem { color: %BAD%; }
 QMenu { background: %S2%; border: 1px solid %BORDER%; border-radius: 8px; padding: 4px; }
 QMenu::item { padding: 6px 18px; border-radius: 5px; }
 QMenu::item:selected { background: %ACCENTA%; }
+QMenu::item:disabled { color: %MUTED%; background: transparent; }
 QMenu::indicator { width: 16px; height: 16px; padding-left: 6px; }
 QMenu::indicator:non-exclusive { border-radius: 4px; border: 1px solid %CONTROL%; background: %BG%; margin-left: 6px; padding: 0; }
 QMenu::indicator:non-exclusive:checked { background: %AFILL%; border-color: %AFILL%; %TICK% }
@@ -320,6 +288,14 @@ QCheckBox[keyFocus="true"]::indicator { border-color: %FOCUS%; }
 QTabBar[keyFocus="true"]::tab:selected { background: %ACCENTA%; border-top-left-radius: 6px;
   border-top-right-radius: 6px; }
 QTableView[keyFocus="true"], QListWidget[keyFocus="true"], QTextBrowser[keyFocus="true"] { border-color: %FOCUS%; }
+/* a finger pushing at an end of a list (TouchScroll): its frame lit. A whole border, not only its colour: a list or a
+ * text box styled nowhere else has Fusion's frame, which a colour alone does not change (1 px like it, so nothing moves);
+ * the lists styled by name need their own rule, as theirs outranks this one; the sidebar has only a right edge */
+QTableView[touchEnd="true"], QListView[touchEnd="true"], QListWidget[touchEnd="true"], QTreeView[touchEnd="true"],
+QTextBrowser[touchEnd="true"], QPlainTextEdit[touchEnd="true"] { border: 1px solid %ACCENT%; }
+QListWidget#helpTopics[touchEnd="true"], QListWidget#busDevices[touchEnd="true"] { border-color: %ACCENT%; }
+QScrollArea[touchEnd="true"] { border-color: %ACCENT%; }
+QScrollArea#sideScroll[touchEnd="true"] { border-right-color: %ACCENT%; }
 QListWidget#busDevices[keyFocus="true"] { border-color: %FOCUS%; }
 )");
 }
@@ -340,6 +316,8 @@ QString styleSheet(const ThemeColors &c, bool dark) {
 		{ "%ACCENT%", cssColor(c.accent) },
 		{ "%ACCENTH%", cssColor(c.accent.lighter(112)) }, /* hovered */
 		{ "%ACCENTA%", cssColorWithAlpha(c.accent, 60) },
+		{ "%LISTEN%", cssColor(c.listen) },
+		{ "%LISTENA%", cssColorWithAlpha(c.listen, tint) },
 		{ "%AFILLH%", cssColor(c.accentFill.lighter(106)) }, /* hovered: white on it still 4.5:1 */
 		{ "%AFILL%", cssColor(c.accentFill) },
 		{ "%BFILL%", cssColor(c.badFill) },
@@ -401,7 +379,7 @@ namespace Theme {
 
 void apply(QApplication &app, bool dark) {
 	g_dark = dark;
-	g_colors = dark ? darkColors() : lightColors();
+	g_colors = colorsFor(dark);
 	app.setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
 	app.setPalette(paletteFor(g_colors));
 	app.setFont(applicationFont());

@@ -7,11 +7,15 @@
  *    chart), Allow writes, and + Register.
  *  - the table (RegisterModel through RegisterFilter). ValueDelegate draws
  *    and edits the Value column. A right-click offers plotting, reading now,
- *    copying, editing the definition and logging; the header's menu shows or
+ *    one value to the rows selected (a bulk write: bulkTargets), copying,
+ *    editing the definition and logging; plotting, reading, copying and
+ *    removing act on every row selected and say how many (a row outside the
+ *    selection is selected alone first). The header's menu shows or
  *    hides the Decoded column (saved in "ui/decodedColumn"). The columns fit
  *    their content, Decoded as wide as its longest text.
  *  - under it: the selected register in full (the detail line), and the
- *    quick-write panel for it (quick_write_panel.h).
+ *    quick-write panel for it (quick_write_panel.h), or for all of them when
+ *    several are selected.
  *
  * The map's definitions are made on the Map editor tab: + Register and "Edit
  * definition" here ask the window to go there (and remove goes through the
@@ -44,8 +48,10 @@ class RegistersTab : public QWidget {
 public:
 	RegistersTab(RegisterModel *model, MapDocument *doc, QWidget *parent = nullptr);
 
-	/* the link state, for the quick-write panel */
+	/* the link state, for the quick-write panel and the bulk write */
 	void setConnected(bool connected);
+	/* Listen is on: Allow writes unticked and disabled, saying why; nothing here can reach the device */
+	void setListening(bool on);
 	/* a bus: the device whose registers the table shows (RegDef::slave); -1: every row (one device, or All devices) */
 	void setDevice(int slave);
 	/* a bus: the devices the picker over the table offers (fillDevicePicker), after "All devices" (shown: -1 for
@@ -61,6 +67,8 @@ public:
 	/* the register in this row of the model made the current one (the detail line and the quick-write panel follow);
 	 * false when the search or the groups hide it */
 	bool selectRow(int row);
+	/* no register selected and none current, as after a click below the rows (the Dump's empty room clears both) */
+	void clearSelection();
 	/* the Value editor opened on the row (as a double-click on it): false when it is hidden or cannot be written */
 	bool editValue(int row);
 
@@ -68,10 +76,15 @@ signals:
 	/* a write asked for here: an edit in the table (RegisterModel::writeRequested) or the quick-write panel.
 	 * Handled at once (a direct connection): afterwards, written or not, the panel shows the device's value. */
 	void writeRequested(int row, const QString &text, const QByteArray &base);
+	/* one value to several registers (STUDIO.md 6.6): the rows (two or more, of one type), the text typed (empty:
+	 * the dialog asks for it), each row's raw value the write starts from (empty: not read), and the read-only rows
+	 * of the selection, left out. An edit of one of them in the table (F2, Enter) comes this way too. */
+	void bulkWriteRequested(const QVector<int> &rows, const QString &text, const QVector<QByteArray> &bases,
+			const QStringList &leftOut);
 	/* "To all devices" in the quick-write panel: a broadcast of the value typed */
 	void broadcastRequested(int row, const QString &text);
-	/* Read now: one register read at once, into the table */
-	void readRequested(quint16 addr, quint16 count);
+	/* Read now: the register in this row of the model read at once, from its own device, into the table */
+	void readRequested(int row);
 	/* Remove all from the chart (the window unticks every Plot) */
 	void unplotAllRequested();
 	/* one bit field of the register in `row` on the chart (a math line) */
@@ -93,6 +106,7 @@ signals:
 
 protected:
 	void changeEvent(QEvent *event) override; /* the theme switched: its colours again (Theme::switched) */
+	bool eventFilter(QObject *watched, QEvent *event) override; /* F2 on any cell of a row: its value edited */
 
 private:
 	/* building the tab */
@@ -114,15 +128,31 @@ private:
 
 	/* the chart */
 	void plotShown(bool on);  /* every numeric register the table shows now */
+	void plotRows(const QVector<int> &rows, bool on); /* these rows of the model: as many as there is room for */
 	void updatePlotButton();  /* "Plot shown" or, when they all are, "Unplot shown" */
+
+	/* a bulk write: the rows selected and shown that can be written, with one value for all; the read-only ones left
+	 * out; the types when they differ ("u8, f32": no one value for all), empty when they are one */
+	struct BulkTargets {
+		QVector<int> rows;
+		QStringList readOnly;
+		QString problem;
+	};
+	BulkTargets bulkTargets() const;
+	void addBulkWriteAction(QMenu &menu); /* "Write to N selected registers…", or why not, as its tooltip */
+	void requestBulkWrite(const BulkTargets &targets, const QString &text, int editedRow, const QByteArray &editedBase);
+	void updatePanel(bool currentChanged); /* the quick-write panel on the current register, or on all the targets */
+	QVector<int> selectedRows() const;     /* the rows selected (rows of the model), in the table's order */
+	void addRowActions(QMenu &menu, int row); /* the menu's entries for the row under the mouse, or every row selected */
 
 	/* the map */
 	void addRegister();       /* after the selected register, on the Map editor tab */
 	void removeRegisters();   /* the rows selected, as one undo step */
+	void askRemoveRegisters(); /* several selected: named first, then removed */
 
 	/* the columns */
 	void fitColumns(bool shrink); /* every column to its content; shrink: narrower too, not only wider */
-	void fitDecoded();            /* Decoded: as wide as its longest text */
+	void fitDecoded(bool shrink); /* Decoded: as wide as its longest text; not shrink: wider only */
 
 	void updateDetail();          /* the selected register, in full, under the table */
 
@@ -130,6 +160,7 @@ private:
 	MapDocument *doc_;
 	RegisterFilter *filter_;      /* the search and the groups */
 	bool shown_ = false;
+	bool connected_ = false;
 
 	/* the toolbar */
 	QLineEdit *search_;
@@ -139,6 +170,8 @@ private:
 	QStringList groupsShown_;     /* empty: all */
 	QPushButton *plotShownButton_;
 	QCheckBox *allowWrites_;
+	QCheckBox *glow_;
+	QString allowWritesHelp_;    /* its tooltip when not listening */
 	bool drawnDark_ = true; /* the look Allow writes' highlight is drawn in */
 
 	QTableView *table_;

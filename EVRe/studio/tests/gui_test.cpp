@@ -42,6 +42,7 @@
 #include <QProgressDialog>
 #include <QSignalSpy>
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QCompleter>
 #include <QElapsedTimer>
@@ -49,14 +50,17 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QHeaderView>
+#include <QHash>
 #include <QHelpEvent>
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QGlyphRun>
 #include <QLabel>
+#include <QLayout>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPointingDevice>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
@@ -78,6 +82,7 @@
 #include <QTabWidget>
 #include <QTableView>
 #include <QTableWidget>
+#include <QTcpServer>
 #include <QTcpSocket>
 #include <QTextBlock>
 #include <QTextBrowser>
@@ -104,10 +109,12 @@
 #include <cstring>
 #include <functional>
 #include <limits>
+#include <thread>
 #include <tuple>
 
 #include "evre/frame.h"
 #include "evre/link.h"
+#include "evre/link_android.h"
 #include "io/engine.h"
 #include "io/reg_table.h"
 #include "model/bus_file.h"
@@ -115,8 +122,10 @@
 #include "model/map_document.h"
 #include "ui/map_settings_dialog.h"
 #include "model/recording_file.h"
+#include "model/json_doc.h"
 #include "model/register_model.h"
 #include "ui/bit_view.h"
+#include "ui/bulk_write_dialog.h"
 #include "ui/bus_panel.h"
 #include "ui/event_log.h"
 #include "model/analysis.h"
@@ -127,6 +136,7 @@
 #include "ui/language.h"
 #include "ui/elided_label.h"
 #include "ui/field_editor.h"
+#include "ui/fold_button.h"
 #include "ui/formula_completer.h"
 #include "ui/help_dialog.h"
 #include "ui/math_line_dialog.h"
@@ -136,16 +146,21 @@
 #include "ui/map_editor_tab.h"
 #include "ui/limit_spin_box.h"
 #include "ui/map_table_model.h"
+#include "ui/name_table.h"
+#include "ui/quick_write_panel.h"
 #include "ui/monitor_tab.h"
 #include "ui/registers_tab.h"
 #include "ui/sidebar.h"
+#include "ui/sidebar_dock.h"
 #include "ui/theme.h"
 #include "ui/ui_helpers.h"
+#include "ui/value_delegate.h"
 #include "ui/value_pace.h"
 
 namespace {
 
-constexpr quint16 FAKE_DEVICE_PORT = 1210;
+/* EVRE_FAKE_PORT: the fake device on another port (a second run on the same PC) */
+const quint16 FAKE_DEVICE_PORT = quint16(qEnvironmentVariableIsSet("EVRE_FAKE_PORT") ? qEnvironmentVariableIntValue("EVRE_FAKE_PORT") : 1210);
 constexpr quint16 FAKE_BUS_PORT = 1226; /* evre_fake_fast as several devices on one link, started by the bus step */
 constexpr quint16 FAKE_AUTO_SEND_PORT = 1236; /* evre_fake_fast as one device that can AUTO_SEND, the auto send step */
 constexpr quint16 FAKE_FAST_PORT = 1240;      /* evre_fake_fast with maps/example_fast.json: the fast streams step */
@@ -212,6 +227,39 @@ void countThreadWarnings(QtMsgType type, const QMessageLogContext &context, cons
 	}
 	if (previousHandler) previousHandler(type, context, message);
 }
+
+/* ---- a device that refuses every request (ERROR_RESP permission denied) and closes the link 20 ms after, as a board
+ * whose token was changed did. On a thread of its own: on the window's thread its answers waited for the window's work
+ * and came after the Studio's 500 ms timeout in a full run */
+
+class RefusingDevice : public QObject {
+public:
+	std::atomic<int> connections{ 0 };
+	std::atomic<quint16> port{ 0 };
+
+	/* on its thread */
+	void start() {
+		auto *server = new QTcpServer(this);
+		QObject::connect(server, &QTcpServer::newConnection, this, [this, server] {
+			while (QTcpSocket *socket = server->nextPendingConnection()) {
+				connections++;
+				auto parser = std::make_shared<evre::Parser>();
+				QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket, parser] {
+					parser->feed(socket->readAll());
+					evre::Frame frame;
+					bool any = false;
+					while (parser->next(frame)) {
+						socket->write(evre::build(frame.slave, evre::ERROR_RESP, frame.addr, frame.cnt, QByteArray(1, char(3))));
+						any = true;
+					}
+					if (any) QTimer::singleShot(20, socket, [socket] { socket->disconnectFromHost(); });
+				});
+				QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+			}
+		});
+		if (server->listen(QHostAddress::LocalHost)) port = server->serverPort();
+	}
+};
 
 /* ---- the other client: plain blocking EVRe over its own socket */
 
@@ -313,6 +361,9 @@ void prepareSettings(const TestRegisters &regs) {
 					QStringLiteral("OLD\tV\t%1 * 2").arg(regs.volts.name) });
 	settings.setValue(QStringLiteral("chart/memory"), 60.0);
 	settings.setValue(QStringLiteral("chart/window"), 30.0);
+	/* Fine detail off (its default is on): the speed checks measure a busy chart at the cost they were set for; the
+	 * Display menu's check turns it on and off */
+	settings.setValue(QStringLiteral("chart/fineDetail"), false);
 }
 
 /* a token as the login register receives it: cut or zero-padded to its size (STUDIO.md section 3.6) */
@@ -363,6 +414,7 @@ struct AwaitingDialog {
 /* the last message box answerDialog answered: the button with the keyboard's focus, and its default (Space presses
  * the one with the focus, Enter the default: a question before a write keeps both on Cancel) */
 QString lastBoxFocus, lastBoxDefault;
+QString lastBoxText; /* and its text, as plain text */
 
 /* runs trigger, then answers the modal message box it brings by clicking
  * buttonText (or rejects it, without that button): the box's title, or empty if none came.
@@ -381,6 +433,7 @@ QString answerDialog(const QString &buttonText, const std::function<void()> &tri
 		if (!box) return;
 		poll.stop();
 		title = box->windowTitle();
+		lastBoxText = QTextDocumentFragment::fromHtml(box->text()).toPlainText();
 		done = true;
 		/* a key goes where the focus is once the box is active (xvfb may never make it so: then its focus child) */
 		if (key != Qt::Key_unknown) (void) QTest::qWaitFor([box] { return QApplication::activeWindow() == box; }, 1000);
@@ -521,6 +574,15 @@ struct QuickWriteWidgets {
 	}
 };
 
+/* QDesktopServices opens a page here, not in a browser (it calls a slot by name) */
+class UrlCatcher : public QObject {
+	Q_OBJECT
+public:
+	QUrl url;
+public slots:
+	void open(const QUrl &opened) { url = opened; }
+};
+
 class GuiTest {
 public:
 	GuiTest(MainWindow &window, OtherClient &other, const DeviceMap &map, const QString &mapName)
@@ -551,6 +613,8 @@ public:
 		unchangedMeanwhile();
 		dangerRegister();
 		badValueRefused();
+		bulkWrite();
+		menuDisabledEntries();
 		noticeCoversNothing();
 		showInLogEndsNotice();
 		noticeRightToLeft();
@@ -558,6 +622,11 @@ public:
 		staleValues();
 		decodedFields();
 		quickWrite();
+		registersFixes();
+		registersGlow();
+		currentRowKept();
+		sidebarFold();
+		quickWriteFold();
 		groups();
 		chart();
 		chartManyLines();
@@ -567,6 +636,7 @@ public:
 		chartFastMath();
 		readoutSteady();
 		displayMenu();
+		touchScroll();
 		helpPages();
 		languages();
 		measuresManyLines();
@@ -577,7 +647,17 @@ public:
 		chartTotals();
 		chartLogScale();
 		chartInfoLine();
+		chartYRangeTyped();
+		chartPanRefused();
+		mathLinesKept();
+		measureSinceFollows();
+		chartTotalsSlowPolls();
+		chartTriggerLevelFits();
+		commandLineHelp();
 		chartOneCap();
+		chartFastBarsOnThreads();
+		chartFastBarsMerged();
+		chartFastStrokeHidden();
 		chartRamCut();
 		chartRamSlices();
 		chartRamFree();
@@ -590,6 +670,7 @@ public:
 		chartMenuAndPictures();
 		chartExport();
 		chartNotes();
+		clearChartSelection();
 		chartLanes();
 		chartLanesFit();
 		chartLanesFoldButton();
@@ -626,19 +707,28 @@ public:
 		frameBudget();
 		plotShownWithoutQuestion();
 		recordingWindows();
+		recordingFixes();
+		startupFixes();
 		recentMissing();
 		mapEditor();
+		mapEditorFixes();
+		clearMapEditorSelection();
 		mapStreamsPage();
+		clearDialogSelection();
 		limitsAndFields();
 		guardKeys();
 		pollingSurvivesEdits();
 		uiAudit();
 		hoverEdges();
 		monitorRequests();
+		clearTextSelection();
 		dumpCards();
 		dumpColours();
 		dumpLive();
+		dumpTipFollows();
 		dumpMouse();
+		clearRegistersSelection();
+		clearDumpSelection();
 		dumpColumns();
 		dumpKeys();
 		dumpFields();
@@ -649,17 +739,32 @@ public:
 		dumpOtherMaps();
 		dumpManualRead(); /* its card at the top for the pictures */
 		dumpArabic();
+		arabicLatinPieces();
+		jsonErrorsOurs();
 		dumpFastCard();
 		formulaCompletion();
 		autoSend();   /* it ends with Auto send off, connected to the fake device as before */
+		autoSendLimits(); /* the same */
 		serialKind(); /* it ends connected to the fake device as before, over TCP */
+		serialUsbCdcLook();
+		pillKeepsHeight();
 		busDevices(); /* it ends with the window on one device again, connected to the fake device as before */
 		fastStreams(); /* it ends with the window on the example map again, connected to the fake device as before */
 		fastSpeed();   /* the same */
 		fastStopped(); /* the same */
+		listenScenes(); /* the same */
+		listenHeardFrames();
+		listenRounds();
+		listenNothingSent();
+		listenCard();
+		listenWindow(); /* it ends with the window on the example map again, connected to the fake device as before */
+		listenArabic();
+		androidChartOnly();
+		androidUsbLink();
 		other_.writeI16(regs_.danger.addr, 0);
 		wrongTokenRefused();
 		loginRequired(); /* it ends connected to the fake device as before */
+		loginStopsReconnect();
 		tokenWithoutLoginRegister(); /* the last check: the window keeps a map without the login */
 		docsPictures(); /* EVRE_DOCS_SHOT only: the docs' pictures, no check */
 		return true;
@@ -886,6 +991,917 @@ private:
 				"300 into a u8: a pop-up \"not written\", nothing sent");
 	}
 
+	/* 7b. One value to several registers (STUDIO.md 6.6): with FAN_SPEED, LED_MODE and MSG_CNT (three u8) selected, the
+	 * right-click menu's entry and F2 + Enter open the dialog (what each one gets, a refusal, a limit, a ⚠ register);
+	 * Write sends one write per register, each read back, and one line in the Log sums them up. The device's values
+	 * are put back afterwards. */
+	void bulkWrite() {
+		const QStringList names{ QStringLiteral("FAN_SPEED"), QStringLiteral("LED_MODE"), QStringLiteral("MSG_CNT") };
+		QVector<uint16_t> addrs;
+		for (const QString &name : names) {
+			const auto it = std::find_if(map_.regs.begin(), map_.regs.end(), [&](const RegDef &def) { return def.name == name; });
+			if (it == map_.regs.end() || it->type != RegType::U8 || !it->rw) {
+				check(false, "bulk write: the map has FAN_SPEED, LED_MODE and MSG_CNT, writable u8");
+				return;
+			}
+			addrs << it->addr;
+		}
+		QVector<int> was;
+		for (const uint16_t addr : addrs) was << other_.readU8(addr);
+		/* the device holds these, and the table shows them (a write's read back came in: the next step starts there) */
+		const auto holds = [&](const QVector<int> &values) {
+			return QTest::qWaitFor([&] {
+				for (int i = 0; i < addrs.size(); i++)
+					if (other_.readU8(addrs[i]) != values[i]
+							|| valueCell(table_, names[i]).data().toString() != QString::number(values[i]))
+						return false;
+				return true;
+			}, 3000);
+		};
+		/* the device and the table on one value for all three */
+		const auto setAll = [&](int value) {
+			for (const uint16_t addr : addrs) other_.writeU8(addr, uint8_t(value));
+			for (const QString &name : names) {
+				if (!cellShows(valueCell(table_, name), QString::number(value)))
+					std::printf("     (%s shows \"%s\", not %d)\n", qPrintable(name),
+							qPrintable(valueCell(table_, name).data().toString()), value);
+			}
+		};
+		const auto select = [&](const QStringList &rows, const QString &current) {
+			table_->clearSelection();
+			for (const QString &name : rows)
+				table_->selectionModel()->select(valueCell(table_, name), QItemSelectionModel::Select | QItemSelectionModel::Rows);
+			table_->selectionModel()->setCurrentIndex(valueCell(table_, current), QItemSelectionModel::NoUpdate);
+			table_->scrollTo(valueCell(table_, current));
+			QApplication::processEvents();
+		};
+		/* F2 on the current row (the others stay selected), the text, Enter */
+		const auto f2Enter = [&](const QString &text) {
+			QTest::keyClick(table_, Qt::Key_F2);
+			QLineEdit *editor = nullptr;
+			(void) QTest::qWaitFor([&] {
+				for (QLineEdit *line : table_->viewport()->findChildren<QLineEdit *>())
+					if (line->isVisible()) editor = line;
+				return editor != nullptr;
+			}, 2000);
+			if (!editor) return;
+			editor->selectAll();
+			QTest::keyClicks(editor, text);
+			QTest::keyClick(editor, Qt::Key_Return);
+		};
+		/* the right-click menu on a row: its bulk entry, triggered when asked (the menu closed first); a picture of it */
+		struct MenuEntry {
+			bool found = false, enabled = false;
+			QString text, tip;
+		};
+		const auto bulkEntry = [&](const QString &at, bool trigger, const QString &picture = QString()) {
+			MenuEntry entry;
+			QTimer poll;
+			poll.setInterval(50);
+			QObject::connect(&poll, &QTimer::timeout, &poll, [&] {
+				auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+				if (!menu) return;
+				poll.stop();
+				QAction *action = nullptr;
+				for (QAction *a : menu->actions())
+					if (a->objectName() == QLatin1String("bulkWriteAction")) action = a;
+				if (action) entry = MenuEntry{ true, action->isEnabled(), action->text(), action->toolTip() };
+				if (!picture.isEmpty()) {
+					menu->setActiveAction(action);
+					QTest::qWait(150);
+					menu->grab().save(picture);
+				}
+				menu->hide();
+				if (trigger && action && action->isEnabled()) action->trigger();
+				menu->close();
+			});
+			poll.start();
+			emit table_->customContextMenuRequested(table_->visualRect(valueCell(table_, at)).center());
+			(void) QTest::qWaitFor([&] { return !poll.isActive(); }, 3000);
+			return entry;
+		};
+		/* what the dialog shows */
+		struct Look {
+			bool box = false;
+			QStringList rows;    /* "NAME | Now | New | Note" */
+			QString button, notes, focus, byDefault;
+			bool writeEnabled = false, fits = false;
+		};
+		const auto lookAt = [](QDialog *dialog) {
+			Look look;
+			look.box = dialog->findChild<QLineEdit *>(QStringLiteral("bulkValue")) != nullptr;
+			if (auto *list = dialog->findChild<QTableWidget *>(QStringLiteral("bulkList"))) {
+				for (int r = 0; r < list->rowCount(); r++) {
+					QStringList cells;
+					for (const int c : { 0, 3, 4, 5 }) cells << (list->item(r, c) ? list->item(r, c)->text() : QString());
+					look.rows << cells.join(QStringLiteral(" | "));
+				}
+				/* nothing cut: every column as wide as its content, the list within its viewport or a scroll bar */
+				bool wide = true;
+				for (int c = 0; c < list->columnCount(); c++)
+					if (!list->isColumnHidden(c))
+						wide = wide && list->columnWidth(c) >= static_cast<QAbstractItemView *>(list)->sizeHintForColumn(c);
+				look.fits = wide && (list->horizontalHeader()->length() <= list->viewport()->width()
+						|| list->horizontalScrollBar()->isVisible());
+			}
+			if (auto *notes = dialog->findChild<QLabel *>(QStringLiteral("bulkNotes")))
+				look.notes = QTextDocumentFragment::fromHtml(notes->text()).toPlainText();
+			if (auto *write = dialog->findChild<QPushButton *>(QStringLiteral("bulkWriteButton"))) {
+				look.button = write->text();
+				look.writeEnabled = write->isEnabled();
+			}
+			const auto *focus = qobject_cast<QPushButton *>(dialog->focusWidget());
+			look.focus = focus ? focus->text().remove(QLatin1Char('&')) : QString();
+			for (QPushButton *button : dialog->findChildren<QPushButton *>())
+				if (button->isDefault()) look.byDefault = button->text().remove(QLatin1Char('&'));
+			return look;
+		};
+		const auto tell = [](const char *what, const Look &look) {
+			std::printf("     (%s: the rows \"%s\", the button \"%s\", the notes \"%s\", focus \"%s\")\n", what,
+					qPrintable(look.rows.join(QStringLiteral("; "))), qPrintable(look.button), qPrintable(look.notes),
+					qPrintable(look.focus));
+		};
+		int failedAt = 0; /* the failures before a check: what the dialog showed is told when it fails */
+		const auto clickWrite = [](QDialog *dialog) {
+			if (auto *write = dialog->findChild<QPushButton *>(QStringLiteral("bulkWriteButton"))) write->click();
+		};
+		const auto summaries = [&](const QString &marker) { return int(logText().count(marker)); };
+		const auto lastLineWith = [&](const QString &marker) {
+			const QStringList lines = logText().split(QLatin1Char('\n'));
+			for (int i = int(lines.size()) - 1; i >= 0; i--)
+				if (lines[i].contains(marker)) return lines[i];
+			return QString();
+		};
+
+		/* the menu offers it, enabled, with the count; STATUS (read-only) selected too: left out, said, the count kept */
+		setAll(0);
+		select(names, names[0]);
+		auto *detail = window_.findChild<QLabel *>(QStringLiteral("detail"));
+		const QString detailText = detail ? QTextDocumentFragment::fromHtml(detail->text()).toPlainText() : QString();
+		check(detailText.contains(QLatin1String("3 registers selected: one value to all with F2 and Enter, the panel "
+						"below or the right-click menu")),
+				"bulk write: three rw u8 selected, the detail line ends with how one value goes to all of them");
+		/* in Arabic the detail line is right to left as a whole, though it starts with the register's (Latin) name */
+		const auto detailDirection = [&](const QString &code) {
+			language::apply(*qApp, code);
+			QTest::qWait(200);
+			table_->clearSelection();
+			select(names, names[0]);
+			QTextDocument laid;
+			laid.setHtml(detail ? detail->text() : QString());
+			return laid.begin().textDirection();
+		};
+		const Qt::LayoutDirection arabicDetail = detailDirection(QStringLiteral("ar"));
+		const Qt::LayoutDirection englishDetail = detailDirection(QStringLiteral("en"));
+		check(arabicDetail == Qt::RightToLeft && englishDetail == Qt::LeftToRight,
+				"bulk write: the detail line right to left in Arabic (its value and the hint's sentence read in order), "
+				"left to right in English");
+		MenuEntry entry = bulkEntry(names[0], false);
+		check(entry.found && entry.enabled && entry.text == QStringLiteral("Write to 3 selected registers…"),
+				"bulk write: the right-click menu offers \"Write to 3 selected registers…\", enabled");
+		select(names + QStringList{ QStringLiteral("STATUS") }, names[0]);
+		entry = bulkEntry(names[0], false);
+		Look look;
+		const bool menuDialog = fillDialog([&](QDialog *dialog) {
+			look = lookAt(dialog);
+			dialog->reject();
+		}, [&] { (void) bulkEntry(names[0], true); });
+		if (!(entry.enabled && entry.text == QStringLiteral("Write to 3 selected registers…") && menuDialog))
+			std::printf("     (with STATUS: \"%s\" enabled %d, tooltip \"%s\"; the dialog %d)\n", qPrintable(entry.text),
+					int(entry.enabled), qPrintable(entry.tip), int(menuDialog));
+		check(entry.enabled && entry.text == QStringLiteral("Write to 3 selected registers…")
+						&& entry.tip.contains(QLatin1String("STATUS is read-only: left out")) && menuDialog
+						&& look.rows.size() == 3 && look.notes.contains(QLatin1String("STATUS is read-only: left out")),
+				"bulk write: STATUS (read-only) selected too: the count stays 3, the entry's tooltip and the dialog say STATUS "
+				"is left out");
+		check(look.box && !look.writeEnabled && look.button == QLatin1String("Write"),
+				"bulk write from the menu: the dialog has a value box at its top, Write disabled while it is empty");
+
+		/* from the menu: the value typed in the dialog's box, the list following it, Write: all three on the device */
+		select(names, names[0]);
+		Look typed;
+		(void) fillDialog([&](QDialog *dialog) {
+			if (auto *box = dialog->findChild<QLineEdit *>(QStringLiteral("bulkValue"))) {
+				QTest::keyClicks(box, QStringLiteral("4"));
+				QTest::keyClick(box, Qt::Key_Return); /* Enter in the box writes nothing, cancels nothing */
+			}
+			typed = lookAt(dialog);
+			if (dialog->isVisible()) clickWrite(dialog);
+		}, [&] { (void) bulkEntry(names[0], true); });
+		failedAt = failed;
+		check(typed.button == QLatin1String("Write 3") && typed.writeEnabled && typed.rows.size() == 3
+						&& typed.rows[1].contains(QLatin1String("| 4 %")) && holds({ 4, 4, 4 }),
+				"bulk write from the menu: \"4\" typed in its box, the list shows it per register, Enter there keeps the dialog "
+				"open; Write 3: the device holds 4 in all three");
+		if (failed > failedAt) tell("typed", typed);
+
+		/* not offered: different types, Allow writes off, not connected; each says why as its tooltip */
+		select({ names[0], QStringLiteral("SETPOINT") }, names[0]);
+		entry = bulkEntry(names[0], false);
+		check(entry.found && !entry.enabled && entry.tip.contains(QLatin1String("different types: f32, u8")),
+				"bulk write: FAN_SPEED and SETPOINT selected: the entry disabled, its tooltip names the types in the table's "
+				"order, \"f32, u8\"");
+		select(names, names[0]);
+		allowWrites_->setChecked(false);
+		entry = bulkEntry(names[0], false);
+		allowWrites_->setChecked(true);
+		const bool offWhy = !entry.enabled && entry.tip.contains(QLatin1String("Tick Allow writes first"));
+		QPushButton *disconnectButton = buttonWithText(QStringLiteral("Disconnect"));
+		if (disconnectButton) disconnectButton->click();
+		QApplication::processEvents();
+		select(names, names[0]);
+		entry = bulkEntry(names[0], false);
+		const bool linkWhy = disconnectButton && !entry.enabled
+				&& entry.tip.contains(QLatin1String("not connected"), Qt::CaseInsensitive);
+		if (QPushButton *connectButton = buttonWithText(QStringLiteral("Connect"))) connectButton->click();
+		(void) QTest::qWaitFor([&] { return buttonWithText(QStringLiteral("Disconnect")) != nullptr; }, 5000);
+		check(offWhy && linkWhy && cellShows(valueCell(table_, names[0]), QStringLiteral("4"), 5000),
+				"bulk write: Allow writes off, the entry disabled with \"Tick Allow writes first\"; not connected: disabled, "
+				"\"not connected\"");
+
+		/* F2 with the three selected: the dialog lists them, Now and New; Space and Enter cancel (Cancel focused, the
+		 * default), nothing written */
+		setAll(0);
+		select(names, names[0]);
+		bool keysCancel = true;
+		Look f2;
+		for (const Qt::Key key : { Qt::Key_Space, Qt::Key_Return }) {
+			const bool came = fillDialog([&](QDialog *dialog) {
+				f2 = lookAt(dialog);
+				QWidget *focus = dialog->focusWidget();
+				QTest::keyClick(focus ? focus : dialog, key);
+			}, [&] { f2Enter(QStringLiteral("2")); });
+			QTest::qWait(300); /* a write it let through would land meanwhile */
+			keysCancel = keysCancel && came && holds({ 0, 0, 0 });
+			select(names, names[0]);
+		}
+		failedAt = failed;
+		check(f2.rows.size() == 3 && f2.rows[0] == QStringLiteral("MSG_CNT | 0 | 2 | ")
+						&& f2.rows[1] == QStringLiteral("FAN_SPEED | 0 % | 2 % | ")
+						&& f2.rows[2] == QStringLiteral("LED_MODE | off (0) | blink (2) | ") && !f2.box,
+				"bulk write: F2 on FAN_SPEED with three selected, \"2\", Enter: the dialog lists the three, what each holds and "
+				"gets (\"blink (2)\" by LED_MODE's names)");
+		if (failed > failedAt) tell("f2", f2);
+		check(f2.focus == QLatin1String("Cancel") && f2.byDefault == QLatin1String("Cancel") && keysCancel,
+				"bulk write: the dialog opens with the focus on Cancel, its default: Space and Enter cancel, nothing written");
+
+		/* Write: one write each, read back; one line in the Log with the values replaced; the status bar */
+		const QString marker = QStringLiteral("bulk write of 2 (3 registers): ");
+		const int linesBefore = summaries(marker);
+		Look written;
+		(void) fillDialog([&](QDialog *dialog) {
+			written = lookAt(dialog);
+			clickWrite(dialog);
+		}, [&] { f2Enter(QStringLiteral("2")); });
+		bool shown = holds({ 2, 2, 2 });
+		for (const QString &name : names) shown = cellShows(valueCell(table_, name), QStringLiteral("2")) && shown;
+		const bool logged = QTest::qWaitFor([&] { return summaries(marker) == linesBefore + 1; }, 3000);
+		const QString summary = lastLineWith(marker);
+		if (!logged || !shown)
+			std::printf("     (Write 3: the device %d %d %d, the Log \"%s\", the status bar \"%s\")\n", other_.readU8(addrs[0]),
+					other_.readU8(addrs[1]), other_.readU8(addrs[2]), qPrintable(summary),
+					qPrintable(window_.statusBar()->currentMessage()));
+		failedAt = failed;
+		check(written.button == QLatin1String("Write 3") && shown && logged
+						&& summary.contains(QLatin1String("MSG_CNT (was 0), FAN_SPEED (was 0 %), LED_MODE (was off (0))"))
+						&& window_.statusBar()->currentMessage() == QLatin1String("3 registers written"),
+				"bulk write: Write 3: the device holds 2 in all three, the table shows 2 (read back), one line in the Log with "
+				"the values replaced, \"3 registers written\" in the status bar");
+		if (failed > failedAt) tell("written", written);
+
+		/* a value only one of them takes: the others refused in the list, greyed, "Write 1 of 3"; at the window's minimum
+		 * width nothing in the list is cut */
+		setAll(0);
+		select(names, names[0]);
+		const QSize windowWas = window_.size();
+		window_.resize(window_.minimumSizeHint().width(), windowWas.height());
+		QApplication::processEvents();
+		Look blink;
+		(void) fillDialog([&](QDialog *dialog) {
+			blink = lookAt(dialog);
+			clickWrite(dialog);
+		}, [&] { f2Enter(QStringLiteral("blink")); });
+		window_.resize(windowWas);
+		const bool onlyLed = holds({ 0, 2, 0 });
+		failedAt = failed;
+		check(blink.rows.size() == 3 && blink.rows[2] == QStringLiteral("LED_MODE | off (0) | blink (2) | ")
+						&& blink.rows[0].contains(QLatin1String("| refused: not a number"))
+						&& blink.rows[1].contains(QLatin1String("| refused: not a number"))
+						&& blink.button == QLatin1String("Write 1 of 3") && onlyLed,
+				"bulk write: \"blink\": LED_MODE gets \"blink (2)\", FAN_SPEED and MSG_CNT are refused (not a number), "
+				"\"Write 1 of 3\" writes LED_MODE alone");
+		if (failed > failedAt) tell("blink", blink);
+		check(blink.fits, "bulk write: the dialog at the window's minimum width: every column as wide as its text, the "
+				"list in its view or with a scroll bar");
+
+		/* past a map limit: the note, "Write 3 anyway" */
+		setAll(0);
+		select(names, names[0]);
+		Look limit;
+		(void) fillDialog([&](QDialog *dialog) {
+			limit = lookAt(dialog);
+			dialog->reject();
+		}, [&] { f2Enter(QStringLiteral("200")); });
+		failedAt = failed;
+		check(limit.rows.size() == 3 && limit.rows[1].endsWith(QLatin1String("| above the maximum 100 %"))
+						&& limit.button == QLatin1String("Write 3 anyway") && holds({ 0, 0, 0 }),
+				"bulk write: \"200\" past FAN_SPEED's maximum: its note \"above the maximum 100 %\", the button \"Write 3 "
+				"anyway\"; Cancel writes nothing");
+		if (failed > failedAt) tell("limit", limit);
+
+		/* the map's EVRe Guard keys: the note is a single write's question */
+		{
+			RegDef reg;
+			reg.type = RegType::U8;
+			reg.size = 1;
+			reg.max = 100;
+			const QString past = BulkWriteDialog::evaluate(reg, QStringLiteral("200")).outside;
+			reg.clamps = true;
+			const QString clamped = BulkWriteDialog::evaluate(reg, QStringLiteral("200")).outside;
+			reg.closed = true;
+			reg.enumValues.insert(1, QStringLiteral("on"));
+			const QString unlisted = BulkWriteDialog::evaluate(reg, QStringLiteral("3")).outside;
+			const QString listed = BulkWriteDialog::evaluate(reg, QStringLiteral("1")).outside;
+			check(!past.isEmpty() && clamped.isEmpty() && unlisted.contains(QLatin1String("closed set")) && listed.isEmpty(),
+					"bulk write: a value past the limits of a register the device clamps has no note; one outside a closed "
+					"set has it, a listed one not");
+		}
+
+		/* changed meanwhile: another client writes FAN_SPEED while the dialog is open; at Write one question names it
+		 * alone; Cancel writes none, Write anyway all */
+		const auto changedWhileOpen = [&](const QString &answer) {
+			return answerDialog(answer, [&] {
+				(void) fillDialog([&](QDialog *dialog) {
+					other_.writeU8(addrs[0], 7);
+					(void) cellShows(valueCell(table_, names[0]), QStringLiteral("7"));
+					clickWrite(dialog);
+				}, [&] { f2Enter(QStringLiteral("2")); });
+			});
+		};
+		select(names, names[0]);
+		QString title = changedWhileOpen(QStringLiteral("Cancel"));
+		const QString question = lastBoxText;
+		QTest::qWait(300);
+		const bool noneWritten = holds({ 7, 0, 0 });
+		setAll(0);
+		select(names, names[0]);
+		const QString titleAgain = changedWhileOpen(QStringLiteral("Write anyway"));
+		if (title != valueChangedTitle || !noneWritten)
+			std::printf("     (changed meanwhile: \"%s\": %s)\n", qPrintable(title), qPrintable(question));
+		check(title == valueChangedTitle
+						&& question.contains(QLatin1String("FAN_SPEED: when you started 0, now on the device 7"))
+						&& !question.contains(QLatin1String("LED_MODE")) && !question.contains(QLatin1String("MSG_CNT"))
+						&& noneWritten,
+				"bulk write: FAN_SPEED changed by another client while the dialog was open: \"Value changed while editing\" "
+				"names it alone; Cancel writes none of the three");
+		check(titleAgain == valueChangedTitle && holds({ 2, 2, 2 }),
+				"bulk write: ... Write anyway: all three written");
+
+		/* a ⚠ register among them (MSG_CNT marked danger for this check): marked in the list, the danger sentence once,
+		 * and no "Confirm write" after the dialog: Write writes all three */
+		auto *doc = window_.findChild<MapDocument *>();
+		if (doc) {
+			doc->edit(QStringLiteral("test"), [&](DeviceMap &map) {
+				for (RegDef &def : map.regs)
+					if (def.name == names[2]) def.danger = true;
+			});
+		}
+		setAll(0);
+		select(names, names[0]);
+		Look danger;
+		int questions = 0; /* a message box after the dialog ("Confirm write"): there must be none */
+		QTimer boxGuard;
+		boxGuard.setInterval(50);
+		QObject::connect(&boxGuard, &QTimer::timeout, &boxGuard, [&] {
+			if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+				questions++;
+				box->reject();
+			}
+		});
+		boxGuard.start();
+		(void) fillDialog([&](QDialog *dialog) {
+			danger = lookAt(dialog);
+			clickWrite(dialog);
+		}, [&] { f2Enter(QStringLiteral("3")); });
+		const bool dangerWritten = holds({ 3, 3, 3 });
+		boxGuard.stop();
+		const bool confirmAsked = questions > 0;
+		if (doc) doc->undoStack()->undo();
+		failedAt = failed;
+		check(doc && danger.rows.size() == 3 && danger.rows[0].startsWith(QStringLiteral("MSG_CNT ⚠ |"))
+						&& danger.notes.contains(QStringLiteral("⚠ MSG_CNT moves, powers or changes something on the device."))
+						&& danger.notes.contains(QLatin1String("There is no undo")) && !confirmAsked && dangerWritten,
+				"bulk write: a ⚠ register among them: marked in the list, the danger sentence once and \"no undo\"; no "
+				"\"Confirm write\" after it: Write writes all three");
+		if (failed > failedAt) tell("danger", danger);
+
+		/* a refusal midway: a u8 at an address the fake device does not serve; the others are written, one Warning sums
+		 * it up with the refusal, and it alone pops up */
+		const QString missing = QStringLiteral("BULK_NOWHERE");
+		if (doc) {
+			doc->edit(QStringLiteral("test"), [&](DeviceMap &map) {
+				RegDef def;
+				def.addr = 0xD0F0;
+				def.name = missing;
+				def.type = RegType::U8;
+				def.size = 1;
+				def.rw = true;
+				def.group = QStringLiteral("Settings");
+				map.regs << def;
+			});
+		}
+		const bool added = QTest::qWaitFor([&] { return valueCell(table_, missing).isValid(); }, 3000);
+		QTest::qWait(1000); /* its read refused once (not available), before the counting starts */
+		setAll(0);
+		int writePopUps = 0;
+		QStringList popUpTexts;
+		auto *eventLog = window_.findChild<EventLog *>();
+		const QMetaObject::Connection counting = eventLog ? QObject::connect(eventLog, &EventLog::popUp, eventLog,
+				[&](LogLevel, const QString &text) {
+					if (!text.contains(QLatin1String("write"))) return;
+					writePopUps++;
+					popUpTexts << text;
+				}) : QMetaObject::Connection();
+		select({ names[0], names[1], missing }, names[0]);
+		const QString refusedMarker = QStringLiteral("bulk write of 1: 2 of 3 written; refused: BULK_NOWHERE (");
+		(void) fillDialog(clickWrite, [&] { f2Enter(QStringLiteral("1")); });
+		const bool summed = QTest::qWaitFor([&] { return summaries(refusedMarker) == 1; }, 3000);
+		QTest::qWait(300);
+		QObject::disconnect(counting);
+		if (!summed || writePopUps != 1)
+			std::printf("     (a refusal midway: the summary %d, pop-ups %d: %s)\n", int(summed), writePopUps,
+					qPrintable(popUpTexts.join(QStringLiteral(" / "))));
+		check(added && summed && writePopUps == 1 && popUpTexts.value(0).contains(refusedMarker)
+						&& other_.readU8(addrs[0]) == 1 && other_.readU8(addrs[1]) == 1
+						&& window_.statusBar()->currentMessage().startsWith(
+								QLatin1String("2 of 3 registers written; refused: BULK_NOWHERE (")),
+				"bulk write: a register the device refuses among them: the others written all the same, one Warning names "
+				"the refused one, one pop-up for the three, \"2 of 3 registers written; refused: BULK_NOWHERE (...)\" in the "
+				"status bar (the count names the refusal: it is not hidden behind it)");
+		if (doc) doc->undoStack()->undo();
+		u8Cell_ = valueCell(table_, regs_.u8.name); /* the table's rows again: an index of before is gone */
+
+		/* one row selected: the single write as before, no bulk dialog */
+		int bulkDialogs = 0;
+		QTimer guard;
+		guard.setInterval(50);
+		QObject::connect(&guard, &QTimer::timeout, &guard, [&] {
+			if (auto *dialog = qobject_cast<BulkWriteDialog *>(QApplication::activeModalWidget())) {
+				bulkDialogs++;
+				dialog->reject();
+			}
+		});
+		guard.start();
+		QLineEdit *editor = typeInto(u8Cell_, QStringLiteral("5"));
+		if (editor) QTest::keyClick(editor, Qt::Key_Return);
+		const bool single = u8Becomes(5);
+		guard.stop();
+		check(editor && single && bulkDialogs == 0, "bulk write: one row selected, typed and Enter: written as before, no "
+				"bulk dialog");
+
+		bulkWritePanel(names, addrs, select, holds, setAll);
+		bulkRowMenu(names, select, setAll);
+		u8Cell_ = valueCell(table_, regs_.u8.name);
+
+		if (qEnvironmentVariableIsSet("EVRE_TEST_SHOT")) bulkWriteShots(names, addrs, bulkEntry, select, setAll);
+		u8Cell_ = valueCell(table_, regs_.u8.name);
+
+		/* as the device was before this step */
+		for (int i = 0; i < addrs.size(); i++) other_.writeU8(addrs[i], uint8_t(std::max(0, was[i])));
+		(void) cellShows(u8Cell_, QString::number(std::max(0, was[0])));
+		table_->clearSelection();
+		table_->setCurrentIndex(u8Cell_);
+	}
+
+	/* the quick-write panel's pieces, by their object names */
+	struct PanelLook {
+		QFrame *frame = nullptr;
+		QLabel *title = nullptr;
+		QLineEdit *box = nullptr;
+		QComboBox *names = nullptr;
+		QPushButton *write = nullptr, *byDefault = nullptr, *toAll = nullptr;
+		QCheckBox *bits = nullptr;
+		QTableWidget *list = nullptr;
+		bool complete() const { return frame && title && box && names && write && byDefault && toAll && bits && list; }
+		QString titleText() const { return title ? QTextDocumentFragment::fromHtml(title->text()).toPlainText() : QString(); }
+		/* the list of the registers selected: "NAME | value" */
+		QStringList rows() const {
+			QStringList out;
+			for (int r = 0; list && r < list->rowCount(); r++)
+				out << (list->item(r, 0) ? list->item(r, 0)->text() : QString()) + QStringLiteral(" | ")
+								+ (list->item(r, 1) ? list->item(r, 1)->text() : QString());
+			return out;
+		}
+	};
+	PanelLook panelLook() const {
+		PanelLook look;
+		look.frame = window_.findChild<QFrame *>(QStringLiteral("quickWrite"));
+		if (!look.frame) return look;
+		look.title = look.frame->findChild<QLabel *>(QStringLiteral("qwTitle"));
+		look.box = look.frame->findChild<QLineEdit *>(QStringLiteral("qwValue"));
+		look.names = look.frame->findChild<QComboBox *>(QStringLiteral("qwEnum"));
+		look.byDefault = look.frame->findChild<QPushButton *>(QStringLiteral("qwDefault"));
+		look.toAll = look.frame->findChild<QPushButton *>(QStringLiteral("qwBroadcast"));
+		look.list = look.frame->findChild<QTableWidget *>(QStringLiteral("qwTargets"));
+		for (QPushButton *button : look.frame->findChildren<QPushButton *>())
+			if (button->text() == QLatin1String("Write")) look.write = button;
+		for (QCheckBox *box : look.frame->findChildren<QCheckBox *>())
+			if (box->text() == QLatin1String("Bits")) look.bits = box;
+		return look;
+	}
+
+	/* 7c. The quick-write panel with several selected (STUDIO.md 5.1): its title, the box on the value they share or
+	 * "(several values)", the list of them kept live as the polls bring values, the names list only when they all
+	 * have the same names, Default and Bits hidden; Enter there goes through the bulk dialog. Leaves the three at 0. */
+	template <typename Select, typename Holds, typename SetAll>
+	void bulkWritePanel(const QStringList &names, const QVector<uint16_t> &addrs, const Select &select, const Holds &holds,
+			const SetAll &setAll) {
+		const PanelLook panel = panelLook();
+		check(panel.complete(), "bulk write, the panel: its title, box, names list, Write, Default, Bits and the list");
+		if (!panel.complete()) return;
+		const QStringList zeros{ QStringLiteral("MSG_CNT | 0"), QStringLiteral("FAN_SPEED | 0 %"),
+			QStringLiteral("LED_MODE | off (0)") };
+		setAll(0);
+		select(names, names[0]);
+		const bool listed = QTest::qWaitFor([&] { return panel.rows() == zeros && panel.box->text() == QLatin1String("0"); },
+				3000);
+		if (!listed || panel.titleText() != QLatin1String("Write 3 selected registers (u8)"))
+			std::printf("     (the panel: \"%s\", the box \"%s\", the list \"%s\")\n", qPrintable(panel.titleText()),
+					qPrintable(panel.box->text()), qPrintable(panel.rows().join(QStringLiteral("; "))));
+		check(panel.frame->isVisible() && panel.titleText() == QLatin1String("Write 3 selected registers (u8)") && listed
+						&& panel.list->isVisible() && panel.box->isEnabled() && panel.write->isEnabled()
+						&& panel.names->isHidden() && panel.byDefault->isHidden() && panel.bits->isHidden(),
+				"bulk write, the panel: three u8 selected: \"Write 3 selected registers (u8)\", the box on the value they "
+				"share (0), a list of the three with their values; the names list (LED_MODE's alone), Default and Bits "
+				"hidden");
+
+		/* another client changes one: its row follows, the box empties to "(several values)"; the same again: the value */
+		other_.writeU8(addrs[0], 7);
+		const bool several = QTest::qWaitFor([&] {
+			return panel.rows().value(1) == QLatin1String("FAN_SPEED | 7 %") && panel.box->text().isEmpty()
+					&& panel.box->placeholderText() == QLatin1String("(several values)");
+		}, 3000);
+		setAll(0);
+		const bool sameAgain = QTest::qWaitFor([&] { return panel.rows() == zeros && panel.box->text() == QLatin1String("0"); },
+				3000);
+		check(several && sameAgain, "bulk write, the panel: another client writes 7 to FAN_SPEED: its row in the list "
+				"follows, the box empties to \"(several values)\"; all three 0 again: the box shows 0");
+
+		/* the names list when every one has the same names (LED_MODE's given to the other two for the check) */
+		auto *doc = window_.findChild<MapDocument *>();
+		bool shared = false;
+		if (doc) {
+			const QMap<qint64, QString> led = model_->rows()[regRow(names[1])].def.enumValues;
+			doc->edit(QStringLiteral("test"), [&](DeviceMap &map) {
+				for (RegDef &def : map.regs)
+					if (def.name == names[0] || def.name == names[2]) def.enumValues = led;
+			});
+			select(names, names[0]);
+			shared = QTest::qWaitFor([&] { return !panel.names->isHidden() && panel.names->count() == led.size(); }, 2000);
+			doc->undoStack()->undo();
+			select(names, names[0]);
+		}
+		check(shared && QTest::qWaitFor([&] { return panel.names->isHidden(); }, 2000),
+				"bulk write, the panel: the names list shown when all three have the same names, hidden again when not");
+
+		/* different types: said in the title, nothing to write */
+		select({ names[0], QStringLiteral("SETPOINT") }, names[0]);
+		const QString mixed = panel.titleText();
+		check(mixed == QLatin1String("2 selected: different types (f32, u8)") && !panel.box->isEnabled()
+						&& !panel.write->isEnabled() && panel.rows().size() == 2,
+				"bulk write, the panel: FAN_SPEED and SETPOINT selected: \"2 selected: different types (f32, u8)\", the box "
+				"and Write disabled");
+
+		/* "5" typed (kept while a value changes), Enter: the bulk dialog, Write 3: all three hold 5 */
+		select(names, names[0]);
+		panel.box->clear();
+		QTest::keyClicks(panel.box, QStringLiteral("5"));
+		other_.writeU8(addrs[0], 9);
+		const bool kept = QTest::qWaitFor([&] { return panel.rows().value(1) == QLatin1String("FAN_SPEED | 9 %"); }, 3000)
+				&& panel.box->text() == QLatin1String("5");
+		QString button;
+		int listRows = 0;
+		const bool came = fillDialog([&](QDialog *dialog) {
+			if (auto *write = dialog->findChild<QPushButton *>(QStringLiteral("bulkWriteButton"))) {
+				button = write->text();
+				if (auto *list = dialog->findChild<QTableWidget *>(QStringLiteral("bulkList"))) listRows = list->rowCount();
+				write->click();
+			}
+		}, [&] { QTest::keyClick(panel.box, Qt::Key_Return); });
+		const bool written = holds({ 5, 5, 5 });
+		if (!came || !written) std::printf("     (the panel's Enter: the dialog %d \"%s\", %d rows)\n", int(came), qPrintable(button),
+				listRows);
+		check(kept && came && button == QLatin1String("Write 3") && listRows == 3 && written,
+				"bulk write, the panel: \"5\" typed stays while a value changes; Enter opens the bulk dialog, Write 3: the "
+				"device holds 5 in all three");
+		setAll(0);
+	}
+
+	/* the right-click menu on a row: its entries' texts (a submenu by its title); the entry with the object name
+	 * `trigger` triggered, the menu closed first */
+	QStringList rowMenu(const QString &at, const QString &trigger = QString()) {
+		QStringList texts;
+		QTimer poll;
+		poll.setInterval(50);
+		QObject::connect(&poll, &QTimer::timeout, &poll, [&] {
+			auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+			if (!menu) return;
+			poll.stop();
+			QAction *chosen = nullptr;
+			for (QAction *action : menu->actions()) {
+				if (action->isSeparator()) continue;
+				texts << action->text();
+				if (!trigger.isEmpty() && action->objectName() == trigger) chosen = action;
+			}
+			menu->hide();
+			if (chosen && chosen->isEnabled()) chosen->trigger();
+			menu->close();
+		});
+		poll.start();
+		const QModelIndex cell = valueCell(table_, at);
+		table_->scrollTo(cell);
+		emit table_->customContextMenuRequested(table_->visualRect(cell).center());
+		(void) QTest::qWaitFor([&] { return !poll.isActive(); }, 3000);
+		return texts;
+	}
+
+	/* 7d. The right-click menu with several rows selected: Plot, Read now, Copy value and Remove act on every one and
+	 * say how many; Show in dump, Edit definition and Plot a field are about the row under the mouse and name it; a
+	 * right-click outside the selection selects that row alone first. Hands back the plots and the map as they were. */
+	template <typename Select, typename SetAll>
+	void bulkRowMenu(const QStringList &names, const Select &select, const SetAll &setAll) {
+		QVector<int> rows;
+		QVector<bool> plotWas;
+		for (const QString &name : names) {
+			rows << regRow(name);
+			plotWas << (rows.last() >= 0 && model_->rows()[rows.last()].plot);
+		}
+		if (rows.contains(-1)) {
+			check(false, "the menu with several selected: the three registers in the table");
+			return;
+		}
+		const auto plotted = [&] {
+			int on = 0;
+			for (const int row : rows) on += model_->rows()[row].plot ? 1 : 0;
+			return on;
+		};
+		for (const int row : rows) model_->setPlot(row, false);
+		setAll(0);
+		select(names, names[0]);
+		const QStringList texts = rowMenu(names[0]);
+		const QStringList want{ QStringLiteral("Plot 3 registers"), QStringLiteral("Read 3 registers now"),
+			QStringLiteral("Write to 3 selected registers…"), QStringLiteral("Copy 3 values"),
+			QStringLiteral("Show FAN_SPEED in dump"), QStringLiteral("Edit FAN_SPEED's definition…"),
+			QStringLiteral("Remove 3 registers…") };
+		bool counted = true;
+		for (const QString &text : want) counted = counted && texts.contains(text);
+		select({ QStringLiteral("CONFIG"), regs_.danger.name }, QStringLiteral("CONFIG"));
+		const bool field = rowMenu(QStringLiteral("CONFIG")).contains(QLatin1String("Plot a field of CONFIG"));
+		if (!counted || !field) std::printf("     (the menu with three selected: %s)\n", qPrintable(texts.join(QStringLiteral(" / "))));
+		check(counted && field, "the menu with several selected: \"Plot 3 registers\", \"Read 3 registers now\", \"Copy 3 "
+				"values\", \"Remove 3 registers…\"; the entries of one register name it: \"Show FAN_SPEED in dump\", \"Edit "
+				"FAN_SPEED's definition…\", \"Plot a field of CONFIG\"");
+
+		/* Plot: all three on the chart; all on it: "Remove 3 from chart" takes them off; one on it: the other two on */
+		select(names, names[0]);
+		(void) rowMenu(names[0], QStringLiteral("plotRows"));
+		const bool allOn = plotted() == 3;
+		const bool offText = rowMenu(names[0]).contains(QLatin1String("Remove 3 from chart"));
+		(void) rowMenu(names[0], QStringLiteral("plotRows"));
+		const bool allOff = plotted() == 0;
+		model_->setPlot(rows[1], true);
+		const bool mixedText = rowMenu(names[0], QStringLiteral("plotRows")).contains(QLatin1String("Plot 3 registers"));
+		const bool mixedOn = plotted() == 3;
+		for (int i = 0; i < rows.size(); i++) model_->setPlot(rows[i], plotWas[i]);
+		check(allOn && offText && allOff && mixedText && mixedOn, "the menu with several selected: \"Plot 3 registers\" "
+				"charts the three; with all of them charted \"Remove 3 from chart\" takes them off; with one charted, "
+				"\"Plot 3 registers\" charts the other two");
+
+		/* Read now: each of them read */
+		auto *tab = window_.findChild<RegistersTab *>();
+		QList<int> asked;
+		if (tab) {
+			QSignalSpy reads(tab, &RegistersTab::readRequested);
+			(void) rowMenu(names[0], QStringLiteral("readRows"));
+			for (const QList<QVariant> &args : std::as_const(reads)) asked << args.value(0).toInt();
+		}
+		QList<int> wantRead(rows.begin(), rows.end());
+		std::sort(asked.begin(), asked.end());
+		std::sort(wantRead.begin(), wantRead.end());
+		check(tab && asked == wantRead, "the menu with several selected: \"Read 3 registers now\" reads each of the three");
+
+		/* Copy: a line each, the name, a tab, the value; in the table's order */
+		QGuiApplication::clipboard()->setText(QString());
+		(void) rowMenu(names[0], QStringLiteral("copyRows"));
+		const QString copied = QGuiApplication::clipboard()->text();
+		if (copied != QLatin1String("MSG_CNT\t0\nFAN_SPEED\t0\nLED_MODE\t0"))
+			std::printf("     (Copy 3 values: \"%s\")\n", qPrintable(QString(copied).replace(QLatin1Char('\t'), QStringLiteral("<TAB>"))));
+		check(copied == QLatin1String("MSG_CNT\t0\nFAN_SPEED\t0\nLED_MODE\t0"),
+				"the menu with several selected: \"Copy 3 values\" copies a line each: the name, a tab, its value");
+
+		/* Remove: three registers added for the check (byte arrays too long to be polled), named in a question first;
+		 * Cancel keeps them, Remove removes the three */
+		auto *doc = window_.findChild<MapDocument *>();
+		const QStringList extra{ QStringLiteral("BULK_RM_A"), QStringLiteral("BULK_RM_B"), QStringLiteral("BULK_RM_C") };
+		const auto inMap = [&] {
+			int found = 0;
+			for (const RegDef &def : doc->map().regs) found += extra.contains(def.name) ? 1 : 0;
+			return found;
+		};
+		bool asks = false, kept = false, removed = false;
+		if (doc) {
+			const int undoAt = doc->undoStack()->index();
+			doc->edit(QStringLiteral("test"), [&](DeviceMap &map) {
+				for (int i = 0; i < extra.size(); i++) {
+					RegDef def;
+					def.addr = uint16_t(0xD200 + 0x40 * i);
+					def.name = extra[i];
+					def.type = RegType::Bytes;
+					def.size = 40;
+					def.group = QStringLiteral("Settings");
+					map.regs << def;
+				}
+			});
+			(void) QTest::qWaitFor([&] { return valueCell(table_, extra[2]).isValid(); }, 3000);
+			select(extra, extra[0]);
+			const QString title = answerDialog(QStringLiteral("Cancel"),
+					[&] { (void) rowMenu(extra[0], QStringLiteral("removeRows")); });
+			asks = title == QLatin1String("Remove registers") && lastBoxText.contains(QLatin1String("BULK_RM_A, BULK_RM_B, BULK_RM_C"));
+			kept = inMap() == 3;
+			select(extra, extra[0]);
+			(void) answerDialog(QStringLiteral("Remove"), [&] { (void) rowMenu(extra[0], QStringLiteral("removeRows")); });
+			removed = inMap() == 0 && QTest::qWaitFor([&] { return !valueCell(table_, extra[0]).isValid(); }, 2000);
+			while (doc->undoStack()->index() > undoAt) doc->undoStack()->undo();
+			u8Cell_ = valueCell(table_, regs_.u8.name);
+		}
+		check(doc && asks && kept && removed, "the menu with several selected: \"Remove 3 registers…\" names them in a "
+				"question first; Cancel keeps them, Remove removes the three");
+
+		/* a right-click on a row outside the selection: that row alone selected first, the entries as for one */
+		select(names, names[0]);
+		const QStringList one = rowMenu(QStringLiteral("SETPOINT"));
+		const QModelIndexList selected = table_->selectionModel()->selectedRows();
+		const bool alone = selected.size() == 1
+				&& selected.first().siblingAtColumn(RegisterModel::ColName).data().toString() == QLatin1String("SETPOINT")
+				&& table_->currentIndex().siblingAtColumn(RegisterModel::ColName).data().toString() == QLatin1String("SETPOINT");
+		const bool singleTexts = (one.contains(QLatin1String("Plot")) || one.contains(QLatin1String("Remove from chart")))
+				&& one.contains(QLatin1String("Read now")) && one.contains(QLatin1String("Copy value"))
+				&& one.contains(QLatin1String("Show in dump")) && one.contains(QStringLiteral("Edit definition…"))
+				&& one.contains(QLatin1String("Remove"));
+		if (!alone || !singleTexts)
+			std::printf("     (outside the selection: %d selected, \"%s\", current \"%s\", the menu %s)\n", int(selected.size()),
+					qPrintable(selected.value(0).siblingAtColumn(RegisterModel::ColName).data().toString()),
+					qPrintable(table_->currentIndex().siblingAtColumn(RegisterModel::ColName).data().toString()),
+					qPrintable(one.join(QStringLiteral(" / "))));
+		check(alone && singleTexts, "the menu on a row outside the selection: that row selected alone first, its entries "
+				"as for one register (\"Read now\", \"Copy value\", \"Show in dump\", \"Remove\")");
+	}
+
+	/* EVRE_TEST_SHOT: the bulk dialog (a plain one, one with a limit's note, one with a ⚠ register) and the right-click
+	 * menu with its entry (menu; menu_off: disabled, a u8 and an i16 selected; menu3: three selected, the counted
+	 * entries), the Registers tab with the panel on three (panel_same: one value, panel_several: FAN_SPEED at 7),
+	 * <prefix>_bulk_<what>_<en|ar>_<light|dark>.png, in English (both themes) and Arabic (light).
+	 * The dialogs are made for the picture from the table's rows, as the window makes them; MSG_CNT is marked ⚠ for the
+	 * third and the map put back after */
+	template <typename Entry, typename Select, typename SetAll>
+	void bulkWriteShots(const QStringList &names, const QVector<uint16_t> &addrs, const Entry &bulkEntry,
+			const Select &select, const SetAll &setAll) {
+		const QString prefix = qEnvironmentVariable("EVRE_TEST_SHOT");
+		const bool wasDark = Theme::isDark();
+		auto *doc = window_.findChild<MapDocument *>();
+		const auto targets = [&]() {
+			QVector<BulkWriteDialog::Target> list; /* in the table's order, as the window gives them */
+			for (const RegisterModel::Row &row : model_->rows())
+				if (names.contains(row.def.name)) list << BulkWriteDialog::Target{ row.def, row.raw, QString() };
+			return list;
+		};
+		for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+			language::apply(*qApp, code);
+			for (const bool dark : { false, true }) {
+				if (dark && code == QLatin1String("ar")) continue;
+				Theme::apply(*qApp, dark);
+				const QString theme = dark ? QStringLiteral("dark") : QStringLiteral("light");
+				const auto name = [&](const QString &what) {
+					return prefix + QStringLiteral("_bulk_%1_%2_%3.png").arg(what, code, theme);
+				};
+				QTest::qWait(200);
+				select(names + QStringList{ QStringLiteral("STATUS") }, names[0]);
+				(void) bulkEntry(names[0], false, name(QStringLiteral("menu")));
+				/* and the entry off: a u8 and an i16 selected, its tooltip names the types */
+				select({ names[0], QStringLiteral("MOTOR_SPEED") }, names[0]);
+				(void) bulkEntry(names[0], false, name(QStringLiteral("menu_off")));
+				select(names, names[0]);
+				(void) bulkEntry(names[0], false, name(QStringLiteral("menu3")));
+				/* the panel on the three: made anew in this language (none selected first) */
+				if (auto *tab = window_.findChild<RegistersTab *>()) {
+					const PanelLook panel = panelLook();
+					setAll(0);
+					table_->clearSelection();
+					select(names, names[0]);
+					(void) QTest::qWaitFor([&] { return panel.box && panel.box->text() == QLatin1String("0"); }, 3000);
+					QTest::qWait(150);
+					tab->grab().save(name(QStringLiteral("panel_same")));
+					other_.writeU8(addrs[0], 7);
+					(void) QTest::qWaitFor([&] { return panel.box && panel.box->text().isEmpty(); }, 3000);
+					QTest::qWait(150);
+					tab->grab().save(name(QStringLiteral("panel_several")));
+					setAll(0);
+				}
+				for (const auto &[what, text] : { std::pair{ QStringLiteral("plain"), QStringLiteral("2") },
+							 std::pair{ QStringLiteral("limit"), QStringLiteral("200") },
+							 std::pair{ QStringLiteral("refused"), QStringLiteral("blink") } }) {
+					const QStringList leftOut = what == QLatin1String("refused") ? QStringList{ QStringLiteral("STATUS") }
+							: QStringList();
+					BulkWriteDialog dialog(targets(), leftOut, text, &window_);
+					dialog.show();
+					(void) QTest::qWaitForWindowExposed(&dialog);
+					QTest::qWait(150);
+					dialog.grab().save(name(what));
+					dialog.reject();
+				}
+				if (doc) {
+					doc->edit(QStringLiteral("test"), [&](DeviceMap &map) {
+						for (RegDef &def : map.regs)
+							if (def.name == names[2]) def.danger = true;
+					});
+					BulkWriteDialog dialog(targets(), {}, QString(), &window_);
+					dialog.show();
+					(void) QTest::qWaitForWindowExposed(&dialog);
+					if (auto *box = dialog.findChild<QLineEdit *>(QStringLiteral("bulkValue"))) box->setText(QStringLiteral("1"));
+					QTest::qWait(150);
+					dialog.grab().save(name(QStringLiteral("danger")));
+					dialog.reject();
+					doc->undoStack()->undo();
+				}
+			}
+		}
+		language::apply(*qApp, QStringLiteral("en"));
+		Theme::apply(*qApp, wasDark);
+		if (auto *sidebar = window_.findChild<Sidebar *>()) sidebar->themeChanged();
+		QTest::qWait(200);
+	}
+
+	/* A menu entry that cannot be used now (disabled) is drawn in the theme's muted colour, not as the others, and gets
+	 * no highlight under the mouse (theme.cpp, QMenu::item:disabled): the owner could not tell the bulk write's entry
+	 * was off. In both themes, a menu of its own with an entry on and one off, the disabled one made the active one;
+	 * the ink of each entry is the pixel of its rectangle farthest from the menu's background (the picture in device
+	 * pixels: the rectangles scaled by its ratio). */
+	void menuDisabledEntries() {
+		const bool wasDark = Theme::isDark();
+		for (const bool dark : { true, false }) {
+			Theme::apply(*qApp, dark);
+			const ThemeColors &colors = Theme::colors();
+			QMenu menu(&window_);
+			QAction *on = menu.addAction(QStringLiteral("An entry that works"));
+			QAction *off = menu.addAction(QStringLiteral("An entry that does not"));
+			off->setEnabled(false);
+			menu.popup(window_.mapToGlobal(QPoint(200, 200)));
+			(void) QTest::qWaitForWindowExposed(&menu);
+			menu.setActiveAction(off); /* as the mouse over it */
+			QTest::qWait(150);
+			const QImage picture = menu.grab().toImage();
+			menu.close();
+			const qreal ratio = picture.devicePixelRatio();
+			const auto distance = [](const QColor &a, const QColor &b) {
+				return std::abs(a.red() - b.red()) + std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue());
+			};
+			const QColor background = colors.surface2;
+			const auto inDevice = [&](QAction *action) {
+				const QRect r = menu.actionGeometry(action);
+				return QRect(qRound(r.x() * ratio), qRound(r.y() * ratio), qRound(r.width() * ratio),
+						qRound(r.height() * ratio)).intersected(picture.rect());
+			};
+			const auto ink = [&](QAction *action) {
+				QColor farthest = background;
+				const QRect r = inDevice(action);
+				for (int y = r.top(); y <= r.bottom(); y++)
+					for (int x = r.left(); x <= r.right(); x++) {
+						const QColor pixel = picture.pixelColor(x, y);
+						if (distance(pixel, background) > distance(farthest, background)) farthest = pixel;
+					}
+				return farthest;
+			};
+			const QColor inkOn = ink(on), inkOff = ink(off);
+			/* beside the text (inside the entry's left padding): the menu's background, no highlight */
+			const QRect offRect = inDevice(off);
+			const QColor besideOff = picture.pixelColor(offRect.left() + qRound(6 * ratio), offRect.center().y());
+			const bool ok = distance(inkOn, colors.text) < distance(inkOn, colors.muted)
+					&& distance(inkOff, colors.muted) < distance(inkOff, colors.text) && distance(inkOff, colors.muted) < 90
+					&& distance(besideOff, background) < 12;
+			if (!ok)
+				std::printf("     (%s: the ink on %s, off %s (muted %s, text %s), beside the off entry %s (the menu %s))\n",
+						dark ? "dark" : "light", qPrintable(inkOn.name()), qPrintable(inkOff.name()),
+						qPrintable(colors.muted.name()), qPrintable(colors.text.name()), qPrintable(besideOff.name()),
+						qPrintable(background.name()));
+			check(ok, dark ? "menus, dark theme: an entry that cannot be used now is drawn in the muted colour, not as the "
+							 "others, and the mouse over it highlights nothing"
+						   : "menus, light theme: an entry that cannot be used now is drawn in the muted colour, not as the "
+							 "others, and the mouse over it highlights nothing");
+		}
+		Theme::apply(*qApp, wasDark);
+		if (auto *sidebar = window_.findChild<Sidebar *>()) sidebar->themeChanged();
+	}
+
 	/* a pop-up notice is shown whose tooltip holds text */
 	bool noticeShown(const char *text) const {
 		for (QLabel *label : window_.findChildren<QLabel *>(QStringLiteral("notice")))
@@ -977,6 +1993,48 @@ private:
 		language::apply(*qApp, QStringLiteral("ar"));
 		QTest::qWait(200);
 		ok = clear("right to left") && ok;
+		/* a second message: its count ("+1 more") shown whole, nothing of the notice cut */
+		notice->post(LogLevel::Warning, QStringLiteral("a second notice in right-to-left, with a count beside it"));
+		QApplication::processEvents();
+		/* at every width: shown whole, or (too little room beside the tabs) said in the status bar instead */
+		bool countWhole = notice->isVisible() && notice->sizeHint().width() <= notice->width();
+		int shownAt = 0, inStatusBar = 0;
+		for (int width = 900; width <= 1600; width += 25) {
+			window_.resize(width, was.height());
+			QTest::qWait(20);
+			if (notice->isVisible()) {
+				shownAt++;
+				if (notice->sizeHint().width() > notice->width()) {
+					countWhole = false;
+					std::printf("     (the notice in Arabic at %d: %d px wide, its text needs %d: \"%s\")\n", window_.width(),
+							notice->width(), notice->sizeHint().width(), qPrintable(notice->text()));
+				}
+			} else if (!window_.statusBar()->currentMessage().isEmpty()) {
+				inStatusBar++;
+			}
+		}
+		window_.resize(was);
+		QTest::qWait(50);
+		std::printf("     (the notice in Arabic across the widths: shown whole at %d, in the status bar at %d)\n", shownAt,
+				inStatusBar);
+		check(countWhole && shownAt > 0, "the notice in right-to-left (Arabic): at every window width as wide as its text, "
+				"its count (+1 more) and link never cut; with too little room beside the tabs the status bar says it");
+		/* the Log in Arabic: its lines start with the date, left to right; the tab opens at their start */
+		if (auto *view = window_.findChild<QPlainTextEdit *>(QStringLiteral("eventLog"))) {
+			if (auto *eventLog = window_.findChild<EventLog *>())
+				eventLog->add(LogLevel::Warning, QStringLiteral("a long line for the Log in Arabic ") + QString(300, QLatin1Char('x')),
+						false);
+			tabs->setCurrentIndex(MainWindow::TabLog);
+			QTest::qWait(100);
+			QScrollBar *across = view->horizontalScrollBar();
+			const bool atStart = view->layoutDirection() == Qt::LeftToRight && across->maximum() > 0
+					&& across->value() == across->minimum();
+			if (!atStart)
+				std::printf("     (the Log in Arabic: direction %d, scrolled %d of %d..%d)\n", int(view->layoutDirection()),
+						across->value(), across->minimum(), across->maximum());
+			check(atStart, "the Log tab in Arabic: left to right, opened at its lines' start (the date), not scrolled to their end");
+			tabs->setCurrentIndex(0);
+		}
 		for (const QSize &size : { QSize(1200, 720), QSize(1600, 950), was }) {
 			window_.resize(size);
 			QTest::qWait(100);
@@ -1002,6 +2060,35 @@ private:
 		const QString text = logText();
 		check(text.contains(QLatin1String("not written")) && text.contains(QLatin1String("written: ")),
 				"the Log tab: the writes, and the one not written");
+		/* Show info off: the info lines already there go too, not only the new ones; on again they are back */
+		auto *log = window_.findChild<EventLog *>();
+		QCheckBox *showInfo = nullptr;
+		if (log)
+			for (QCheckBox *box : log->findChildren<QCheckBox *>())
+				if (box->text() == QLatin1String("Show info")) showInfo = box;
+		if (!log || !showInfo) {
+			check(false, "the Log tab: Show info");
+			return;
+		}
+		log->add(LogLevel::Info, QStringLiteral("an info line for Show info"), false);
+		log->add(LogLevel::Warning, QStringLiteral("a warning line for Show info"), false);
+		const bool infoThere = logText().contains(QLatin1String("an info line for Show info"));
+		showInfo->setChecked(false);
+		const QString off = logText();
+		log->add(LogLevel::Info, QStringLiteral("a second info line for Show info"), false);
+		const bool newHidden = !logText().contains(QLatin1String("a second info line"));
+		showInfo->setChecked(true);
+		const QString on = logText();
+		if (!infoThere || off.contains(QLatin1String("INFO ")) || !newHidden || !on.contains(QLatin1String("a second info line")))
+			std::printf("     (Show info: there %d, off with an info line %d, a new one hidden %d, on: the new one back %d)\n",
+					int(infoThere), int(off.contains(QLatin1String("INFO "))), int(newHidden),
+					int(on.contains(QLatin1String("a second info line"))));
+		check(infoThere && !off.contains(QLatin1String("an info line for Show info")) && !off.contains(QLatin1String("INFO "))
+						&& off.contains(QLatin1String("a warning line for Show info")) && newHidden
+						&& on.contains(QLatin1String("an info line for Show info"))
+						&& on.contains(QLatin1String("a second info line for Show info")) && on.contains(QLatin1String("INFO ")),
+				"the Log tab, Show info off: the info lines already in the tab are hidden too (the warnings stay), a new one "
+				"is not shown; on again, all of them are back, the one logged meanwhile too");
 	}
 
 	/* 8. stale: polling paused, values go grey */
@@ -1299,11 +2386,774 @@ private:
 		fake.waitForFinished(3000);
 	}
 
+	/* Auto send and the device's own limits (the map's protocol.auto_send): the list holds only the rates the device
+	 * makes, a saved rate it does not is shown as the nearest at or below (the setting kept), a UART's cap steps among
+	 * those rates, and the note under the row says what is asked against what comes. A device on a 1 ms tick is played
+	 * by evre_fake_fast --tick-hz 1000; the limited map is a copy of the example map with auto_send 1000 / 1000 */
+	void autoSendLimits() {
+		auto rates = [](int maxHz, int tickHz) {
+			const std::vector<int> r = evre::autoSendRatesFor(maxHz, tickHz);
+			return QVector<int>(r.begin(), r.end());
+		};
+		const QVector<int> all{ 4000, 2000, 1600, 1000, 800, 500, 400, 320, 250, 200, 160, 100, 80, 64, 50, 40 };
+		const QVector<int> loop{ 1000, 500, 250, 200, 100, 50, 40 };
+		check(rates(8000, 8000) == all && rates(0, 0) == all && rates(1000, 1000) == loop && rates(0, 1000) == loop
+						&& rates(2000, 2000) == QVector<int>{ 2000, 1000, 500, 400, 250, 200, 100, 80, 50, 40 }
+						&& rates(1000, 8000) == QVector<int>{ 1000, 800, 500, 400, 320, 250, 200, 160, 100, 80, 64, 50, 40 }
+						&& rates(0, 3000) == loop && rates(0, 125).isEmpty(),
+				"auto send limits: the rates offered are those at most max_hz with a period of whole ticks (8000 / 8000 "
+				"and none given: all 16; a 1 ms tick: 1000, 500, 250, 200, 100, 50, 40; tick 3000 the same; tick 125 none)");
+
+		/* the checker: the five findings, each from a map made for it; none from the example map nor from a timer's or a
+		 * 1 ms loop's limits */
+		auto findings = [](int maxHz, int tickHz) {
+			DeviceMap map;
+			map.slave = 1;
+			map.protocol.autoSendMaxHz = maxHz;
+			map.protocol.autoSendTickHz = tickHz;
+			QStringList out;
+			for (const MapIssue &issue : checkMap(map))
+				if (issue.text.startsWith(QLatin1String("auto_send:")))
+					out << (issue.error ? QStringLiteral("E ") : QStringLiteral("W ")) + issue.text;
+			return out;
+		};
+		QStringList exampleFindings;
+		for (const MapIssue &issue : checkMap(map_))
+			if (issue.text.startsWith(QLatin1String("auto_send:"))) exampleFindings << issue.text;
+		const bool checked = findings(20, 0) == QStringList{ QStringLiteral("E auto_send: max_hz 20 is out of range (40 to 8000)") }
+				&& findings(0, 9000) == QStringList{ QStringLiteral("E auto_send: tick_hz 9000 is out of range (40 to 8000)") }
+				&& findings(2000, 1000) == QStringList{ QStringLiteral("E auto_send: max_hz 2000 is above tick_hz 1000: a "
+						"device sends at most one frame a tick") }
+				&& findings(0, 125) == QStringList{ QStringLiteral("E auto_send: no offered rate has a period of whole ticks "
+						"at tick_hz 125 (8000 for a timer, 1000 for a 1 ms loop)") }
+				&& findings(900, 1000) == QStringList{ QStringLiteral("W auto_send: max_hz 900 is not a rate the Studio "
+						"offers; the top rate offered is 500 Hz") }
+				&& findings(8000, 8000).isEmpty() && findings(1000, 1000).isEmpty() && exampleFindings.isEmpty();
+		if (!checked)
+			std::printf("     (findings: %s | %s | %s | %s | %s)\n", qPrintable(findings(20, 0).join(';')),
+					qPrintable(findings(0, 9000).join(';')), qPrintable(findings(2000, 1000).join(';')),
+					qPrintable(findings(0, 125).join(';')), qPrintable(findings(900, 1000).join(';')));
+		check(checked, "auto send limits, the checker: max_hz or tick_hz out of 40 to 8000, max_hz above tick_hz, a tick "
+				"that leaves no rate (errors), a max_hz between two rates (a warning); nothing for the example map, 8000 / "
+				"8000 or 1000 / 1000");
+
+		/* the Map settings' Protocol page: the two boxes load and save, the rates they leave follow them as typed */
+		{
+			DeviceMap limitedDoc = map_;
+			limitedDoc.protocol.autoSendMaxHz = 1000;
+			limitedDoc.protocol.autoSendTickHz = 1000;
+			MapDocument doc;
+			doc.reset(limitedDoc);
+			MapSettingsDialog dialog(&doc);
+			dialog.show();
+			(void) QTest::qWaitForWindowExposed(&dialog);
+			auto *maxBox = dialog.findChild<QSpinBox *>(QStringLiteral("autoSendMax"));
+			auto *tickBox = dialog.findChild<QSpinBox *>(QStringLiteral("autoSendTick"));
+			auto *offered = dialog.findChild<QLabel *>(QStringLiteral("autoSendRates"));
+			bool page = maxBox && tickBox && offered && maxBox->value() == 1000 && tickBox->value() == 1000
+					&& offered->text() == QLatin1String("1000, 500, 250, 200, 100, 50, 40 Hz") && !offered->property("warn").toBool();
+			QString none, whole, lowMax, lowTick;
+			bool lowWarned = false;
+			if (page) {
+				tickBox->setValue(125);
+				none = offered->text();
+				page = none.startsWith(QLatin1String("none: no offered rate has a period of whole ticks"))
+						&& offered->property("warn").toBool();
+				/* 1 to 39 can be typed (the boxes hold 0 to 8000): the reason is the range, not the ticks */
+				tickBox->setValue(1000);
+				maxBox->setValue(20);
+				lowMax = offered->text();
+				lowWarned = offered->property("warn").toBool();
+				maxBox->setValue(0);
+				tickBox->setValue(30);
+				lowTick = offered->text();
+				lowWarned = lowWarned && offered->property("warn").toBool();
+				maxBox->setValue(0);
+				tickBox->setValue(0);
+				whole = offered->text();
+				page = page && whole.startsWith(QLatin1String("4000, 2000, 1600")) && whole.endsWith(QLatin1String("50, 40 Hz"))
+						&& maxBox->text() == QLatin1String("not given (the tick)")
+						&& tickBox->text() == QLatin1String("not given (8000)");
+				maxBox->setValue(500);
+				tickBox->setValue(1000);
+				dialog.accept();
+				page = page && doc.map().protocol.autoSendMaxHz == 500 && doc.map().protocol.autoSendTickHz == 1000;
+			}
+			if (!page)
+				std::printf("     (the Protocol page: \"%s\", then \"%s\", then \"%s\")\n",
+						offered ? qPrintable(offered->text()) : "no label", qPrintable(none), qPrintable(whole));
+			check(page, "auto send limits, Map settings: Auto send top rate and tick loaded from the map and saved by OK; "
+					"Rates offered follows them as typed (seven rates at 1000 / 1000, \"none: ...\" in the warn colour at "
+					"tick 125, all 16 with neither given)");
+			const QString rangeText = QStringLiteral("none: a value is out of range (40 to 8000)");
+			if (lowMax != rangeText || lowTick != rangeText)
+				std::printf("     (top rate 20: \"%s\", tick 30: \"%s\")\n", qPrintable(lowMax), qPrintable(lowTick));
+			check(page && lowMax == rangeText && lowTick == rangeText && lowWarned,
+					"auto send limits, Map settings: a top rate of 20 Hz or a tick of 30 Hz typed: Rates offered says "
+					"\"none: a value is out of range (40 to 8000)\" in the warn colour, not the whole ticks");
+		}
+
+		/* the window's list by the map loaded: the limited copy, then the example map again */
+		auto *sidebar = window_.findChild<Sidebar *>();
+		auto *box = window_.findChild<QCheckBox *>(QStringLiteral("autoSend"));
+		auto *rate = window_.findChild<QComboBox *>(QStringLiteral("autoSendRate"));
+		auto *note = window_.findChild<ElidedLabel *>(QStringLiteral("autoSendNote"));
+		if (!sidebar || !box || !rate || !note) {
+			check(false, "auto send limits: the sidebar, the Auto send box, its rate list and the note under it");
+			return;
+		}
+		QTemporaryDir folder;
+		DeviceMap limited = map_;
+		limited.protocol.autoSendMaxHz = 1000;
+		limited.protocol.autoSendTickHz = 1000;
+		const QString limitedFile = folder.filePath(QStringLiteral("limited.json"));
+		const QString exampleFile = folder.filePath(QStringLiteral("example_again.json"));
+		QString error;
+		const bool written = limited.save(limitedFile, error) && QFile::copy(map_.path, exampleFile);
+		auto load = [&](const QString &file, quint16 port) {
+			MainWindow::Startup startup;
+			startup.map = file;
+			startup.tcp = QStringLiteral("127.0.0.1:%1").arg(port);
+			startup.connect = true;
+			window_.applyStartup(startup);
+			return QTest::qWaitFor([&] { return box->isEnabled(); }, 5000);
+		};
+		auto listed = [&] {
+			QVector<int> hz;
+			for (int i = 0; i < rate->count(); i++) hz << rate->itemData(i).toInt();
+			return hz;
+		};
+		QSettings().setValue(QStringLiteral("poll/autoSendHz"), 4000);
+		sidebar->setAutoSendHz(4000);
+		const bool limitedLoaded = written && load(limitedFile, FAKE_DEVICE_PORT);
+		const QVector<int> limitedList = listed();
+		const QString moved = note->fullText();
+		const bool movedWhole = !note->isCut();
+		const int movedHeight = note->height();
+		const bool kept = QSettings().value(QStringLiteral("poll/autoSendHz")).toInt() == 4000;
+		const bool exampleLoaded = load(exampleFile, FAKE_DEVICE_PORT);
+		const QVector<int> exampleList = listed();
+		const bool back = rate->currentData().toInt() == 4000 && note->fullText().isEmpty();
+		int freshCount = -1;
+		{
+			Sidebar fresh; /* no map yet */
+			if (auto *freshRate = fresh.findChild<QComboBox *>(QStringLiteral("autoSendRate"))) freshCount = freshRate->count();
+		}
+		check(limitedLoaded && limitedList == loop && exampleLoaded && exampleList == all && freshCount == 16,
+				"auto send limits: the list holds the map's rates (7 with auto_send 1000 / 1000), all 16 with the example "
+				"map, and all 16 with no map");
+		const bool movedNote = moved == QLatin1String("1000 Hz: the saved 4000 Hz is over the map's top rate");
+		if (!movedNote || !back) std::printf("     (the note: \"%s\")\n", qPrintable(moved));
+		/* picked as shown: taken as the choice, saved, the note gone */
+		(void) load(limitedFile, FAKE_DEVICE_PORT);
+		const bool movedAgain = !note->fullText().isEmpty() && rate->currentData().toInt() == 1000;
+		emit rate->activated(rate->currentIndex());
+		check(movedNote && kept && back && movedAgain && note->fullText().isEmpty() && !note->property("warn").toBool()
+						&& QSettings().value(QStringLiteral("poll/autoSendHz")).toInt() == 1000,
+				"auto send limits: 4000 Hz saved, a map with a 1000 Hz top: the list shows 1000 Hz, the note under it says "
+				"\"1000 Hz: the saved 4000 Hz is over the map's top rate\", poll/autoSendHz stays 4000 "
+				"(the example map shows 4000 Hz again); 1000 Hz picked: saved, the note gone");
+
+		/* a UART's cap steps among the device's rates: 1000 Hz of 42-byte frames on 115200 baud */
+		const QVector<int> loopDividers = IoEngine::autoSendDividersFor(limited.protocol);
+		check(IoEngine::autoSendPrescalerFor(7, 115200, 32) == 49 && IoEngine::autoSendPrescalerFor(7, 115200, 32, loopDividers) == 79
+						&& loopDividers == QVector<int>({ 8, 16, 32, 40, 80, 160, 200 }),
+				"auto send limits: a UART's cap stays in the device's list: 1000 Hz on 115200 baud goes to 160 Hz with all "
+				"16 rates, to 100 Hz with a 1 ms tick's (it cannot make 160)");
+
+		/* the cap said under the row, muted, the Log's sentence its tooltip; gone with Auto send off */
+		const QString why = QStringLiteral("auto send at 100 Hz, not 1000 Hz: the Log's sentence");
+		sidebar->setAutoSendTaken(100, 115200, why);
+		const QString capText = note->fullText(), capTip = note->toolTip();
+		const bool capMuted = !note->property("warn").toBool() && note->isVisibleTo(sidebar);
+		const bool capWhole = !note->isCut() && note->text() == capText;
+		sidebar->setAutoSendTaken(0);
+		check(capText == QLatin1String("100 Hz: the UART at 115200 baud caps the 1000 Hz asked") && capTip == why
+						&& capMuted && note->fullText().isEmpty(),
+				"auto send limits: a rate a UART lowered is said under the row (\"100 Hz: the UART at 115200 baud caps the "
+				"1000 Hz asked\", muted, the Log's sentence its tooltip), gone when Auto send goes off");
+		/* two lines always (the card keeps its height): a text that fits them whole, a longer one cut at the end of the
+		 * second with the whole in its tooltip */
+		{
+			const int twoLines = note->fontMetrics().boundingRect(QRect(0, 0, 1000, 1000), Qt::AlignLeft,
+					QStringLiteral("x\nx")).height();
+			const QString tooLong = QStringList(24, QStringLiteral("rate")).join(QLatin1Char(' '));
+			note->setFullText(tooLong);
+			const bool longCut = note->isCut() && note->text().endsWith(QChar(0x2026)) && note->toolTip() == tooLong
+					&& note->height() == movedHeight;
+			note->setFullText(QString());
+			const int emptyHeight = note->height();
+			sidebar->setAutoSendTaken(0); /* the sidebar's own note again */
+			if (!movedWhole || !capWhole || !longCut || movedHeight != twoLines || emptyHeight != movedHeight)
+				std::printf("     (the note: whole %d %d, long cut %d, heights %d %d of two lines %d, width %d)\n",
+						movedWhole, capWhole, longCut, movedHeight, emptyHeight, twoLines, note->width());
+			check(note->lines() == 2 && movedWhole && capWhole && longCut && movedHeight == twoLines
+							&& emptyHeight == movedHeight,
+					"auto send limits, the note under the row: two lines tall with a text, with none and with a long one; "
+					"the map's and the UART's notes whole at the sidebar's width, a text longer than two lines cut with "
+					"\"…\" at the end of the second, the whole in its tooltip");
+		}
+
+		/* what arrives, measured: fed the engine's numbers, the clock moved on by the test */
+		IoEngine::Stats stats;
+		stats.autoSend = true;
+		stats.autoSendHz = 700;
+		sidebar->setAutoSendTaken(1000);
+		sidebar->showStats(stats, true);
+		sidebar->shiftAutoSendClock(2500);
+		sidebar->showStats(stats, true);
+		const bool settling = note->fullText().isEmpty(); /* the first 3 s count for nothing */
+		sidebar->shiftAutoSendClock(1000);
+		sidebar->showStats(stats, true); /* under since now */
+		sidebar->shiftAutoSendClock(1000);
+		sidebar->showStats(stats, true);
+		const bool notYet = note->fullText().isEmpty(); /* 1 s under: not yet */
+		sidebar->shiftAutoSendClock(1000);
+		sidebar->showStats(stats, true);
+		const QString shortText = note->fullText(), shortTip = note->toolTip();
+		const bool warned = note->property("warn").toBool();
+		stats.autoSendHz = 950;
+		sidebar->showStats(stats, true);
+		const bool cleared = note->fullText().isEmpty() && !note->property("warn").toBool();
+		stats.autoSendHz = 700;
+		sidebar->showStats(stats, true);
+		sidebar->shiftAutoSendClock(2000);
+		sidebar->showStats(stats, true);
+		const bool again = !note->fullText().isEmpty();
+		stats.autoSend = false;
+		sidebar->showStats(stats, true);
+		const bool offClears = note->fullText().isEmpty();
+		sidebar->setAutoSendTaken(0);
+		sidebar->showStats(IoEngine::Stats(), true);
+		if (shortText.isEmpty()) std::printf("     (settling %d, not yet %d)\n", settling, notYet);
+		check(settling && notYet && shortText == QLatin1String("only 700/s of 1000 Hz: the device, the link or the PC's load")
+						&& warned && shortTip.startsWith(QLatin1String("Asked 1000 Hz (CONFIG written with "
+						"prescaler 7); 700 frames a second came over the last 2 s")) && cleared && again && offClears,
+				"auto send limits, measured: 700 frames a second of 1000 Hz asked for 2 s: \"only 700/s of 1000 Hz: the "
+				"device, ...\" in the warn colour, the numbers in its tooltip; nothing in the first 3 s nor after 1 s; 950 "
+				"takes it away; Auto send off clears it");
+
+		/* end to end: a device on a 1 ms tick asked for 4000 Hz delivers 1000; with its map's limits it is asked 1000 */
+		QProcess fake;
+		fake.start(QCoreApplication::applicationDirPath() + QStringLiteral("/evre_fake_fast"),
+				{ QString::number(FAKE_AUTO_SEND_PORT), map_.path, QString::fromLatin1(fakeDeviceToken),
+					QStringLiteral("--tick-hz"), QStringLiteral("1000") });
+		auto device = std::make_unique<OtherClient>();
+		const bool started = fake.waitForStarted(3000)
+				&& QTest::qWaitFor([&] { return device->open(FAKE_AUTO_SEND_PORT, map_.slave); }, 5000);
+		bool shortSaid = false, noneSaid = false, editAsked = false, undoAsked = false, loadAsked = false;
+		QString seen;
+		if (started && load(exampleFile, FAKE_AUTO_SEND_PORT)) {
+			rate->setCurrentIndex(rate->findData(4000));
+			box->setChecked(true);
+			const QRegularExpression delivers(QStringLiteral("^only (9[5-9][0-9]|10[0-4][0-9])/s of 4000 Hz:"));
+			shortSaid = QTest::qWaitFor([&] { return delivers.match(note->fullText()).hasMatch(); }, 9000);
+			seen = note->fullText();
+			/* the map's limits edited while Auto send is on (the step Map settings takes): the list moves to 1000 Hz
+			 * and the device is asked again at it (the engine has the map's rates by then); undone, 4000 Hz again */
+			auto config = [&] {
+				const QByteArray bytes = device->read(PROTOCOL_CONFIG, 2);
+				return bytes.size() == 2 ? int(uint8_t(bytes[0]) | (uint8_t(bytes[1]) << 8)) : -1;
+			};
+			auto configBecomes = [&](const std::function<bool(int)> &is) {
+				return QTest::qWaitFor([&] {
+					const int value = config();
+					return value >= 0 && is(value);
+				}, 3000);
+			};
+			if (auto *doc = window_.findChild<MapDocument *>(); doc && box->isChecked()) {
+				doc->edit(QStringLiteral("Map settings"), [](DeviceMap &map) {
+					map.protocol.autoSendMaxHz = 1000;
+					map.protocol.autoSendTickHz = 1000;
+				});
+				editAsked = configBecomes([&](int v) {
+					return rate->currentData().toInt() == 1000 && (v & 0x0008) && (v >> 8) == 7;
+				});
+				doc->undoStack()->undo();
+				undoAsked = configBecomes([&](int v) {
+					return rate->currentData().toInt() == 4000 && !doc->isModified() && (v & 0x0008) && (v >> 8) == 1;
+				});
+				if (!editAsked || !undoAsked) std::printf("     (CONFIG 0x%04x, the list at %d Hz)\n", config(),
+							rate->currentData().toInt());
+			}
+			/* the limited map loaded with the box left on at 4000 Hz: the list moves to 1000 Hz, and the device is
+			 * asked again with the prescaler of the new map's dividers (the engine's setMap before the new ask) */
+			if (load(limitedFile, FAKE_AUTO_SEND_PORT)) {
+				loadAsked = box->isChecked() && configBecomes([&](int v) {
+					return rate->currentData().toInt() == 1000 && (v & 0x0008) && (v >> 8) == 7;
+				});
+				if (!loadAsked) std::printf("     (loaded on: CONFIG 0x%04x, the list at %d Hz, the box %s)\n", config(),
+							rate->currentData().toInt(), box->isChecked() ? "on" : "off");
+				rate->setCurrentIndex(rate->findData(500));
+				rate->setCurrentIndex(rate->findData(1000));
+				box->setChecked(true);
+				QTest::qWait(5000);
+				noneSaid = box->isChecked() && note->fullText().isEmpty();
+				if (!noneSaid) seen += QStringLiteral(" | ") + note->fullText();
+				box->setChecked(false);
+			}
+		}
+		if (!shortSaid || !noneSaid) std::printf("     (the note: \"%s\")\n", qPrintable(seen));
+		check(started && shortSaid && noneSaid,
+				"auto send limits, end to end (evre_fake_fast --tick-hz 1000): the example map at 4000 Hz: \"only 1000/s of "
+				"4000 Hz\" under the row; the map with auto_send 1000 / 1000 at 1000 Hz: no note after 5 s");
+		check(started && editAsked && undoAsked,
+				"auto send limits, the map edited while Auto send is on at 4000 Hz: auto_send 1000 / 1000 moves the list to "
+				"1000 Hz and the device's CONFIG to prescaler 7; the edit undone, 4000 Hz and prescaler 1 again");
+		check(started && loadAsked,
+				"auto send limits, the map with auto_send 1000 / 1000 loaded while Auto send is on at 4000 Hz: the list "
+				"moves to 1000 Hz and the device is asked again, CONFIG with prescaler 7");
+		QTest::qWait(300); /* the off reaches the device */
+		fake.kill();
+		fake.waitForFinished(3000);
+
+		/* the example map and the fake device of the other steps again, the rate as before. From a copy (the window
+		 * opens the command line's map only once) kept to the end of the run: this step's folder goes at its return,
+		 * and the window's map must still have its file for the later steps (Save, a bus made from it) */
+		static QTemporaryDir lasting;
+		const QString lastingFile = lasting.filePath(QStringLiteral("example_device.json"));
+		QFile::remove(lastingFile);
+		(void) (QFile::copy(map_.path, lastingFile) && load(lastingFile, FAKE_DEVICE_PORT));
+		rate->setCurrentIndex(rate->findData(100));
+		(void) cellShows(valueCell(table_, regs_.u8.name), QString::number(other_.readU8(regs_.u8.addr)), 5000);
+	}
+
+	/* The link's pill keeps its whole height whatever the device line under it takes (the owner's sidebar: with
+	 * "last seen: Device ID 0x1001 · protocol rev 1" on two lines and "the map is for 0x1002" under it, only the top
+	 * half of "● Disconnected" showed). A sidebar as the window's, in English and Arabic: the device line on one, two
+	 * and three lines, the pill in each state (Disconnected, Connecting, Connected to a serial port, an error that
+	 * wraps, Reconnecting); the pill as tall as it needs (its size hint, or its height for its width when it wraps) and
+	 * held there by its least height, the device line
+	 * as tall as its lines need, the two never over each other nor the pill over Connect. With EVRE_TEST_SHOT the card
+	 * with the three-line device line: <prefix>_pill_card_<en|ar>_<light|dark>.png */
+	void pillKeepsHeight() {
+		auto *windowSidebar = window_.findChild<Sidebar *>();
+		const QSize size = windowSidebar ? windowSidebar->size() : QSize(312, 900);
+		const QString prefix = qEnvironmentVariable("EVRE_TEST_SHOT");
+		const bool wasDark = Theme::isDark();
+		for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+			language::apply(*qApp, code);
+			Sidebar card;
+			card.resize(size);
+			card.restoreLinkSettings();
+			auto *pill = card.findChild<ElidedLabel *>(QStringLiteral("pill"));
+			auto *info = card.findChild<QLabel *>(QStringLiteral("deviceInfo"));
+			QPushButton *connect = nullptr;
+			for (QPushButton *button : card.findChildren<QPushButton *>())
+				if (button->objectName() == QLatin1String("primary") || button->objectName() == QLatin1String("danger"))
+					if (button->parentWidget() == (pill ? pill->parentWidget() : nullptr)) connect = button;
+			if (!pill || !info || !connect) {
+				check(false, "the link's pill: the sidebar's pill, device line and Connect found");
+				break;
+			}
+			card.show();
+			(void) QTest::qWaitForWindowExposed(&card);
+			const auto translate = [](const char *text) { return QCoreApplication::translate("MainWindow", text); };
+			const QString warn = coloredSpan(translate("the map is for %1").arg(addrText(0x1002)).toHtmlEscaped(),
+					Theme::colors().warn);
+			const QString id = Sidebar::wholePieces(translate("Device ID %1 · protocol rev %2").arg(addrText(0x1001)).arg(1))
+					.toHtmlEscaped();
+			const QString lastSeen = Sidebar::wholePieces(translate("last seen: Device ID %1 · protocol rev %2")
+					.arg(addrText(0x1001)).arg(1)).toHtmlEscaped();
+			const QStringList lines{ translate("Device ID not read yet").toHtmlEscaped(), id + QStringLiteral("<br>") + warn,
+				lastSeen + QStringLiteral("<br>") + warn };
+			const QString reason = QCoreApplication::translate("evre::SerialLink", "%1 is gone: unplugged or reset?")
+					.arg(QStringLiteral("COM10"));
+			const QFontMetrics infoMetrics(info->font());
+			bool whole[3] = { true, true, true };
+			int linesSeen[3] = { 0, 0, 0 };
+			for (int n = 0; n < 3; n++) {
+				card.setDeviceInfo(lines[n]);
+				for (int state = 0; state < 5; state++) {
+					if (state == 0) card.showDisconnected();
+					if (state == 1) card.showConnecting();
+					if (state == 2) card.showConnected(Sidebar::serialLinkText(QStringLiteral("COM13"), 115200, true));
+					if (state >= 3) card.showLinkError(reason, QString());
+					if (state == 4) card.showReconnecting();
+					QTest::qWait(60); /* the card laid out again */
+					QApplication::processEvents();
+					const int pillNeeds = pill->wordWrap() ? pill->heightForWidth(pill->width()) : pill->sizeHint().height();
+					const int infoNeeds = info->heightForWidth(info->width());
+					linesSeen[n] = std::max(linesSeen[n], (infoNeeds + 1) / std::max(1, infoMetrics.lineSpacing()));
+					/* and held there: its least height its whole line, so a layout short of room cannot squeeze it */
+					const bool ok = pill->height() >= pillNeeds && (pill->wordWrap() || pill->minimumHeight() >= pillNeeds)
+							&& info->height() >= infoNeeds
+							&& !pill->geometry().intersects(info->geometry()) && !pill->geometry().intersects(connect->geometry());
+					if (!ok)
+						std::printf("     (%s, the device line of %d line(s), state %d: the pill %d px of %d (min %d), the device "
+								"line %d px of %d, pill %d..%d, line %d..%d, Connect ..%d)\n", qPrintable(code), n + 1, state,
+								pill->height(), pillNeeds, pill->minimumHeight(), info->height(), infoNeeds, pill->y(),
+								pill->geometry().bottom(), info->y(), info->geometry().bottom(), connect->geometry().bottom());
+					whole[n] = whole[n] && ok;
+				}
+			}
+			if (!prefix.isEmpty()) {
+				card.setDeviceInfo(lines[2]);
+				card.showDisconnected();
+				for (const bool dark : { false, true }) {
+					if (dark && code == QLatin1String("ar")) continue;
+					Theme::apply(*qApp, dark);
+					card.themeChanged();
+					card.setDeviceInfo(lastSeen + QStringLiteral("<br>")
+							+ coloredSpan(translate("the map is for %1").arg(addrText(0x1002)).toHtmlEscaped(),
+									Theme::colors().warn));
+					if (QWidget *focused = QApplication::focusWidget()) focused->clearFocus();
+					QTest::qWait(150);
+					docsCard(pill)->grab().save(prefix + QStringLiteral("_pill_card_%1_%2.png")
+							.arg(code, dark ? QStringLiteral("dark") : QStringLiteral("light")));
+				}
+				Theme::apply(*qApp, wasDark);
+			}
+			const QString where = code == QLatin1String("ar") ? QStringLiteral("Arabic") : QStringLiteral("English");
+			check(whole[0], qPrintable(QStringLiteral("the link's pill, %1: a one-line device line under it, the pill as tall "
+					"as it needs and held there in every state (Disconnected, Connecting, Connected, an error on two lines, "
+					"Reconnecting), nothing over another").arg(where)));
+			/* at least: a longer translation or a narrower font may wrap the ID once more (Arabic on Linux's xvfb took three
+			 * lines for the two); the height it then needs is what whole[] checks */
+			check(whole[1] && linesSeen[1] >= 2, qPrintable(QStringLiteral("the link's pill, %1: a two-line device line (an ID, "
+					"the map is for another): the pill whole in every state, the line's two lines whole (%2 lines)").arg(where)
+					.arg(linesSeen[1])));
+			check(whole[2] && linesSeen[2] >= 3, qPrintable(QStringLiteral("the link's pill, %1: a three-line device line "
+					"(last seen wrapped, the map is for another): the pill whole in every state, the card grown for the "
+					"third line (%2 lines)").arg(where).arg(linesSeen[2])));
+		}
+		language::apply(*qApp, QStringLiteral("en"));
+		Theme::apply(*qApp, wasDark);
+		if (windowSidebar) windowSidebar->themeChanged();
+	}
+
+	/* The serial link on USB CDC: the pill names the link, not a baud rate nobody uses, and the Baud row says it is
+	 * not used (muted, "USB CDC: the baud rate is not used" close under the box), still a box to type in for a UART */
+	void serialUsbCdcLook() {
+		const QString cdc = Sidebar::serialLinkText(QStringLiteral("COM13"), 12000000, false);
+		const QString uart = Sidebar::serialLinkText(QStringLiteral("COM13"), 115200, true);
+		/* right to left (Arabic) each is between the isolate's two characters */
+		QGuiApplication::setLayoutDirection(Qt::RightToLeft);
+		const QString cdcRtl = Sidebar::serialLinkText(QStringLiteral("COM13"), 12000000, false);
+		const QString uartRtl = Sidebar::serialLinkText(QStringLiteral("COM13"), 115200, true);
+		QGuiApplication::setLayoutDirection(Qt::LeftToRight);
+		check(cdc == QStringLiteral("COM13 · USB CDC") && uart == QLatin1String("COM13 @ 115200")
+						&& cdcRtl == QChar(0x2066) + cdc + QChar(0x2069) && uartRtl == QChar(0x2066) + uart + QChar(0x2069),
+				"serial, the pill: \"COM13 · USB CDC\" on USB CDC (no baud rate), \"COM13 @ 115200\" on a UART, each one "
+				"left-to-right piece");
+
+		auto *sidebar = window_.findChild<Sidebar *>();
+		auto *kind = window_.findChild<QComboBox *>(QStringLiteral("serialKind"));
+		auto *baud = window_.findChild<QComboBox *>(QStringLiteral("baud"));
+		auto *port = window_.findChild<QComboBox *>(QStringLiteral("serialPort"));
+		auto *label = window_.findChild<QLabel *>(QStringLiteral("baudLabel"));
+		auto *ignoredNote = window_.findChild<ElidedLabel *>(QStringLiteral("baudIgnored"));
+		if (!sidebar || !kind || !baud || !port || !label || !ignoredNote) {
+			check(false, "serial, the Baud row: its label, box and \"USB CDC: the baud rate is not used\"");
+			return;
+		}
+		sidebar->addPort(QStringLiteral("COM90"), QStringLiteral("USB Serial Device"), true, 0x0483, 0x5740, QString());
+		sidebar->addPort(QStringLiteral("COM91"), QString(), false, 0, 0, QString());
+		/* the widths as the layout gives them: the serial fields are hidden here (the window is on TCP), and a hidden
+		 * layout is not run by itself when the Link box's minimum grows */
+		QString widths;
+		auto muted = [&] {
+			if (QLayout *fields = kind->parentWidget() ? kind->parentWidget()->layout() : nullptr) fields->activate();
+			widths += QStringLiteral(" %1/%2").arg(kind->width()).arg(baud->width());
+			return label->property("ignored").toBool() && baud->property("ignored").toBool() && !ignoredNote->isHidden()
+					&& ignoredNote->fullText() == QLatin1String("USB CDC: the baud rate is not used") && baud->isEnabled()
+					&& baud->isEditable()
+					&& baud->toolTip() == label->toolTip() && ignoredNote->toolTip() == baud->toolTip()
+					&& baud->toolTip().startsWith(QLatin1String("The baud rate is ignored on USB CDC"))
+					&& kind->width() == baud->width();
+		};
+		auto plain = [&] {
+			return !label->property("ignored").toBool() && !baud->property("ignored").toBool() && ignoredNote->isHidden()
+					&& baud->toolTip().startsWith(QLatin1String("Pick a rate or type any rate"));
+		};
+		/* the number as painted, against the box's own background (its most common colour): its strongest pixel no
+		 * further from it than the muted colour is, or clearly further (the text colour). A rule for the box's line edit
+		 * alone was not used: the number stayed in the text colour on USB CDC */
+		const ThemeColors &colours = Theme::colors();
+		auto inkStep = [&] {
+			const QImage image = baud->lineEdit()->grab().toImage().convertToFormat(QImage::Format_RGB32);
+			QHash<QRgb, int> counts;
+			for (int y = 0; y < image.height(); y++)
+				for (int x = 0; x < image.width(); x++) counts[image.pixel(x, y)]++;
+			QRgb back = 0;
+			int most = -1;
+			for (auto it = counts.cbegin(); it != counts.cend(); ++it)
+				if (it.value() > most) {
+					most = it.value();
+					back = it.key();
+				}
+			int step = 0;
+			for (auto it = counts.cbegin(); it != counts.cend(); ++it)
+				step = std::max(step, std::abs(qGray(it.key()) - qGray(back)));
+			return std::pair<int, int>(step, std::abs(qGray(colours.muted.rgb()) - qGray(back)));
+		};
+		auto sendFocus = [&](QEvent::Type type) {
+			QFocusEvent event(type, Qt::OtherFocusReason);
+			QApplication::sendEvent(baud->lineEdit(), &event);
+		};
+		if (QWidget *focused = QApplication::focusWidget()) focused->clearFocus();
+		kind->setCurrentIndex(0);
+		port->setCurrentIndex(port->findData(QStringLiteral("COM90")));
+		const bool autoCdc = muted();
+		const auto [cdcStep, mutedStep] = inkStep();
+		sendFocus(QEvent::FocusIn); /* typed in: the text colour while it is */
+		const int typingStep = inkStep().first;
+		sendFocus(QEvent::FocusOut);
+		const int againStep = inkStep().first;
+		port->setCurrentIndex(port->findData(QStringLiteral("COM91")));
+		const bool autoUart = plain();
+		const int uartStep = inkStep().first;
+		const bool paintedMuted = cdcStep <= mutedStep + 12 && againStep <= mutedStep + 12 && uartStep > mutedStep + 20
+				&& typingStep > mutedStep + 20;
+		if (!paintedMuted)
+			std::printf("     (the Baud number's grey step from its background: USB CDC %d, typed %d, after %d, UART %d; "
+					"the muted colour's %d)\n", cdcStep, typingStep, againStep, uartStep, mutedStep);
+		check(paintedMuted, "serial, the Baud number as painted: in the muted colour on USB CDC (no further from its "
+				"background than the muted colour), in the text colour while it is typed in and on a UART");
+		kind->setCurrentIndex(1);
+		const bool chosenCdc = muted();
+		port->setCurrentIndex(port->findData(QStringLiteral("COM90")));
+		kind->setCurrentIndex(2);
+		const bool chosenUart = plain();
+		kind->setCurrentIndex(0);
+		port->removeItem(port->findData(QStringLiteral("COM90")));
+		port->removeItem(port->findData(QStringLiteral("COM91")));
+		if (!autoCdc || !autoUart || !chosenCdc || !chosenUart)
+			std::printf("     (Auto CDC %d, Auto UART %d, CDC %d, UART %d; Link/Baud widths%s; label %d, box %d, note shown %d "
+					"\"%s\")\n", autoCdc, autoUart, chosenCdc, chosenUart, qPrintable(widths),
+					label->property("ignored").toBool(), baud->property("ignored").toBool(), !ignoredNote->isHidden(),
+					qPrintable(ignoredNote->fullText()));
+		check(autoCdc && autoUart && chosenCdc && chosenUart,
+				"serial, the Baud row on USB CDC (Auto for a CDC port, or chosen): its label and number muted (\"ignored\"), "
+				"\"USB CDC: the baud rate is not used\" under the box, one tooltip on the three, the box still editable and as "
+				"wide as Link's; on a "
+				"UART (Auto for a port without USB IDs, or chosen) as before");
+
+		/* the Link box never cuts "Auto: USB CDC" (it read "Auto: USB C": measured while it read "Auto: UART", a note
+		 * beside took the rest), and the note is whole on its line under the Baud box; in English and in Arabic (longer).
+		 * A sidebar of its own for each, made after the language. The note reads as the Baud row's (the owner read
+		 * "ignored on USB CDC", between the boxes with equal gaps, as a note of its own or as Link's): it says what is
+		 * not used, it sits close under the Baud box at its leading edge, and the row gap follows it before Link */
+		bool linkWhole = true;
+		bool noteText = true;
+		bool noteGrouped = true;
+		QString groupedSeen;
+		for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+			language::apply(*qApp, code);
+			Sidebar card;
+			card.resize(sidebar->size());
+			card.restoreLinkSettings();
+			/* shown on a port without USB IDs first ("Auto: UART"), as the window starts: the box was measured then */
+			card.addPort(QStringLiteral("COM91"), QString(), false, 0, 0, QString());
+			card.useSerial(QStringLiteral("COM91:115200"));
+			card.show();
+			QTest::qWait(100);
+			auto *cardKind = card.findChild<QComboBox *>(QStringLiteral("serialKind"));
+			auto *cardBaud = card.findChild<QComboBox *>(QStringLiteral("baud"));
+			auto *cardNote = card.findChild<ElidedLabel *>(QStringLiteral("baudIgnored"));
+			if (!cardKind || !cardBaud || !cardNote) {
+				linkWhole = false;
+				continue;
+			}
+			/* on a UART the note's line goes whole: Link one row gap under Baud, as the note is on USB CDC */
+			const int uartGap = cardKind->y() - cardBaud->geometry().bottom();
+			card.addPort(QStringLiteral("COM90"), QStringLiteral("USB Serial Device"), true, 0x0483, 0x5740, QString());
+			card.useSerial(QStringLiteral("COM90:115200"));
+			QTest::qWait(100);
+			/* the note wrapped in a narrow sidebar asks for its height as it is laid out (ElidedLabel::fit), so the grid
+			 * places it again a pass later: measured after that pass (on Windows at 225 % 100 ms was not always enough:
+			 * the note 0 px under Baud and 3 over Link, then where it belongs) */
+			(void) QTest::qWaitFor([&] {
+				return cardNote->y() > cardBaud->geometry().bottom() && cardKind->y() - cardNote->geometry().bottom() == uartGap;
+			}, 1000);
+			QStyleOptionComboBox option;
+			option.initFrom(cardKind);
+			const QRect field = cardKind->style()->subControlRect(QStyle::CC_ComboBox, &option,
+					QStyle::SC_ComboBoxEditField, cardKind);
+			const int needs = cardKind->fontMetrics().horizontalAdvance(cardKind->currentText());
+			const bool whole = field.width() - 2 >= needs && cardKind->currentIndex() == 0 && !cardNote->isHidden()
+					&& !cardNote->isCut()
+					&& QString(cardNote->text()).replace(QLatin1Char('\n'), QLatin1Char(' ')) == cardNote->fullText()
+					&& cardNote->y() >= cardBaud->geometry().bottom() && cardNote->geometry().bottom() <= cardKind->y();
+			const QString english = QStringLiteral("USB CDC: the baud rate is not used");
+			const QString shown = QCoreApplication::translate("Sidebar", "USB CDC: the baud rate is not used");
+			noteText = noteText && cardNote->fullText() == shown
+					&& (code == QLatin1String("en") ? shown == english
+													: shown != english && shown.startsWith(QLatin1String("USB CDC: ")));
+			/* the gaps in the widgets' own coordinates (no picture is cut here, so no device pixels to scale) */
+			const int above = cardNote->y() - cardBaud->geometry().bottom();
+			const int below = cardKind->y() - cardNote->geometry().bottom();
+			const bool rtl = code == QLatin1String("ar");
+			const Qt::Alignment drawn = QStyle::visualAlignment(cardNote->layoutDirection(), cardNote->alignment());
+			const bool edge = rtl ? cardNote->geometry().right() == cardBaud->geometry().right()
+										&& cardNote->layoutDirection() == Qt::RightToLeft && (drawn & Qt::AlignRight)
+								  : cardNote->x() == cardBaud->x() && (drawn & Qt::AlignLeft);
+			const bool grouped = above >= 1 && above < below && below == uartGap && edge;
+			groupedSeen += QStringLiteral(" %1: %2 px under Baud, %3 px over Link, a UART's gap %4, edge %5;").arg(code)
+					.arg(above).arg(below).arg(uartGap).arg(edge ? 1 : 0);
+			noteGrouped = noteGrouped && grouped;
+			if (!whole)
+				std::printf("     (%s: \"%s\" needs %d px of %d; the note \"%s\" cut %d, shown %d, at %d,%d to %d, Baud "
+						"at %d,%d to %d, Link from %d; on a UART Link %d px under Baud)\n", qPrintable(code),
+						qPrintable(cardKind->currentText()), needs, field.width() - 2, qPrintable(cardNote->text()),
+						cardNote->isCut() ? 1 : 0, cardNote->isHidden() ? 0 : 1, cardNote->x(), cardNote->y(),
+						cardNote->geometry().bottom(), cardBaud->x(), cardBaud->y(), cardBaud->geometry().bottom(), cardKind->y(),
+						uartGap);
+			linkWhole = linkWhole && whole;
+		}
+		/* in Arabic a rate with "/s" is one left-to-right piece: "700/s", not "s/700" */
+		const QString arabicStats = QCoreApplication::translate("Sidebar", "Auto send %1/s · %2 polls/s");
+		const QString arabicPace = QCoreApplication::translate("Sidebar", "%1 / s");
+		const QString arabicShort = QCoreApplication::translate("Sidebar",
+				"only %1/s of %2 Hz: the device, the link or the PC's load");
+		language::apply(*qApp, QStringLiteral("en"));
+		QTest::qWait(100);
+		check(linkWhole, "serial, USB CDC in a narrow sidebar: the Link box whole (\"Auto: USB CDC\", never \"Auto: USB C\"), "
+				"the note whole on its line under the Baud box, in English and in Arabic");
+		check(noteText, "serial, USB CDC: the note under the Baud box says what is not used, \"USB CDC: the baud rate is not "
+				"used\", in English and in its Arabic");
+		if (!noteGrouped) std::printf("     (the note:%s)\n", qPrintable(groupedSeen));
+		check(noteGrouped, "serial, USB CDC: the note reads as the Baud row's, closer under the Baud box than over the Link "
+				"box, the row gap before Link as on a UART, at the Baud box's leading edge (left; right in Arabic)");
+		const QString isolatedRate = QChar(0x2066) + QStringLiteral("%1/s") + QChar(0x2069);
+		check(arabicStats.contains(isolatedRate) && arabicShort.contains(isolatedRate)
+						&& arabicPace == QChar(0x2066) + QStringLiteral("%1 / s") + QChar(0x2069),
+				"Arabic, a rate per second as one left-to-right piece (between U+2066 and U+2069): the Polling card's "
+				"\"Auto send 700/s\", the note's \"700/s\" and Show values' \"10 / s\", not \"s/700\"");
+		if (qEnvironmentVariableIsSet("EVRE_TEST_SHOT")) autoSendLimitsShots(sidebar->size());
+	}
+
+	/* EVRE_TEST_SHOT: Auto send's limits and the USB CDC look, in English (both themes) and Arabic (light), each
+	 * <prefix>_autosend_<what>_<en|ar>_<light|dark>.png: the Polling card of a map with auto_send 1000 / 1000 with its
+	 * list opened (rates), its note for the saved 4000 Hz (moved), for a UART's cap (cap) and for frames that do not
+	 * come (short, the warn colour); the Map settings' Protocol page (protocol) and with a tick of 30 typed (range); the
+	 * Connection card on a USB CDC port, connected (cdc). Sidebars and dialogs of their own, made after the language */
+	void autoSendLimitsShots(const QSize &size) {
+		const QString prefix = qEnvironmentVariable("EVRE_TEST_SHOT");
+		const bool wasDark = Theme::isDark();
+		MapProtocol limitedProtocol;
+		limitedProtocol.autoSendMaxHz = 1000;
+		limitedProtocol.autoSendTickHz = 1000;
+		DeviceMap limitedDoc = map_;
+		limitedDoc.protocol.autoSendMaxHz = 1000;
+		limitedDoc.protocol.autoSendTickHz = 1000;
+		/* a box and its list opened, put together where they are on the screen (the list is a window of its own) */
+		const auto opened = [](QWidget *box, QComboBox *combo) {
+			combo->showPopup();
+			QTest::qWait(200);
+			QWidget *list = combo->view()->window();
+			const QRect boxAt(box->mapToGlobal(QPoint(0, 0)), box->size());
+			const QRect listAt(list->mapToGlobal(QPoint(0, 0)), list->size());
+			const QRect both = boxAt.united(listAt);
+			const qreal dpr = box->devicePixelRatioF();
+			QPixmap together(both.size() * dpr);
+			together.setDevicePixelRatio(dpr);
+			together.fill(Qt::transparent);
+			{
+				QPainter painter(&together);
+				painter.drawPixmap(boxAt.topLeft() - both.topLeft(), box->grab());
+				painter.drawPixmap(listAt.topLeft() - both.topLeft(), list->grab());
+			}
+			combo->hidePopup();
+			return together;
+		};
+		for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+			language::apply(*qApp, code);
+			for (const bool dark : { false, true }) {
+				if (dark && code == QLatin1String("ar")) continue;
+				Theme::apply(*qApp, dark);
+				const QString theme = dark ? QStringLiteral("dark") : QStringLiteral("light");
+				const auto save = [&](const QString &what, const QPixmap &picture) {
+					picture.save(prefix + QStringLiteral("_autosend_%1_%2_%3.png").arg(what, code, theme));
+				};
+				{
+					Sidebar card;
+					card.resize(size);
+					card.restoreLinkSettings();
+					auto *rate = card.findChild<QComboBox *>(QStringLiteral("autoSendRate"));
+					if (!rate) break;
+					card.show();
+					if (code == QLatin1String("ar") && card.screen()) { /* where the window has its sidebar */
+						const QRect screen = card.screen()->availableGeometry();
+						card.move(screen.right() + 1 - card.frameGeometry().width(), screen.top());
+					}
+					card.themeChanged();
+					card.setAutoSendOffered(true, QString());
+					card.setAutoSendHz(4000);
+					(void) card.setAutoSendLimits(limitedProtocol);
+					QTest::qWait(150);
+					QWidget *box = docsCard(rate);
+					save(QStringLiteral("moved"), box->grab());
+					card.setAutoSendHz(1000);
+					QTest::qWait(100);
+					save(QStringLiteral("rates"), opened(box, rate));
+					card.setAutoSendOn(true);
+					card.setAutoSendTaken(100, 115200, QStringLiteral("auto send at 100 Hz, not 1000 Hz"));
+					QTest::qWait(100);
+					save(QStringLiteral("cap"), box->grab());
+					/* 700 frames a second of 1000 Hz asked, past the settling and the 2 s under */
+					IoEngine::Stats stats;
+					stats.autoSend = true;
+					stats.autoSendHz = 700;
+					card.setAutoSendTaken(1000);
+					for (const qint64 step : { 0, 2500, 1000, 1000, 1000 }) {
+						card.shiftAutoSendClock(step);
+						card.showStats(stats, true);
+					}
+					QTest::qWait(100);
+					save(QStringLiteral("short"), box->grab());
+				}
+				{
+					MapDocument doc;
+					doc.reset(limitedDoc);
+					MapSettingsDialog dialog(&doc);
+					dialog.show();
+					(void) QTest::qWaitForWindowExposed(&dialog);
+					auto *pages = dialog.findChild<QTabWidget *>();
+					auto *tickBox = dialog.findChild<QSpinBox *>(QStringLiteral("autoSendTick"));
+					if (pages && tickBox) {
+						for (int i = 0; i < pages->count(); i++)
+							if (pages->widget(i)->isAncestorOf(tickBox)) pages->setCurrentIndex(i);
+						QTest::qWait(150);
+						save(QStringLiteral("protocol"), dialog.grab());
+						tickBox->setValue(30);
+						QTest::qWait(100);
+						save(QStringLiteral("range"), dialog.grab());
+					}
+					dialog.reject();
+				}
+				{
+					Sidebar card;
+					card.resize(size);
+					card.restoreLinkSettings();
+					auto *pill = card.findChild<ElidedLabel *>(QStringLiteral("pill"));
+					auto *port = card.findChild<QComboBox *>(QStringLiteral("serialPort"));
+					if (!pill || !port) break;
+					port->clear(); /* this computer's own ports out of the picture */
+					card.addPort(QStringLiteral("COM13"), QStringLiteral("USB Serial Device"), true, 0x0483, 0x5740,
+							QStringLiteral("Example device"));
+					card.useSerial(QStringLiteral("COM13:115200"));
+					card.show();
+					card.themeChanged();
+					card.showConnected(Sidebar::serialLinkText(QStringLiteral("COM13"), 115200, false),
+							QCoreApplication::translate("MainWindow", "the baud rate %1 is ignored on USB CDC").arg(115200));
+					if (QWidget *focused = QApplication::focusWidget()) focused->clearFocus();
+					QTest::qWait(150);
+					save(QStringLiteral("cdc"), docsCard(pill)->grab());
+				}
+			}
+		}
+		language::apply(*qApp, QStringLiteral("en"));
+		Theme::apply(*qApp, wasDark);
+		if (auto *sidebar = window_.findChild<Sidebar *>()) sidebar->themeChanged();
+	}
+
 	/* EVRE_TEST_SHOT: the Connection card of a sidebar as wide as the window's, in English and Arabic, both themes
-	 * (<prefix>_serial_<card|list|link|baud>_<en|ar>_<light|dark>.png): a long port cut with "…", Auto reading USB CDC
-	 * for ST's IDs, a lost port's pill and the device line kept as last seen; the port list, then the Link row's, opened
-	 * over the card (the two grabs put together where they are on the screen: the list is a window of its own); the Baud
-	 * box emptied with the pill Connect gives then. A sidebar of its own: one made after the language is set has its texts */
+	 * (<prefix>_serial_<card|list|link|rates|baud>_<en|ar>_<light|dark>.png): a long port cut with "…", Auto reading
+	 * USB CDC for ST's IDs, a lost port's pill and the device line kept as last seen; the port list, then the Link row's
+	 * and the Baud box's rates, opened over the card (the two grabs put together where they are on the screen: the list
+	 * is a window of its own); the Baud box emptied with the pill Connect gives then. A sidebar of its own: one made after
+	 * the language is set has its texts */
 	void serialShots(const QSize &size) {
 		const QString prefix = qEnvironmentVariable("EVRE_TEST_SHOT");
 		const bool wasDark = Theme::isDark();
@@ -1325,6 +3175,13 @@ private:
 			card.addPort(QStringLiteral("COM12"), QString(), false, 0, 0, QString());
 			card.useSerial(QStringLiteral("COM10:2000000"));
 			card.show();
+			/* where the window has its sidebar: at the screen's right edge in Arabic. A list wider than its box opens from
+			 * the box's left edge, so there the screen's edge brings it back over the card, as in the window */
+			if (code == QLatin1String("ar") && card.screen()) {
+				const QRect screen = card.screen()->availableGeometry();
+				card.move(screen.right() + 1 - card.frameGeometry().width(), screen.top());
+				QTest::qWait(100);
+			}
 			const QString lost = QCoreApplication::translate("evre::SerialLink", "%1 is gone: unplugged or reset?")
 					.arg(QStringLiteral("COM10"));
 			card.setDeviceInfo(Sidebar::wholePieces(QCoreApplication::translate("MainWindow",
@@ -1338,6 +3195,8 @@ private:
 				};
 				baud->setCurrentText(QStringLiteral("2000000"));
 				card.showLinkError(lost, QStringLiteral("The system cannot find the file specified."));
+				/* the previous theme's Baud picture left the focus there: no ring on the Baud box in the card's picture */
+				if (QWidget *focused = QApplication::focusWidget()) focused->clearFocus();
 				QTest::qWait(100);
 				QWidget *box = docsCard(pill);
 				save(QStringLiteral("card"), box->grab());
@@ -1351,7 +3210,9 @@ private:
 					const qreal dpr = box->devicePixelRatioF();
 					QPixmap together(both.size() * dpr);
 					together.setDevicePixelRatio(dpr);
-					together.fill(Qt::transparent);
+					/* the corners outside the card and the list in the window's colour, as round them in the window: a dark card
+					 * with white corners would read as another theme */
+					together.fill(box->palette().color(QPalette::Window));
 					{
 						QPainter painter(&together);
 						painter.drawPixmap(boxAt.topLeft() - both.topLeft(), box->grab());
@@ -1362,6 +3223,7 @@ private:
 				};
 				save(QStringLiteral("list"), opened(port));
 				save(QStringLiteral("link"), opened(kind));
+				save(QStringLiteral("rates"), opened(baud));
 				baud->setCurrentText(QString());
 				card.showLinkError(QCoreApplication::translate("MainWindow", "Baud rate out of range: %1 to %2")
 						.arg(Sidebar::BAUD_MIN).arg(Sidebar::BAUD_MAX));
@@ -1595,9 +3457,13 @@ private:
 			check(fitsOneLine, "serial, the pill: a reason that fits stays one line, as tall as \"Disconnected\"");
 			const QString lost = QStringLiteral("COM10 is gone: unplugged or reset?");
 			sidebar->showLinkError(lost, QStringLiteral("x"));
-			const bool grew = QTest::qWaitFor([&] { return pill->height() > oneLine; }, 1000);
-			QApplication::processEvents();
+			/* grown by its line and the device line moved down with it: the layouts above the pill take a few event
+			 * passes (the card's, the sidebar's, its scroll area's), and a pixel or two may come first */
 			const QFontMetrics metrics = pill->fontMetrics();
+			const bool grew = QTest::qWaitFor([&] {
+				return pill->height() - oneLine >= metrics.height() - 2 && deviceInfo->y() - pill->geometry().bottom() == gap;
+			}, 1000);
+			QApplication::processEvents();
 			const bool tooLong = metrics.horizontalAdvance(QStringLiteral("●  ") + lost) > pill->contentsRect().width();
 			const int grown = pill->height() - oneLine;
 			const bool twoLines = pill->text() == QStringLiteral("●  COM10 is gone:\nunplugged or reset?")
@@ -1692,7 +3558,12 @@ private:
 		check(baud->count() == 11 && baud->itemText(6) == QLatin1String("2000000")
 						&& baud->itemText(10) == QLatin1String("12000000"),
 				"serial, Baud: 11 rates listed, 9600 to 12000000");
-		check(baud->toolTip() == QLatin1String("Pick a rate or type any rate, 300 to 20000000. Ignored on USB CDC (see Link).")
+		/* read on a UART: on USB CDC (the ST port selected here) the tooltip says the number is not used (serialUsbCdcLook) */
+		const int kindWas = kind->currentIndex();
+		kind->setCurrentIndex(2);
+		const QString uartTip = baud->toolTip();
+		kind->setCurrentIndex(kindWas);
+		check(uartTip == QLatin1String("Pick a rate or type any rate, 300 to 20000000. Not used on USB CDC (see Link).")
 						&& edit->placeholderText() == QLatin1String("type a rate"),
 				"serial, Baud: the tooltip says any rate 300 to 20000000 can be typed; emptied, it reads \"type a rate\"");
 		baud->setCurrentText(QStringLiteral("115200"));
@@ -1735,6 +3606,158 @@ private:
 			if (savedBaud.isValid()) settings.setValue(QStringLiteral("link/baud"), savedBaud);
 			else settings.remove(QStringLiteral("link/baud"));
 			check(restoredBaud == 115200, "serial, Baud: a saved link/baud that is no rate (\"abc\") restores as 115200");
+		}
+		/* in Arabic too the Baud box's number, placeholder and text cursor sit at the left: the number is written left to
+		 * right, and a placeholder at the right with the cursor at the left read as two things. The placeholder's ink is
+		 * found by grabbing the box with and without it (device pixels, so the margin is scaled by the grab's ratio) */
+		{
+			language::apply(*qApp, QStringLiteral("ar"));
+			bool absoluteLeft = false;
+			int inkFrom = -1, inkTo = -1, width = 0;
+			qreal dpr = 1;
+			bool itemsLeft = false, typedLeft = false;
+			int rateFrom = -1, rateTo = -1, rateWidth = 0;
+			{
+				Sidebar arabic;
+				arabic.resize(sidebar->size());
+				arabic.useSerial(QStringLiteral("COM10:115200"));
+				arabic.show();
+				auto *arabicBaud = arabic.findChild<QComboBox *>(QStringLiteral("baud"));
+				if (arabicBaud && arabicBaud->lineEdit()) {
+					QLineEdit *line = arabicBaud->lineEdit();
+					arabicBaud->setCurrentText(QString());
+					QTest::qWait(100);
+					const Qt::Alignment alignment = line->alignment();
+					absoluteLeft = arabic.isRightToLeft() && alignment.testFlag(Qt::AlignAbsolute)
+							&& alignment.testFlag(Qt::AlignLeft);
+					const QImage with = line->grab().toImage();
+					const QString hint = line->placeholderText();
+					line->setPlaceholderText(QString());
+					const QImage without = line->grab().toImage();
+					line->setPlaceholderText(hint);
+					width = std::min(with.width(), without.width());
+					dpr = with.devicePixelRatio();
+					for (int x = 0; x < width; x++)
+						for (int y = 0; y < std::min(with.height(), without.height()); y++)
+							if (with.pixel(x, y) != without.pixel(x, y)) {
+								if (inkFrom < 0) inkFrom = x;
+								inkTo = x;
+								break;
+							}
+					/* the opened list's rates at the left too: each item aligned left absolutely, a rate typed and added
+					 * with Enter as well, and a rate's ink in the left of its row. The row is 230400's (not the current
+					 * one); its background is its most common colour, and its edges are left out: a row under the mouse
+					 * has a frame there, which is no digit */
+					const auto absolute = [&](int i) {
+						const int value = arabicBaud->itemData(i, Qt::TextAlignmentRole).toInt();
+						return (value & Qt::AlignLeft) && (value & Qt::AlignAbsolute);
+					};
+					itemsLeft = arabicBaud->count() == 11;
+					for (int i = 0; i < arabicBaud->count(); i++) itemsLeft = itemsLeft && absolute(i);
+					arabicBaud->setCurrentText(QStringLiteral("115200"));
+					arabicBaud->showPopup();
+					QTest::qWait(200);
+					QAbstractItemView *view = arabicBaud->view();
+					const QImage list = view->viewport()->grab().toImage();
+					const qreal listDpr = list.devicePixelRatio();
+					const QRect row = view->visualRect(arabicBaud->model()->index(3, 0));
+					const int edge = int(std::ceil(2 * listDpr));
+					const QRect rowPx = QRect(qRound(row.x() * listDpr), qRound(row.y() * listDpr),
+							qRound(row.width() * listDpr), qRound(row.height() * listDpr)).adjusted(edge, edge, -edge, -edge);
+					rateWidth = rowPx.width();
+					if (rowPx.width() > 0 && rowPx.height() > 0 && rowPx.bottom() < list.height()
+							&& rowPx.right() < list.width()) {
+						QHash<QRgb, int> colours;
+						for (int x = rowPx.left(); x <= rowPx.right(); x++)
+							for (int y = rowPx.top(); y <= rowPx.bottom(); y++) colours[list.pixel(x, y)]++;
+						QRgb background = 0;
+						int most = 0;
+						for (auto it = colours.cbegin(); it != colours.cend(); ++it)
+							if (it.value() > most) {
+								most = it.value();
+								background = it.key();
+							}
+						for (int x = 0; x < rowPx.width(); x++)
+							for (int y = rowPx.top(); y <= rowPx.bottom(); y++)
+								if (list.pixel(rowPx.left() + x, y) != background) {
+									if (rateFrom < 0) rateFrom = x;
+									rateTo = x;
+									break;
+								}
+					}
+					arabicBaud->hidePopup();
+					line->setText(QStringLiteral("250000"));
+					QTest::keyClick(line, Qt::Key_Return);
+					const int typed = arabicBaud->findText(QStringLiteral("250000"));
+					typedLeft = arabicBaud->count() == 12 && typed >= 0 && absolute(typed);
+				}
+			}
+			language::apply(*qApp, QStringLiteral("en"));
+			QTest::qWait(100);
+			const bool atLeft = inkFrom >= 0 && inkFrom <= qRound(12 * dpr) && inkFrom < width - 1 - inkTo;
+			if (!absoluteLeft || !atLeft)
+				std::printf("     (Arabic Baud box: absolute left %d, placeholder ink x %d to %d of %d, ratio %.2f)\n",
+						absoluteLeft ? 1 : 0, inkFrom, inkTo, width, dpr);
+			check(absoluteLeft && atLeft, "serial, Baud in Arabic: aligned left absolutely (not turned by right to left), "
+					"the emptied box's placeholder drawn at the left, where the cursor and the number are");
+			const bool rateAtLeft = rateFrom >= 0 && rateFrom < rateTo && rateFrom < rateWidth - 1 - rateTo;
+			if (!itemsLeft || !typedLeft || !rateAtLeft)
+				std::printf("     (Arabic Baud list: items left %d, typed rate left %d, 230400's ink x %d to %d of %d)\n",
+						itemsLeft ? 1 : 0, typedLeft ? 1 : 0, rateFrom, rateTo, rateWidth);
+			check(itemsLeft && typedLeft && rateAtLeft, "serial, Baud in Arabic: the opened list's rates aligned left "
+					"absolutely as the box's number, a rate typed and added with Enter too, and drawn at the left of their rows");
+		}
+		/* the opened Baud list's selected rate readable in both looks: in the text colour on the selection's pale accent,
+		 * not the palette's white (near-white on pale blue in the light look). Read from the drawn row: its strongest pixel
+		 * against the row's most common colour, 4.5:1; the row's edges left out (a row under the mouse has a frame) */
+		{
+			const bool wasDark = Theme::isDark();
+			double worst = 21;
+			for (const bool dark : { false, true }) {
+				Theme::apply(*qApp, dark);
+				Sidebar card;
+				card.resize(sidebar->size());
+				card.useSerial(QStringLiteral("COM10:115200"));
+				card.show();
+				card.themeChanged();
+				auto *cardBaud = card.findChild<QComboBox *>(QStringLiteral("baud"));
+				if (!cardBaud) {
+					worst = 0;
+					continue;
+				}
+				cardBaud->showPopup();
+				QTest::qWait(200);
+				QAbstractItemView *view = cardBaud->view();
+				const QImage list = view->viewport()->grab().toImage();
+				const qreal listDpr = list.devicePixelRatio();
+				const QRect row = view->visualRect(view->currentIndex());
+				const int edge = int(std::ceil(2 * listDpr));
+				const QRect rowPx = QRect(qRound(row.x() * listDpr), qRound(row.y() * listDpr), qRound(row.width() * listDpr),
+						qRound(row.height() * listDpr)).adjusted(edge, edge, -edge, -edge).intersected(list.rect());
+				double best = 0;
+				if (view->currentIndex().isValid() && !rowPx.isEmpty()) {
+					QHash<QRgb, int> colours;
+					for (int x = rowPx.left(); x <= rowPx.right(); x++)
+						for (int y = rowPx.top(); y <= rowPx.bottom(); y++) colours[list.pixel(x, y)]++;
+					QRgb background = 0;
+					int most = 0;
+					for (auto it = colours.cbegin(); it != colours.cend(); ++it)
+						if (it.value() > most) {
+							most = it.value();
+							background = it.key();
+						}
+					for (auto it = colours.cbegin(); it != colours.cend(); ++it)
+						best = std::max(best, contrast(QColor(it.key()), QColor(background)));
+				}
+				cardBaud->hidePopup();
+				if (best < 4.5)
+					std::printf("     (the Baud list's selected rate, %s: %.2f:1 on its row)\n", dark ? "dark" : "light", best);
+				worst = std::min(worst, best);
+			}
+			Theme::apply(*qApp, wasDark);
+			if (auto *own = window_.findChild<Sidebar *>()) own->themeChanged();
+			check(worst >= 4.5, "serial, the Baud list opened: the selected rate in the text colour on the selection, 4.5:1 "
+					"in both looks (it was near-white on pale blue in the light look)");
 		}
 
 		if (qEnvironmentVariableIsSet("EVRE_TEST_SHOT")) serialShots(sidebar->size());
@@ -1843,6 +3866,7 @@ private:
 
 		/* Start: the enable written 1, the blocks counted, the rate as fitted, nothing lost */
 		button->click();
+		const QString justStarted = sidebar->fastRateText(0); /* at once: not "off" under the Stop button */
 		const bool on = enableBecomes(1);
 		const QRegularExpression rate(QStringLiteral("^(9\\.9|10\\.0|10\\.1) k samples/s \\([+-][0-9]+ ppm\\)$"));
 		const bool counted = QTest::qWaitFor([&] { return rate.match(sidebar->fastRateText(0)).hasMatch(); }, 6000);
@@ -1852,6 +3876,16 @@ private:
 						&& logText().contains(QLatin1String("fast stream ADC on: 10000 samples a second")),
 				"fast streams: Start writes 1 to ADC_STREAM; the button becomes a red Stop; the card shows 10.0 k "
 				"samples/s with its correction in ppm and lost 0; the Log says so");
+		{ /* the line says what Start began until the first block; the rate's tooltip says ppm once, then what it is */
+			const QString tip = sidebar->fastRateTip(0);
+			const bool once = QRegularExpression(QStringLiteral("corrected by [+-][0-9]+ ppm \\(parts in a million\\)"))
+					.match(tip).hasMatch();
+			if (justStarted != QLatin1String("waiting for the first block") || !once)
+				std::printf("     (just after Start: \"%s\"; the tooltip \"%s\")\n", qPrintable(justStarted), qPrintable(tip));
+			check(justStarted == QLatin1String("waiting for the first block") && once,
+					"fast streams: just after Start the line says \"waiting for the first block\" (not \"off\" under the Stop "
+					"button); the rate's tooltip: \"corrected by +8 ppm (parts in a million)\", ppm said once");
+		}
 		/* the Dump tab: the running stream's newest block as a card of its own */
 		dumpFastLive(fastMap);
 
@@ -2032,6 +4066,9 @@ private:
 			if (stop) stop->click();
 			(void) QTest::qWaitFor([&] { return !buttonWithText(QStringLiteral("■  Stop recording")); }, 3000);
 			const bool written = QFileInfo::exists(evrs) && logText().contains(QLatin1String("fast stream ADC recorded: "));
+			check(logText().contains(QStringLiteral("fast stream ADC recorded: %1 (").arg(QDir::toNativeSeparators(evrs))),
+					"fast streams recorded: the Log's .evrs line gives its path in the system's separators, as the CSV's "
+					"line under it does (backslashes on Windows)");
 			RecordingWindow *opened = nullptr, *alone = nullptr, *cut = nullptr;
 			/* a fast math line of the recording's window's own (recording/math), computed from the records recorded */
 			const QVariant mathBefore = QSettings().value(QStringLiteral("recording/math"));
@@ -2446,7 +4483,7 @@ private:
 				fast1M.fast[0].rate = 2000000; /* within the second: kept, no flicker */
 				card.showStats(fast1M, true);
 				const QString soonText = about ? about->fullText() : QString();
-				const QString setWord = code == QLatin1String("en") ? QStringLiteral(" set") : QStringLiteral(" ضبط");
+				const QString setWord = code == QLatin1String("en") ? QStringLiteral(" set") : QStringLiteral(" مضبوط");
 				const bool ok = offText == lead + isolated(QStringLiteral("10 kS/s")) + setWord && offWhole
 						&& offTip.contains(code == QLatin1String("en") ? QStringLiteral("the device may stream at another")
 								: QStringLiteral("قد يبث الجهاز بمعدّل آخر"))
@@ -2567,6 +4604,2132 @@ private:
 		check(chartView && !chartView->fastStore(0),
 				"fast streams: a map without the stream leaves no store of it in the chart: the same stream in a map loaded "
 				"later starts afresh");
+	}
+
+	/* ------------------------------------------------------------ Listen, the engine */
+
+	static QString captureFile(const QString &name) {
+		return QCoreApplication::applicationDirPath() + QStringLiteral("/captures/") + name;
+	}
+
+	/* the device of the captures, as a lookup would find it: the board's own USB, address 5 on bus 2 */
+	static UsbTarget listenTarget() {
+		UsbTarget target;
+		target.port = QStringLiteral("COM13");
+		target.bus = 2;
+		target.address = 5;
+		target.vid = 0x0483;
+		target.pid = 0x5740;
+		target.kind = UsbTarget::Cdc;
+		target.inEndpoints = { 0x81 };
+		target.outEndpoints = { 0x01 };
+		target.inMaxPacket = 64;
+		return target;
+	}
+
+	/* What another program said, replayed from tests/make_captures.py's scenes into the real window through the file
+	 * hook, Listen chosen on the Connection card and the port's state forced. A scene replayed at once is
+	 * one turn of the engine's loop, so no timer cuts a round short; the same scene at its stamps shows what takes time.
+	 * It uses no port of the test's fake devices. */
+	void listenScenes() {
+		auto *tabs = window_.findChild<QTabWidget *>();
+		auto *monitor = window_.findChild<MonitorTab *>();
+		auto *frames = monitor ? monitor->findChild<QPlainTextEdit *>() : nullptr;
+		auto *chartTab = window_.findChild<ChartTab *>();
+		auto *sidebar = window_.findChild<Sidebar *>();
+		auto *deviceLine = window_.findChild<QLabel *>(QStringLiteral("deviceInfo"));
+		DumpView *dump = dumpTab() ? dumpTab()->view() : nullptr;
+		QCheckBox *logFrames = nullptr, *reconnect = nullptr;
+		for (QCheckBox *box : window_.findChildren<QCheckBox *>()) {
+			if (box->text() == QLatin1String("Log frames")) logFrames = box;
+			if (box->text() == QLatin1String("Reconnect by itself")) reconnect = box;
+		}
+		QSpinBox *timeout = nullptr;
+		if (sidebar)
+			for (QSpinBox *box : sidebar->findChildren<QSpinBox *>())
+				if (box->suffix() == QLatin1String(" ms") && box->maximum() == 10000) timeout = box;
+		QPushButton *clear = monitor ? buttonWithText(*monitor, QStringLiteral("Clear")) : nullptr;
+		const bool found = tabs && frames && chartTab && sidebar && deviceLine && dump && logFrames && reconnect && timeout && clear;
+		check(found, "Listen: the Monitor, the chart, the Dump, the device line, Reconnect by itself and the Timeout are there");
+		if (!found) return;
+
+		IoEngine *engine = window_.engineForTests();
+		const QString port = QStringLiteral("COM13");
+		const UsbTarget cdc = listenTarget();
+		const auto endings = [&] { return logText().count(QLatin1String("connection lost: the capture ended")); };
+		/* the card's button when it starts a link: it reads Listen, or Connect until Listen is chosen */
+		const auto connectButton = [&]() -> QPushButton * {
+			QPushButton *button = linkButtonOf(window_);
+			return button && (button->text() == QLatin1String("Listen") || button->text() == QLatin1String("Connect")) ? button : nullptr;
+		};
+		const auto stopButton = [&]() -> QPushButton * {
+			QPushButton *button = linkButtonOf(window_);
+			return button && button->text() == QLatin1String("Stop") ? button : nullptr;
+		};
+		const auto listenTo = [&](const QString &name) {
+			sidebar->useSerial(name);
+			if (auto *segment = window_.findChild<QPushButton *>(QStringLiteral("linkListen"))) segment->click();
+		};
+		const auto setFile = [&](const QString &name, const UsbTarget &target, FileCapture::Pace pace) {
+			UsbTarget::stateForTests(port, listenableState(target));
+			engine->post([engine, port, file = captureFile(name), target, pace] {
+				engine->setListenFileForTests(port, file, target, pace);
+			});
+		};
+		/* a scene from start to end: the capture's end is what the window hears last */
+		const auto replay = [&](const QString &name, const UsbTarget &target, FileCapture::Pace pace = FileCapture::AtOnce) {
+			setFile(name, target, pace);
+			if (QApplication::focusWidget()) QApplication::focusWidget()->clearFocus();
+			clear->click();
+			const int before = endings();
+			if (connectButton()) connectButton()->click();
+			return QTest::qWaitFor([&] { return endings() > before && connectButton(); }, 6000);
+		};
+		const auto linesWith = [&](const QString &text) { return frames->toPlainText().count(text); };
+		const auto rowOf = [&](const QString &name) -> const RegisterModel::Row & { return model_->rows()[regRow(name)]; };
+		const auto valueOf = [&](const QString &name) { return decodeNumber(rowOf(name).def, rowOf(name).raw); };
+		const auto nearly = [](double a, double b) { return std::abs(a - b) < 1e-3; };
+
+		const int timeoutWas = timeout->value();
+		const bool reconnectWas = reconnect->isChecked();
+		/* a stall in the middle of a replay is no late answer: only the replay at its stamps below goes by the Timeout */
+		timeout->setValue(10000);
+		reconnect->setChecked(false);
+		if (QPushButton *disconnect = buttonWithText(QStringLiteral("Disconnect"))) disconnect->click();
+		(void) QTest::qWaitFor([&] { return connectButton() != nullptr; }, 3000);
+		QMetaObject::invokeMethod(engine, [] {}, Qt::BlockingQueuedConnection); /* the engine has let go of the fake device */
+		const quint64 txBefore = engine->stats().master.tx; /* the master counts from the program's start */
+		(void) engine->takeSamples(); /* a math line's register is sampled unplotted: the last poll's is not the file's */
+		const bool logFramesWas = logFrames->isChecked();
+		logFrames->setChecked(true);
+		listenTo(port);
+
+		/* -- cdc_poll: every view, from one replay ------------------------------------------------------------ */
+		tabs->setCurrentIndex(MainWindow::TabDump);
+		const int supplyRow = regRow(QStringLiteral("SUPPLY_V"));
+		const RegKey supply = regKey(model_->rows()[supplyRow].def);
+		const bool supplyWas = model_->rows()[supplyRow].plot;
+		model_->setPlot(supplyRow, true);
+		ChartView *chart = chartTab->view();
+		/* the points since a moment on the engine's clock: a line may hold what earlier steps plotted */
+		const auto pointsSince = [&](RegKey key, double from) {
+			QVector<double> times, values;
+			chart->lineSamples(int(key), from, 1e12, times, values);
+			return int(times.size());
+		};
+		double start = engine->now();
+		QTemporaryDir folder;
+		const QString csv = folder.filePath(QStringLiteral("heard.csv"));
+		engine->post([engine, csv, supply] { engine->startRecord(csv, { supply }); });
+		const bool polled = replay(QStringLiteral("cdc_poll.pcap"), cdc);
+		engine->post([engine] { engine->stopRecord(); });
+		(void) QTest::qWaitFor([&] { return !engine->stats().recording; }, 2000);
+		IoEngine::Stats stats = engine->stats();
+		check(polled && QTest::qWaitFor([&] { return linesWith(QStringLiteral("  DEV->  ")) == 46; }, 3000)
+						&& logText().contains(QLatin1String("connected: COM13 (listening)")),
+				"Listen, scene 1: the capture opens as a link and ends by itself; the Monitor has every frame");
+		const QStringList lines = frames->toPlainText().split(QLatin1Char('\n'));
+		check(lines.size() > 2 && lines[0].endsWith(QLatin1String(
+						"  listening on COM13 (bus 2, device 5): ->DEV the other program's request, DEV-> the device's answer")),
+				"Listen, the Monitor: its first line says where and what the marks mean");
+		check(lines.size() > 2 && lines[1].contains(QLatin1String("  ->DEV  7B 01 AA 00 A0 04 00")) && lines[1].endsWith(QLatin1String("   READ"))
+						&& lines[2].contains(QLatin1String("  DEV->  7B 01 AB 00 A0 04 00")) && lines[2].endsWith(QLatin1String("   READ_RESP"))
+						&& linesWith(QStringLiteral("  ->DEV  ")) == 46 && !frames->toPlainText().contains(QLatin1String("  TX  "))
+						&& !frames->toPlainText().contains(QLatin1String("  RX  ")),
+				"Listen, the Monitor: the marks in place of TX and RX, each request ->DEV before its answer DEV->, with their "
+				"function names, every frame heard");
+		check(linesWith(QStringLiteral(" (no request heard)")) == 1
+						&& frames->toPlainText().contains(QRegularExpression(QStringLiteral(
+								"  DEV->  7B 01 AB 10 D0 02 00 [0-9A-F ]+   READ_RESP \\(no request heard\\)\\n")))
+						&& !frames->toPlainText().contains(QLatin1String("not a pending request")) && stats.heard.unmatched == 1,
+				"Listen, the Monitor: the answer nobody asked for says (no request heard), never (not a pending request), and "
+				"is the one counted unmatched");
+		check(linesWith(QStringLiteral("  ??     ")) == 1 && linesWith(QStringLiteral("  ??     12 bytes not EVRe\n")) == 1
+						&& stats.heard.notEvreBytes == 12,
+				"Listen, the Monitor: the text on the line is one ?? line with its count, and counted");
+		bool filled = QTest::qWaitFor([&] { return rowOf(QStringLiteral("COUNTER")).valid && valueOf(QStringLiteral("COUNTER")) == 19; }, 3000);
+		check(filled && nearly(valueOf(QStringLiteral("SUPPLY_V")), 13.9) && valueOf(QStringLiteral("DEVICE_ID")) == 0x1001
+						&& valueOf(QStringLiteral("STATUS")) == 0x3F01 && valueOf(QStringLiteral("FAN_SPEED")) == 45
+						&& valueOf(QStringLiteral("LED_MODE")) == 2 && nearly(valueOf(QStringLiteral("TEMPERATURE")), 25.95),
+				"Listen, the table: the registers the other program reads hold what the device answered last; a write it heard "
+				"shows at the next heard read");
+		check(!rowOf(QStringLiteral("CONFIG")).valid && !rowOf(QStringLiteral("MSG_BUFFER")).valid
+						&& rowOf(QStringLiteral("CONFIG")).error.isEmpty(),
+				"Listen, the table: a register it never reads, and a long array it reads a part of, are left alone");
+		check(rowOf(QStringLiteral("MSG_CNT")).error == QLatin1String("permission denied")
+						&& !rowOf(QStringLiteral("MSG_CNT")).unavailable,
+				"Listen, ERROR_RESP: the rows of the refused read say the error; never unavailable, the Studio did not ask");
+		const bool plotted = QTest::qWaitFor([&] { return pointsSince(supply, start) >= 20; }, 3000);
+		if (pointsSince(supply, start) != 20) std::printf("  points: %d\n", pointsSince(supply, start));
+		check(plotted && pointsSince(supply, start) == 20,
+				"Listen, the chart: one point per round of the other program, 20 in the scene's 20 rounds, not one per answer");
+		QStringList rows;
+		{
+			QFile file(csv);
+			if (file.open(QIODevice::ReadOnly | QIODevice::Text))
+				rows = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+		}
+		const auto csvValue = [&](int row) { return rows[row].section(QLatin1Char(','), -1).toDouble(); };
+		check(rows.size() == 21 && nearly(csvValue(1), 12.0) && nearly(csvValue(10), 12.9) && nearly(csvValue(20), 13.9),
+				"Listen, the CSV: a row per round, 20 of them, the ramp in order");
+		const bool cards = QTest::qWaitFor([&] {
+			return dumpCard(dump, 0xD000) >= 0 && dumpCard(dump, 0xD080) >= 0 && dumpCard(dump, evre::DEVICE_ID) >= 0;
+		}, 3000);
+		check(cards && dump->blocks()[dumpCard(dump, 0xD000)].size == 22 && dump->blocks()[dumpCard(dump, 0xD080)].size == 8
+						&& evre::littleEndian16(dump->blocks()[dumpCard(dump, 0xD000)].data, 0x12) == 19
+						&& dumpCard(dump, regs_.u8.addr) < 0 && dump->blocks()[dumpCard(dump, evre::DEVICE_ID)].size == 4,
+				"Listen, the Dump: a card per block the other program reads, as it reads them, with the newest bytes");
+		int writeCard = -1;
+		for (int i = 0; i < dump->blocks().size(); i++)
+			if (dump->blocks()[i].kind == DumpBlock::Write) writeCard = i;
+		check(writeCard >= 0 && dump->blocks()[writeCard].addr == 0xD085 && !dump->blocks()[writeCard].ack
+						&& dump->blocks()[writeCard].data == QByteArray(1, '\x02'),
+				"Listen, the Dump: the write card holds the last write heard (LED_MODE, a WRITE, no answer due)");
+		const int refusedCard = dumpCard(dump, 0xA006);
+		check(refusedCard >= 0 && dump->blocks()[refusedCard].errorCode == 3 && !dump->blocks()[refusedCard].timedOut,
+				"Listen, the Dump: the refused read's card has the device's error code");
+		check(stats.master.tx == txBefore && stats.heard.sendAttempts == 0,
+				"Listen, nothing sent: a whole scene heard, the master sent nothing, the link was asked to send nothing");
+		QHash<QString, QByteArray> scene1;
+		for (const RegisterModel::Row &row : model_->rows()) scene1.insert(row.def.name, row.raw);
+		model_->setPlot(supplyRow, supplyWas);
+
+		/* -- the same scene at its stamps: what takes time -------------------------------------------------------- */
+		timeout->setValue(500);
+		setFile(QStringLiteral("cdc_poll.pcap"), cdc, FileCapture::ByStamps);
+		clear->click();
+		int before = endings();
+		if (connectButton()) connectButton()->click();
+		const bool measured = QTest::qWaitFor([&] {
+			const IoEngine::Stats now = engine->stats();
+			return now.listening && now.heard.requestsHz > 0 && now.heard.answersHz > 0 && now.pollHz == 0;
+		}, 2000);
+		stats = engine->stats();
+		if (!measured) std::printf("  listening %d, %.1f requests/s, %.1f answers/s, %.1f polls/s\n", int(stats.listening),
+				stats.heard.requestsHz, stats.heard.answersHz, stats.pollHz);
+		const bool paced = QTest::qWaitFor([&] { return endings() > before && connectButton(); }, 6000);
+		stats = engine->stats();
+		check(measured, "Listen, Stats: the requests and the answers a second are measured while listening, no polls a second");
+		check(paced && linesWith(QStringLiteral(" (no request heard)")) == 2
+						&& frames->toPlainText().contains(QRegularExpression(QStringLiteral(
+								"  DEV->  7B 01 AB 02 A0 02 00 [0-9A-F ]+   READ_RESP \\(no request heard\\)\\n")))
+						&& stats.heard.unmatched == 3,
+				"Listen, a late answer: 700 ms after its request, past the 500 ms Timeout, it is no answer to it: the request is "
+				"counted unmatched, and so is the answer");
+
+		/* -- Stop ends the capture ------------------------------------------------------------------------------ */
+		setFile(QStringLiteral("cdc_poll.pcap"), cdc, FileCapture::ByStamps);
+		clear->click();
+		if (connectButton()) connectButton()->click();
+		const bool going = QTest::qWaitFor([&] { return linesWith(QStringLiteral("  ->DEV  ")) >= 5; }, 3000);
+		if (stopButton()) stopButton()->click();
+		const bool stopped = QTest::qWaitFor([&] { return !engine->stats().listening; }, 2000);
+		QTest::qWait(200);
+		const int heardAtStop = linesWith(QStringLiteral("  ->DEV  "));
+		QTest::qWait(400);
+		check(going && stopped && linesWith(QStringLiteral("  ->DEV  ")) == heardAtStop && connectButton(),
+				"Listen, Stop ends the capture: nothing more is heard, and no reason is given for it");
+
+		/* -- cdc_quiet: a capture that stays open --------------------------------------------------------------- */
+		setFile(QStringLiteral("cdc_quiet.pcap"), cdc, FileCapture::ByStamps);
+		if (connectButton()) connectButton()->click();
+		const bool heardLine = QTest::qWaitFor([&] { return deviceLine->text().contains(QLatin1String("(heard)")); }, 3000);
+		const QString said = deviceLine->text().simplified();
+		if (said != QStringLiteral("Device ID 0x1001 · protocol rev 1 (heard)")) std::printf("  the device line: %s\n", qPrintable(said));
+		check(window_.deviceInfoAtOpen() == QLatin1String("Device ID not heard yet") && heardLine
+						&& said == QStringLiteral("Device ID 0x1001 · protocol rev 1 (heard)"),
+				"Listen, the device line: \"not heard yet\", then what a heard read of DEVICE_ID says, marked heard");
+		if (stopButton()) stopButton()->click();
+		(void) QTest::qWaitFor([&] { return connectButton() != nullptr; }, 3000);
+
+		/* -- a port with no state: the real lookup, no hook. Past COM256, which Windows cannot name: a real USB port here
+		 * would go on to the real USBPcapCMD and its UAC prompt, and a test must not raise one ------------------------ */
+		listenTo(QStringLiteral("COM999"));
+		if (connectButton()) connectButton()->click();
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+		const QLatin1String nothingHeard("not connected: COM999 not found");
+#else
+		const QLatin1String nothingHeard("not connected: COM999 cannot be listened to: no USB capture on this system");
+#endif
+		check(QTest::qWaitFor([&] { return logText().contains(nothingHeard); }, 3000)
+						&& QTest::qWaitFor([&] { return connectButton() != nullptr; }, 3000),
+				"Listen, a port nothing here can hear: refused with a plain reason, the system's own lookup");
+
+		/* -- Windows: a device USBPcap has not joined, refused at Connect as any other -------------------------------- */
+		UsbPortState noFilter;
+		noFilter.kind = UsbPortState::NoFilter;
+		UsbTarget::stateForTests(QStringLiteral("COM97"), noFilter);
+		listenTo(QStringLiteral("COM97"));
+		if (connectButton()) connectButton()->click();
+		check(QTest::qWaitFor([&] { return logText().contains(QLatin1String("not connected: USBPcap is not on this device yet")); }, 3000)
+						&& QTest::qWaitFor([&] { return connectButton() != nullptr; }, 3000) && !engine->listenLink(),
+				"Listen on a device USBPcap has not joined: refused at Connect with its reason");
+		UsbTarget::stateForTests(QStringLiteral("COM97"), UsbPortState());
+
+		/* -- Windows below administrator: the capture asks first, and only a press may start it -------------------------- */
+		listenAsking(engine, connectButton, stopButton, listenTo, [&] { return logText(); });
+		listenGoesWrong(engine, connectButton, listenTo, [&] { return logText(); });
+		listenTo(port);
+
+		/* -- ftdi_poll: scene 1 behind a bridge ------------------------------------------------------------------- */
+		timeout->setValue(10000);
+		UsbTarget ftdi = cdc;
+		ftdi.vid = 0x0403;
+		ftdi.pid = 0x6001;
+		ftdi.kind = UsbTarget::Ftdi;
+		ftdi.outEndpoints = { 0x02 };
+		const bool bridged = replay(QStringLiteral("ftdi_poll.usbmon"), ftdi);
+		stats = engine->stats();
+		bool same = QTest::qWaitFor([&] { return rowOf(QStringLiteral("COUNTER")).valid && valueOf(QStringLiteral("COUNTER")) == 19; }, 3000);
+		for (const RegisterModel::Row &row : model_->rows()) same = same && scene1.value(row.def.name) == row.raw;
+		check(bridged && same && stats.heard.notEvreBytes == 12 && stats.heard.unmatched == 1 && stats.master.badFrames == 0,
+				"Listen, scene 4: behind an FTDI bridge every register reads the same values as scene 1, its status bytes out "
+				"of the way");
+
+		/* -- composite: two functions on one device ------------------------------------------------------------------ */
+		UsbTarget ours = cdc;
+		ours.inEndpoints = { 0x83 };
+		ours.outEndpoints = { 0x03 };
+		const bool second = replay(QStringLiteral("composite.usbmon"), ours);
+		const bool lastHeard = QTest::qWaitFor([&] {
+			return rowOf(QStringLiteral("SETPOINT")).valid && nearly(valueOf(QStringLiteral("SETPOINT")), 29);
+		}, 3000);
+		check(second && lastHeard && linesWith(QStringLiteral("  ->DEV  ")) == 10 && linesWith(QStringLiteral("  DEV->  ")) == 10
+						&& !frames->toPlainText().contains(QLatin1String("7B 02 ")),
+				"Listen, scene 5: of two functions on one device only our endpoints are heard");
+
+		/* -- cdc_autosend ---------------------------------------------------------------------------------------- */
+		const int counterRow = regRow(QStringLiteral("COUNTER"));
+		const bool counterWas = model_->rows()[counterRow].plot;
+		model_->setPlot(counterRow, true);
+		const RegKey counter = regKey(model_->rows()[counterRow].def);
+		start = engine->now();
+		const bool sending = replay(QStringLiteral("cdc_autosend.usbmon"), cdc);
+		stats = engine->stats();
+		const bool lastFrame = QTest::qWaitFor([&] { return rowOf(QStringLiteral("COUNTER")).valid && valueOf(QStringLiteral("COUNTER")) == 99; }, 3000);
+		const bool autoPoints = QTest::qWaitFor([&] { return pointsSince(counter, start) == 100; }, 3000);
+		check(sending && lastFrame && nearly(valueOf(QStringLiteral("PRESSURE")), 1.5) && autoPoints && stats.heard.unmatched == 0
+						&& linesWith(QStringLiteral(" (no request heard)")) == 0 && stats.master.tx == txBefore,
+				"Listen, scene 2: AUTO_SEND's frames fill the stream's rows and each is a sample tick, as when the Studio asked "
+				"for them; no frame is taken for an answer that lost its request");
+		const bool autoCard = QTest::qWaitFor([&] { return dumpCard(dump, 0xD000, DumpBlock::AutoSend) >= 0; }, 3000);
+		writeCard = -1;
+		for (int i = 0; i < dump->blocks().size(); i++)
+			if (dump->blocks()[i].kind == DumpBlock::Write) writeCard = i;
+		check(autoCard && writeCard >= 0 && dump->blocks()[writeCard].addr == evre::CONFIG && dump->blocks()[writeCard].ack
+						&& dump->blocks()[writeCard].error.isEmpty(),
+				"Listen, scene 2: the Dump shows the frames' card, and the write card the WRITE_ACK of CONFIG and its answer");
+		model_->setPlot(counterRow, counterWas);
+
+		/* -- Reconnect by itself listens again ------------------------------------------------------------------------ */
+		setFile(QStringLiteral("composite.usbmon"), ours, FileCapture::AtOnce);
+		reconnect->setChecked(true);
+		const int connects = logText().count(QLatin1String("connected: COM13 (listening)"));
+		before = endings();
+		if (connectButton()) connectButton()->click();
+		const bool again = QTest::qWaitFor([&] {
+			return logText().count(QLatin1String("connected: COM13 (listening)")) >= connects + 2 && endings() >= before + 1;
+		}, 6000);
+		reconnect->setChecked(false);
+		const bool settled = QTest::qWaitFor([&] { return connectButton() != nullptr; }, 6000);
+		check(again && settled, "Listen, the capture's end: the link closes with the plain reason, and Reconnect by itself "
+				"listens again");
+
+		/* -- cdc_fast: another map ------------------------------------------------------------------------------------ */
+		const QString exampleFile = folder.filePath(QStringLiteral("example_again.json"));
+		const bool copied = QFile::copy(map_.path, exampleFile);
+		MainWindow::Startup fastMap;
+		fastMap.map = QCoreApplication::applicationDirPath() + QStringLiteral("/maps/example_fast.json");
+		window_.applyStartup(fastMap);
+		listenTo(port); /* the list is the ports found again, with the map */
+		chartTab->plotFastChannel(0, 0, true);
+		const bool streamed = replay(QStringLiteral("cdc_fast.usbmon"), cdc);
+		const bool blocksCame = QTest::qWaitFor([&] {
+			const IoEngine::Stats now = engine->stats();
+			return now.fast.size() == 1 && now.fast[0].records == 900;
+		}, 3000);
+		stats = engine->stats();
+		const bool lostRead = blocksCame && stats.fast[0].lost == 100 && stats.fast[0].blocks == 18 && stats.fast[0].badBlocks == 0;
+		const bool storeFilled = QTest::qWaitFor([&] { return chart->fastStore(0) && chart->fastStore(0)->size() == 900; }, 3000);
+		check(streamed && lostRead && storeFilled,
+				"Listen, scene 3: the blocks fill the fast line, and the 2 missing blocks are counted lost: 100 records");
+		check(linesWith(QStringLiteral("READ_RESP (fast stream ADC)")) == 18 && linesWith(QStringLiteral(" (no request heard)")) == 0
+						&& stats.master.tx == txBefore,
+				"Listen, scene 3: the Monitor names the stream, and no enable was written by the Studio");
+		chartTab->plotFastChannel(0, 0, false);
+
+		/* the example map and the fake device of the other steps again */
+		UsbTarget::stateForTests(port, UsbPortState());
+		sidebar->refreshPorts(DeviceMap());
+		logFrames->setChecked(logFramesWas);
+		timeout->setValue(timeoutWas);
+		reconnect->setChecked(reconnectWas);
+		tabs->setCurrentIndex(MainWindow::TabRegisters);
+		MainWindow::Startup example;
+		example.map = exampleFile;
+		example.tcp = QStringLiteral("127.0.0.1:%1").arg(FAKE_DEVICE_PORT);
+		example.connect = true;
+		window_.applyStartup(example);
+		check(copied && cellShows(valueCell(table_, regs_.u8.name), QString::number(other_.readU8(regs_.u8.addr)), 5000)
+						&& deviceLine->text().simplified() != said,
+				"Listen: done; the next link is an ordinary one, the window polls the fake device of the other steps again, and "
+				"its device line is not marked heard");
+	}
+
+	/* The capture that asks a person: a test's own, which does what Windows's prompt would when it is told to, so that no
+	 * check depends on a real prompt. What it is told comes on the engine's thread */
+	struct PromptControl {
+		std::atomic<int> starts{ 0 };
+		std::atomic<int> stops{ 0 };
+		UsbCapture *running = nullptr;
+		bool firstBytes = false;    /* as USBPcap's: it runs when its stream says so, prompt or no prompt */
+		QString endsAtStart;        /* it fails before its first byte, and says this */
+	};
+	class PromptCapture : public UsbCapture {
+	public:
+		explicit PromptCapture(const std::shared_ptr<PromptControl> &control) : control_(control) {}
+		bool opensOnFirstBytes() const override { return asks_ || control_->firstBytes; }
+		void start(const UsbTarget &target) override {
+			asks_ = target.asksPermission;
+			control_->starts++;
+			control_->running = this;
+			if (!control_->endsAtStart.isEmpty()) QTimer::singleShot(0, this, [this] { emit ended(control_->endsAtStart); });
+		}
+		void stop() override {
+			if (control_->running == this) control_->running = nullptr;
+			control_->stops++;
+		}
+
+	private:
+		std::shared_ptr<PromptControl> control_;
+		bool asks_ = false;
+	};
+
+	template <typename ConnectButton, typename StopButton, typename ListenTo, typename LogText>
+	void listenAsking(IoEngine *engine, const ConnectButton &connectButton, const StopButton &stopButton, const ListenTo &listenTo,
+			const LogText &logText) {
+		auto *pill = window_.findChild<ElidedLabel *>(QStringLiteral("pill"));
+		QCheckBox *reconnect = nullptr;
+		for (QCheckBox *box : window_.findChildren<QCheckBox *>())
+			if (box->text() == QLatin1String("Reconnect by itself")) reconnect = box;
+		const bool found = pill && reconnect;
+		check(found, "Listen, asking: the pill and Reconnect by itself are there");
+		if (!found) return;
+		const QString port = QStringLiteral("COM98"), elevated = QStringLiteral("COM96");
+		auto control = std::make_shared<PromptControl>();
+		const auto engineDone = [&] { QMetaObject::invokeMethod(engine, [] {}, Qt::BlockingQueuedConnection); };
+		const auto pillSays = [&] { return QString(pill->fullText()).remove(QStringLiteral("●  ")); };
+		const auto answerYes = [&] {
+			engine->post([control] {
+				if (control->running) emit control->running->started();
+			});
+		};
+		const auto endWith = [&](const QString &why) {
+			engine->post([control, why] {
+				if (control->running) emit control->running->ended(why);
+			});
+		};
+		UsbTarget asks = listenTarget();
+		asks.port = port;
+		asks.asksPermission = true;
+		UsbTarget plain = listenTarget();
+		plain.port = elevated;
+		UsbTarget::stateForTests(port, listenableState(asks));
+		UsbTarget::stateForTests(elevated, listenableState(plain));
+		const auto make = [control] { return new PromptCapture(control); };
+		engine->post([engine, port, elevated, asks, plain, make] {
+			engine->setListenCaptureForTests(port, asks, make);
+			engine->setListenCaptureForTests(elevated, plain, make);
+		});
+		const bool reconnectWas = reconnect->isChecked();
+		reconnect->setChecked(true); /* every try by itself that could be, is */
+		listenTo(port);
+
+		/* the press: the capture starts, once, and the link waits */
+		if (connectButton()) connectButton()->click();
+		engineDone();
+		check(control->starts == 1 && pillSays() == QStringLiteral("Asking Windows for permission…")
+						&& (pill->text() == pill->fullText() || pill->text() == QStringLiteral("●  Asking Windows…"))
+						&& pill->toolTip().contains(QLatin1String("taskbar")) && !stopButton()
+						&& linkButtonOf(window_) && linkButtonOf(window_)->text() == QLatin1String("Cancel"),
+				"Listen, asking: a press starts the capture, once, and the pill says Windows is asking");
+		QTest::qWait(2600); /* past a try by itself's 2 s */
+		check(control->starts == 1 && pillSays() == QStringLiteral("Asking Windows for permission…"),
+				"Listen, asking: nothing runs out while the prompt is open");
+		check(engine->listenLink() && engine->listenLink()->sendAttempts() == 0,
+				"Listen, asking: nothing reaches the link while the prompt is open, no keep-alive either");
+
+		/* opened at the first bytes */
+		answerYes();
+		check(QTest::qWaitFor([&] { return pillSays().startsWith(QLatin1String("Listening")); }, 3000) && stopButton(),
+				"Listen, asking: it has opened when the stream's first bytes say yes");
+
+		/* the device gone: no try by itself, and the pill says what is wanted */
+		UsbPortState gone;
+		gone.kind = UsbPortState::NotUsb;
+		gone.missing = true;
+		UsbTarget::stateForTests(port, gone);
+		endWith(QStringLiteral("COM98 is gone: unplugged or reset?"));
+		const QString pressAgain = QStringLiteral("COM98 is gone: unplugged or reset? · press Listen to hear it again");
+		check(QTest::qWaitFor([&] { return pillSays() == pressAgain; }, 3000) && connectButton(),
+				"Listen, asking: a capture lost: the pill says Listen must be pressed again");
+		auto *portLine = window_.findChild<ElidedLabel *>(QStringLiteral("listenLine"));
+		check(portLine && portLine->fullText() == QLatin1String("not found: unplugged?"),
+				"Listen, asking: a capture lost: the line under the port box follows the pill");
+		UsbTarget::stateForTests(port, listenableState(asks));
+		QTest::qWait(2600);
+		check(control->starts == 1 && connectButton() && pillSays() == pressAgain,
+				"Listen, asking: a try by itself below administrator starts nothing");
+
+		/* the prompt refused: its reason, nothing more */
+		if (connectButton()) connectButton()->click();
+		engineDone();
+		const int pressed = control->starts;
+		endWith(QStringLiteral("permission refused: press Listen to ask again"));
+		const bool refused = QTest::qWaitFor([&] { return pillSays() == QLatin1String("permission refused: press Listen to ask again"); }, 3000);
+		QTest::qWait(2600);
+		check(pressed == 2 && refused && control->starts == 2 && connectButton()
+						&& pillSays() == QLatin1String("permission refused: press Listen to ask again"),
+				"Listen, asking: the prompt refused: a plain reason, no retry and no loop");
+
+		/* Cancel while it asks reaches the capture */
+		if (connectButton()) connectButton()->click();
+		engineDone();
+		const int stopsBefore = control->stops;
+		if (linkButtonOf(window_)) linkButtonOf(window_)->click();
+		engineDone();
+		check(control->starts == 3 && control->stops > stopsBefore && QTest::qWaitFor([&] { return connectButton() != nullptr; }, 3000)
+						&& pillSays() == QLatin1String("Disconnected"),
+				"Listen, asking: Cancel while the prompt is open stops the capture");
+
+		/* no press: not at the program's start either */
+		MainWindow::Startup atStart;
+		atStart.connect = true;
+		window_.applyStartup(atStart);
+		engineDone();
+		check(control->starts == 3 && connectButton()
+						&& pillSays() == QLatin1String("press Listen: Windows asks for permission first")
+						&& logText().contains(QLatin1String("not connected: press Listen: Windows asks for permission first")),
+				"Listen, asking: Connect at the program's start starts nothing: only a person's press does");
+		/* and the engine's own belt, for whatever else reaches it */
+		engine->post([engine, port] { engine->connectListen(port, false); });
+		engineDone();
+		check(control->starts == 3, "Listen, asking: the engine starts nothing without a press");
+
+		/* elevated: no prompt, it has opened at its first bytes all the same, and a try by itself listens again */
+		control->firstBytes = true;
+		const int startsBefore = control->starts;
+		listenTo(elevated);
+		if (connectButton()) connectButton()->click();
+		engineDone();
+		check(control->starts == startsBefore + 1 && pillSays() != QLatin1String("Asking Windows for permission…")
+						&& !pillSays().startsWith(QLatin1String("Listening")),
+				"Listen as administrator: no asking, and nothing has opened before the stream's first bytes");
+		answerYes();
+		check(QTest::qWaitFor([&] { return pillSays().startsWith(QLatin1String("Listening")); }, 3000),
+				"Listen as administrator: opened at the stream's first bytes");
+		endWith(QStringLiteral("COM96 is gone: unplugged or reset?"));
+		check(QTest::qWaitFor([&] { return control->starts == startsBefore + 2; }, 4000),
+				"Listen as administrator: a try by itself listens again");
+		engineDone();
+		answerYes();
+		(void) QTest::qWaitFor([&] { return stopButton() != nullptr; }, 3000);
+		if (stopButton()) stopButton()->click();
+		(void) QTest::qWaitFor([&] { return connectButton() != nullptr; }, 3000);
+
+		reconnect->setChecked(reconnectWas);
+		UsbTarget::stateForTests(port, UsbPortState());
+		UsbTarget::stateForTests(elevated, UsbPortState());
+	}
+
+	/* The window when a capture goes wrong: one that fails before its first byte, a device that moves, a port that is gone,
+	 * and what each of them costs the device. Captures that hold still, for the test to end them */
+	template <typename ConnectButton, typename ListenTo, typename LogText>
+	void listenGoesWrong(IoEngine *engine, const ConnectButton &connectButton, const ListenTo &listenTo, const LogText &logText) {
+		auto *pill = window_.findChild<ElidedLabel *>(QStringLiteral("pill"));
+		auto *log = window_.findChild<EventLog *>();
+		auto *sidebar = window_.findChild<Sidebar *>();
+		auto *ports = sidebar ? sidebar->findChild<QComboBox *>(QStringLiteral("serialPort")) : nullptr;
+		auto *hint = sidebar ? sidebar->findChild<ElidedLabel *>(QStringLiteral("listenHint")) : nullptr;
+		QCheckBox *reconnect = nullptr, *poll = nullptr;
+		for (QCheckBox *box : window_.findChildren<QCheckBox *>()) {
+			if (box->text() == QLatin1String("Reconnect by itself")) reconnect = box;
+			if (box->text() == QLatin1String("Poll")) poll = box;
+		}
+		const bool found = pill && log && ports && hint && reconnect && poll;
+		check(found, "Listen going wrong: the pill, the Log, the port box, the Listen line, Poll and Reconnect by itself are there");
+		if (!found) return;
+		const QString dying = QStringLiteral("COM95"), moving = QStringLiteral("COM94");
+		const auto engineDone = [&] { QMetaObject::invokeMethod(engine, [] {}, Qt::BlockingQueuedConnection); };
+		const auto pillSays = [&] { return QString(pill->fullText()).remove(QStringLiteral("●  ")); };
+		const auto lookups = [] { return UsbTarget::descriptorLookupsForTests(); };
+		const bool reconnectWas = reconnect->isChecked();
+		reconnect->setChecked(true);
+
+		/* a capture that dies before its first byte, as with Wireshark on the bus: a failed try, not a lost link */
+		auto failing = std::make_shared<PromptControl>();
+		failing->firstBytes = true;
+		failing->endsAtStart = QStringLiteral("USBPcap refused this USB bus: another capture holds it");
+		UsbTarget plain = listenTarget();
+		plain.port = dying;
+		UsbTarget::stateForTests(dying, listenableState(plain));
+		engine->post([engine, dying, plain, failing] {
+			engine->setListenCaptureForTests(dying, plain, [failing] { return new PromptCapture(failing); });
+		});
+		listenTo(dying);
+		QSignalSpy popUps(log, &EventLog::popUp);
+		if (connectButton()) connectButton()->click();
+		const bool secondTry = QTest::qWaitFor([&] { return failing->starts == 2; }, 4000);
+		QTest::qWait(800); /* a lost link's pace would have tried again in this time */
+		const QString said = logText();
+		if (failing->starts != 2 || popUps.count() > 1) std::printf("  tries %d, pop-ups %d\n", int(failing->starts), int(popUps.count()));
+		check(secondTry && failing->starts == 2, "Listen, a capture that fails before its first byte: tried again every 2 s, "
+				"not twice a second");
+		check(said.count(QLatin1String("not connected: USBPcap refused this USB bus: another capture holds it")) == 1
+						&& !said.contains(QLatin1String("connected: COM95")) && !said.contains(QLatin1String("connection lost: USBPcap refused"))
+						&& popUps.count() <= 1,
+				"Listen, a capture that fails before its first byte: it never opened, so one Warning that repeats quietly: no "
+				"connected and lost lines by turns, and no pop-up per try");
+		if (linkButtonOf(window_)) linkButtonOf(window_)->click();
+		(void) QTest::qWaitFor([&] { return connectButton() != nullptr; }, 3000);
+
+		/* what a press costs the device, and what the rest does */
+		auto staying = std::make_shared<PromptControl>();
+		const auto endWith = [&](const QString &why) {
+			engine->post([staying, why] {
+				if (staying->running) emit staying->running->ended(why);
+			});
+		};
+		plain.port = moving;
+		UsbTarget::stateForTests(moving, listenableState(plain));
+		engine->post([engine, moving, plain, staying] {
+			engine->setListenCaptureForTests(moving, plain, [staying] { return new PromptCapture(staying); });
+		});
+		listenTo(moving);
+		const quint64 beforePress = lookups();
+		if (connectButton()) connectButton()->click();
+		engineDone();
+		const bool listening = QTest::qWaitFor([&] { return pillSays().startsWith(QLatin1String("Listening")); }, 3000);
+		check(listening && lookups() == beforePress + 1, "Listen, a press: the device's descriptor is asked for once, for the "
+				"line and the capture alike");
+
+		const quint64 running = lookups();
+		sidebar->showListenLine();
+		const UsbPortState wasThere = listenableState(plain);
+		UsbPortState noDescriptor = wasThere;
+		noDescriptor.target.inEndpoints.clear();
+		noDescriptor.target.outEndpoints.clear();
+		UsbTarget::stateForTests(moving, noDescriptor);
+		sidebar->showListenLine();
+		check(lookups() == running && !hint->fullText().contains(QLatin1String("could not be read")),
+				"Listen, a capture running: the Listen line asks the device nothing, and a lookup without endpoints is no "
+				"endpoints that could not be read");
+		UsbTarget::stateForTests(moving, wasThere);
+
+		/* a try by itself: the device where the press found it asks nothing, plugged in again it is read as at a press */
+		endWith(QStringLiteral("COM94 is gone: unplugged or reset?"));
+		const bool again = QTest::qWaitFor([&] { return staying->starts == 2; }, 4000);
+		check(again && lookups() == running, "Listen, a try by itself, the device where it was: nothing asked of it");
+		engineDone();
+		UsbPortState elsewhere = wasThere;
+		elsewhere.target.address = 9;
+		UsbTarget::stateForTests(moving, elsewhere);
+		endWith(QStringLiteral("COM94 is gone: unplugged or reset?"));
+		const bool thrice = QTest::qWaitFor([&] { return staying->starts == 3; }, 4000);
+		check(thrice && lookups() == running + 1, "Listen, a try by itself, the device at a new address: read once, as at a press");
+		engineDone();
+
+		/* the port gone from the list, and no try can go on: Listen is over, whatever a capture left behind */
+		const bool pollOffWhile = !poll->isEnabled();
+		ports->clear();
+		ports->addItem(QStringLiteral("no ports found"), QString());
+		endWith(QStringLiteral("COM94 is gone: unplugged or reset?"));
+		const bool noPort = QTest::qWaitFor([&] { return pillSays() == QLatin1String("No serial port"); }, 4000);
+		check(pollOffWhile && noPort && connectButton() && poll->isEnabled() && !poll->toolTip().contains(QLatin1String("Listening")),
+				"Listen on, the port gone and the refresh leaving none: Listen's state ends with it, Poll is back");
+
+		reconnect->setChecked(reconnectWas);
+		UsbTarget::stateForTests(dying, UsbPortState());
+		UsbTarget::stateForTests(moving, UsbPortState());
+	}
+
+	/* ------------------------------------------------------------ Listen, what is seen */
+
+	/* the Connection card's Connect, whatever it reads now: the button beside the pill that is no segment */
+	static QPushButton *linkButtonOf(const QWidget &in) {
+		auto *pill = in.findChild<ElidedLabel *>(QStringLiteral("pill"));
+		for (QPushButton *button : in.findChildren<QPushButton *>())
+			if (pill && button->parentWidget() == pill->parentWidget() && !button->property("segment").toBool()
+					&& (button->objectName() == QLatin1String("primary") || button->objectName() == QLatin1String("danger")))
+				return button;
+		return nullptr;
+	}
+
+	static UsbPortState listenableState(const UsbTarget &target) {
+		UsbPortState state;
+		state.kind = UsbPortState::Listenable;
+		state.target = target;
+		return state;
+	}
+
+	/* a port of each state of the Listen line: its port names in the list, in the order of the texts */
+	struct ListenCase {
+		QString name; /* the pictures' */
+		QString port;
+		UsbPortState state;
+	};
+	static QVector<ListenCase> listenCases() {
+		UsbTarget bridge = listenTarget();
+		bridge.vid = 0x0403;
+		bridge.pid = 0x6001;
+		bridge.kind = UsbTarget::Ftdi;
+		UsbPortState notUsb, noUsbPcap, noUsbmon, noFilter, missing;
+		notUsb.kind = UsbPortState::NotUsb;
+		missing.kind = UsbPortState::NotUsb;
+		missing.missing = true;
+		noUsbPcap.kind = UsbPortState::NoUsbPcap;
+		noUsbmon.kind = UsbPortState::NoUsbmon;
+		noFilter.kind = UsbPortState::NoFilter;
+		UsbTarget asking = listenTarget();
+		asking.asksPermission = true;
+		noUsbmon.device = QStringLiteral("/dev/usbmon2");
+		UsbPortState noEndpoints = listenableState(listenTarget());
+		noEndpoints.target.inEndpoints.clear();
+		noEndpoints.target.outEndpoints.clear();
+		const QVector<ListenCase> cases = { { QStringLiteral("cdc"), QStringLiteral("COM21"), listenableState(listenTarget()) },
+			{ QStringLiteral("bridge"), QStringLiteral("COM22"), listenableState(bridge) },
+			{ QStringLiteral("notusb"), QStringLiteral("COM23"), notUsb },
+			{ QStringLiteral("usbpcap"), QStringLiteral("COM24"), noUsbPcap },
+			{ QStringLiteral("usbmon"), QStringLiteral("COM25"), noUsbmon },
+			{ QStringLiteral("nocapture"), QStringLiteral("COM26"), UsbPortState() },
+			{ QStringLiteral("noendpoints"), QStringLiteral("COM27"), noEndpoints },
+			{ QStringLiteral("nofilter"), QStringLiteral("COM28"), noFilter },
+			{ QStringLiteral("asks"), QStringLiteral("COM29"), listenableState(asking) },
+			{ QStringLiteral("missing"), QStringLiteral("COM30"), missing } };
+		for (const ListenCase &each : cases) UsbTarget::stateForTests(each.port, each.state);
+		return cases;
+	}
+
+	/* The card with no link: what Listen changes on it, its setting, the Listen line in every state and what its buttons
+	 * do, the pill's look in both themes, and what the sidebar says of what is heard, from numbers given to it */
+	void listenCard() {
+		auto *windowSidebar = window_.findChild<Sidebar *>();
+		Sidebar card;
+		card.resize(windowSidebar ? windowSidebar->size() : QSize(312, 900));
+		card.restoreLinkSettings();
+		auto *segment = card.findChild<QPushButton *>(QStringLiteral("linkListen"));
+		auto *portBox = card.findChild<QComboBox *>(QStringLiteral("serialPort"));
+		auto *baud = card.findChild<QComboBox *>(QStringLiteral("baud"));
+		auto *kind = card.findChild<QComboBox *>(QStringLiteral("serialKind"));
+		auto *line = card.findChild<ElidedLabel *>(QStringLiteral("listenLine"));
+		auto *hint = card.findChild<ElidedLabel *>(QStringLiteral("listenHint"));
+		auto *action = card.findChild<QPushButton *>(QStringLiteral("listenAction"));
+		auto *pill = card.findChild<ElidedLabel *>(QStringLiteral("pill"));
+		auto *note = card.findChild<ElidedLabel *>(QStringLiteral("autoSendNote"));
+		QPushButton *connect = linkButtonOf(card);
+		QPushButton *serial = buttonWithText(card, QStringLiteral("Serial / USB"));
+		QSpinBox *inFlight = nullptr;
+		for (QSpinBox *box : card.findChildren<QSpinBox *>())
+			if (box->maximum() == 1024) inFlight = box;
+		const bool found = segment && portBox && baud && kind && line && hint && action && pill && note && connect && serial
+				&& inFlight;
+		check(found, "Listen, the card: the segment, the Listen line, its button, In flight and Connect are there");
+		if (!found) return;
+		portBox->clear();
+		card.addPort(QStringLiteral("COM13"), QStringLiteral("Example device"), true, 0x0483, 0x5740, QString());
+		card.useSerial(QStringLiteral("COM13:115200"));
+		card.show();
+		QApplication::processEvents();
+		const QString help = inFlight->toolTip();
+		check(segment->text() == QLatin1String("Listen") && segment->toolTip().contains(QLatin1String("sends nothing"))
+						&& segment->cursor().shape() == Qt::PointingHandCursor && baud->isVisible() && kind->isVisible()
+						&& !line->isVisible() && !action->isVisible() && connect->text() == QLatin1String("Connect"),
+				"Listen, the card: a third segment that says what it does; Serial / USB as before until it is chosen");
+
+		segment->click();
+		QApplication::processEvents();
+		check(card.isListen() && !card.isTcp() && !baud->isVisible() && !kind->isVisible() && line->isVisible()
+						&& portBox->isVisible() && line->mapTo(&card, QPoint(0, 0)).y() >= portBox->mapTo(&card, QPoint(0, portBox->height())).y(),
+				"Listen chosen: Baud and Link hidden, the Listen line under the port box");
+		check(connect->text() == QLatin1String("Listen") && connect->objectName() == QLatin1String("primary"),
+				"Listen chosen: Connect reads Listen");
+		check(!inFlight->isEnabled() && inFlight->toolTip() == listeningText(),
+				"Listen chosen: In flight muted, its tooltip says why");
+		serial->click();
+		QApplication::processEvents();
+		check(baud->isVisible() && kind->isVisible() && !line->isVisible() && connect->text() == QLatin1String("Connect")
+						&& inFlight->isEnabled() && inFlight->toolTip() == help,
+				"Serial / USB again: Baud, Link, Connect and In flight's tooltip come back");
+
+		segment->click();
+		card.saveSettings();
+		{
+			Sidebar again;
+			again.restoreLinkSettings();
+			auto *baudAgain = again.findChild<QComboBox *>(QStringLiteral("baud"));
+			check(QSettings().value(QStringLiteral("link/listen")).toBool() && again.isListen() && baudAgain && baudAgain->isHidden() == false
+							&& !baudAgain->isVisibleTo(&again), "Listen: the choice is saved (link/listen) and comes back at the next start");
+		}
+		QSettings().remove(QStringLiteral("link/listen"));
+		QSettings().remove(QStringLiteral("link/tcp"));
+
+		/* -- the Listen line --------------------------------------------------------------------------------------- */
+		const QVector<ListenCase> cases = listenCases();
+		const auto choose = [&](int index) {
+			card.addPort(cases[index].port, QString(), false, 0, 0, QString());
+			portBox->setCurrentIndex(portBox->findData(cases[index].port));
+			QApplication::processEvents();
+		};
+		const auto warns = [&] { return line->property("warn").toBool(); };
+		choose(0);
+		check(line->fullText() == QStringLiteral("listens to USB CDC · bus 2, device 5") && !warns() && !hint->isVisible()
+						&& !action->isVisible() && !line->isCut() && line->toolTip().contains(QLatin1String("sends nothing")),
+				"the Listen line: USB CDC, its bus and device, in the muted colour, nothing to do");
+		choose(1);
+		check(line->fullText() == QLatin1String("listens to a USB-UART bridge (FTDI)") && !warns() && !action->isVisible(),
+				"the Listen line: a USB-UART bridge, by name");
+		choose(2);
+		check(line->fullText() == QLatin1String("not a USB port: cannot be listened to") && warns() && !action->isVisible()
+						&& !line->isCut() && line->toolTip().contains(QLatin1String("Bluetooth")),
+				"the Listen line: not a USB port, in the warn colour, and why in the tooltip");
+		choose(3);
+		const QString installHint = hint->fullText();
+		const int hintLines = hint->height() / hint->fontMetrics().lineSpacing();
+		check(line->fullText() == QLatin1String("USBPcap is not installed") && warns() && hint->isVisible() && !hint->isCut()
+						&& hint->minimumHeight() >= hint->heightForWidth(hint->width()) && hintLines >= 2
+						&& installHint.contains(QLatin1String("once as administrator"))
+						&& installHint.contains(QLatin1String("unplug and plug the device again"))
+						&& action->isVisible() && action->text() == QStringLiteral("Get USBPcap…"),
+				"the Listen line: USBPcap not installed, what it is, and a button for it");
+		UrlCatcher catcher;
+		QDesktopServices::setUrlHandler(QStringLiteral("https"), &catcher, "open");
+		action->click();
+		QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
+		check(catcher.url == QUrl(QStringLiteral("https://desowin.org/usbpcap/")) && action->cursor().shape() == Qt::PointingHandCursor
+						&& action->toolTip().contains(catcher.url.toString()),
+				"Get USBPcap…: opens the page, and says so in its tooltip");
+		const int pillLine = pill->minimumHeight();
+		card.showLinkError(Sidebar::listenRefusal(QStringLiteral("COM13"), cases[2].state));
+		QApplication::processEvents();
+		const int pillWrapped = pill->minimumHeight();
+		card.showDisconnected();
+		QApplication::processEvents();
+		check(pillWrapped > pillLine && pill->minimumHeight() == pillLine,
+				"a refusal on two lines holds the pill's height for them; one line again after it");
+		choose(4);
+		check(QString(line->fullText()).remove(QChar(0x2060)) == QLatin1String("usbmon is not loaded or /dev/usbmon2 is not readable")
+						&& line->fullText().contains(QStringLiteral("/\u2060dev/\u2060usbmon2")) && warns() && !hint->isVisible()
+						&& action->isVisible() && action->text() == QLatin1String("Copy the commands") && !line->isCut(),
+				"the Listen line: usbmon, the device it needs, and a button");
+		QGuiApplication::clipboard()->clear();
+		QSignalSpy said(&card, &Sidebar::statusMessage);
+		action->click();
+		const QString commands = QGuiApplication::clipboard()->text();
+		check(commands == QLatin1String("sudo modprobe usbmon\nsudo chgrp \"$(id -gn)\" /dev/usbmon2\nsudo chmod g+r /dev/usbmon2") && said.count() == 1
+						&& action->toolTip().contains(commands), "Copy the commands: on the clipboard, said, and in its tooltip");
+		choose(5);
+		check(line->fullText() == QLatin1String("no USB capture on this system") && warns() && !action->isVisible() && !hint->isVisible(),
+				"the Listen line: no capture here, no button, no pretending");
+
+		/* a port heard without its descriptors: the plan's fallback, and the line says so; no port at all reads as none */
+		choose(6);
+		check(line->fullText() == QStringLiteral("listens to USB CDC · bus 2, device 5") && !warns() && hint->isVisible()
+						&& hint->fullText() == QLatin1String("its endpoints could not be read: every bulk endpoint of the device is heard")
+						&& !hint->isCut(), "the Listen line: endpoints not read: every bulk endpoint heard, and it says so, whole");
+		choose(7);
+		check(line->fullText() == QLatin1String("USBPcap is not on this device yet") && warns() && hint->isVisible() && !hint->isCut()
+						&& hint->fullText().contains(QLatin1String("unplug it and plug it in again"))
+						&& line->toolTip().contains(QLatin1String("when it is plugged in")) && !action->isVisible(),
+				"the Listen line: USBPcap has not joined this device: what to do, and no button to get what is already there");
+		choose(8);
+		check(line->fullText() == QStringLiteral("listens to USB CDC · bus 2, device 5") && !warns() && hint->isVisible() && !hint->isCut()
+						&& hint->fullText() == QLatin1String("Windows asks for your permission each time Listen is pressed") && !action->isVisible(),
+				"the Listen line: below administrator it reads as ever, a muted second line saying Windows asks");
+		UsbPortState both = cases[8].state;
+		both.target.inEndpoints.clear();
+		both.target.outEndpoints.clear();
+		UsbTarget::stateForTests(cases[8].port, both);
+		card.showListenLine();
+		check(hint->fullText().contains(QLatin1String("Windows asks")) && hint->fullText().contains(QLatin1String("could not be read")) && !hint->isCut(),
+				"the Listen line: asking and endpoints not read: the second line says both, whole");
+		UsbTarget::stateForTests(cases[8].port, cases[8].state);
+		choose(9);
+		check(line->fullText() == QLatin1String("not found: unplugged?") && warns() && !hint->isVisible() && !action->isVisible()
+						&& line->toolTip().contains(QLatin1String("refresh button"))
+						&& Sidebar::listenRefusal(QStringLiteral("COM13"), cases[9].state) == QLatin1String("COM13 not found"),
+				"the Listen line: a port that is gone reads as gone, not as a port that is no USB one, and the pill says the same");
+		check(Sidebar::listenRefusal(QStringLiteral("COM13"), cases[7].state) == QLatin1String("USBPcap is not on this device yet")
+						&& Sidebar::listenRefusal(QStringLiteral("COM13"), cases[8].state).isEmpty(),
+				"the pill's refusal says the Listen line's words, and a port that asks is no refusal");
+		UsbPortState notUsbState;
+		notUsbState.kind = UsbPortState::NotUsb;
+		UsbTarget::stateForTests(QString(), notUsbState);
+		portBox->setCurrentIndex(-1);
+		card.showListenLine();
+		check(line->fullText() == QLatin1String("no serial port") && warns() && !hint->isVisible() && !action->isVisible(),
+				"the Listen line: no port to choose reads as that, not as a port that is no USB one");
+		UsbTarget::stateForTests(QString(), UsbPortState());
+		choose(5);
+
+		/* -- the pill ------------------------------------------------------------------------------------------------ */
+		UsbTarget bridgeTarget = cases[1].state.target;
+		check(Sidebar::listenLinkText(QStringLiteral("COM13"), listenTarget()) == QStringLiteral("COM13 · USB CDC")
+						&& Sidebar::listenLinkText(QStringLiteral("COM13"), bridgeTarget) == QStringLiteral("COM13 · FTDI"),
+				"the pill names the link: USB CDC, or the bridge");
+		QWidget *box = docsCard(pill);
+		const auto pillColour = [&] {
+			QApplication::processEvents();
+			const QImage image = box->grab().toImage();
+			const QPoint at = pill->mapTo(box, QPoint(8, pill->height() / 2)) * image.devicePixelRatio();
+			return image.pixelColor(at);
+		};
+		const QString link = Sidebar::listenLinkText(QStringLiteral("COM13"), listenTarget());
+		const bool wasDark = Theme::isDark();
+		for (const bool dark : { false, true }) {
+			Theme::apply(*qApp, dark);
+			card.themeChanged();
+			const QString theme = dark ? QStringLiteral("dark") : QStringLiteral("light");
+			card.showConnected(link);
+			const QColor connected = pillColour();
+			card.showListening(link, QStringLiteral("COM13"));
+			const QColor listening = pillColour();
+			const double apart = std::abs(connected.hslHue() - listening.hslHue());
+			const double readable = contrast(Theme::colors().listen, listening);
+			if (readable < 4.5 || apart < 30) std::printf("  %s: text on the pill %.2f:1, hues %.0f apart\n", qPrintable(theme), readable, apart);
+			check(pill->property("state") == QLatin1String("listen") && connected != listening && apart >= 30 && readable >= 4.5,
+					qPrintable(QStringLiteral("the pill, %1 theme: its own tint, not the connected green, the text at 4.5:1 on it").arg(theme)));
+		}
+		Theme::apply(*qApp, wasDark);
+		card.themeChanged();
+		/* whole where it fits (Linux's fonts are wider): the port alone after Listening, never cut */
+		check(pill->fullText() == QStringLiteral("●  Listening · COM13 · USB CDC")
+						&& (pill->text() == pill->fullText() || pill->text() == QStringLiteral("●  Listening · COM13"))
+						&& connect->text() == QLatin1String("Stop") && connect->objectName() == QLatin1String("danger"),
+				"the pill: Listening, the port, what it is when it fits, never cut; the button reads Stop");
+
+		/* -- what is heard, from numbers ---------------------------------------------------------------------------- */
+		card.setListening(true);
+		DeviceMap fastMap;
+		QString error;
+		const bool loaded = fastMap.load(QCoreApplication::applicationDirPath() + QStringLiteral("/maps/example_fast.json"), error);
+		card.setFastStreams(fastMap.streams);
+		card.setFastOffered(false, listeningText(), QStringLiteral("listening"));
+		IoEngine::Stats stats;
+		stats.listening = true;
+		stats.heard.requestsHz = 120;
+		stats.heard.answersHz = 118;
+		card.showStats(stats, true);
+		const auto labelSays = [&](const QString &text) {
+			const QList<QLabel *> labels = card.findChildren<QLabel *>();
+			return std::any_of(labels.begin(), labels.end(), [&](const QLabel *label) { return label->text() == text; });
+		};
+		check(pill->toolTip() == QStringLiteral("Listening · COM13 · USB CDC\nheard: 120 requests/s · 118 answers/s · 0 unmatched · 0 bytes not EVRe"),
+				"the pill's tooltip: what is heard, with nothing lost");
+		check(labelSays(QStringLiteral("heard 120 req/s")) && !labelSays(QLatin1String("0.0 polls/s")),
+				"the polling card: heard 120 req/s in place of the polls");
+		check(note->fullText().isEmpty(), "the Auto send row: nothing under it while no frames come");
+		stats.autoSend = true;
+		stats.autoSendHz = 100;
+		IoEngine::Stats::Fast fast;
+		fast.on = true;
+		fast.rate = 10000;
+		fast.records = 900;
+		fast.blocks = 18;
+		fast.lost = 100;
+		stats.fast << fast;
+		stats.heard.unmatched = 1;
+		stats.heard.notEvreBytes = 12;
+		card.showStats(stats, true);
+		check(note->fullText() == QLatin1String("heard 100/s") && !note->isCut(), "the Auto send card says heard 100/s");
+		check(loaded && card.fastRateText(0) == QLatin1String("heard 10.0 k samples/s") && card.fastLostText(0) == QLatin1String("lost 100")
+						&& card.fastRateTip(0).contains(QLatin1String("100 samples lost")),
+				"a stream's row: heard with the rate, and what was lost, in its tooltip too");
+		check(pill->toolTip().contains(QStringLiteral("1 unmatched · 12 bytes not EVRe"))
+						&& pill->toolTip().endsWith(QLatin1String("\nthe capture may have lost data: 1 request without an answer, 100 records lost")),
+				"the pill's tooltip: the signs of a capture that lost something");
+		stats.heard.dropped = 2;
+		stats.heard.unmatched = 3;
+		check(Sidebar::lostCapturesText(stats)
+						== QLatin1String("the capture may have lost data: 3 requests without an answer, 100 records lost, 2 captures dropped"),
+				"the signs of a lost capture: the system's own count too");
+		card.setListening(false);
+		card.showStats(IoEngine::Stats(), false);
+		check(note->fullText().isEmpty() && labelSays(QStringLiteral("Not connected")), "Listen off: the sidebar says nothing heard");
+	}
+
+	/* The real window, listening: everything that would send is disabled and says why; tried anyway, as far as a user
+	 * or a stray signal can get, nothing goes out; Stop gives every control back. A capture that stays open. */
+	void listenWindow() {
+		auto *tabs = window_.findChild<QTabWidget *>();
+		auto *monitor = window_.findChild<MonitorTab *>();
+		auto *sidebar = window_.findChild<Sidebar *>();
+		auto *registers = window_.findChild<RegistersTab *>();
+		auto *pill = window_.findChild<ElidedLabel *>(QStringLiteral("pill"));
+		auto *panel = window_.findChild<QFrame *>(QStringLiteral("quickWrite"));
+		auto *autoSendBox = window_.findChild<QCheckBox *>(QStringLiteral("autoSend"));
+		auto *autoSendRate = window_.findChild<QComboBox *>(QStringLiteral("autoSendRate"));
+		QCheckBox *poll = nullptr, *serve = nullptr, *reconnect = nullptr, *logFrames = nullptr;
+		for (QCheckBox *box : window_.findChildren<QCheckBox *>()) {
+			if (box->text() == QLatin1String("Poll")) poll = box;
+			if (box->text() == QLatin1String("Serve API")) serve = box;
+			if (box->text() == QLatin1String("Reconnect by itself")) reconnect = box;
+			if (box->text() == QLatin1String("Log frames")) logFrames = box;
+		}
+		QDoubleSpinBox *interval = sidebar ? sidebar->findChild<QDoubleSpinBox *>() : nullptr;
+		auto *segment = window_.findChild<QPushButton *>(QStringLiteral("linkListen"));
+		auto *record = sidebar ? buttonWithText(*sidebar, QStringLiteral("●  Record CSV")) : nullptr;
+		QPushButton *send = monitor ? buttonWithText(*monitor, QStringLiteral("Send")) : nullptr;
+		QPushButton *write = panel ? buttonWithText(*panel, QStringLiteral("Write")) : nullptr;
+		const bool found = tabs && monitor && sidebar && registers && pill && panel && autoSendBox && autoSendRate
+				&& poll && serve && reconnect && logFrames && interval && segment && record && send && write;
+		check(found, "Listen, the window: the controls are there");
+		if (!found) return;
+
+		IoEngine *engine = window_.engineForTests();
+		const QString port = QStringLiteral("COM13");
+		const UsbTarget cdc = listenTarget();
+		const auto setFile = [&](const QString &name, FileCapture::Pace pace) {
+			UsbTarget::stateForTests(port, listenableState(cdc));
+			engine->post([engine, port, file = captureFile(name), cdc, pace] { engine->setListenFileForTests(port, file, cdc, pace); });
+		};
+		const bool reconnectWas = reconnect->isChecked();
+		const bool logFramesWas = logFrames->isChecked();
+		const double intervalWas = interval->value();
+		const QString pollTipWas = poll->toolTip(), intervalTipWas = interval->toolTip(), serveTipWas = serve->toolTip();
+		const QString allowTipWas = allowWrites_->toolTip();
+		QVector<QWidget *> row{ send };
+		row << monitor->findChild<QComboBox *>(QStringLiteral("monitorFunction")) << monitor->findChild<QSpinBox *>(QStringLiteral("monitorSlave"));
+		for (QLineEdit *box : monitor->findChildren<QLineEdit *>())
+			if (!box->parentWidget()->inherits("QAbstractSpinBox")) row << box;
+		QVector<bool> rowWas; /* as the steps before left it: slave 0 locks the function */
+		for (QWidget *control : std::as_const(row)) rowWas << (control && control->isEnabled());
+		reconnect->setChecked(false);
+		tabs->setCurrentIndex(MainWindow::TabRegisters);
+
+		/* the API is running when listening starts, a client on it */
+		if (!serve->isChecked()) serve->click();
+		const bool serving = QTest::qWaitFor([&] { return engine->stats().apiRunning; }, 3000);
+		QTcpSocket client;
+		client.connectToHost(QStringLiteral("127.0.0.1"), 1219);
+		const bool clientIn = client.waitForConnected(2000);
+
+		if (QPushButton *disconnect = buttonWithText(QStringLiteral("Disconnect"))) disconnect->click();
+		(void) QTest::qWaitFor([&] { return linkButtonOf(window_) && linkButtonOf(window_)->text() == QLatin1String("Connect"); }, 3000);
+		QMetaObject::invokeMethod(engine, [] {}, Qt::BlockingQueuedConnection);
+		const quint64 txBefore = engine->stats().master.tx;
+		setFile(QStringLiteral("cdc_quiet.pcap"), FileCapture::ByStamps);
+		sidebar->useSerial(port);
+		segment->click();
+		QPushButton *link = linkButtonOf(window_);
+		check(link && link->text() == QLatin1String("Listen"), "the window, Listen chosen: Connect reads Listen");
+		if (link) link->click();
+		const bool on = QTest::qWaitFor([&] { return engine->stats().listening && pill->property("state") == QLatin1String("listen"); }, 3000);
+		link = linkButtonOf(window_);
+		const bool heard = QTest::qWaitFor([&] { return pill->toolTip().contains(QLatin1String("heard: ")); }, 2000);
+		check(on && heard && link && link->text() == QLatin1String("Stop") && pill->fullText() == QStringLiteral("●  Listening · COM13 · USB CDC")
+						&& pill->toolTip().startsWith(QStringLiteral("Listening · COM13 · USB CDC\nheard: ")),
+				"the window, listening: the pill, its tooltip, and the button reads Stop");
+		const QLatin1String apiStopped("the Studio is listening, and a client could send");
+		check(serving && clientIn && QTest::qWaitFor([&] { return !engine->stats().apiRunning && !serve->isChecked(); }, 2000)
+						&& logText().contains(QLatin1String("API server stopped: ") + apiStopped)
+						&& !logText().contains(QLatin1String("API server not started")),
+				"the window, listening: a running API is stopped and the card unticked, said in the Log as stopped");
+		QTest::qWait(600); /* the stats that come next leave the reason alone */
+		bool apiSaid = false;
+		for (const QLabel *label : sidebar->findChildren<QLabel *>())
+			apiSaid = apiSaid || label->text().contains(QLatin1String("stopped: ") + apiStopped);
+		check(apiSaid, "the window, listening: the API card says it was stopped, and why, past the next stats");
+		check(!serve->isEnabled() && serve->toolTip() == listeningText(), "the window, listening: Serve API disabled, saying why");
+		QCheckBox *apiNetwork = nullptr, *apiWrites = nullptr, *apiDanger = nullptr;
+		for (QCheckBox *box : window_.findChildren<QCheckBox *>()) {
+			if (box->text() == QLatin1String("Network (not only this PC)")) apiNetwork = box;
+			if (box->text() == QLatin1String("Allow API writes")) apiWrites = box;
+			if (box->text().startsWith(QLatin1String("including"))) apiDanger = box;
+		}
+		const auto apiBoxes = [&](bool enabled, const QString &tip) {
+			return apiNetwork && apiWrites && apiDanger && apiNetwork->isEnabled() == enabled
+					&& apiWrites->isEnabled() == enabled && !apiDanger->isEnabled()
+					&& (tip.isEmpty() || (apiNetwork->toolTip() == tip && apiWrites->toolTip() == tip && apiDanger->toolTip() == tip));
+		};
+		check(apiBoxes(false, listeningText()), "the window, listening: the API card's other boxes disabled too, saying why");
+		client.write(QByteArray::fromHex("7b01aa00a004004e217d")); /* a READ, through a pass-through that is gone */
+		const bool hungUp = QTest::qWaitFor([&] { return client.state() == QAbstractSocket::UnconnectedState; }, 2000);
+		QTcpSocket late;
+		late.connectToHost(QStringLiteral("127.0.0.1"), 1219);
+		check(hungUp && !late.waitForConnected(500), "the window, listening: an API client is hung up on and no new one gets in");
+
+		/* the table */
+		const int configRow = regRow(QStringLiteral("CONFIG"));
+		const QModelIndex configValue = model_->index(configRow, RegisterModel::ColValue);
+		const int never = model_->rows()[configRow].valid ? -1 : configRow;
+		check(never >= 0 && model_->data(configValue, Qt::DisplayRole).toString() == QStringLiteral("—")
+						&& model_->data(configValue, Qt::ToolTipRole).toString() == QLatin1String("not read by the other program yet"),
+				"the table: a register never heard is — with its tooltip");
+
+		/* each control disabled, saying why */
+		check(!poll->isEnabled() && poll->toolTip() == listeningText() && !interval->isEnabled() && interval->toolTip() == listeningText(),
+				"the window, listening: Poll and its interval disabled, saying why");
+		check(!allowWrites_->isEnabled() && !allowWrites_->isChecked() && allowWrites_->toolTip() == listeningText()
+						&& !model_->writesEnabled(), "the window, listening: Allow writes off and disabled, saying why");
+		model_->setWritesEnabled(true);
+		const int fanRow = regRow(QStringLiteral("FAN_SPEED"));
+		const QModelIndex fanValue = model_->index(fanRow, RegisterModel::ColValue);
+		check(!model_->writesEnabled() && !(model_->flags(fanValue) & Qt::ItemIsEditable),
+				"the window, listening: the model takes no Allow writes, and no cell can be edited");
+		table_->setCurrentIndex(valueCell(table_, QStringLiteral("FAN_SPEED")));
+		QApplication::processEvents();
+		const QList<QLabel *> panelLabels = panel->findChildren<QLabel *>();
+		const bool panelSays = std::any_of(panelLabels.begin(), panelLabels.end(), [](const QLabel *label) { return label->text() == listeningText(); });
+		check(!write->isEnabled() && write->toolTip() == listeningText() && panelSays, "the window, listening: Quick write's Write disabled, saying why");
+		bool rowOff = row.size() == 5;
+		for (QWidget *control : std::as_const(row)) rowOff = rowOff && control && !control->isEnabled() && control->toolTip() == listeningText();
+		check(rowOff && logFrames->isEnabled(), "the window, listening: the Monitor's request row disabled, each saying why; Log frames works");
+		tabs->setCurrentIndex(MainWindow::TabMonitor);
+		QApplication::processEvents();
+		const QImage sendPicture = send->grab().toImage();
+		const QColor sendFill = sendPicture.pixelColor(QPoint(sendPicture.width() / 8, sendPicture.height() / 2));
+		tabs->setCurrentIndex(MainWindow::TabRegisters);
+		check(sendFill != Theme::colors().accentFill, "the window, listening: Send looks disabled: not the filled button of an action");
+		check(!autoSendBox->isEnabled() && autoSendBox->toolTip() == listeningText() && !autoSendRate->isEnabled()
+						&& autoSendRate->toolTip() == listeningText() && autoSendRate->placeholderText() == QLatin1String("listening"),
+				"the window, listening: Auto send and its rate disabled, saying why");
+		QMenu dumpMenu;
+		const int setpointRow = regRow(QStringLiteral("SETPOINT"));
+		dumpTab()->fillMenu(&dumpMenu, regKey(model_->rows()[setpointRow].def), -1);
+		QAction *dumpWrite = nullptr;
+		for (QAction *action : dumpMenu.actions())
+			if (action->text() == QStringLiteral("Write…")) dumpWrite = action;
+		check(dumpWrite && !dumpWrite->isEnabled() && dumpWrite->toolTip() == listeningText(), "the window, listening: the Dump's Write… disabled, saying why");
+		QStringList rowTips;
+		{
+			QTimer watch;
+			watch.setInterval(50);
+			QObject::connect(&watch, &QTimer::timeout, &watch, [&] {
+				auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+				if (!menu) return;
+				watch.stop();
+				for (QAction *action : menu->actions())
+					if (action->objectName() == QLatin1String("readRows") || action->objectName() == QLatin1String("bulkWriteAction"))
+						if (!action->isEnabled()) rowTips << action->toolTip().section(QLatin1Char('\n'), 0, 0);
+				menu->hide();
+				menu->close();
+			});
+			watch.start();
+			emit table_->customContextMenuRequested(table_->visualRect(valueCell(table_, QStringLiteral("FAN_SPEED"))).center());
+			(void) QTest::qWaitFor([&] { return !watch.isActive(); }, 3000);
+		}
+		check(rowTips == QStringList({ listeningText(), listeningText() }), "the window, listening: Read now and the bulk write's entry disabled, saying why");
+		check(record->isEnabled() && reconnect->isEnabled(), "the window, listening: Record CSV and Reconnect by itself work");
+
+		/* tried: each by hand where it can be, and by the signal it would send, past the disabled control */
+		poll->click();
+		QTest::mouseClick(send, Qt::LeftButton);
+		QTest::mouseClick(write, Qt::LeftButton);
+		emit monitor->readRequested(1, 0xA000, 4);
+		emit monitor->writeRequested(1, 0xD082, QByteArray(1, '\x01'), true);
+		emit registers->readRequested(fanRow);
+		emit registers->writeRequested(fanRow, QStringLiteral("1"), QByteArray());
+		sidebar->setAutoSendOn(true);
+		emit sidebar->autoSendChanged();
+		emit sidebar->pollingChanged();
+		const bool refused = QTest::qWaitFor([&] { return !sidebar->autoSendOn() && logText().contains(QLatin1String("write refused: FAN_SPEED")); }, 3000);
+		QTest::qWait(300);
+		IoEngine::Stats now = engine->stats();
+		check(refused && now.listening && now.heard.sendAttempts == 0 && now.master.tx == txBefore && !engine->pollTickerRunning(),
+				"the window, nothing sent: Poll, a write and a read from the table, the Monitor's Send, Quick write and Auto send "
+				"tried: the link got nothing, the master sent nothing");
+
+		/* the status bar, on a capture that reads */
+		if (linkButtonOf(window_)) linkButtonOf(window_)->click();
+		(void) QTest::qWaitFor([&] { return !engine->stats().listening; }, 2000);
+		setFile(QStringLiteral("cdc_poll.pcap"), FileCapture::ByStamps);
+		if (linkButtonOf(window_)) linkButtonOf(window_)->click();
+		const bool barSays = QTest::qWaitFor([&] {
+			const double rate = engine->stats().heard.requestsHz;
+			const QList<QLabel *> labels = window_.statusBar()->findChildren<QLabel *>();
+			return rate >= 5 && std::any_of(labels.begin(), labels.end(), [&](const QLabel *label) {
+				return label->text() == Sidebar::heardRateText(rate);
+			});
+		}, 3000);
+		check(barSays, "the status bar: heard N req/s, in place of the latency");
+		const QList<QLabel *> barLabels = window_.statusBar()->findChildren<QLabel *>();
+		check(std::any_of(barLabels.begin(), barLabels.end(), [](const QLabel *label) {
+			return label->text().startsWith(QLatin1String("TX ")) && label->toolTip().contains(QLatin1String("none while listening"));
+		}), "the status bar: TX's tooltip says it stands still while listening, and where the other program's frames are");
+
+		/* Stop */
+		if (linkButtonOf(window_)) linkButtonOf(window_)->click();
+		const bool stopped = QTest::qWaitFor([&] {
+			return !engine->stats().listening && pill->fullText() == QStringLiteral("●  Disconnected");
+		}, 3000);
+		link = linkButtonOf(window_);
+		check(stopped && link && link->text() == QLatin1String("Listen") && pill->property("state") == QLatin1String("idle"),
+				"Stop: the capture ends, the pill reads Disconnected, the button Listen");
+		check(poll->isEnabled() && poll->toolTip() == pollTipWas && interval->isEnabled() && interval->toolTip() == intervalTipWas
+						&& serve->isEnabled() && serve->toolTip() == serveTipWas && allowWrites_->isEnabled()
+						&& allowWrites_->toolTip() == allowTipWas && !allowWrites_->isChecked() && !model_->listening()
+						&& apiBoxes(true, QString()) && apiWrites->toolTip() != listeningText(),
+				"Stop: Poll, the interval, the API card and Allow writes back, their own tooltips again, writes still off");
+		bool rowBack = true;
+		for (int i = 0; i < row.size(); i++)
+			rowBack = rowBack && row[i] && row[i]->isEnabled() == rowWas[i] && row[i]->toolTip() != listeningText();
+		check(rowBack && model_->data(configValue, Qt::ToolTipRole).toString() != QLatin1String("not read by the other program yet"),
+				"Stop: the Monitor's row back; the table's tooltip is the register's again");
+
+		/* the link opens at once: Stop right after Listen meets its "opened" on the way */
+		setFile(QStringLiteral("cdc_quiet.pcap"), FileCapture::ByStamps);
+		if (linkButtonOf(window_)) linkButtonOf(window_)->click();
+		if (linkButtonOf(window_)) linkButtonOf(window_)->click();
+		QTest::qWait(300);
+		link = linkButtonOf(window_);
+		check(!engine->stats().listening && pill->property("state") == QLatin1String("idle") && link && link->text() == QLatin1String("Listen"),
+				"Stop right after Listen: Disconnected stays, the link that opened meanwhile is not shown as a connection");
+
+		/* a port that cannot be heard: refused at Connect, nothing tried again */
+		UsbPortState notUsb;
+		notUsb.kind = UsbPortState::NotUsb;
+		UsbTarget::stateForTests(QStringLiteral("COM3"), notUsb);
+		sidebar->useSerial(QStringLiteral("COM3"));
+		segment->click();
+		reconnect->setChecked(true);
+		const quint64 attemptsBefore = engine->stats().heard.sendAttempts;
+		if (linkButtonOf(window_)) linkButtonOf(window_)->click();
+		QApplication::processEvents();
+		link = linkButtonOf(window_);
+		const QString refusal = QStringLiteral("COM3 is not a USB port: it cannot be listened to");
+		const bool refusalLogged = QTest::qWaitFor([&] { return logText().contains(QLatin1String("not connected: ") + refusal); }, 2000);
+		check(pill->property("state") == QLatin1String("error") && pill->fullText().endsWith(refusal) && link && link->text() == QLatin1String("Listen")
+						&& refusalLogged,
+				"a port that is not USB: refused in the pill, in red, with the reason, and in the Log; not tried again");
+		QTest::qWait(300);
+		check(!engine->stats().listening && poll->isEnabled() && engine->stats().heard.sendAttempts == attemptsBefore
+						&& !pill->fullText().contains(QLatin1String("Listening")), "a port that is not USB: no link, nothing disabled, nothing sent");
+		reconnect->setChecked(false);
+
+		/* a bus: its presets, the one thing there that would send */
+		QTemporaryDir busFolder;
+		BusFile bus;
+		for (const int slave : { 1, 2 }) {
+			BusDevice device;
+			device.name = QStringLiteral("D%1").arg(slave);
+			device.slave = uint8_t(slave);
+			device.map = map_.path;
+			bus.devices << device;
+		}
+		bus.presets.push_back({ QStringLiteral("Stop all"), QStringLiteral("FAN_SPEED"), QStringLiteral("0"), QJsonObject() });
+		QString busError;
+		const QString busFile = busFolder.filePath(QStringLiteral("listen_bus.json"));
+		const bool busSaved = bus.save(busFile, busError);
+		MainWindow::Startup onBus;
+		onBus.bus = busFile;
+		window_.applyStartup(onBus);
+		setFile(QStringLiteral("cdc_quiet.pcap"), FileCapture::ByStamps);
+		sidebar->useSerial(port);
+		segment->click();
+		const auto presetAction = [&]() -> QAction * {
+			for (QMenu *menu : sidebar->busPanel()->findChildren<QMenu *>())
+				for (QAction *action : menu->actions())
+					if (action->text().startsWith(QLatin1String("Stop all"))) return action;
+			return nullptr;
+		};
+		if (linkButtonOf(window_)) linkButtonOf(window_)->click();
+		const bool onBusListening = QTest::qWaitFor([&] { return engine->stats().listening; }, 3000);
+		check(busSaved && onBusListening && presetAction() && !presetAction()->isEnabled() && presetAction()->toolTip() == listeningText(),
+				"the window, listening on a bus: its broadcast presets disabled, saying why");
+		if (linkButtonOf(window_)) linkButtonOf(window_)->click();
+		(void) QTest::qWaitFor([&] { return !engine->stats().listening; }, 2000);
+		reconnect->setChecked(false);
+
+		/* the window on a stream: its Start, by hand and by its signal */
+		const QString exampleFile = QDir::temp().filePath(QStringLiteral("evre_listen_example.json"));
+		QFile::remove(exampleFile);
+		const bool copied = QFile::copy(map_.path, exampleFile);
+		MainWindow::Startup fastMap;
+		fastMap.map = QCoreApplication::applicationDirPath() + QStringLiteral("/maps/example_fast.json");
+		window_.applyStartup(fastMap);
+		setFile(QStringLiteral("cdc_quiet.pcap"), FileCapture::ByStamps);
+		sidebar->useSerial(port);
+		segment->click();
+		if (linkButtonOf(window_)) linkButtonOf(window_)->click();
+		const bool onAgain = QTest::qWaitFor([&] { return engine->stats().listening; }, 3000);
+		QPushButton *start = sidebar->fastButton(0);
+		check(onAgain && start && !start->isEnabled() && start->toolTip() == listeningText() && sidebar->fastRateText(0) == QLatin1String("listening"),
+				"the window, listening: a stream's Start disabled, saying why");
+		if (start) QTest::mouseClick(start, Qt::LeftButton);
+		emit sidebar->fastStreamToggled(0, true);
+		const bool fastRefused = QTest::qWaitFor([&] { return logText().contains(QLatin1String("fast stream ADC not switched on: listening")); }, 3000);
+		QTest::qWait(300);
+		now = engine->stats();
+		check(fastRefused && !sidebar->fastOn(0) && now.heard.sendAttempts == 0 && now.master.tx == txBefore,
+				"the window, nothing sent: a stream's Start tried: refused with its text, nothing went out");
+
+		/* Reconnect by itself: every try stays silent, and the controls stay as they are between tries */
+		setFile(QStringLiteral("composite.usbmon"), FileCapture::AtOnce);
+		if (linkButtonOf(window_)) linkButtonOf(window_)->click();
+		(void) QTest::qWaitFor([&] { return !engine->stats().listening; }, 2000);
+		reconnect->setChecked(true);
+		const int connects = logText().count(QLatin1String("connected: COM13 (listening)"));
+		if (linkButtonOf(window_)) linkButtonOf(window_)->click();
+		const bool tries = QTest::qWaitFor([&] { return logText().count(QLatin1String("connected: COM13 (listening)")) >= connects + 3; }, 6000);
+		const bool held = !poll->isEnabled() && !allowWrites_->isEnabled() && !serve->isEnabled();
+		now = engine->stats();
+		check(tries && held && now.heard.sendAttempts == 0 && now.master.tx == txBefore,
+				"the window, nothing sent: Reconnect by itself listens again and again, sending nothing, the controls off between tries");
+		reconnect->setChecked(false);
+		(void) QTest::qWaitFor([&] { return !poll->isEnabled() ? false : true; }, 6000);
+
+		/* the example map and the fake device again */
+		UsbTarget::stateForTests(port, UsbPortState());
+		sidebar->refreshPorts(DeviceMap());
+		interval->setValue(intervalWas);
+		logFrames->setChecked(logFramesWas);
+		reconnect->setChecked(reconnectWas);
+		MainWindow::Startup example;
+		example.map = exampleFile;
+		example.tcp = QStringLiteral("127.0.0.1:%1").arg(FAKE_DEVICE_PORT);
+		example.connect = true;
+		window_.applyStartup(example);
+		check(copied && cellShows(valueCell(table_, regs_.u8.name), QString::number(other_.readU8(regs_.u8.addr)), 5000)
+						&& linkButtonOf(window_) && linkButtonOf(window_)->text() == QLatin1String("Disconnect"),
+				"Listen, the window: done; the next link is an ordinary one, polling the fake device again");
+		QFile::remove(exampleFile);
+	}
+
+	/* Arabic: the segment and the marks of the Listen line in their glossary words, nothing cut, the window's minimum
+	 * width. A sidebar of its own, made after the language is set; with EVRE_TEST_SHOT the pictures of both languages */
+	/* The Android app's proof (A.0): EVRE_CHART_ONLY=1 (on a phone, the intent extra chartOnly) shows the Chart tab alone,
+	 * the sidebar folded to its thin bar and no status bar, in a phone's 915 x 412 (logical px) in landscape; the sidebar
+	 * opened from the bar (to connect) still fits */
+	void androidChartOnly() {
+		check(!chartOnly() && window_.findChild<SidebarDock *>()->isVisible(),
+				"Chart only (the Android proof's switch): off without EVRE_CHART_ONLY, the window as it was");
+		const QVariant folded = QSettings().value(QStringLiteral("ui/sidebarFolded")); /* Chart only folds it: kept as it was */
+		qputenv("EVRE_CHART_ONLY", "1");
+		{
+			MainWindow other(map_.path);
+			qunsetenv("EVRE_CHART_ONLY");
+			other.resize(915, 412);
+			other.show();
+			(void) QTest::qWaitForWindowExposed(&other);
+			QApplication::processEvents();
+			auto *dock = other.findChild<SidebarDock *>();
+			auto *tabs = other.findChild<QTabWidget *>();
+			int shownTabs = 0;
+			for (int tab = 0; tabs && tab < tabs->count(); tab++) shownTabs += tabs->isTabVisible(tab) ? 1 : 0;
+			const bool alone = dock && dock->folded() && dock->width() == SidebarDock::RAIL_W && !other.statusBar()->isVisible() && tabs && shownTabs == 1
+					&& tabs->isTabVisible(MainWindow::TabChart) && tabs->currentIndex() == MainWindow::TabChart;
+			if (tabs) tabs->setCurrentIndex(MainWindow::TabRegisters); /* as a map opened or a Log notice would */
+			const bool stays = tabs && tabs->currentIndex() == MainWindow::TabChart;
+			const QSize least = other.minimumSizeHint();
+			const auto *chart = other.findChild<ChartView *>();
+			std::printf("     (Chart only: the window's least size %d x %d, at %d x %d; the plot %d x %d)\n", least.width(),
+					least.height(), other.width(), other.height(), chart ? chart->width() : 0, chart ? chart->height() : 0);
+			check(alone && stays, "Chart only: the sidebar folded to its thin bar, the status bar hidden, the Chart tab the only "
+					"tab and kept current (another tab asked for stays the chart)");
+			/* the rows of controls over the chart scroll sideways, the plot keeps the window's width */
+			bool sideways = false;
+			if (auto *tab = other.findChild<ChartTab *>())
+				for (QScrollArea *strip : tab->findChildren<QScrollArea *>())
+					sideways = sideways || (strip->isVisible() && strip->horizontalScrollBar()->maximum() > 0);
+			check(least.width() <= 915 && least.height() <= 412 && other.width() == 915 && other.height() == 412 && chart
+							&& chart->isVisible() && chart->width() >= 915 * 9 / 10 && chart->height() >= 180 && sideways,
+					"Chart only: the window fits a phone in landscape (915 x 412 logical px): the rows of controls scroll "
+					"sideways, the plot nearly the window's width and at least 180 px high");
+			if (qEnvironmentVariableIsSet("EVRE_TEST_SHOT"))
+				other.grab().save(qEnvironmentVariable("EVRE_TEST_SHOT") + QStringLiteral("_chart_only.png"));
+			/* the sidebar opened from its bar, to connect: the window still fits, Connect in it */
+			if (dock) dock->openAt(Sidebar::Card::Connection);
+			(void) QTest::qWaitFor([&] { return dock && !dock->folded() && !dock->sliding(); }, 3000);
+			QApplication::processEvents();
+			const QSize opened = other.minimumSizeHint();
+			bool connect = false;
+			if (auto *side = other.findChild<Sidebar *>())
+				for (QPushButton *button : side->findChildren<QPushButton *>())
+					connect = connect || (button->isVisible() && button->text() == QLatin1String("Connect"));
+			std::printf("     (Chart only, the sidebar opened: the window's least size %d x %d)\n", opened.width(), opened.height());
+			check(dock && !dock->folded() && opened.width() <= 915 && other.width() == 915 && connect && chart
+							&& chart->width() >= 915 / 3,
+					"Chart only: the sidebar opened from its bar (to connect) fits beside the chart in 915 px, Connect shown");
+		}
+		if (folded.isValid()) QSettings().setValue(QStringLiteral("ui/sidebarFolded"), folded);
+		else QSettings().remove(QStringLiteral("ui/sidebarFolded"));
+	}
+
+	/* A stand-in for Android's Java USB layer (usb_bridge.h): it keeps what the link asks, and the test speaks for
+	 * Android and the device through the sink, from another thread as Java's reader does */
+	class FakeUsbBridge : public evre::UsbBridge {
+	public:
+		QVector<Device> list;
+		QString openedName;
+		qint32 openedBaud = 0;
+		int opens = 0, closes = 0;
+		QByteArray written;
+		Sink *sink = nullptr;
+		QVector<Device> devices() override { return list; }
+		void open(const QString &name, qint32 baud, Sink *to) override {
+			openedName = name;
+			openedBaud = baud;
+			opens++;
+			sink = to;
+		}
+		void send(const QByteArray &bytes) override { written += bytes; }
+		void close() override {
+			closes++;
+			sink = nullptr;
+		}
+		/* a word from a thread of its own, as Java's reader thread and Android's main thread say them */
+		void fromJava(const std::function<void(Sink *)> &word) {
+			Sink *to = sink;
+			if (!to) return;
+			std::thread java([&word, to] { word(to); });
+			java.join();
+		}
+	};
+
+	/* The Android app's USB link (link_android.h) driven by the fake bridge: open, the permission refused, bytes both ways,
+	 * the device unplugged; and the sidebar's "waiting for permission" */
+	void androidUsbLink() {
+		const QString name = QStringLiteral("/dev/bus/usb/001/002");
+		FakeUsbBridge bridge;
+		{
+			evre::AndroidUsbLink link(name, 115200, &bridge);
+			QSignalSpy opened(&link, &evre::Link::opened);
+			QSignalSpy closed(&link, &evre::Link::closed);
+			QSignalSpy received(&link, &evre::Link::received);
+			link.send(QByteArray("early"));
+			link.open();
+			const bool asked = bridge.opens == 1 && bridge.openedName == name && bridge.openedBaud == 115200
+					&& bridge.sink && !link.isOpen();
+			bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbOpened(); });
+			const bool open = QTest::qWaitFor([&] { return opened.count() == 1; }, 2000) && link.isOpen()
+					&& closed.isEmpty() && link.describe() == name + QStringLiteral(" @ 115200");
+			check(asked && open, "Android USB link: open() asks the bridge for the device and its baud rate, and is open "
+					"once the bridge says so (from Java's thread, queued to the link's)");
+			/* a request out, its answer in two pieces from Java's reader thread */
+			const QByteArray request = evre::build(1, evre::READ, evre::DEVICE_ID, 2);
+			const QByteArray answer = evre::build(1, evre::READ_RESP, evre::DEVICE_ID, 2, QByteArray("\x01\x10", 2));
+			link.send(request);
+			bridge.fromJava([&answer](evre::UsbBridge::Sink *sink) {
+				sink->usbBytes(answer.left(3));
+				sink->usbBytes(answer.mid(3));
+			});
+			QByteArray heard;
+			(void) QTest::qWaitFor([&] {
+				heard.clear();
+				for (const QList<QVariant> &piece : received) heard += piece.at(0).toByteArray();
+				return heard == answer;
+			}, 2000);
+			check(bridge.written == request && heard == answer && received.count() == 2,
+					"Android USB link: bytes both ways: a request written to the bridge as it is (nothing sent before the "
+					"open), an answer from Java's reader in two pieces received in order");
+			/* unplugged */
+			bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbGone(); });
+			(void) QTest::qWaitFor([&] { return closed.count() == 1; }, 2000);
+			const QString gone = closed.isEmpty() ? QString() : closed.first().at(0).toString();
+			link.send(QByteArray("late"));
+			check(gone == name + QStringLiteral(" is gone: unplugged or reset?") && !link.isOpen() && bridge.closes == 1
+							&& bridge.written == request,
+					"Android USB link: the device unplugged closes the link with the serial link's words (\"... is gone: "
+					"unplugged or reset?\"), the bridge closed, nothing more sent");
+		}
+		{
+			bridge.closes = 0;
+			evre::AndroidUsbLink link(name, 115200, &bridge);
+			QSignalSpy waiting(&link, &evre::AndroidUsbLink::waiting);
+			QSignalSpy closed(&link, &evre::Link::closed);
+			link.open();
+			bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbAsking(); });
+			const bool asking = QTest::qWaitFor([&] { return waiting.count() == 1; }, 2000);
+			bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbRefused(); });
+			(void) QTest::qWaitFor([&] { return closed.count() == 1; }, 2000);
+			const QString why = closed.isEmpty() ? QString() : closed.first().at(0).toString();
+			check(asking && why == QStringLiteral("permission refused for ") + name && !link.isOpen() && bridge.closes == 1,
+					"Android USB link: Android's dialog up says waiting(); refused, the link closes with \"permission refused "
+					"for <device>\"");
+		}
+		{
+			/* a word queued for a link deleted before it came: never heard, nothing touched */
+			auto *link = new evre::AndroidUsbLink(name, 115200, &bridge);
+			bool heard = false;
+			QObject::connect(link, &evre::Link::received, [&heard] { heard = true; });
+			link->open();
+			bridge.sink->usbOpened();
+			bridge.sink->usbBytes(QByteArray("x"));
+			bridge.closes = 0;
+			delete link;
+			QApplication::processEvents();
+			check(!heard && bridge.closes == 1 && !bridge.sink,
+					"Android USB link: deleted while opening, it closes the bridge, and the words queued for it are dropped");
+		}
+		Sidebar card;
+		card.restoreLinkSettings();
+		card.showWaitingForPermission(name);
+		auto *pill = card.findChild<ElidedLabel *>(QStringLiteral("pill"));
+		bool cancel = false;
+		for (QPushButton *button : card.findChildren<QPushButton *>()) cancel = cancel || button->text() == QLatin1String("Cancel");
+		check(pill && pill->fullText().endsWith(QStringLiteral("Waiting for permission…")) && pill->toolTip().contains(name)
+						&& pill->property("state").toString() == QLatin1String("busy") && cancel,
+				"Android USB link: the sidebar's pill says \"Waiting for permission…\" (the device in its tooltip) with "
+				"Cancel while Android's dialog is up");
+	}
+
+	void listenArabic() {
+		const QSize size = window_.findChild<Sidebar *>() ? window_.findChild<Sidebar *>()->size() : QSize(312, 900);
+		language::apply(*qApp, QStringLiteral("ar"));
+		{
+			Sidebar card;
+			card.resize(size);
+			card.restoreLinkSettings();
+			auto *segment = card.findChild<QPushButton *>(QStringLiteral("linkListen"));
+			auto *portBox = card.findChild<QComboBox *>(QStringLiteral("serialPort"));
+			auto *line = card.findChild<ElidedLabel *>(QStringLiteral("listenLine"));
+			auto *hint = card.findChild<ElidedLabel *>(QStringLiteral("listenHint"));
+			auto *action = card.findChild<QPushButton *>(QStringLiteral("listenAction"));
+			auto *pill = card.findChild<ElidedLabel *>(QStringLiteral("pill"));
+			QPushButton *link = linkButtonOf(card);
+			const bool found = segment && portBox && line && hint && action && pill && link;
+			check(found, "Listen, Arabic: the card's widgets");
+			if (found) {
+				portBox->clear();
+				card.show();
+				segment->click();
+				QApplication::processEvents();
+				const QVector<ListenCase> cases = listenCases();
+				bool whole = true;
+				QStringList lines;
+				for (const ListenCase &each : cases) {
+					card.addPort(each.port, QString(), false, 0, 0, QString());
+					portBox->setCurrentIndex(portBox->findData(each.port));
+					QApplication::processEvents();
+					QApplication::processEvents();
+					whole = whole && !line->isCut() && !hint->isCut() && !line->fullText().isEmpty();
+					if (line->fullText().contains(QLatin1String("listens")) || line->fullText().contains(QLatin1String("not a USB"))) whole = false;
+					lines << line->fullText();
+				}
+				card.setListening(true);
+				card.showListening(Sidebar::listenLinkText(QStringLiteral("COM13"), listenTarget()), QStringLiteral("COM13"));
+				QApplication::processEvents();
+				/* the segments share a row: each text in its button */
+				bool fits = true;
+				for (QPushButton *button : card.findChildren<QPushButton *>())
+					if (button->property("segment").toBool()) fits = fits && button->fontMetrics().horizontalAdvance(button->text()) + 20 <= button->width();
+				check(segment->text() == QStringLiteral("استماع") && link->text() == QStringLiteral("إيقاف")
+								&& pill->text().contains(QStringLiteral("يستمع")) && !pill->text().contains(QChar(0x2026)) && whole && fits,
+						"Listen, Arabic: the segment, Stop and the pill in the glossary's words, every Listen line translated and whole");
+				check(listeningText() == QStringLiteral("يستمع: لا يرسل الاستوديو شيئًا"), "Listen, Arabic: why a control is disabled");
+				MonitorTab monitor(model_);
+				auto *frames = monitor.findChild<QPlainTextEdit *>();
+				check(frames && frames->document()->defaultTextOption().textDirection() == Qt::LeftToRight,
+						"Listen, Arabic: every Monitor line left to right, the time and the mark first, whatever its words");
+				if (!whole || !fits) std::printf("  lines: %s\n", qPrintable(lines.join(QStringLiteral(" | "))));
+			}
+		}
+		int least = 100000;
+		bool chosenLine = false;
+		{
+			MainWindow other(map_.path);
+			other.show();
+			(void) QTest::qWaitForWindowExposed(&other);
+			other.resize(1280, 800);
+			auto *line = other.findChild<QLabel *>(QStringLiteral("deviceInfo"));
+			const QString notRead = line ? line->text() : QString();
+			if (auto *segment = other.findChild<QPushButton *>(QStringLiteral("linkListen"))) segment->click();
+			QApplication::processEvents();
+			least = other.minimumSizeHint().width();
+			chosenLine = line && line->text() != notRead
+					&& line->text() == QCoreApplication::translate("MainWindow", "Device ID not heard yet");
+		}
+		language::apply(*qApp, QStringLiteral("en"));
+		check(chosenLine, "Listen chosen, no device known: the device line says \"not heard yet\", at once");
+		if (least > 1280) std::printf("  the Arabic window at least %d px wide\n", least);
+		check(least <= 1280, "Listen, Arabic: the window's minimum width at most 1280 px with Listen chosen");
+		if (qEnvironmentVariableIsSet("EVRE_TEST_SHOT")) listenShots();
+	}
+
+	/* EVRE_TEST_SHOT: in English and Arabic, both themes: the Connection card in each state of the Listen line
+	 * (<prefix>_listen_card_<state>_<en|ar>_<light|dark>.png), a port refused (<prefix>_listen_card_refused_...), listening
+	 * with the pill and the device line heard (<prefix>_listen_card_on_...), the sidebar (<prefix>_listen_side_...), and over
+	 * a scene: the Registers tab (<prefix>_listen_registers_...), the window (<prefix>_listen_window_...), the Monitor with
+	 * its marks and its row off, from its first line and at its end (<prefix>_listen_monitor_..., _monitor_end_...). A
+	 * window of its own, made after the language is set */
+	void listenShots() {
+		const QString prefix = qEnvironmentVariable("EVRE_TEST_SHOT");
+		const bool wasDark = Theme::isDark();
+		const UsbTarget cdc = listenTarget();
+		const QString port = QStringLiteral("COM13");
+		for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+			language::apply(*qApp, code);
+			MainWindow other(map_.path);
+			other.show();
+			(void) QTest::qWaitForWindowExposed(&other);
+			other.resize(1560, 900);
+			auto *sidebar = other.findChild<Sidebar *>();
+			auto *tabs = other.findChild<QTabWidget *>();
+			auto *monitor = other.findChild<MonitorTab *>();
+			auto *registers = other.findChild<RegistersTab *>();
+			auto *frames = monitor ? monitor->findChild<QPlainTextEdit *>() : nullptr;
+			auto *segment = other.findChild<QPushButton *>(QStringLiteral("linkListen"));
+			auto *portBox = other.findChild<QComboBox *>(QStringLiteral("serialPort"));
+			auto *pill = other.findChild<ElidedLabel *>(QStringLiteral("pill"));
+			auto *logFrames = monitor ? monitor->findChild<QCheckBox *>() : nullptr;
+			QCheckBox *reconnect = nullptr;
+			for (QCheckBox *box : other.findChildren<QCheckBox *>())
+				if (box->objectName().isEmpty() && box->parentWidget() == (pill ? pill->parentWidget() : nullptr)) reconnect = box;
+			if (!sidebar || !tabs || !monitor || !registers || !frames || !segment || !portBox || !pill || !logFrames || !reconnect) break;
+			IoEngine *engine = other.engineForTests();
+			const auto setFile = [&](const QString &name, FileCapture::Pace pace) {
+				UsbTarget::stateForTests(port, listenableState(cdc));
+				engine->post([engine, port, file = captureFile(name), cdc, pace] { engine->setListenFileForTests(port, file, cdc, pace); });
+			};
+			const auto theme = [&](bool dark) {
+				if (Theme::isDark() != dark) emit sidebar->themeClicked();
+				if (QWidget *focused = QApplication::focusWidget()) focused->clearFocus();
+				QTest::qWait(150);
+				return dark ? QStringLiteral("dark") : QStringLiteral("light");
+			};
+			const QVector<ListenCase> cases = listenCases();
+			portBox->clear();
+			sidebar->addPort(port, QStringLiteral("Example device"), true, 0x0483, 0x5740, QString());
+			for (const ListenCase &each : cases) sidebar->addPort(each.port, QString(), false, 0, 0, QString());
+			segment->click();
+			QWidget *box = docsCard(pill);
+			for (const bool dark : { false, true }) {
+				const QString look = theme(dark);
+				for (const ListenCase &each : cases) {
+					portBox->setCurrentIndex(portBox->findData(each.port));
+					QTest::qWait(60);
+					box->grab().save(prefix + QStringLiteral("_listen_card_%1_%2_%3.png").arg(each.name, code, look));
+				}
+			}
+			/* refused at Connect: the red pill */
+			portBox->setCurrentIndex(portBox->findData(cases[2].port));
+			if (linkButtonOf(other)) linkButtonOf(other)->click();
+			for (const bool dark : { false, true }) {
+				const QString look = theme(dark);
+				box->grab().save(prefix + QStringLiteral("_listen_card_refused_%1_%2.png").arg(code, look));
+			}
+			/* Windows's prompt open, and what a lost capture says below administrator; the capture a test's own */
+			const auto control = std::make_shared<PromptControl>();
+			const ListenCase &asks = cases[8];
+			engine->post([engine, name = asks.port, target = asks.state.target, control] {
+				engine->setListenCaptureForTests(name, target, [control] { return new PromptCapture(control); });
+			});
+			portBox->setCurrentIndex(portBox->findData(asks.port));
+			if (linkButtonOf(other)) linkButtonOf(other)->click();
+			QTest::qWait(60);
+			for (const bool dark : { false, true }) {
+				const QString look = theme(dark);
+				box->grab().save(prefix + QStringLiteral("_listen_card_asking_%1_%2.png").arg(code, look));
+			}
+			if (linkButtonOf(other)) linkButtonOf(other)->click();
+			sidebar->showLinkError(QCoreApplication::translate("MainWindow", "%1 · press Listen to hear it again")
+					.arg(QCoreApplication::translate("UsbPcapCapture", "%1 is gone: unplugged or reset?").arg(asks.port)));
+			for (const bool dark : { false, true }) {
+				const QString look = theme(dark);
+				box->grab().save(prefix + QStringLiteral("_listen_card_pressagain_%1_%2.png").arg(code, look));
+			}
+			sidebar->showDisconnected();
+			setFile(QStringLiteral("cdc_quiet.pcap"), FileCapture::ByStamps);
+			portBox->setCurrentIndex(portBox->findData(port));
+			if (linkButtonOf(other)) linkButtonOf(other)->click();
+			(void) QTest::qWaitFor([&] { return pill->property("state") == QLatin1String("listen"); }, 3000);
+			QTest::qWait(900);
+			for (const bool dark : { false, true }) {
+				const QString look = theme(dark);
+				box->grab().save(prefix + QStringLiteral("_listen_card_on_%1_%2.png").arg(code, look));
+				if (auto *content = sidebar->widget()) content->grab().save(prefix + QStringLiteral("_listen_side_%1_%2.png").arg(code, look));
+			}
+			if (linkButtonOf(other)) linkButtonOf(other)->click();
+			(void) QTest::qWaitFor([&] { return !engine->stats().listening; }, 2000);
+			logFrames->setChecked(true);
+			reconnect->setChecked(true); /* Listen stays on past the capture's end: the controls as they are while it runs */
+			for (const bool dark : { false, true }) {
+				const QString look = theme(dark);
+				tabs->setCurrentIndex(MainWindow::TabRegisters);
+				for (int row = 0; row < model_->rows().size(); row++)
+					if (model_->rows()[row].def.rw && model_->rows()[row].def.addr >= 0xD000) {
+						registers->selectRow(row);
+						break;
+					}
+				frames->clear();
+				setFile(QStringLiteral("cdc_poll.pcap"), FileCapture::ByStamps);
+				if (linkButtonOf(other)) linkButtonOf(other)->click();
+				QTest::qWait(1400); /* in the middle of the scene, past the first second's rates */
+				registers->grab().save(prefix + QStringLiteral("_listen_registers_%1_%2.png").arg(code, look));
+				other.grab().save(prefix + QStringLiteral("_listen_window_%1_%2.png").arg(code, look));
+				tabs->setCurrentIndex(MainWindow::TabMonitor);
+				(void) QTest::qWaitFor([&] { return frames->toPlainText().contains(QLatin1String("?? ")); }, 4000);
+				QTest::qWait(100);
+				monitor->grab().save(prefix + QStringLiteral("_listen_monitor_end_%1_%2.png").arg(code, look));
+				if (auto *bar = frames->verticalScrollBar()) bar->setValue(0);
+				QTest::qWait(100);
+				monitor->grab().save(prefix + QStringLiteral("_listen_monitor_%1_%2.png").arg(code, look));
+				reconnect->setChecked(false);
+				if (linkButtonOf(other)) linkButtonOf(other)->click();
+				(void) QTest::qWaitFor([&] { return !engine->stats().listening; }, 2000);
+				reconnect->setChecked(true);
+			}
+			reconnect->setChecked(false);
+			(void) theme(wasDark);
+		}
+		language::apply(*qApp, QStringLiteral("en"));
+		Theme::apply(*qApp, wasDark);
+		if (auto *sidebar = window_.findChild<Sidebar *>()) sidebar->themeChanged();
+		for (const ListenCase &each : listenCases()) UsbTarget::stateForTests(each.port, UsbPortState());
+		UsbTarget::stateForTests(port, UsbPortState());
+	}
+
+	/* Frames told to the link one by one, on an engine of the test's own (its thread is this one): what a scene does not
+	 * hold. The capture stays open (cdc_quiet at its stamps), so the link is there to tell them to. */
+	void listenHeardFrames() {
+		DeviceMap map;
+		QString error;
+		const bool loaded = map.load(QCoreApplication::applicationDirPath() + QStringLiteral("/maps/example_device.json"), error);
+		check(loaded, "Listen, frames: the example map");
+		if (!loaded) return;
+		EngineDevice device;
+		device.name = QStringLiteral("example");
+		device.map = std::make_shared<const DeviceMap>(map);
+		IoEngine engine;
+		engine.setMap(map.regs, 1, device.name, { device });
+		engine.setLinkOptions(1, 200, 4);
+		engine.setListenFileForTests(QStringLiteral("COM13"), captureFile(QStringLiteral("cdc_quiet.usbmon")), listenTarget(),
+				FileCapture::ByStamps);
+		const RegKey setpoint = regKey(0, 0xD080), id = regKey(0, evre::DEVICE_ID);
+		engine.setPlotted({ setpoint, id });
+		QSignalSpy opened(&engine, &IoEngine::opened), info(&engine, &IoEngine::deviceInfo);
+		engine.connectListen(QStringLiteral("COM13"));
+		const auto fresh = [&] {
+			QTest::qWait(300); /* the stats' timer */
+			return engine.stats();
+		};
+		evre::ListenLink *link = engine.listenLink();
+		check(opened.count() == 1 && link && link->describe() == QLatin1String("COM13 (listening)") && link->isOpen(),
+				"Listen, the link: opened at once, and it says what it is");
+		if (!link) return;
+
+		/* cdc_quiet read DEVICE_ID and a block: the round stays open with nothing more to come; the timer closes it */
+		const bool heard = QTest::qWaitFor([&] { return info.count() == 1; }, 2000);
+		const bool ticked = QTest::qWaitFor([&] { return !engine.takeSamples().isEmpty(); }, 2000);
+		check(heard && ticked && engine.stats().master.tx == 0, "Listen, a slow program: a round left open is closed by the "
+				"timer, a point for it while the capture goes on");
+
+		/* the device's line, once for each thing it says */
+		const auto exchange = [&](const QByteArray &request, const QByteArray &answer) {
+			emit link->heardRequest(request);
+			emit link->received(answer);
+		};
+		const QByteArray readId = evre::build(1, evre::READ, evre::DEVICE_ID, 4);
+		const auto idAnswer = [](uint16_t status) {
+			QByteArray data("\x01\x10", 2);
+			data.append(char(status & 0xFF)).append(char(status >> 8));
+			return evre::build(1, evre::READ_RESP, evre::DEVICE_ID, 4, data);
+		};
+		exchange(readId, idAnswer(0x3F01));
+		exchange(readId, idAnswer(0x3F01));
+		const int sameTwice = int(info.count());
+		exchange(readId, idAnswer(0x3F02));
+		check(sameTwice == 1 && info.count() == 2 && info.last().at(3).toUInt() == 0x3F02,
+				"Listen, DEVICE_ID read at every round: the device line hears of it when it changes, not each time");
+
+		/* a device that is not the link's slave fills no row, and is no answer to the other's request */
+		QVector<RegValue> values;
+		quint64 generation = 0;
+		qint64 nowMs = 0;
+		const auto rawOf = [&](RegKey key) {
+			engine.table().snapshot(values, generation, nowMs);
+			for (const RegValue &value : std::as_const(values))
+				if (regKey(value.def) == key) return value.raw;
+			return QByteArray();
+		};
+		const QByteArray before = rawOf(setpoint), other("\x11\x22\x33\x44\x55\x66\x77\x10", 8);
+		QVector<IoEngine::DumpReply> replies;
+		engine.setDump(true);
+		exchange(evre::build(2, evre::READ, 0xD080, 8), evre::build(2, evre::READ_RESP, 0xD080, 8, other));
+		const bool dumped = engine.takeDumps(replies);
+		check(rawOf(setpoint) == before && !dumped, "Listen, one device: an exchange with another slave changes no row and "
+				"no Dump card");
+
+		/* two requests alike: each answer takes one, the newest first */
+		const IoEngine::Stats counted = fresh();
+		const QByteArray readBlock = evre::build(1, evre::READ, 0xD080, 8);
+		emit link->heardRequest(readBlock + readBlock);
+		emit link->received(evre::build(1, evre::READ_RESP, 0xD080, 8, other) + evre::build(1, evre::READ_RESP, 0xD080, 8, other));
+		check(rawOf(setpoint) == other.left(4) && fresh().heard.unmatched == counted.heard.unmatched,
+				"Listen, two reads alike and their two answers: each answer takes one request, none left over");
+
+		/* a refused write says so in the write card, and nothing of reading the registers */
+		const QByteArray written("\x09", 1);
+		exchange(evre::build(1, evre::WRITE_ACK, 0xD084, 1, written), evre::build(1, evre::ERROR_RESP, 0xD084, 1, QByteArray(1, '\x03')));
+		const bool took = engine.takeDumps(replies);
+		const auto writeReply = std::find_if(replies.begin(), replies.end(), [](const IoEngine::DumpReply &r) { return r.write; });
+		engine.table().snapshot(values, generation, nowMs);
+		const auto fan = std::find_if(values.begin(), values.end(), [](const RegValue &v) { return v.def.addr == 0xD084; });
+		check(took && writeReply != replies.end() && writeReply->errorCode == 3 && writeReply->data == written && writeReply->ack
+						&& fan != values.end() && fan->error.isEmpty(),
+				"Listen, a refused WRITE_ACK: the error in the write card; the register's row keeps no read error");
+
+		/* a request with no answer is counted when its time is up, and so is one past the most that are kept */
+		const quint64 unmatched = fresh().heard.unmatched;
+		const auto countReaches = [&](quint64 count) {
+			return QTest::qWaitFor([&] { return engine.stats().heard.unmatched >= count; }, 2000)
+					&& engine.stats().heard.unmatched == count;
+		};
+		emit link->heardRequest(evre::build(1, evre::READ, 0xD000, 4));
+		const bool expired = countReaches(unmatched + 1);
+		engine.setLinkOptions(1, 10000, 4);
+		QByteArray many;
+		for (int i = 0; i < IoEngine::HEARD_REQUESTS_KEPT + 6; i++) many += evre::build(1, evre::READ, 0xD000, 2);
+		emit link->heardRequest(many);
+		check(expired && countReaches(unmatched + 7),
+				"Listen, requests kept: past the Timeout or past the most kept they are dropped, each counted unmatched");
+		engine.setLinkOptions(1, 200, 4);
+
+		/* noise each way, a chunk at a time, split frames not counted */
+		const quint64 noise = fresh().heard.notEvreBytes;
+		const QByteArray frame = idAnswer(0x3F02);
+		emit link->heardRequest(readId);
+		emit link->received(frame.left(5));
+		emit link->received(frame.mid(5));
+		const bool wholeFrame = fresh().heard.notEvreBytes == noise;
+		emit link->heardRequest(QByteArray("abc", 3));
+		emit link->received(QByteArray("defgh", 5));
+		check(wholeFrame && fresh().heard.notEvreBytes == noise + 8, "Listen, not EVRe: bytes that are no frame count both ways, "
+				"a frame cut across two chunks does not");
+
+		emit link->capturesLost(3);
+		check(fresh().heard.dropped == 3, "Listen, Stats: the captures the system says it lost are counted");
+
+		/* a device's answers do not run on when the link is gone: the next connect starts afresh */
+		engine.disconnectLink();
+		check(!engine.listenLink() && !engine.stats().listening && engine.stats().heard.dropped == 3,
+				"Listen, Disconnect: the link goes, the counts stay to be read until the next listening");
+		engine.shutdown();
+		QTest::qWait(0);
+	}
+
+	/* What another program's frames come to on the chart and in the CSV, each case from the start of a listening. Frames
+	 * told to the link, on an engine of the test's own (its thread is this one): the order they come in and the waits
+	 * written here are the case. */
+	void listenRounds() {
+		DeviceMap map;
+		QString error;
+		const bool loaded = map.load(QCoreApplication::applicationDirPath() + QStringLiteral("/maps/example_device.json"), error);
+		const RegDef *supplyDef = loaded ? map.registerNamed(QStringLiteral("SUPPLY_V")) : nullptr;
+		const RegDef *temperatureDef = loaded ? map.registerNamed(QStringLiteral("TEMPERATURE")) : nullptr;
+		const RegDef *fanDef = loaded ? map.registerNamed(QStringLiteral("FAN_SPEED")) : nullptr;
+		check(supplyDef && temperatureDef && fanDef, "Listen, rounds: the example map and its registers");
+		if (!supplyDef || !temperatureDef || !fanDef) return;
+		EngineDevice device;
+		device.name = QStringLiteral("example");
+		device.map = std::make_shared<const DeviceMap>(map);
+		IoEngine engine;
+		engine.setMap(map.regs, 1, device.name, { device });
+		engine.setLinkOptions(1, 2000, 4);
+		engine.setMonitor(true);
+		const QString port = QStringLiteral("COM13");
+		auto control = std::make_shared<PromptControl>();
+		engine.setListenCaptureForTests(port, listenTarget(), [control] { return new PromptCapture(control); });
+		const RegKey supply = regKey(*supplyDef), temperature = regKey(*temperatureDef), setpoint = regKey(0, 0xD080);
+		engine.setPlotted({ supply, temperature, setpoint });
+		QTemporaryDir folder;
+		const QString csv = folder.filePath(QStringLiteral("rounds.csv"));
+		evre::ListenLink *link = nullptr;
+		const auto begin = [&] {
+			engine.startRecord(csv, { supply, temperature });
+			engine.connectListen(port);
+			link = engine.listenLink();
+			(void) engine.takeSamples();
+		};
+		const auto rowsWritten = [&] {
+			engine.disconnectLink();
+			engine.stopRecord();
+			QFile file(csv);
+			return file.open(QIODevice::ReadOnly | QIODevice::Text)
+					? QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts) : QStringList();
+		};
+		const auto notes = [&] {
+			int dropped = 0;
+			return int(engine.takeFrames(dropped).join(QLatin1Char('\n')).count(QLatin1String(" (no request heard)")));
+		};
+		const auto frame = [](uint16_t addr, int size) {
+			return evre::build(1, evre::READ_RESP, addr, uint16_t(size), QByteArray(size, '\x01'));
+		};
+		const auto read = [&](uint16_t addr, int size) {
+			emit link->heardRequest(evre::build(1, evre::READ, addr, uint16_t(size)));
+			emit link->received(frame(addr, size));
+		};
+		const auto readRegister = [&](const RegDef *def) { read(def->addr, def->size); };
+		constexpr uint16_t BLOCK = 0xD000, OTHER = 0xD080;
+		constexpr int BLOCK_SIZE = 22, OTHER_SIZE = 8;
+		const auto sendFrame = [&] { emit link->received(frame(BLOCK, BLOCK_SIZE)); };
+
+		/* the capture opens on an answer whose poll was under way, and a program goes on polling */
+		begin();
+		sendFrame();
+		for (int i = 0; i < 20; i++) {
+			read(BLOCK, BLOCK_SIZE);
+			read(OTHER, OTHER_SIZE);
+		}
+		QStringList rows = rowsWritten();
+		QHash<RegKey, QVector<QPointF>> points = engine.takeSamples();
+		const int strayNotes = notes();
+		if (points.value(supply).size() != 20 || rows.size() != 21)
+			std::printf("  points %d, rows %d\n", int(points.value(supply).size()), int(rows.size()));
+		check(points.value(supply).size() == 20 && rows.size() == 21,
+				"Listen, the capture opens on an answer with no request heard at 0xD000: 20 rounds are 20 points and 20 CSV rows");
+		check(strayNotes == 1 && engine.stats().heard.unmatched == 1,
+				"Listen, one such frame is no AUTO_SEND: the Monitor says (no request heard), and it is counted unmatched");
+
+		/* one frame and nothing after it */
+		begin();
+		sendFrame();
+		QVector<RegValue> values;
+		quint64 generation = 0;
+		qint64 nowMs = 0;
+		engine.table().snapshot(values, generation, nowMs);
+		const auto supplyValue = std::find_if(values.begin(), values.end(), [&](const RegValue &v) { return regKey(v.def) == supply; });
+		const bool noRow = supplyValue != values.end() && !supplyValue->valid;
+		const bool saidInTime = QTest::qWaitFor([&] { return engine.stats().heard.unmatched == 1; }, 2000);
+		check(noRow && saidInTime && notes() == 1 && engine.takeSamples().isEmpty(),
+				"Listen, a lone frame nobody asked for: no row and no point, and the Monitor's note comes without a next frame");
+
+		/* a stream slower than that wait: the first is said, the next ones are its frames */
+		sendFrame();
+		sendFrame();
+		points = engine.takeSamples();
+		check(points.value(supply).size() == 2 && engine.stats().heard.unmatched == 1 && notes() == 0,
+				"Listen, AUTO_SEND slower than a round: frames from the second on are taken");
+		(void) rowsWritten();
+
+		/* real AUTO_SEND, switched off, then polled */
+		begin();
+		engine.setDump(true);
+		for (int i = 0; i < 10; i++) sendFrame();
+		const int framePoints = int(engine.takeSamples().value(supply).size());
+		QVector<IoEngine::DumpReply> replies;
+		const auto framesCard = [&] {
+			(void) engine.takeDumps(replies);
+			return std::any_of(replies.begin(), replies.end(), [](const IoEngine::DumpReply &r) { return r.autoSend; });
+		};
+		const bool cardWhile = framesCard();
+		for (int i = 0; i < 20; i++) {
+			read(BLOCK, BLOCK_SIZE);
+			read(OTHER, OTHER_SIZE);
+		}
+		const bool cardAfter = framesCard();
+		rows = rowsWritten();
+		points = engine.takeSamples();
+		if (framePoints != 10 || points.value(supply).size() != 20 || rows.size() != 31)
+			std::printf("  frames %d, points %d, rows %d\n", framePoints, int(points.value(supply).size()), int(rows.size()));
+		check(framePoints == 10 && notes() == 0 && points.value(supply).size() == 20 && rows.size() == 31,
+				"Listen, AUTO_SEND switched off, then that block polled: a heard read of it ends the frames, and every round "
+				"is a point and a row again");
+		check(cardWhile && !cardAfter, "Listen, AUTO_SEND ended by a read: the Dump's frames card goes");
+		engine.setDump(false);
+
+		/* AUTO_SEND with another block polled beside it: the frames tick while they come, the silence ends them */
+		begin();
+		for (int i = 0; i < 3; i++) sendFrame();
+		(void) engine.takeSamples();
+		read(OTHER, OTHER_SIZE);
+		read(OTHER, OTHER_SIZE);
+		const int heldBack = int(engine.takeSamples().value(setpoint).size());
+		sendFrame();
+		points = engine.takeSamples();
+		const bool withFrame = points.value(setpoint).size() == 1 && points.value(supply).size() == 1;
+		QTest::qWait(IoEngine::HEARD_ROUND_MS + 80);
+		read(OTHER, OTHER_SIZE);
+		read(OTHER, OTHER_SIZE);
+		read(OTHER, OTHER_SIZE);
+		points = engine.takeSamples();
+		check(heldBack == 0 && withFrame, "Listen, frames coming and another block read: the frame is the tick, the read rows go with it");
+		check(points.value(setpoint).size() == 2 && points.value(supply).isEmpty(),
+				"Listen, the frames stopped and that block polled on: its rounds tick again, nothing for the stream's rows");
+		(void) rowsWritten();
+
+		/* the Auto send row: while frames are coming, and not after */
+		begin();
+		const bool saysHeard = QTest::qWaitFor([&] {
+			sendFrame();
+			return engine.stats().autoSend && engine.stats().autoSendHz > 0;
+		}, 3000);
+		const bool saysNothing = QTest::qWaitFor([&] { return !engine.stats().autoSend; }, 3000);
+		check(saysHeard && saysNothing, "Listen, Stats: AUTO_SEND is on while its frames come, and off once they have stopped, "
+				"never a rate of 0.0");
+		(void) rowsWritten();
+		(void) notes();
+		(void) engine.takeSamples();
+
+		/* a script reads SUPPLY_V once, then polls TEMPERATURE */
+		begin();
+		readRegister(supplyDef);
+		for (int i = 0; i < 5; i++) readRegister(temperatureDef);
+		rows = rowsWritten();
+		points = engine.takeSamples();
+		const auto cell = [&](int row, int column) { return rows[row].section(QLatin1Char(','), 2 + column, 2 + column); };
+		bool cellsFit = rows.size() == 6 && !cell(1, 0).isEmpty();
+		for (int row = 1; cellsFit && row < 6; row++) cellsFit = !cell(row, 1).isEmpty() && (row == 1 || cell(row, 0).isEmpty());
+		check(points.value(supply).size() == 1 && points.value(temperature).size() == 5,
+				"Listen, a register read once: one point, no flat line after it");
+		check(cellsFit, "Listen, a register read once: its CSV cell in that round, empty in the rounds after it");
+
+		/* an ERROR_RESP sets no row: no point and no cell for it in that round */
+		begin();
+		for (int i = 0; i < 2; i++) {
+			readRegister(supplyDef);
+			readRegister(temperatureDef);
+		}
+		readRegister(supplyDef);
+		emit link->heardRequest(evre::build(1, evre::READ, temperatureDef->addr, uint16_t(temperatureDef->size)));
+		emit link->received(evre::build(1, evre::ERROR_RESP, temperatureDef->addr, uint16_t(temperatureDef->size), QByteArray(1, '\x03')));
+		readRegister(supplyDef);
+		readRegister(temperatureDef);
+		rows = rowsWritten();
+		points = engine.takeSamples();
+		check(points.value(supply).size() == 4 && points.value(temperature).size() == 3 && rows.size() == 5
+						&& !cell(2, 1).isEmpty() && cell(3, 1).isEmpty() && !cell(3, 0).isEmpty() && !cell(4, 1).isEmpty(),
+				"Listen, a refused read: no point and an empty cell for its register in that round, the others' as usual");
+
+		/* a sample's time is its answer's, not the moment the next round showed it was over */
+		begin();
+		const double before = engine.now();
+		readRegister(supplyDef);
+		const double after = engine.now();
+		QTest::qWait(150);
+		readRegister(supplyDef);
+		rows = rowsWritten();
+		points = engine.takeSamples();
+		const QVector<QPointF> line = points.value(supply);
+		check(line.size() == 2 && line[0].x() >= before && line[0].x() <= after,
+				"Listen, a round's time: the time of its last answer, not of what ended it");
+		const auto moment = [&](int row) { return QDateTime::fromString(rows[row].section(QLatin1Char(','), 1, 1), Qt::ISODateWithMs); };
+		const auto seconds = [&](int row) { return rows[row].section(QLatin1Char(','), 0, 0).toDouble(); };
+		check(rows.size() == 3 && std::abs(double(moment(1).msecsTo(moment(2))) - (seconds(2) - seconds(1)) * 1000) < 30,
+				"Listen, the CSV: a round's datetime says the same moment as its time_s");
+
+		/* two WRITE_ACKs pipelined to one register: the device answers in order, and the write card ends on the last */
+		begin();
+		engine.setDump(true);
+		const QByteArray first(1, '\x11'), second(1, '\x22');
+		emit link->heardRequest(evre::build(1, evre::WRITE_ACK, fanDef->addr, 1, first));
+		emit link->heardRequest(evre::build(1, evre::WRITE_ACK, fanDef->addr, 1, second));
+		emit link->received(evre::build(1, evre::WRITE_ACK_RESP, fanDef->addr, 1));
+		emit link->received(evre::build(1, evre::WRITE_ACK_RESP, fanDef->addr, 1));
+		replies.clear();
+		const bool cards = engine.takeDumps(replies);
+		const auto written = std::find_if(replies.begin(), replies.end(), [](const IoEngine::DumpReply &r) { return r.write; });
+		check(cards && written != replies.end() && written->data == second,
+				"Listen, two WRITE_ACKs alike: oldest first as the master matches, so the write card holds the later bytes");
+		(void) rowsWritten();
+		engine.shutdown();
+		QTest::qWait(0);
+	}
+
+	/* Nothing is sent: an engine of the test's own, listening, with a device that has a token and a stream with an
+	 * enable, the polls on and an API running. Every way it could send is tried directly, each on its own (the file
+	 * hook's capture stays open), and the link's own count and the master's say what went out. */
+	void listenNothingSent() {
+		DeviceMap map;
+		QString error;
+		const bool loaded = map.load(QCoreApplication::applicationDirPath() + QStringLiteral("/maps/example_fast.json"), error)
+				&& map.streams.size() == 1 && map.registerNamed(map.streams[0].enable);
+		check(loaded, "Listen, nothing sent: the fast example map, a stream and its enable");
+		if (!loaded) return;
+		EngineDevice device;
+		device.name = QStringLiteral("example");
+		device.loginAddr = 0xF000;
+		device.loginSize = 16;
+		device.token = QString::fromLatin1(fakeDeviceToken);
+		device.map = std::make_shared<const DeviceMap>(map);
+		IoEngine engine;
+		engine.setMap(map.regs, 1, device.name, { device });
+		engine.setLinkOptions(1, 500, 4);
+		engine.setPolling(true, 20);
+		engine.setMonitor(true);
+		engine.setListenFileForTests(QStringLiteral("COM13"), captureFile(QStringLiteral("cdc_quiet.pcap")), listenTarget(),
+				FileCapture::ByStamps);
+		QSignalSpy writes(&engine, &IoEngine::writeDone), reads(&engine, &IoEngine::readDone),
+				api(&engine, &IoEngine::apiStarted), apiOff(&engine, &IoEngine::apiStopped), autoSend(&engine, &IoEngine::autoSendSet),
+				fastSet(&engine, &IoEngine::fastStreamSet);
+		engine.apiStart(0, 0, false);
+		const bool apiWasOn = engine.stats().apiRunning && api.count() == 1 && api.last().at(0).toBool();
+		engine.connectListen(QStringLiteral("COM13"));
+		evre::ListenLink *link = engine.listenLink();
+		const QLatin1String listeningApi("the Studio is listening, and a client could send");
+		check(apiWasOn && !engine.stats().apiRunning && api.count() == 1 && apiOff.count() == 1
+						&& apiOff.last().at(0).toString() == listeningApi,
+				"Listen, nothing sent: an API running is stopped when listening starts, and said");
+		if (!link) return;
+		const auto nothing = [&] {
+			engine.trySendingForTests(IoEngine::SendPath::None); /* the stats, as they are now */
+			const IoEngine::Stats stats = engine.stats();
+			return link->sendAttempts() == 0 && stats.heard.sendAttempts == 0 && stats.master.tx == 0;
+		};
+		const auto tried = [&](IoEngine::SendPath path) {
+			engine.trySendingForTests(path);
+			return nothing();
+		};
+		QTest::qWait(700); /* past the keep-alive's 400 ms, and many a poll */
+		check(nothing() && engine.stats().listening && !engine.pollTickerRunning(), "Listen, nothing sent: no login, no "
+				"DEVICE_ID and no keep-alive in 700 ms with Poll on, and the poll ticker never started");
+		using Path = IoEngine::SendPath;
+		check(tried(Path::Login), "Listen, nothing sent: the login token is not written");
+		check(tried(Path::DeviceInfo), "Listen, nothing sent: DEVICE_ID is not read");
+		check(tried(Path::Poll), "Listen, nothing sent: a poll's tick starts no poll");
+		engine.setPolling(true, 0);
+		const bool asFast = tried(Path::Poll);
+		QTest::qWait(30);
+		engine.setPolling(true, 20);
+		check(asFast && nothing() && !engine.pollTickerRunning(),
+				"Listen, nothing sent: Poll as fast as possible starts none either, and no ticker");
+		check(tried(Path::Heartbeat), "Listen, nothing sent: no heartbeat, though AUTO_SEND's frames are taken");
+		check(tried(Path::AutoSend), "Listen, nothing sent: AUTO_SEND's CONFIG is neither read nor written");
+		check(tried(Path::Fast), "Listen, nothing sent: no stream's enable is written");
+		(void) QTest::qWaitFor([&] { return engine.now() * 1000 > IoEngine::FIRST_FRAME_MS + 100; }, 3000);
+		check(tried(Path::Silence), "Listen, nothing sent: a stream gone silent has its enable left unread");
+		check(tried(Path::Retry), "Listen, nothing sent: an offline device is not asked again");
+		check(tried(Path::ReadBack), "Listen, nothing sent: nothing is read back");
+		engine.write(7, 1, 0xD084, QByteArray(1, '\x01'), true);
+		engine.write(8, 1, 0xD084, QByteArray(1, '\x01'), false);
+		check(writes.count() == 2 && writes.first().at(0).toULongLong() == 7 && !writes.first().at(1).toBool()
+						&& writes.last().at(0).toULongLong() == 8 && !writes.last().at(1).toBool()
+						&& writes.first().at(2).toString() == QLatin1String("listening: nothing is sent") && nothing(),
+				"Listen, nothing sent: a write, with or without acknowledge, is refused with its text");
+		engine.read(9, 1, evre::DEVICE_ID, 2, true);
+		check(reads.count() == 1 && reads.last().at(0).toULongLong() == 9 && !reads.last().at(1).toBool()
+						&& reads.last().at(3).toString() == QLatin1String("listening: nothing is sent") && nothing(),
+				"Listen, nothing sent: a read is refused with its text");
+		engine.setAutoSend(true, 79);
+		check(autoSend.count() == 1 && autoSend.last().at(2).toString() == QLatin1String("listening") && nothing(),
+				"Listen, nothing sent: Auto send is refused with its text");
+		engine.setFastStream(0, true);
+		check(fastSet.count() == 1 && fastSet.last().at(3).toString() == QLatin1String("listening") && nothing(),
+				"Listen, nothing sent: a stream's Start is refused with its text");
+		engine.apiStart(0, 0, false);
+		check(api.count() == 2 && !api.last().at(0).toBool() && api.last().at(1).toString() == listeningApi
+						&& apiOff.count() == 1 && !engine.stats().apiRunning && nothing(),
+				"Listen, nothing sent: the API's Start is refused with its text");
+		check(tried(Path::StreamGone), "Listen, nothing sent: a map without the stream does not switch it off on the device");
+		engine.setMap(map.regs, 2, device.name, { device });
+		check(nothing(), "Listen, nothing sent: a map loaded while listening asks for nothing");
+		int dropped = 0;
+		const QStringList lines = engine.takeFrames(dropped);
+		check(!lines.join(QLatin1Char('\n')).contains(QLatin1String("  TX  ")), "Listen, nothing sent: no TX line in the Monitor");
+		engine.trySendingForTests(Path::Offs); /* the link goes with it */
+		const IoEngine::Stats last = engine.stats();
+		check(last.heard.sendAttempts == 0 && last.master.tx == 0 && !last.listening,
+				"Listen, nothing sent: Disconnect sends no AUTO_SEND off and no stream's 0");
+
+		/* the belt under the guards: the link itself */
+		evre::ListenLink belt(QStringLiteral("COM13"), new FileCapture(captureFile(QStringLiteral("cdc_quiet.pcap")),
+				FileCapture::ByStamps), listenTarget());
+		belt.open();
+		belt.send(evre::build(1, evre::READ, evre::DEVICE_ID, 2));
+		belt.close();
+		check(belt.sendAttempts() == 1 && !belt.isOpen(), "Listen, the link's send: counted and dropped");
+		engine.shutdown();
+		QTest::qWait(0);
 	}
 
 	/* The owner's finding: a stopped stream must not look live. evre_fake_fast at the map's 10 000 records a second,
@@ -2841,7 +7004,7 @@ private:
 		 * after T fill the view's right part, only the columns they reach binned at each frame; at 100 ms Normal holds a
 		 * view once it is full (a window under a second: steady), the next one binned while it fills behind it */
 		const int fastKey0 = ChartView::fastKey(0, 0);
-		const double columnsWide = view->lastPlot().width();
+		const double columnsWide = view->lastColumns();
 		struct Held { int frames = 0; double seconds = 0, columns = 0, paint = 0, paintMax = 0, bin = 0; bool held = false; };
 		auto heldFill = [&](double window, ChartView::TriggerMode mode) {
 			Held out;
@@ -3282,7 +7445,7 @@ private:
 				w->chartTab()->showSpan(end - window, end);
 				v->repaint();
 				const double t0 = v->lastViewStart(), t1 = v->lastViewEnd();
-				const double column = (t1 - t0) / std::max(1.0, v->lastPlot().width());
+				const double column = (t1 - t0) / std::max(1.0, v->lastColumns());
 				const qsizetype at = std::min(store.size() - 1, store.upperBound(t1));
 				const double drawn = v->drawnTo(key), off = std::fabs(drawn - store.timeAt(at)) / column;
 				tried++;
@@ -3584,6 +7747,7 @@ private:
 		if (editor) QTest::keyClick(editor, Qt::Key_Return);
 		const bool wrote = QTest::qWaitFor([&] { return two.readU8(regs_.u8.addr) == 33; }, 3000);
 		check(wrote && one.readU8(regs_.u8.addr) == 11, "bus: a write to D2_ reaches slave 2 only");
+		bulkWriteOnBus(one, two);
 		quickWriteToAll(d2u8, one, two);
 		devicesCard(devices, model, d1u8, d2u8, one, two, folder.path());
 
@@ -3852,6 +8016,106 @@ private:
 
 	/* Quick write's "To all devices" on a bus: offered only once a value is typed and with Allow writes on; it asks
 	 * first, then sends one broadcast frame, reads every device back, and the Log says each one took it. */
+	/* One value to a register of each device (STUDIO.md 6.6, All devices shown): D1_ and D2_MOTOR_SPEED (i16 ⚠)
+	 * selected, the panel's Enter opens the bulk dialog with a Device column, both marked ⚠ and the danger sentence
+	 * once; Cancel writes nothing; Write writes each to its own device (a write each, acknowledged: no broadcast).
+	 * EVRE_TEST_SHOT: that dialog, <prefix>_bulk_bus_<en|ar>_<light|dark>.png. Leaves D2 shown, none selected, both 0. */
+	void bulkWriteOnBus(OtherClient &one, OtherClient &two) {
+		const RegDef &motor = regs_.danger;
+		const QString d1 = QStringLiteral("D1_") + motor.name, d2 = QStringLiteral("D2_") + motor.name;
+		auto *picker = window_.findChild<QComboBox *>(QStringLiteral("registersDevice"));
+		const PanelLook panel = panelLook();
+		check(picker && panel.complete(), "bus: the Registers tab's device picker and the quick-write panel");
+		if (!picker || !panel.complete()) return;
+		const auto showDevice = [&](int slave) {
+			picker->setCurrentIndex(picker->findData(slave));
+			emit picker->activated(picker->currentIndex());
+			QApplication::processEvents();
+		};
+		one.writeI16(motor.addr, 0);
+		two.writeI16(motor.addr, 0);
+		showDevice(-1);
+		table_->clearSelection();
+		for (const QString &name : { d1, d2 })
+			table_->selectionModel()->select(valueCell(table_, name), QItemSelectionModel::Select | QItemSelectionModel::Rows);
+		table_->selectionModel()->setCurrentIndex(valueCell(table_, d1), QItemSelectionModel::NoUpdate);
+		QApplication::processEvents();
+		const QString title = panel.titleText();
+		const bool panelBulk = title == QStringLiteral("Write 2 selected registers (i16) ⚠") && panel.toAll->isHidden();
+		panel.box->clear();
+		QTest::keyClicks(panel.box, QStringLiteral("120"));
+		QStringList registers, devices;
+		QString notes;
+		bool deviceColumn = false;
+		const bool came = fillDialog([&](QDialog *dialog) {
+			if (auto *list = dialog->findChild<QTableWidget *>(QStringLiteral("bulkList"))) {
+				deviceColumn = !list->isColumnHidden(2) && list->horizontalHeaderItem(2)
+						&& list->horizontalHeaderItem(2)->text() == QLatin1String("Device");
+				for (int r = 0; r < list->rowCount(); r++) {
+					registers << (list->item(r, 0) ? list->item(r, 0)->text() : QString());
+					devices << (list->item(r, 2) ? list->item(r, 2)->text() : QString());
+				}
+			}
+			if (auto *label = dialog->findChild<QLabel *>(QStringLiteral("bulkNotes")))
+				notes = QTextDocumentFragment::fromHtml(label->text()).toPlainText();
+			dialog->reject();
+		}, [&] { QTest::keyClick(panel.box, Qt::Key_Return); });
+		QTest::qWait(300); /* a write it let through would land meanwhile */
+		const bool noneWritten = one.readI16(motor.addr) == 0 && two.readI16(motor.addr) == 0;
+		if (!panelBulk || !came || !deviceColumn)
+			std::printf("     (the bus's bulk: \"%s\", the dialog %d, rows %s, devices %s, the notes \"%s\")\n",
+					qPrintable(title), int(came), qPrintable(registers.join(QStringLiteral(", "))),
+					qPrintable(devices.join(QStringLiteral(", "))), qPrintable(notes));
+		check(panelBulk && came && deviceColumn
+						&& registers == QStringList{ d1 + QStringLiteral(" ⚠"), d2 + QStringLiteral(" ⚠") }
+						&& devices == QStringList{ QStringLiteral("D1"), QStringLiteral("D2") }
+						&& notes.contains(QStringLiteral("⚠ %1, %2 move, power or change something on the device.").arg(d1, d2))
+						&& noneWritten,
+				"bus: D1_ and D2_MOTOR_SPEED selected (All devices): the panel writes to both (no To all devices); its "
+				"Enter opens the bulk dialog with a Device column (D1, D2), both ⚠ and the danger sentence once; Cancel "
+				"writes nothing");
+		const QString logBefore = logText();
+		const bool clicked = fillDialog([&](QDialog *dialog) {
+			if (auto *write = dialog->findChild<QPushButton *>(QStringLiteral("bulkWriteButton"))) write->click();
+		}, [&] { QTest::keyClick(panel.box, Qt::Key_Return); });
+		const bool both = QTest::qWaitFor([&] {
+			return one.readI16(motor.addr) == 120 && two.readI16(motor.addr) == 120;
+		}, 3000);
+		const bool each = QTest::qWaitFor([&] {
+			const QString log = logText().mid(logBefore.size());
+			return log.contains(QStringLiteral("written: %1 = 120").arg(d1)) && log.contains(QStringLiteral("written: %1 = 120").arg(d2));
+		}, 3000);
+		check(clicked && both && each, "bus: ... Write 2: each device holds 120, a write to each acknowledged by its own "
+				"device (\"written: D1_MOTOR_SPEED = 120\", the same for D2)");
+
+		if (qEnvironmentVariableIsSet("EVRE_TEST_SHOT")) {
+			const QString prefix = qEnvironmentVariable("EVRE_TEST_SHOT");
+			const bool wasDark = Theme::isDark();
+			for (const auto &[code, dark] : { std::pair{ QStringLiteral("en"), false }, std::pair{ QStringLiteral("en"), true },
+						 std::pair{ QStringLiteral("ar"), false } }) {
+				language::apply(*qApp, code);
+				Theme::apply(*qApp, dark);
+				QTest::qWait(200);
+				(void) fillDialog([&](QDialog *dialog) {
+					(void) QTest::qWaitForWindowExposed(dialog);
+					QTest::qWait(150);
+					dialog->grab().save(prefix + QStringLiteral("_bulk_bus_%1_%2.png").arg(code, dark ? QStringLiteral("dark")
+							: QStringLiteral("light")));
+					dialog->reject();
+				}, [&] { QTest::keyClick(panel.box, Qt::Key_Return); });
+			}
+			language::apply(*qApp, QStringLiteral("en"));
+			Theme::apply(*qApp, wasDark);
+			if (auto *sidebar = window_.findChild<Sidebar *>()) sidebar->themeChanged();
+			QTest::qWait(200);
+		}
+		one.writeI16(motor.addr, 0);
+		two.writeI16(motor.addr, 0);
+		panel.box->clear();
+		table_->clearSelection();
+		showDevice(2);
+	}
+
 	void quickWriteToAll(const QString &d2u8, OtherClient &one, OtherClient &two) {
 		auto *panel = window_.findChild<QFrame *>(QStringLiteral("quickWrite"));
 		auto *value = panel ? panel->findChild<QLineEdit *>(QStringLiteral("qwValue")) : nullptr;
@@ -4071,6 +8335,16 @@ private:
 		check(sqrtFirst && box->text() == volts + QStringLiteral(" * sqrt()")
 						&& box->cursorPosition() == int(box->text().size()) - 1,
 				"formula completion: a function goes in as sqrt(), the cursor inside; the rest of the formula kept");
+		/* Tab takes the one picked too (the box took the key first and moved the focus on, nothing taken) */
+		box->setText(QString());
+		box->setFocus();
+		QTest::keyClicks(box, volts.left(3));
+		const QString best = completer->shown().value(0);
+		QTest::keyClick(completer->completer()->popup(), Qt::Key_Tab);
+		if (best.isEmpty() || box->text() != best)
+			std::printf("     (Tab: \"%s\" offered first, the box \"%s\")\n", qPrintable(best), qPrintable(box->text()));
+		check(!best.isEmpty() && box->text() == best && completer->shown().isEmpty() && dialog.isVisible(),
+				"formula completion: Tab puts the one picked in, as Enter does (the list closed, the dialog open)");
 		/* Esc closes the list; a word that is a whole name already offers nothing */
 		box->setText(QString());
 		QTest::keyClicks(box, QStringLiteral("ab"));
@@ -4786,13 +9060,16 @@ private:
 		 * own fading aside), the replies taken at each */
 		{
 			const DumpCounts counts = dumpCounts(view, 2000);
-			std::printf("     (the Dump's tick in 2 s at %d a second: %d ticks, %d paints (%d of the glow), %d poll takes)\n",
-					pace, counts.ticks, counts.paints, counts.glows, counts.polls);
+			std::printf("     (the Dump's tick in 2 s at %d a second: %d ticks, %d paints (%d of the glow), %d ticks merged into "
+					"the next's paint, %d unpainted, %d poll takes)\n", pace, counts.ticks, counts.paints, counts.glows,
+					counts.merged, counts.unpainted, counts.polls);
 			check((pace > 0 ? counts.ticks >= 3 * pace / 2 && counts.ticks <= 2 * pace + 2 : counts.ticks >= 20)
-							&& counts.polls == counts.ticks && counts.paints >= counts.ticks - 1
-							&& counts.paints <= counts.ticks + counts.glows + 1,
+							&& counts.polls == counts.ticks && counts.paints + counts.merged >= counts.ticks - 1
+							&& counts.merged <= counts.ticks / 10 && counts.paints <= counts.ticks + counts.glows + 1
+							&& counts.unpainted <= 1,
 					"Dump, one tick: no fast card, the tab ticks at the beats of Show values (15 to 22 in 2 s at 10 a second, "
-					"the frames as a busy PC keeps them), one repaint a tick, the replies taken at each");
+					"the frames as a busy PC keeps them), one repaint a tick (two ticks in one event pass share it, at most a "
+					"tenth of them), none left unpainted, the replies taken at each");
 		}
 
 		/* Hold: the bytes kept, no repaint, while the table moves; every card framed amber, the reply line says held */
@@ -4841,7 +9118,7 @@ private:
 				"14:03:12\", the reason in its tooltip, and one banner over the cards \"Held at 14:03:12 · …\"; Follow: live "
 				"again, the banner gone");
 
-		/* A changed byte glows, then fades over the Registers tab's GLOW_MS: its text in glowText, no ring round the cell
+		/* A changed byte glows (after a rest), then fades over the Registers tab's GLOW_MS: its text in glowText, no ring round the cell
 		 * (where a ring's left side was, 2.5 px inside the cell, the pixel is the same lit and faded: the chip's fill). A
 		 * hovered register is the one mark on the grid: while it is, nothing glows. */
 		const ThemeColors &tc = Theme::colors();
@@ -4850,6 +9127,7 @@ private:
 		const uint16_t fanAddr = 0xD084;
 		const int fanWas = other_.readU8(fanAddr);
 		const uint8_t fanNew = uint8_t(fanWas == 40 ? 41 : 40);
+		view->shiftGlowClock(RegisterModel::GLOW_REST_MS); /* the byte held still 2 s: its change glows */
 		other_.writeU8(fanAddr, fanNew);
 		const bool lit = QTest::qWaitFor([&] {
 			const int card = dumpCard(view, 0xD080);
@@ -4872,6 +9150,7 @@ private:
 				&& view->byteColour(card, 4) == tc.text;
 		const bool noRing = card >= 0 && pixelOff(glowing, ringSide, pixelAt(plainShot, ringSide)) < 8
 				&& pixelOff(glowing, ringSide, tc.accent) > 60;
+		view->shiftGlowClock(RegisterModel::GLOW_REST_MS);
 		other_.writeU8(fanAddr, uint8_t(fanNew + 1));
 		const bool litAgain = QTest::qWaitFor([&] {
 			const int c = dumpCard(view, 0xD080);
@@ -4953,6 +9232,46 @@ private:
 
 	/* The mouse: hover lights a register and says its byte; a click selects it in the Registers tab too, a double-click
 	 * goes there; the Registers tab's Show in dump and its current row */
+	/* a byte's tooltip says what the byte holds now: new bytes under it while it is up, it changes with them */
+	void dumpTipFollows() {
+		auto *tabs = window_.findChild<QTabWidget *>();
+		DumpTab *tab = dumpTab();
+		DumpView *view = tab ? tab->view() : nullptr;
+		if (!tabs || !view) {
+			check(false, "Dump: a byte's tooltip follows (no tab)");
+			return;
+		}
+		tabs->setCurrentIndex(MainWindow::TabDump);
+		if (auto *follow = tab->findChild<QPushButton *>(QStringLiteral("dumpFollow"))) follow->click();
+		QApplication::processEvents();
+		int card = -1;
+		const uint16_t addr = regs_.volts.addr;
+		(void) QTest::qWaitFor([&] {
+			const QVector<DumpBlock> &blocks = view->blocks();
+			for (int i = 0; i < blocks.size() && card < 0; i++)
+				if (blocks[i].kind == DumpBlock::Read && blocks[i].addr <= addr && addr < blocks[i].addr + blocks[i].size)
+					card = i;
+			return card >= 0;
+		}, 3000);
+		bool follows = false;
+		QString first, now;
+		if (card >= 0) {
+			const QPoint at = view->byteRect(card, addr - view->blocks()[card].addr).center();
+			QToolTip::hideText();
+			QHelpEvent help(QEvent::ToolTip, at, view->viewport()->mapToGlobal(at));
+			QApplication::sendEvent(view->viewport(), &help);
+			first = QToolTip::text();
+			follows = QTest::qWaitFor([&] {
+				now = QToolTip::text();
+				return QToolTip::isVisible() && now != first && now == view->toolTipAt(at);
+			}, 4000);
+			QToolTip::hideText();
+		}
+		if (!follows) std::printf("     (the tooltip: \"%s\", then \"%s\")\n", qPrintable(first), qPrintable(now));
+		check(card >= 0 && !first.isEmpty() && follows, "Dump: a byte's tooltip follows the byte under it (the value now, "
+				"not the one it held when the tooltip opened)");
+	}
+
 	void dumpMouse() {
 		auto *tabs = window_.findChild<QTabWidget *>();
 		DumpTab *tab = dumpTab();
@@ -5104,6 +9423,553 @@ private:
 					tabs->currentIndex(), view->selected() == setpoint, inView);
 		check(follows && shown, "Dump: the Registers tab's current row is the Dump's selected register (its chips framed, "
 				"its decode line bold); its right-click menu's Show in dump opens the Dump on it, in view");
+	}
+
+	/* ---- the rule for every selection (STUDIO.md 4.11): a click on empty room or Escape clears it; what follows it
+	 * shows nothing selected; a click on an item after it selects as before */
+
+	/* the Registers tab's search box */
+	QLineEdit *registersSearch() const {
+		if (auto *tab = window_.findChild<RegistersTab *>())
+			for (QLineEdit *box : tab->findChildren<QLineEdit *>())
+				if (box->placeholderText().startsWith(QLatin1String("Search name"))) return box;
+		return nullptr;
+	}
+
+	/* the Registers tab: its current row drives the detail line, the quick-write panel and the Dump's lit register */
+	void clearRegistersSelection() {
+		auto *tabs = window_.findChild<QTabWidget *>();
+		auto *detail = window_.findChild<QLabel *>(QStringLiteral("detail"));
+		auto *panel = window_.findChild<QWidget *>(QStringLiteral("quickWrite"));
+		DumpTab *dump = dumpTab();
+		QLineEdit *search = registersSearch();
+		if (!tabs || !detail || !panel || !dump || !search) {
+			check(false, "clearing a selection, Registers tab: its parts found");
+			return;
+		}
+		tabs->setCurrentIndex(MainWindow::TabRegisters);
+		search->setText(regs_.u8.name); /* a row or two: room under them */
+		QApplication::processEvents();
+		const RegKey u8 = keyOf(regs_.u8.name);
+		const auto rowCentre = [&] {
+			return table_->visualRect(valueCell(table_, regs_.u8.name).siblingAtColumn(RegisterModel::ColName)).center();
+		};
+		const auto picked = [&] {
+			return table_->currentIndex().siblingAtColumn(RegisterModel::ColName).data().toString() == regs_.u8.name
+					&& table_->selectionModel()->hasSelection() && detail->text().contains(regs_.u8.name)
+					&& !panel->isHidden() && dump->view()->selected() == u8;
+		};
+		const auto cleared = [&] {
+			return !table_->selectionModel()->hasSelection() && !table_->currentIndex().isValid()
+					&& detail->text().contains(QLatin1String("Select a register to see it here in full")) && panel->isHidden()
+					&& dump->view()->selected() == DumpView::NO_REGISTER;
+		};
+		const QPoint empty(table_->viewport()->width() / 2, table_->viewport()->height() - 6);
+		const bool room = !table_->indexAt(empty).isValid();
+		QTest::mouseClick(table_->viewport(), Qt::LeftButton, Qt::NoModifier, rowCentre());
+		const bool first = picked();
+		QTest::mouseClick(table_->viewport(), Qt::LeftButton, Qt::NoModifier, empty);
+		const bool byClick = cleared();
+		QTest::mouseClick(table_->viewport(), Qt::LeftButton, Qt::NoModifier, rowCentre());
+		const bool again = picked();
+		table_->setFocus();
+		QTest::keyClick(table_, Qt::Key_Escape);
+		const bool byEscape = cleared();
+		QTest::mouseClick(table_->viewport(), Qt::LeftButton, Qt::NoModifier, rowCentre());
+		const bool afterEscape = picked();
+		search->clear();
+		QApplication::processEvents();
+		if (!room || !first || !byClick || !again || !byEscape || !afterEscape)
+			std::printf("     (Registers: room %d, picked %d, click clears %d, picked again %d, Escape clears %d, picked %d; "
+					"detail \"%s\", panel hidden %d, Dump 0x%llx)\n", room, first, byClick, again, byEscape, afterEscape,
+					qPrintable(detail->text().left(80)), panel->isHidden(), (unsigned long long) dump->view()->selected());
+		check(room && first && byClick && again && byEscape && afterEscape, "clearing a selection, Registers tab: a click "
+				"below the rows, and Escape with the table focused, leave no row selected and none current; the detail line "
+				"says \"Select a register\", the quick-write panel hides, the Dump lights none; a click on a row selects it "
+				"again, all three following");
+	}
+
+	/* the Dump: a click on empty room (no chip, no decode line) or Escape clears its selection and the Registers tab's */
+	void clearDumpSelection() {
+		auto *tabs = window_.findChild<QTabWidget *>();
+		auto *detail = window_.findChild<QLabel *>(QStringLiteral("detail"));
+		auto *panel = window_.findChild<QWidget *>(QStringLiteral("quickWrite"));
+		DumpTab *tab = dumpTab();
+		DumpView *view = tab ? tab->view() : nullptr;
+		if (!tabs || !detail || !panel || !view) {
+			check(false, "clearing a selection, Dump: its parts found");
+			return;
+		}
+		tabs->setCurrentIndex(MainWindow::TabRegisters);
+		table_->setCurrentIndex(valueCell(table_, regs_.u8.name));
+		const bool lit = view->selected() == keyOf(regs_.u8.name) && !panel->isHidden();
+		tabs->setCurrentIndex(MainWindow::TabDump); /* the cards come at the next beat (hidden, the tab keeps none) */
+		const bool cards = dumpAnswered(view, 0xD000);
+		const int card = dumpCard(view, 0xD000);
+		dumpInView(view, card);
+		const RegKey supplyV = keyOf(QStringLiteral("SUPPLY_V"));
+		const QPoint chip = view->byteRect(card, 6).center();
+		const QPoint empty(view->byteRect(card, 16).left() + 4, view->byteRect(card, 16).bottom() + 12);
+		const bool room = view->registerAt(empty) == DumpView::NO_REGISTER;
+		const auto cleared = [&] {
+			return view->selected() == DumpView::NO_REGISTER && !table_->currentIndex().isValid()
+					&& !table_->selectionModel()->hasSelection() && panel->isHidden()
+					&& detail->text().contains(QLatin1String("Select a register to see it here in full"));
+		};
+		const auto picked = [&] {
+			return view->selected() == supplyV
+					&& table_->currentIndex().siblingAtColumn(RegisterModel::ColName).data().toString() == QLatin1String("SUPPLY_V")
+					&& tabs->currentIndex() == MainWindow::TabDump;
+		};
+		QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, empty);
+		const bool byClick = cleared();
+		QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, chip);
+		const bool again = picked();
+		view->setFocus();
+		QTest::keyClick(view, Qt::Key_Escape);
+		const bool byEscape = cleared();
+		QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, chip);
+		const bool afterEscape = picked();
+		if (!lit || !cards || !room || !byClick || !again || !byEscape || !afterEscape)
+			std::printf("     (Dump: lit %d, cards %d, room %d, click clears %d, chip picks %d, Escape clears %d, chip picks %d)\n",
+					lit, cards, room, byClick, again, byEscape, afterEscape);
+		check(lit && cards && room && byClick && again && byEscape && afterEscape, "clearing a selection, Dump: a click on empty room "
+				"(no chip, no decode line), and Escape with the cards focused, leave no register selected in the Dump and in "
+				"the Registers tab (no current row, the detail line's \"Select a register\", no quick-write panel); a click "
+				"on a chip selects in both again");
+		if (qEnvironmentVariableIsSet("EVRE_TEST_SHOT")) { /* for a look: both tabs with nothing selected, both themes */
+			const QString prefix = qEnvironmentVariable("EVRE_TEST_SHOT");
+			const bool wasDark = Theme::isDark();
+			for (const bool dark : { false, true }) {
+				Theme::apply(*qApp, dark);
+				const QString theme = dark ? QStringLiteral("dark") : QStringLiteral("light");
+				/* SUPPLY_V selected, then Escape on the cards; the mouse away, so nothing is lit by it either */
+				tabs->setCurrentIndex(MainWindow::TabRegisters);
+				table_->setCurrentIndex(valueCell(table_, QStringLiteral("SUPPLY_V")));
+				tabs->setCurrentIndex(MainWindow::TabDump);
+				QTest::qWait(300);
+				dumpInView(view, dumpCard(view, 0xD000));
+				view->setFocus();
+				QTest::keyClick(view, Qt::Key_Escape);
+				dumpMouseTo(view, QPoint(2, 2));
+				QTest::qWait(150);
+				window_.grab().save(prefix + QStringLiteral("_clear_dump_%1.png").arg(theme));
+				tabs->setCurrentIndex(MainWindow::TabRegisters);
+				QTest::qWait(300);
+				window_.grab().save(prefix + QStringLiteral("_clear_registers_%1.png").arg(theme));
+			}
+			Theme::apply(*qApp, wasDark);
+		}
+		/* as dumpMouse left it for the Dump's next steps: SETPOINT current and selected, the Dump shown with its cards */
+		tabs->setCurrentIndex(MainWindow::TabRegisters);
+		table_->setCurrentIndex(valueCell(table_, QStringLiteral("SETPOINT")));
+		tabs->setCurrentIndex(MainWindow::TabDump);
+		(void) dumpAnswered(view, 0xD080);
+	}
+
+	/* the Map editor: its table (the form follows), its checks list, the bit fields (the strip and the table) and a
+	 * value names table */
+	void clearMapEditorSelection() {
+		auto *tabs = window_.findChild<QTabWidget *>();
+		auto *editorTab = window_.findChild<MapEditorTab *>();
+		auto *doc = window_.findChild<MapDocument *>();
+		auto *mapTable = window_.findChild<QTableView *>(QStringLiteral("mapTable"));
+		auto *issues = window_.findChild<QListWidget *>(QStringLiteral("mapIssues"));
+		auto *pages = window_.findChild<QTabWidget *>(QStringLiteral("editorPages"));
+		QLabel *note = nullptr;
+		for (QLabel *label : window_.findChildren<QLabel *>(QStringLiteral("editorEmpty")))
+			if (label->text().contains(QLatin1String("No register selected"))) note = label;
+		QLineEdit *search = nullptr;
+		if (editorTab)
+			for (QLineEdit *box : editorTab->findChildren<QLineEdit *>())
+				if (box->placeholderText().startsWith(QLatin1String("Search: name"))) search = box;
+		if (!tabs || !editorTab || !doc || !mapTable || !issues || !pages || !note || !search) {
+			check(false, "clearing a selection, Map editor: its parts found");
+			return;
+		}
+		const int tabBefore = tabs->currentIndex(); /* the next steps find the window as the Map editor's step left it */
+		const QVector<quint32> selectedBefore = selectedMapUids(mapTable, doc);
+		tabs->setCurrentIndex(MainWindow::TabMap);
+		QApplication::processEvents();
+		const quint32 u8Uid = model_->rows()[regRow(regs_.u8.name)].def.uid;
+		const auto rowCentre = [&](QTableView *view, const QString &name) {
+			for (int r = 0; r < view->model()->rowCount(); r++)
+				if (view->model()->index(r, MapTableModel::ColName).data().toString() == name)
+					return view->visualRect(view->model()->index(r, MapTableModel::ColName)).center();
+			return QPoint(-1, -1);
+		};
+
+		/* the table: a row selected shows the form; none, the note */
+		search->setText(regs_.u8.name);
+		QApplication::processEvents();
+		const QPoint empty(mapTable->viewport()->width() / 2, mapTable->viewport()->height() - 6);
+		const bool room = !mapTable->indexAt(empty).isValid();
+		const auto picked = [&] {
+			return selectedMapUids(mapTable, doc) == QVector<quint32>{ u8Uid } && pages->isVisibleTo(&window_)
+					&& !note->isVisibleTo(&window_);
+		};
+		const auto cleared = [&] {
+			return selectedMapUids(mapTable, doc).isEmpty() && !mapTable->currentIndex().isValid()
+					&& note->isVisibleTo(&window_) && !pages->isVisibleTo(&window_);
+		};
+		QTest::mouseClick(mapTable->viewport(), Qt::LeftButton, Qt::NoModifier, rowCentre(mapTable, regs_.u8.name));
+		const bool first = picked();
+		QTest::mouseClick(mapTable->viewport(), Qt::LeftButton, Qt::NoModifier, empty);
+		const bool byClick = cleared();
+		QTest::mouseClick(mapTable->viewport(), Qt::LeftButton, Qt::NoModifier, rowCentre(mapTable, regs_.u8.name));
+		const bool again = picked();
+		mapTable->setFocus();
+		QTest::keyClick(mapTable, Qt::Key_Escape);
+		const bool byEscape = cleared();
+		QTest::mouseClick(mapTable->viewport(), Qt::LeftButton, Qt::NoModifier, rowCentre(mapTable, regs_.u8.name));
+		const bool afterEscape = picked();
+		search->clear();
+		QApplication::processEvents();
+		if (!room || !first || !byClick || !again || !byEscape || !afterEscape)
+			std::printf("     (Map editor table: room %d, picked %d, click clears %d, again %d, Escape clears %d, again %d)\n",
+					room, first, byClick, again, byEscape, afterEscape);
+		check(room && first && byClick && again && byEscape && afterEscape, "clearing a selection, Map editor: a click "
+				"below the rows, and Escape with the table focused, leave no row selected and none current, the form's note "
+				"\"No register selected\" instead; a click on a row shows its form again");
+
+		/* the checks list: a name used twice makes one; a click on it selects the register, as before */
+		const int steps = doc->undoStack()->index();
+		const quint32 dangerUid = model_->rows()[regRow(regs_.danger.name)].def.uid;
+		mapTable->model()->setData(mapTable->model()->index(doc->indexOf(u8Uid), MapTableModel::ColName), regs_.danger.name);
+		QApplication::processEvents();
+		QListWidgetItem *issue = nullptr;
+		for (int i = 0; i < issues->count(); i++)
+			if (issues->item(i)->text().contains(QLatin1String("is also"))) issue = issues->item(i);
+		bool listed = issue != nullptr, issueRoom = false, issuePicked = false, issueClick = false, issueAgain = false,
+				issueEscape = false;
+		if (issue) {
+			const QPoint itemAt = issues->visualItemRect(issue).center();
+			const QPoint below(issues->viewport()->width() / 2, issues->viewport()->height() - 4);
+			issueRoom = !issues->indexAt(below).isValid();
+			QTest::mouseClick(issues->viewport(), Qt::LeftButton, Qt::NoModifier, itemAt);
+			const QVector<quint32> chosen = selectedMapUids(mapTable, doc);
+			issuePicked = issue->isSelected() && chosen.size() == 1
+					&& (chosen.front() == u8Uid || chosen.front() == dangerUid);
+			QTest::mouseClick(issues->viewport(), Qt::LeftButton, Qt::NoModifier, below);
+			issueClick = issues->selectedItems().isEmpty() && issues->currentRow() < 0;
+			QTest::mouseClick(issues->viewport(), Qt::LeftButton, Qt::NoModifier, itemAt);
+			issueAgain = issue->isSelected();
+			issues->setFocus();
+			QTest::keyClick(issues, Qt::Key_Escape);
+			issueEscape = issues->selectedItems().isEmpty() && issues->currentRow() < 0;
+		}
+		doc->undoStack()->setIndex(steps);
+		QApplication::processEvents();
+		if (!listed || !issueRoom || !issuePicked || !issueClick || !issueAgain || !issueEscape)
+			std::printf("     (Map editor checks: listed %d, room %d, picked %d, click clears %d, again %d, Escape clears %d)\n",
+					listed, issueRoom, issuePicked, issueClick, issueAgain, issueEscape);
+		check(listed && issueRoom && issuePicked && issueClick && issueAgain && issueEscape, "clearing a selection, Map "
+				"editor's checks: a click on a check selects it (and its register); a click under the list, and Escape "
+				"with the list focused, leave none selected; a click selects it again");
+
+		/* the bit fields: the field picked is the table's row and the strip's accent, and names the values under them */
+		const quint32 configUid = model_->rows()[regRow(QStringLiteral("CONFIG"))].def.uid;
+		const RegDef *config = doc->reg(configUid);
+		auto *fieldTable = window_.findChild<QTableWidget *>(QStringLiteral("fieldTable"));
+		auto *strip = window_.findChild<BitView *>(QStringLiteral("fieldStrip"));
+		auto *fieldEditor = window_.findChild<FieldEditor *>();
+		bool fieldsShown = config && !config->fields.isEmpty() && fieldTable && strip && fieldEditor;
+		bool fieldClick = false, fieldAgain = false, fieldEscape = false, stripPicks = false, stripClears = false,
+				fieldRoom = false;
+		if (fieldsShown) {
+			editorTab->selectRegister(configUid);
+			pages->setCurrentIndex(2); /* Bit fields */
+			QApplication::processEvents();
+			/* on the strip, the field drawn leftmost (the highest bits), well inside what is shown of it */
+			int onLeft = 0;
+			for (int i = 0; i < config->fields.size(); i++)
+				if (strip->fieldCell(config->fields[i].name).left() < strip->fieldCell(config->fields[onLeft].name).left()) onLeft = i;
+			const auto title = [&] {
+				for (QLabel *label : fieldEditor->findChildren<QLabel *>())
+					if (label->text().startsWith(QLatin1String("Values of")) || label->text().startsWith(QLatin1String("Pick a field")))
+						return label->text();
+				return QString();
+			};
+			const auto fieldPicked = [&](int index = 0) {
+				return fieldTable->currentRow() == index && !fieldTable->selectedItems().isEmpty()
+						&& title().startsWith(QStringLiteral("Values of %1").arg(config->fields[index].name));
+			};
+			const auto noField = [&] {
+				return fieldTable->currentRow() < 0 && fieldTable->selectedItems().isEmpty()
+						&& title() == QLatin1String("Pick a field to name its values");
+			};
+			const QPoint cell = fieldTable->visualItemRect(fieldTable->item(0, 0)).center();
+			const QPoint below(fieldTable->viewport()->width() / 2, fieldTable->viewport()->height() - 4);
+			fieldRoom = !fieldTable->indexAt(below).isValid();
+			QTest::mouseClick(fieldTable->viewport(), Qt::LeftButton, Qt::NoModifier, cell);
+			const bool firstField = fieldPicked();
+			QTest::mouseClick(fieldTable->viewport(), Qt::LeftButton, Qt::NoModifier, below);
+			fieldClick = firstField && noField();
+			QTest::mouseClick(fieldTable->viewport(), Qt::LeftButton, Qt::NoModifier, cell);
+			fieldAgain = fieldPicked();
+			fieldTable->setFocus();
+			QTest::keyClick(fieldTable, Qt::Key_Escape);
+			fieldEscape = noField();
+			/* the strip: a field's cell picks it, its bit numbers over it (empty room) pick none */
+			const QRect onStrip = strip->fieldCell(config->fields[onLeft].name);
+			/* the first click after the register is shown: the field's index was taken from a copy of the list (a
+			 * pointer into the shared list minus the copy's start), so it picked nothing */
+			QTest::mouseClick(strip, Qt::LeftButton, Qt::NoModifier, onStrip.center());
+			stripPicks = fieldPicked(onLeft);
+			QTest::mouseClick(strip, Qt::LeftButton, Qt::NoModifier, QPoint(onStrip.center().x(), onStrip.top() - 6));
+			stripClears = noField();
+			if (!fieldRoom || !fieldClick || !fieldAgain || !fieldEscape || !stripPicks || !stripClears)
+				std::printf("     (bit fields: room %d, click clears %d, again %d, Escape clears %d, strip picks %d, strip's "
+						"empty room clears %d; \"%s\")\n", fieldRoom, fieldClick, fieldAgain, fieldEscape, stripPicks,
+						stripClears, qPrintable(title()));
+		}
+		check(fieldsShown && fieldRoom && fieldClick && fieldAgain && fieldEscape && stripPicks && stripClears,
+				"clearing a selection, Map editor's bit fields: a click under the fields' rows, Escape with the table "
+				"focused, and a click on the strip's empty room (the bit numbers) leave no field picked: none lit, \"Pick "
+				"a field to name its values\"; a click on a row or on the field in the strip picks it again (the strip's "
+				"first click after the register is shown too)");
+
+		/* a value names table (LED_MODE's) */
+		auto *names = editorTab->findChild<QWidget *>(QStringLiteral("enumNames"));
+		auto *cells = names ? names->findChild<QTableWidget *>() : nullptr;
+		bool namesShown = !regs_.enumU8.name.isEmpty() && cells, namesRoom = false, namesClick = false, namesAgain = false,
+				namesEscape = false;
+		if (namesShown) {
+			editorTab->selectRegister(model_->rows()[regRow(regs_.enumU8.name)].def.uid);
+			pages->setCurrentIndex(1); /* Values */
+			QApplication::processEvents();
+			namesShown = cells->rowCount() > 0 && cells->isVisibleTo(&window_);
+			const QPoint cell = cells->visualItemRect(cells->item(0, 1)).center();
+			const QPoint below(cells->viewport()->width() / 2, cells->viewport()->height() - 4);
+			namesRoom = !cells->indexAt(below).isValid();
+			QTest::mouseClick(cells->viewport(), Qt::LeftButton, Qt::NoModifier, cell);
+			const bool first = !cells->selectedItems().isEmpty();
+			QTest::mouseClick(cells->viewport(), Qt::LeftButton, Qt::NoModifier, below);
+			namesClick = first && cells->selectedItems().isEmpty() && cells->currentRow() < 0;
+			QTest::mouseClick(cells->viewport(), Qt::LeftButton, Qt::NoModifier, cell);
+			namesAgain = !cells->selectedItems().isEmpty();
+			cells->setFocus();
+			QTest::keyClick(cells, Qt::Key_Escape);
+			namesEscape = cells->selectedItems().isEmpty() && cells->currentRow() < 0;
+		}
+		if (!namesShown || !namesRoom || !namesClick || !namesAgain || !namesEscape)
+			std::printf("     (value names: shown %d, room %d, click clears %d, again %d, Escape clears %d)\n", namesShown,
+					namesRoom, namesClick, namesAgain, namesEscape);
+		check(namesShown && namesRoom && namesClick && namesAgain && namesEscape, "clearing a selection, Map editor's value "
+				"names: a click under the rows, and Escape with the table focused, leave no row selected and none current; a "
+				"click selects again");
+		pages->setCurrentIndex(0);
+		if (selectedBefore.isEmpty()) mapTable->selectionModel()->clear();
+		else editorTab->selectRegister(selectedBefore.front());
+		tabs->setCurrentIndex(tabBefore);
+	}
+
+	/* a chart tab's measure table (Measure on, a row a line): a click under the rows clears, Escape too */
+	static bool measureTableClears(ChartTab &tab) {
+		auto *measure = tab.findChild<QPushButton *>(QStringLiteral("measure"));
+		auto *table = tab.findChild<QTableWidget *>(QStringLiteral("measures"));
+		if (!measure || !table) return false;
+		measure->setChecked(true);
+		measured(tab.view());
+		QApplication::processEvents();
+		if (!QTest::qWaitFor([&] { return table->rowCount() > 0 && table->item(0, ChartTab::ColMean); }, 3000)) return false;
+		const QPoint cell = table->visualItemRect(table->item(0, ChartTab::ColMean)).center();
+		const QPoint below(table->viewport()->width() / 2, table->viewport()->height() - 4);
+		const bool room = !table->indexAt(below).isValid();
+		QTest::mouseClick(table->viewport(), Qt::LeftButton, Qt::NoModifier, cell);
+		const bool first = !table->selectedItems().isEmpty();
+		QTest::mouseClick(table->viewport(), Qt::LeftButton, Qt::NoModifier, below);
+		const bool byClick = table->selectedItems().isEmpty() && !table->currentIndex().isValid();
+		QTest::mouseClick(table->viewport(), Qt::LeftButton, Qt::NoModifier, cell);
+		const bool again = !table->selectedItems().isEmpty();
+		table->setFocus();
+		QTest::keyClick(table, Qt::Key_Escape);
+		const bool byEscape = table->selectedItems().isEmpty() && !table->currentIndex().isValid();
+		measure->setChecked(false);
+		if (!room || !first || !byClick || !again || !byEscape)
+			std::printf("     (measure table: room %d, selected %d, click clears %d, again %d, Escape clears %d)\n", room, first,
+					byClick, again, byEscape);
+		return room && first && byClick && again && byEscape;
+	}
+
+	/* the chart: the chosen note and the measure table; a recording's window the same */
+	void clearChartSelection() {
+		LoneChart chart(QStringLiteral("CLEAR"), QStringLiteral("V"));
+		MathLines::Samples samples;
+		for (int i = 0; i < 1000; i++) samples[regKey(chart.def)] << QPointF(90.0 + i * 0.01, std::sin(i * 0.02));
+		chart.tab.frame(samples);
+		chart.view->setWindow(10);
+		chart.tab.show();
+		(void) QTest::qWaitForWindowExposed(&chart.tab);
+		chart.view->setLive(false);
+		(void) chart.view->grab();
+		const QRectF plot = chart.view->lastPlot();
+		const double at = chart.view->timeAt(int(plot.left() + plot.width() / 4));
+		chart.view->addNote(at, QStringLiteral("pump on"));
+		(void) chart.view->grab();
+		const QPoint tag = chart.view->noteTag(0).center().toPoint();
+		const QPoint empty(int(plot.left() + plot.width() * 3 / 4), int(plot.top() + plot.height() / 2));
+		const bool chosen = chart.view->selectedNote() == 0; /* a note just added is the chosen one */
+		chart.view->setFocus();
+		QTest::keyClick(chart.view, Qt::Key_Escape);
+		const bool byEscape = chart.view->selectedNote() == -1 && chart.view->notes().size() == 1;
+		QTest::mouseClick(chart.view, Qt::LeftButton, Qt::NoModifier, tag);
+		const bool again = chart.view->selectedNote() == 0;
+		QTest::mouseClick(chart.view, Qt::LeftButton, Qt::NoModifier, empty);
+		const bool byClick = chart.view->selectedNote() == -1 && chart.view->notes().size() == 1;
+		QTest::mouseClick(chart.view, Qt::LeftButton, Qt::NoModifier, tag);
+		const bool afterClick = chart.view->selectedNote() == 0;
+		QTest::keyClick(chart.view, Qt::Key_Escape);
+		QTest::keyClick(chart.view, Qt::Key_Delete); /* none chosen: Delete removes nothing */
+		const bool kept = chart.view->notes().size() == 1;
+		if (!chosen || !byEscape || !again || !byClick || !afterClick || !kept)
+			std::printf("     (chart notes: chosen %d, Escape clears %d, tag chooses %d, click clears %d, again %d, kept %d)\n",
+					chosen, byEscape, again, byClick, afterClick, kept);
+		check(chosen && byEscape && again && byClick && afterClick && kept, "clearing a selection, chart: Escape, and a "
+				"click on the plot away from the tags, leave no note chosen (the note stays, Delete then removes nothing); a "
+				"click on its tag chooses it again");
+		check(measureTableClears(chart.tab), "clearing a selection, chart's measure table: a click under the rows, and "
+				"Escape with the table focused, leave no cell selected and none current; a click selects again");
+		chart.tab.hide();
+
+		/* a recording's window: its own chart tab, the same */
+		QTemporaryDir folder;
+		const QString csv = folder.filePath(QStringLiteral("clear.csv"));
+		{
+			QFile file(csv);
+			if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+				QString text = QStringLiteral("time_s,datetime,LOAD [A]\n");
+				for (int row = 0; row < 50; row++)
+					text += QStringLiteral("%1,2026-10-08T12:00:%2.%3,%4\n").arg(row * 0.1).arg(row / 10, 2, 10, QLatin1Char('0'))
+							.arg((row % 10) * 100, 3, 10, QLatin1Char('0')).arg(row % 7);
+				file.write(text.toUtf8());
+			}
+		}
+		RecordingWindow *opened = nullptr;
+		RecordingWindow::open(nullptr, csv, {}, 2048, [&](RecordingWindow *w) { opened = w; });
+		(void) QTest::qWaitFor([&] { return opened != nullptr; }, 5000);
+		bool recordingOk = false;
+		if (opened) {
+			(void) QTest::qWaitForWindowExposed(opened);
+			ChartView *view = opened->chartTab()->view();
+			(void) view->grab();
+			const QRectF area = view->lastPlot();
+			view->addNote(view->timeAt(int(area.center().x())), QStringLiteral("load step"));
+			view->setFocus();
+			QTest::keyClick(view, Qt::Key_Escape);
+			const bool noteCleared = view->selectedNote() == -1 && view->notes().size() == 1;
+			const bool table = measureTableClears(*opened->chartTab());
+			if (!noteCleared || !table) std::printf("     (recording: note cleared %d, measure table %d)\n", noteCleared, table);
+			recordingOk = noteCleared && table;
+		}
+		check(recordingOk, "clearing a selection, a recording's window: Escape leaves no note chosen; its measure table "
+				"clears as the chart's");
+		RecordingWindow::closeAll();
+	}
+
+	/* the Monitor's frames and the Log: text selected, a click clears it (Qt's) and Escape too */
+	void clearTextSelection() {
+		auto *tabs = window_.findChild<QTabWidget *>();
+		auto *monitor = window_.findChild<MonitorTab *>();
+		QPlainTextEdit *frames = monitor ? monitor->findChild<QPlainTextEdit *>() : nullptr;
+		auto *log = window_.findChild<QPlainTextEdit *>(QStringLiteral("eventLog"));
+		if (!tabs || !frames || !log) {
+			check(false, "clearing a selection, Monitor and Log: their text found");
+			return;
+		}
+		const auto clears = [&](QPlainTextEdit *text, int tab, const char *what) {
+			tabs->setCurrentIndex(tab);
+			QApplication::processEvents();
+			if (text->toPlainText().isEmpty()) text->appendPlainText(QStringLiteral("text to select")); /* never empty */
+			text->selectAll();
+			const bool selected = text->textCursor().hasSelection();
+			text->setFocus();
+			QTest::keyClick(text, Qt::Key_Escape);
+			const bool byEscape = !text->textCursor().hasSelection();
+			text->selectAll();
+			QTest::mouseClick(text->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(text->viewport()->width() / 2,
+					text->viewport()->height() - 6));
+			const bool byClick = !text->textCursor().hasSelection();
+			if (!selected || !byEscape || !byClick)
+				std::printf("     (%s: selected %d, Escape clears %d, click clears %d)\n", what, selected, byEscape, byClick);
+			return selected && byEscape && byClick;
+		};
+		const int tabBefore = tabs->currentIndex();
+		const bool monitorClears = clears(frames, MainWindow::TabMonitor, "Monitor");
+		const bool logClears = clears(log, MainWindow::TabLog, "Log");
+		tabs->setCurrentIndex(tabBefore);
+		check(monitorClears && logClears, "clearing a selection, Monitor and Log: text selected is cleared by Escape with "
+				"the text focused, and by a click in it");
+	}
+
+	/* a dialog's lists (the Map settings: the streams, a stream's channels, the groups' notes): a click on empty room
+	 * clears, Escape closes the dialog as in every dialog */
+	void clearDialogSelection() {
+		DeviceMap map;
+		QString err;
+		const bool loaded = map.load(QCoreApplication::applicationDirPath() + QStringLiteral("/maps/example_fast.json"), err);
+		MapDocument doc;
+		doc.reset(map);
+		MapSettingsDialog dialog(&doc);
+		dialog.resize(760, 660);
+		dialog.show();
+		(void) QTest::qWaitForWindowExposed(&dialog);
+		auto *pages = dialog.findChild<QTabWidget *>();
+		auto *list = dialog.findChild<QListWidget *>(QStringLiteral("fastStreamList"));
+		auto *addr = dialog.findChild<QLineEdit *>(QStringLiteral("streamAddr"));
+		auto *channels = dialog.findChild<QTableWidget *>(QStringLiteral("streamChannels"));
+		auto *groups = dialog.findChild<QTableWidget *>(QStringLiteral("groupNotes"));
+		if (!loaded || !pages || !list || !addr || !channels || !groups || list->count() == 0 || channels->rowCount() == 0) {
+			check(false, "clearing a selection, Map settings: its lists found");
+			return;
+		}
+		const auto page = [&](const char *title) {
+			for (int i = 0; i < pages->count(); i++)
+				if (pages->tabText(i) == QLatin1String(title)) pages->setCurrentIndex(i);
+			QApplication::processEvents();
+		};
+		const auto below = [](QAbstractItemView *view) {
+			return QPoint(view->viewport()->width() / 2, view->viewport()->height() - 4);
+		};
+		/* the groups' notes */
+		page("Notes");
+		bool groupsOk = groups->rowCount() > 0 && !groups->indexAt(below(groups)).isValid();
+		if (groupsOk) {
+			QTest::mouseClick(groups->viewport(), Qt::LeftButton, Qt::NoModifier, groups->visualItemRect(groups->item(0, 0)).center());
+			const bool first = !groups->selectedItems().isEmpty();
+			QTest::mouseClick(groups->viewport(), Qt::LeftButton, Qt::NoModifier, below(groups));
+			groupsOk = first && groups->selectedItems().isEmpty() && !groups->currentIndex().isValid();
+		}
+		/* the streams: none selected, the form empty and greyed; the stream clicked, its form again */
+		page("Streams");
+		const QPoint item = list->visualItemRect(list->item(0)).center();
+		const bool listRoom = !list->indexAt(below(list)).isValid();
+		const bool shown = list->currentRow() == 0 && addr->isEnabled() && addr->text() == QLatin1String("0xDC00");
+		QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, below(list));
+		const bool listClears = list->currentRow() < 0 && list->selectedItems().isEmpty() && !addr->isEnabled()
+				&& addr->text().isEmpty();
+		QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, item);
+		const bool listAgain = list->currentRow() == 0 && addr->isEnabled() && addr->text() == QLatin1String("0xDC00");
+		/* the channels */
+		const QPoint channel = channels->visualItemRect(channels->item(0, 0)).center();
+		const bool channelsRoom = !channels->indexAt(below(channels)).isValid();
+		QTest::mouseClick(channels->viewport(), Qt::LeftButton, Qt::NoModifier, channel);
+		const bool channelPicked = !channels->selectedItems().isEmpty();
+		QTest::mouseClick(channels->viewport(), Qt::LeftButton, Qt::NoModifier, below(channels));
+		const bool channelsClear = channelPicked && channels->selectedItems().isEmpty() && !channels->currentIndex().isValid();
+		/* Escape on the list: the dialog's, it closes; the list keeps its stream */
+		list->setFocus();
+		QTest::keyClick(list, Qt::Key_Escape);
+		const bool closes = !dialog.isVisible() && dialog.result() == QDialog::Rejected && list->currentRow() == 0;
+		if (!groupsOk || !listRoom || !shown || !listClears || !listAgain || !channelsRoom || !channelsClear || !closes)
+			std::printf("     (Map settings: groups %d, list room %d, shown %d, click clears %d, again %d, channels room %d, "
+					"click clears %d, Escape closes %d)\n", groupsOk, listRoom, shown, listClears, listAgain, channelsRoom,
+					channelsClear, closes);
+		check(groupsOk && listRoom && shown && listClears && listAgain && channelsRoom && channelsClear, "clearing a "
+				"selection, a dialog's lists (Map settings: the groups' notes, the streams, a stream's channels): a click on "
+				"empty room leaves none selected (no stream: its form empty and greyed); a click selects again");
+		check(closes, "clearing a selection, a dialog: Escape on its list closes the dialog, as in every dialog (the list "
+				"keeps its row)");
 	}
 
 	/* the middle of the ink drawn in an area (the pixels far from its commonest colour), across, in logical px; -1: none */
@@ -6180,6 +11046,231 @@ private:
 		tabs->setCurrentIndex(MainWindow::TabRegisters);
 	}
 
+	/* Arabic, a piece of data in Latin letters kept whole (U+2066 ... U+2069, an isolate) where the window reads right
+	 * to left: the RAM list's sizes ("MB 512"), the lane list's units ("C°"), a bulk write's Note (its limit with the
+	 * unit, "% 100"), the recent recordings' names and folders (a date in a file name moved); English unchanged. With
+	 * EVRE_TEST_SHOT: <prefix>_c5_<what>_<en|ar>.png */
+	void arabicLatinPieces() {
+		const QChar lri(0x2066), pdi(0x2069);
+		const auto isolated = [&](const QString &text) { return lri + text + pdi; };
+		const QString prefix = qEnvironmentVariable("EVRE_TEST_SHOT");
+		const bool wasDark = Theme::isDark();
+		const auto shot = [&](QWidget *widget, const QString &what, const QString &code) {
+			if (!prefix.isEmpty() && widget) widget->grab().save(prefix + QStringLiteral("_c5_%1_%2.png").arg(what, code));
+		};
+		const QVariant recentWas = QSettings().value(QStringLiteral("recording/recent"));
+		const QVariant ramWas = QSettings().value(QStringLiteral("chart/ramMB"));
+		QTemporaryDir folder;
+		QDir(folder.path()).mkpath(QStringLiteral("2026-11"));
+		const QString keptName = QStringLiteral("rec_2026-11-07_14-03-12.csv"),
+					  goneName = QStringLiteral("rec_2026-11-06_09-00-00.csv");
+		const QString kept = folder.filePath(QStringLiteral("2026-11/") + keptName),
+					  gone = folder.filePath(QStringLiteral("2026-11/") + goneName);
+		for (const QString &path : { gone, kept }) {
+			QFile file(path);
+			if (file.open(QIODevice::WriteOnly)) file.write("time_s,datetime,V [V]\n0,2026-11-07T14:03:12.000,1\n");
+			file.close();
+			RecordingWindow::remember(path);
+		}
+		QFile::remove(gone);
+		const QString where = QDir::toNativeSeparators(QFileInfo(kept).absolutePath());
+		/* FAN_SPEED (0 .. 100 %) given 200: the Note says its maximum */
+		QVector<BulkWriteDialog::Target> targets;
+		for (const RegisterModel::Row &row : model_->rows())
+			if (row.def.name == QLatin1String("FAN_SPEED") || row.def.name == QLatin1String("LED_MODE"))
+				targets << BulkWriteDialog::Target{ row.def, row.raw, QString() };
+		struct Seen {
+			QStringList ram, lanes;
+			int typedRam = 0;
+			QString note, recent, missing, tagTip;
+		} seen[2];
+		for (int lang = 0; lang < 2; lang++) {
+			const QString code = lang == 0 ? QStringLiteral("en") : QStringLiteral("ar");
+			language::apply(*qApp, code);
+			Theme::apply(*qApp, false);
+			Seen &s = seen[lang];
+			{
+				for (const char *key : { "chart/lanes", "chart/lanesFolded", "chart/laneY", "chart/laneHeights" })
+					QSettings().remove(QLatin1String(key));
+				LoneChart chart(QStringLiteral("TEMP"), QStringLiteral("°C"));
+				RegDef volts = chart.def;
+				volts.addr = 0xD004;
+				volts.name = QStringLiteral("VOLTS");
+				volts.unit = QStringLiteral("V");
+				chart.tab.plotRegister(volts, true);
+				MathLines::Samples samples;
+				for (int i = 0; i < 2000; i++) {
+					samples[regKey(chart.def)] << QPointF(90.0 + i * 0.005, 25 + std::sin(i * 0.01));
+					samples[regKey(volts)] << QPointF(90.0 + i * 0.005, 12 + std::cos(i * 0.01));
+				}
+				chart.tab.frame(samples);
+				chart.view->setWindow(10);
+				chart.tab.show();
+				(void) QTest::qWaitForWindowExposed(&chart.tab);
+				auto *lanes = chart.tab.findChild<QAction *>(QStringLiteral("chartLanes"));
+				auto *ram = chart.tab.findChild<QComboBox *>(QStringLiteral("chartRam"));
+				auto *laneList = chart.tab.findChild<QComboBox *>(QStringLiteral("yLane"));
+				if (lanes) lanes->setChecked(true);
+				chart.view->setLaneFolded(1, true);
+				chart.view->setCursors(92.0, 96.0);
+				QTest::qWait(700); /* the info line's refresh fills the lane list */
+				for (int k = 0; ram && k < ram->count(); k++) s.ram << ram->itemText(k);
+				for (int k = 0; laneList && k < laneList->count(); k++) s.lanes << laneList->itemText(k);
+				shot(&chart.tab, QStringLiteral("chart"), code);
+				/* for a look: cursor A's tag's tooltip */
+				const QPointF tagA(chart.view->spanBarRect().left() - 11, chart.view->spanBarRect().center().y());
+				s.tagTip = chart.view->toolTipAt(tagA);
+				if (!prefix.isEmpty()) {
+					QToolTip::showText(chart.view->mapToGlobal(tagA.toPoint()), s.tagTip, chart.view);
+					QTest::qWait(300);
+					withTooltip(&chart.tab, chart.tab.rect()).save(prefix + QStringLiteral("_c5_tag_tip_%1.png").arg(code));
+					QToolTip::hideText();
+				}
+				for (QComboBox *box : { ram, laneList }) {
+					if (!box || prefix.isEmpty()) continue;
+					box->showPopup();
+					QTest::qWait(300);
+					shot(box->view()->window(), box == ram ? QStringLiteral("ram_list") : QStringLiteral("lane_list"), code);
+					box->hidePopup();
+				}
+				/* a size typed between the isolates (the list's own text edited) is read */
+				if (ram && ram->lineEdit()) {
+					ram->lineEdit()->setText(lang == 0 ? QStringLiteral("3 GB") : isolated(QStringLiteral("3 GB")));
+					emit ram->lineEdit()->editingFinished();
+					s.typedRam = chart.view->ramBudget();
+				}
+			}
+			{
+				BulkWriteDialog dialog(targets, {}, QStringLiteral("200"), &window_);
+				dialog.show();
+				(void) QTest::qWaitForWindowExposed(&dialog);
+				if (auto *list = dialog.findChild<QTableWidget *>())
+					for (int row = 0; row < list->rowCount(); row++)
+						if (list->item(row, 0) && list->item(row, 0)->text() == QLatin1String("FAN_SPEED") && list->item(row, 5))
+							s.note = list->item(row, 5)->text();
+				QTest::qWait(150);
+				shot(&dialog, QStringLiteral("bulk_note"), code);
+				dialog.reject();
+			}
+			{
+				QMenu menu(&window_);
+				RecordingWindow::fillRecentMenu(&menu, [](const QString &) {}, {});
+				for (QAction *action : menu.actions())
+					if (action->text().contains(keptName)) s.recent = action->text();
+				if (auto *missing = menu.findChild<QPushButton *>(QStringLiteral("recentMissing"))) s.missing = missing->text();
+				if (!prefix.isEmpty()) {
+					menu.popup(window_.mapToGlobal(QPoint(200, 200)));
+					QTest::qWait(300);
+					shot(&menu, QStringLiteral("recent"), code);
+					menu.hide();
+				}
+			}
+		}
+		language::apply(*qApp, QStringLiteral("en"));
+		Theme::apply(*qApp, wasDark);
+		if (auto *sidebar = window_.findChild<Sidebar *>()) sidebar->themeChanged();
+		if (recentWas.isValid()) QSettings().setValue(QStringLiteral("recording/recent"), recentWas);
+		else QSettings().remove(QStringLiteral("recording/recent"));
+		if (ramWas.isValid()) QSettings().setValue(QStringLiteral("chart/ramMB"), ramWas);
+		else QSettings().remove(QStringLiteral("chart/ramMB"));
+		for (const char *key : { "chart/lanes", "chart/lanesFolded", "chart/laneY", "chart/laneHeights" })
+			QSettings().remove(QLatin1String(key));
+		QTest::qWait(200);
+		for (int lang = 0; lang < 2; lang++)
+			std::printf("     (%s: RAM \"%s\"; lanes \"%s\"; typed %d MB; Note \"%s\"; recent \"%s\"; missing \"%s\"; "
+						"tag A \"%s\")\n",
+					lang == 0 ? "English" : "Arabic", qPrintable(seen[lang].ram.join(QStringLiteral("|"))),
+					qPrintable(seen[lang].lanes.join(QStringLiteral("|"))), seen[lang].typedRam, qPrintable(seen[lang].note),
+					qPrintable(seen[lang].recent), qPrintable(seen[lang].missing), qPrintable(seen[lang].tagTip));
+		const Seen &en = seen[0], &ar = seen[1];
+		/* the Dump's line over a fast block's strip and a bus device's: drawn in the direction their text gives
+		 * (DumpView's painter), so the Arabic must lead (U+200F) and the names sit between isolates; else the line
+		 * was laid out left to right and read "ADC غير مطلوب: كتلة من READ_RESP" */
+		const auto dumpLines = [] {
+			return QStringList{ QCoreApplication::translate("DumpView", "READ_RESP, unasked: a block of %1").arg(QStringLiteral("ADC")),
+				QCoreApplication::translate("DumpView", "%1, slave %2").arg(QStringLiteral("D1")).arg(2) };
+		};
+		const QStringList englishDump = dumpLines();
+		language::apply(*qApp, QStringLiteral("ar"));
+		const QStringList arabicDump = dumpLines();
+		const QString folded = QCoreApplication::translate("ChartTab", "%1 (folded)");
+		const QString maximum = QCoreApplication::translate("QObject", "above the maximum %1");
+		const QString notFound = QCoreApplication::translate("RecordingWindow", "%1 (not found)   %2");
+		language::apply(*qApp, QStringLiteral("en"));
+		check(!en.ram.isEmpty() && en.ram.value(0) == QLatin1String("512 MB") && en.ram.value(1) == QLatin1String("1 GB")
+						&& en.typedRam == 3072 && ar.ram.size() == en.ram.size()
+						&& ar.ram.value(0) == isolated(QStringLiteral("512 MB")) && ar.ram.value(1) == isolated(QStringLiteral("1 GB"))
+						&& ar.typedRam == 3072,
+				"Arabic, the RAM list: each size one left-to-right piece (512 MB between U+2066 and U+2069, not MB 512); a "
+				"size typed with them is read (3 GB); English unchanged");
+		check(en.lanes == QStringList{ QStringLiteral("°C"), QStringLiteral("V (folded)") } && ar.lanes.size() == 2
+						&& ar.lanes.value(0) == isolated(QStringLiteral("°C"))
+						&& ar.lanes.value(1) == QString(folded).replace(QStringLiteral("%1"), isolated(QStringLiteral("V"))),
+				"Arabic, the lane list beside Y range: a unit one left-to-right piece (°C, not C°), a folded lane's too; "
+				"English unchanged");
+		check(en.note == QLatin1String("above the maximum 100 %") && maximum.contains(lri + QStringLiteral("%1") + pdi)
+						&& ar.note == QString(maximum).replace(QStringLiteral("%1"), QStringLiteral("100 %")),
+				"Arabic, a bulk write's Note: the limit with its unit one left-to-right piece (100 %, not % 100), from the "
+				"translation; English unchanged");
+		check(en.recent == keptName + QStringLiteral("   ") + where
+						&& en.missing == QStringLiteral("%1 (not found)   %2").arg(goneName, where)
+						&& ar.recent == isolated(keptName) + QStringLiteral("   ") + isolated(where)
+						&& ar.missing == QString(notFound).arg(isolated(goneName), isolated(where)),
+				"Arabic, the recent recordings: a file's name and its folder each one left-to-right piece (the date in "
+				"rec_2026-11-07_14-03-12.csv stays in place), a file not found too; English unchanged");
+		std::printf("     (the Dump's lines: \"%s\", \"%s\"; Arabic \"%s\", \"%s\")\n", qPrintable(englishDump.value(0)),
+				qPrintable(englishDump.value(1)), qPrintable(arabicDump.value(0)), qPrintable(arabicDump.value(1)));
+		check(englishDump == QStringList{ QStringLiteral("READ_RESP, unasked: a block of ADC"), QStringLiteral("D1, slave 2") }
+						&& !englishDump[0].isRightToLeft() && arabicDump.size() == 2 && arabicDump[0].isRightToLeft()
+						&& arabicDump[0].contains(isolated(QStringLiteral("ADC"))) && arabicDump[1].isRightToLeft()
+						&& arabicDump[1].contains(isolated(QStringLiteral("D1"))),
+				"Arabic, the Dump's line over a fast block's strip (READ_RESP غير مطلوب: كتلة من ADC) and a bus device's "
+				"(D1، التابع 2) read right to left from READ_RESP and D1, the names one piece; English unchanged");
+	}
+
+	/* A bus file or a recording's notes that is not JSON: where and why in the map's words ("line 3, column 19:
+	 * unexpected character ']'"), from our translation, not Qt's errorString(); a text ours reads but Qt refused: Qt's
+	 * place in the same words */
+	void jsonErrorsOurs() {
+		QTemporaryDir folder;
+		const QByteArray bad = "{\n  \"format\": \"evre-bus/1\",\n  \"devices\": [ 1, ]\n}\n";
+		const QString busPath = folder.filePath(QStringLiteral("bad_bus.json")),
+					  recording = folder.filePath(QStringLiteral("rec.csv"));
+		for (const QString &path : { busPath, recording + QStringLiteral(".notes.json") }) {
+			QFile file(path);
+			if (file.open(QIODevice::WriteOnly)) file.write(bad);
+		}
+		QString said[2][2];
+		for (int lang = 0; lang < 2; lang++) {
+			language::apply(*qApp, lang == 0 ? QStringLiteral("en") : QStringLiteral("ar"));
+			BusFile bus;
+			(void) bus.load(busPath, said[lang][0]);
+			QVector<ChartNote> notes;
+			(void) recording::loadNotes(recording, notes, said[lang][1]);
+		}
+		const auto words = [](const char *text) { return QCoreApplication::translate("QObject", text); };
+		const QString arabic = words("line %1, column %2: %3").arg(3).arg(19)
+				.arg(words("unexpected character '%1'").arg(QLatin1Char(']')));
+		const bool translated = words("not valid JSON") != QLatin1String("not valid JSON");
+		language::apply(*qApp, QStringLiteral("en"));
+		QJsonParseError qtError;
+		(void) QJsonDocument::fromJson(bad, &qtError);
+		const QString english = QStringLiteral("line 3, column 19: unexpected character ']'");
+		/* Qt's place when ours reads the text: offset 4 is line 2's first character */
+		QJsonParseError refused;
+		refused.error = QJsonParseError::IllegalValue;
+		refused.offset = 4;
+		const QString fallback = jsondoc::qtParseError("[1,\n2]", refused);
+		std::printf("     (English \"%s\", \"%s\"; Arabic \"%s\", \"%s\"; Qt's own \"%s\"; Qt's place \"%s\")\n",
+				qPrintable(said[0][0]), qPrintable(said[0][1]), qPrintable(said[1][0]), qPrintable(said[1][1]),
+				qPrintable(qtError.errorString()), qPrintable(fallback));
+		check(said[0][0] == english && said[0][1] == english && said[1][0] == arabic && said[1][1] == arabic
+						&& arabic != english && translated && fallback == QLatin1String("line 2, column 1: not valid JSON"),
+				"not JSON, a bus file and a recording's notes: where and why in the map's words (line 3, column 19: "
+				"unexpected character ']'), in Arabic from our translation, not Qt's errorString(); a text Qt alone "
+				"refuses: its place (line 2, column 1: not valid JSON)");
+	}
+
 	/* A fast stream's block as a Dump card (fed to a tab of its own, so every number is known): the block of the fast
 	 * example map's stream ADC (I_LOAD and V_BUS, two i16 a record), 253 records from record 1191259, LOST */
 	static DumpBlock fastDumpBlock(quint64 first, int count, uint8_t flags, quint64 lost, double time, quint64 version) {
@@ -6574,6 +11665,18 @@ private:
 				"record / raw E9 2E · 12009 × 0.001 = 12.009 V under the row, I_LOAD's left of V_BUS's column; the number's "
 				"record 1191260 of ADC · 2 of the 253 in this block; empty room lights nothing");
 
+		/* I_LOAD's tooltip, wrapped to the room left of V_BUS's column, breaks at its " · " first: no part cut mid-phrase
+		 * ("bytes 0-1 of the" over "record") */
+		const QStringList loadLines = view->toolTipAt(onLoad).split(QLatin1Char('\n'));
+		const auto wholeLine = [&loadLines](const QString &part) {
+			return std::any_of(loadLines.begin(), loadLines.end(), [&part](const QString &l) { return l.contains(part); });
+		};
+		const bool phrases = loadLines.size() >= 2 && wholeLine(QStringLiteral("record 1191260"))
+				&& wholeLine(QStringLiteral("bytes 0-1 of the record")) && wholeLine(QStringLiteral("raw 6A 09"));
+		if (!phrases) std::printf("     (I_LOAD's tooltip: \"%s\")\n", qPrintable(loadLines.join(QLatin1Char('|'))));
+		check(phrases, "Dump, a fast card: a channel's tooltip wrapped to the room before the next column breaks at its "
+				"\" · \" first, so \"bytes 0-1 of the record\" stays on one line");
+
 		/* the Copy forms, exact; the register items disabled with their reason, records as CSV only on a fast card */
 		const int y = fastCard(view);
 		const QString hex = view->copyText(DumpView::CopyBlockHex, y);
@@ -6727,17 +11830,21 @@ private:
 				"كتلة ↓, عرض الكل ▾, the loss line), the records left to right");
 	}
 
-	/* the Dump tab's ticks, repaints, takes and glow repaints over ms, the mouse off the view */
+	/* the Dump tab's ticks, repaints, takes and glow repaints over ms, the mouse off the view. Two ticks the window's
+	 * thread takes in one event pass share one paint (Qt merges update() until its paint request is delivered), so a
+	 * check counts paints + merged against the ticks; unpainted is the ticks still waiting for a paint at the end (at
+	 * most the last one: more is a card left stale) */
 	struct DumpCounts {
-		int ticks = 0, paints = 0, glows = 0, polls = 0, fasts = 0;
+		int ticks = 0, paints = 0, glows = 0, polls = 0, fasts = 0, merged = 0, unpainted = 0;
 	};
 	DumpCounts dumpCounts(DumpView *view, int ms) {
 		dumpMouseTo(view, QPoint(-20, -20));
 		const DumpCounts before { window_.dumpTicks(), view->paintCount(), view->glowRepaints(), window_.pollDumpTakes(),
-			window_.fastDumpTakes() };
+			window_.fastDumpTakes(), view->ticksMerged() };
 		QTest::qWait(ms);
 		return { window_.dumpTicks() - before.ticks, view->paintCount() - before.paints, view->glowRepaints() - before.glows,
-			window_.pollDumpTakes() - before.polls, window_.fastDumpTakes() - before.fasts };
+			window_.pollDumpTakes() - before.polls, window_.fastDumpTakes() - before.fasts, view->ticksMerged() - before.merged,
+			view->ticksUnpainted() };
 	}
 
 	/* The fast card live (the fast streams step, the stream running at 10 000 records a second): the card of the newest
@@ -6846,17 +11953,23 @@ private:
 		QTest::qWait(400);
 		const DumpCounts every = dumpCounts(view, 2000);
 		pace->setCurrentIndex(pace->findData(paceWas));
-		std::printf("     (the Dump's tick in 2 s: Show values 2/s: %d ticks, %d paints (%d of the glow), %d poll takes, %d fast "
-				"takes; every frame: %d ticks, %d paints (%d of the glow), %d fast takes)\n", slow.ticks, slow.paints, slow.glows,
-				slow.polls, slow.fasts, every.ticks, every.paints, every.glows, every.fasts);
+		std::printf("     (the Dump's tick in 2 s: Show values 2/s: %d ticks, %d paints (%d of the glow), %d ticks merged into the "
+				"next's paint, %d unpainted, %d poll takes, %d fast takes; every frame: %d ticks, %d paints (%d of the glow), %d "
+				"ticks merged into the next's paint, %d unpainted, %d fast takes)\n", slow.ticks, slow.paints, slow.glows,
+				slow.merged, slow.unpainted, slow.polls, slow.fasts, every.ticks, every.paints, every.glows, every.merged,
+				every.unpainted, every.fasts);
 		check(slow.ticks >= 18 && slow.ticks <= 22 && slow.polls >= 3 && slow.polls <= 5 && slow.fasts >= 18 && slow.fasts <= 22
-						&& slow.paints >= slow.ticks - 1 && slow.paints <= slow.ticks + slow.glows + 1,
-				"Dump, one tick with a fast card: Show values 2 a second, the tab ticks ten times a second (one repaint each), "
-				"the polls' replies taken at their two beats, the fast block at every tick");
-		check(every.fasts >= 18 && every.fasts <= 22 && every.ticks >= every.fasts + 10 && every.paints >= every.ticks - 2
-						&& every.paints <= every.ticks + every.glows + 1,
-				"Dump, one tick with a fast card: Show values every frame, the tab ticks every frame (one repaint each), the "
-				"fast block still taken at most ten times a second");
+						&& slow.paints + slow.merged >= slow.ticks - 1 && slow.merged <= slow.ticks / 10
+						&& slow.paints <= slow.ticks + slow.glows + 1 && slow.unpainted <= 1,
+				"Dump, one tick with a fast card: Show values 2 a second, the tab ticks ten times a second (one repaint each, "
+				"two ticks in one event pass share it, at most a tenth of them, none left unpainted), the polls' replies taken "
+				"at their two beats, the fast block at every tick");
+		check(every.fasts >= 18 && every.fasts <= 22 && every.ticks >= every.fasts + 10
+						&& every.paints + every.merged >= every.ticks - 1 && every.merged <= every.ticks / 10
+						&& every.paints <= every.ticks + every.glows + 1 && every.unpainted <= 1,
+				"Dump, one tick with a fast card: Show values every frame, the tab ticks every frame (one repaint each, two "
+				"ticks in one event pass share it, at most a tenth of them, none left unpainted), the fast block still taken "
+				"at most ten times a second");
 
 		/* hidden: no tick, no take, the blocks gone; shown again, the card comes back */
 		tabs->setCurrentIndex(MainWindow::TabChart);
@@ -7178,8 +12291,30 @@ private:
 				"check boxes: a tick when ticked and a dash when partly (their images exist)");
 
 		/* the window fits a 1366 x 768 screen (1280 x 720 at 150 %): it was 1236 x 902 at least */
+		/* measured fresh: a widget on a tab not shown (the Chart's buttons, after the steps before) keeps its old size
+		 * in its layout item's cache until that tab is shown again, so the window read 1237 px where 1211 is true
+		 * (Linux: 1295); updateGeometry clears each widget's cached size, then the layouts work it out again */
+		for (QWidget *widget : window_.findChildren<QWidget *>()) widget->updateGeometry();
+		for (QLayout *layout : window_.findChildren<QLayout *>()) layout->invalidate();
+		QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
 		const QSize least = window_.minimumSizeHint();
 		std::printf("window minimum %d x %d\n", least.width(), least.height());
+		if (least.width() > 1280) {
+			/* say what is too wide: the window's central parts, each tab's page, and the wide rows of each page */
+			if (QWidget *central = window_.centralWidget())
+				for (QWidget *part : central->findChildren<QWidget *>(Qt::FindDirectChildrenOnly))
+					std::printf("  part %s %s: %d\n", part->metaObject()->className(), qPrintable(part->objectName()),
+							part->minimumSizeHint().width());
+			if (auto *tabs = window_.findChild<QTabWidget *>())
+				for (int i = 0; i < tabs->count(); ++i) {
+					QWidget *page = tabs->widget(i);
+					std::printf("  tab %s: %d\n", qPrintable(tabs->tabText(i)), page->minimumSizeHint().width());
+					if (QLayout *layout = page->layout())
+						for (int j = 0; j < layout->count(); ++j)
+							if (layout->itemAt(j)->minimumSize().width() > 600)
+								std::printf("    row %d: %d\n", j, layout->itemAt(j)->minimumSize().width());
+				}
+		}
 		check(least.width() <= 1280 && least.height() <= 660, "the window's minimum size fits 1280 x 720");
 
 		/* the spin boxes as tall as the text boxes beside them (a text box of its own, not a combo box's) */
@@ -7524,6 +12659,1054 @@ private:
 		QApplication::processEvents();
 	}
 
+	/* a register's value held still in the table for half a second (at most 5 s): a write of an earlier step that was
+	 * still on its way has come, and a change from here is the check's own */
+	void heldStill(const QString &name) {
+		const int row = regRow(name);
+		if (row < 0) return;
+		for (int tries = 0; tries < 10; tries++) {
+			const qint64 changed = model_->rows()[row].changedMs;
+			QTest::qWait(500);
+			if (model_->rows()[row].changedMs == changed) return;
+		}
+	}
+
+	/* 1.4.1, the glow after the owner's review: only a change after a rest of GLOW_REST_MS glows, for GLOW_MS eased out;
+	 * a tint, a bar on the cell's leading edge, the text in a readable accent, and for a number a triangle the way it
+	 * moved, in a slot kept on every row; the first value after connecting never glows; the Glow box (registers/glow)
+	 * turns it off, the Dump's bytes too. The glow's clock is moved on by the models' hooks (shiftGlowClock): a rest of
+	 * 2 s and a fade of 1.5 s are checked without waiting for them. */
+	/* a list or table keeps its current row in view when it gets shorter (the quick-write panel opening under the
+	 * Registers table for a read-write register hid the row just selected) */
+	void currentRowKept() {
+		int views = 0, kept = 0;
+		for (QAbstractItemView *view : window_.findChildren<QAbstractItemView *>()) {
+			if (view->window() != &window_) continue; /* a combo box's or a completer's pop-up list */
+			if (qobject_cast<QHeaderView *>(view)) continue; /* a table's own header: no rows to keep */
+			++views;
+			if (view->findChild<QObject *>(QStringLiteral("currentRowKeeper"), Qt::FindDirectChildrenOnly)) ++kept;
+			else std::printf("     without: %s %s in %s %s\n", view->metaObject()->className(), qPrintable(view->objectName()),
+					view->parentWidget() ? view->parentWidget()->metaObject()->className() : "-",
+					view->parentWidget() ? qPrintable(view->parentWidget()->objectName()) : "");
+		}
+		std::printf("     (%d of %d lists and tables)\n", kept, views);
+		check(views >= 5 && kept == views,
+				"lists and tables: every one in the window keeps its current row in view when it gets shorter");
+
+		auto *tabs = window_.findChild<QTabWidget *>();
+		auto *table = window_.findChild<QTableView *>(QStringLiteral("registers"));
+		auto *detail = window_.findChild<QLabel *>(QStringLiteral("detail"));
+		if (!tabs || !table || !detail || !table->model() || table->model()->rowCount() < 8) {
+			check(false, "Registers: the table, its detail line and at least 8 rows, for the row kept in view");
+			return;
+		}
+		tabs->setCurrentIndex(0);
+		QTest::qWait(50);
+		QAbstractItemModel *rows = table->model();
+		const QModelIndex first = rows->index(0, RegisterModel::ColName);
+		const QModelIndex last = rows->index(rows->rowCount() - 1, RegisterModel::ColName);
+		const int detailMin = detail->minimumHeight();
+		const int rowHeight = table->verticalHeader()->defaultSectionSize();
+		const auto inView = [&](const QModelIndex &index) {
+			const QRect cell = table->visualRect(index);
+			return !cell.isEmpty() && cell.top() >= 0 && cell.bottom() <= table->viewport()->height();
+		};
+		/* the table about six rows high, its last row selected and shown at the bottom */
+		detail->setMinimumHeight(detail->height() + qMax(0, table->viewport()->height() - 6 * rowHeight));
+		QTest::qWait(80);
+		table->setCurrentIndex(last);
+		table->scrollTo(last, QAbstractItemView::PositionAtBottom);
+		QTest::qWait(50);
+		const bool shownBefore = inView(last);
+		const int before = table->viewport()->height();
+		/* something opens under the table, as the quick-write panel does: two rows less room */
+		detail->setMinimumHeight(detail->minimumHeight() + 2 * rowHeight);
+		QTest::qWait(80);
+		const int after = table->viewport()->height();
+		std::printf("     (the rows' room %d px -> %d px)\n", before, after);
+		check(shownBefore && after < before && inView(last),
+				"Registers: the row selected at the bottom stays in view when the table gets shorter (a panel opening under it)");
+		/* the current row scrolled away by hand: the view stays where it is */
+		table->scrollToTop();
+		QTest::qWait(30);
+		const bool awayBefore = !inView(last);
+		const int top = table->verticalScrollBar()->value();
+		detail->setMinimumHeight(detail->minimumHeight() + rowHeight);
+		QTest::qWait(80);
+		check(awayBefore && table->verticalScrollBar()->value() == top && inView(first),
+				"Registers: a current row scrolled out of view by hand stays out when the table gets shorter (no jump)");
+		detail->setMinimumHeight(detailMin);
+		if (table->selectionModel()) table->selectionModel()->clear();
+		QTest::qWait(50);
+	}
+
+	/* The sidebar's fold button in its title row (14.5): 32 px, centred on the title, after it and clear of its text,
+	 * inside the row; in Arabic the same at the window's edge, the title beside it. notes: what was measured */
+	static bool foldPlaced(Sidebar &side, QString &notes) {
+		FoldButton *fold = side.foldButton();
+		auto *title = side.findChild<QLabel *>(QStringLiteral("appTitle"));
+		QWidget *content = side.widget();
+		if (!fold || !title || !content) return false;
+		const QRect button(fold->mapTo(content, QPoint(0, 0)), fold->size());
+		const QRect label(title->mapTo(content, QPoint(0, 0)), title->size());
+		const int textWidth = title->fontMetrics().horizontalAdvance(title->text());
+		const bool rtl = side.isRightToLeft();
+		const int margin = 16; /* the sidebar's own */
+		notes = QStringLiteral("button %1,%2 %3x%4, title %5..%6 (its text %7 px), row %8 px wide")
+				.arg(button.x()).arg(button.y()).arg(button.width()).arg(button.height()).arg(label.left())
+				.arg(label.right()).arg(textWidth).arg(content->width());
+		/* the title whole, left of the button: at the row's start in English, beside the button in Arabic */
+		const bool titleKept = textWidth <= label.width() && label.right() < button.left()
+				&& (rtl ? button.left() - label.right() <= 12 : label.left() == margin);
+		return fold->width() == 32 && fold->height() == 32 && std::abs(button.center().y() - label.center().y()) <= 1
+				&& titleKept && button.left() >= margin && button.right() <= content->width() - margin
+				&& button.right() >= content->width() - margin - 2
+				&& fold->pointsLeft() != rtl; /* toward the window's edge */
+	}
+
+	/* the dock's slide followed to its end: whether a width between the two was seen, and whether a fold button (the
+	 * sidebar's or the bar's) showed while it slid */
+	static void followSlide(SidebarDock *dock, bool &between, bool &buttonShown) {
+		const int open = dock->sidebar()->width();
+		between = false;
+		buttonShown = false;
+		QElapsedTimer clock;
+		clock.start();
+		while (dock->sliding() && clock.elapsed() < 3000) {
+			if (dock->width() > SidebarDock::RAIL_W && dock->width() < open) between = true;
+			if (dock->sidebar()->foldButton()->isVisible() || dock->rail()->openButton()->isVisible()) buttonShown = true;
+			QTest::qWait(4);
+		}
+		QTest::qWait(SidebarDock::FADE_MS + 60); /* the arriving button faded in */
+	}
+
+	/* The sidebar's fold (14.5): the button in the title's row in English and Arabic; a click and Ctrl+B fold and
+	 * open, sliding with the button hidden until it has arrived; the thin bar and its items; an icon opens the sidebar
+	 * at its card; no slide with less motion; saved and restored; the polls go on while folded; the window's minimum
+	 * width the same. With EVRE_TEST_SHOT the window open and folded, both themes, English and Arabic */
+	void sidebarFold() {
+		auto *dock = window_.findChild<SidebarDock *>();
+		Sidebar *side = dock ? dock->sidebar() : nullptr;
+		if (!dock || !side || !side->foldButton() || dock->folded()) {
+			check(false, "sidebar fold: the dock, the sidebar open and its fold button");
+			return;
+		}
+		auto *tabs = window_.findChild<QTabWidget *>();
+		if (tabs) tabs->setCurrentIndex(MainWindow::TabRegisters);
+		forceReducedMotion(0); /* the slide's checks whatever the system says */
+		FoldButton *fold = side->foldButton();
+		SidebarRail *rail = dock->rail();
+		FoldButton *open = rail->openButton();
+		const int openWidth = side->width();
+		const QSize windowWas = window_.size(); /* the later steps' size again at the end */
+		window_.resize(1400, 860);
+		QApplication::processEvents();
+		const int minimumBefore = window_.minimumSizeHint().width();
+		const int dockMinimum = dock->minimumSizeHint().width();
+
+		QString notes;
+		const bool placed = foldPlaced(*side, notes);
+		std::printf("     (English: %s)\n", qPrintable(notes));
+		check(placed && fold->isVisible() && fold->opacity() == 1.0 && fold->cursor().shape() == Qt::PointingHandCursor
+						&& fold->toolTip() == QLatin1String("Fold the sidebar (Ctrl+B)") && !rail->isVisible(),
+				"sidebar fold: a 32 px button at the end of the title's row, centred on the title and clear of its text, "
+				"its chevron toward the window's edge, a pointing hand, the tooltip Fold the sidebar (Ctrl+B)");
+		const auto lights = [](QWidget *w) {
+			const QImage idle = w->grab().toImage();
+			w->setAttribute(Qt::WA_UnderMouse, true);
+			const QImage lit = w->grab().toImage();
+			w->setAttribute(Qt::WA_UnderMouse, false);
+			return !idle.isNull() && idle != lit;
+		};
+		check(lights(fold), "sidebar fold: the button lit under the mouse");
+
+		/* folded by a click: it slides, the bar's open button hidden until the bar has arrived */
+		bool between = false, shown = false;
+		QTest::mouseClick(fold, Qt::LeftButton);
+		const bool slid = dock->sliding() && !fold->isVisible();
+		followSlide(dock, between, shown);
+		std::printf("     (folded: %d px wide, the sidebar %s)\n", dock->width(), side->isVisible() ? "shown" : "hidden");
+		check(slid && between && !shown && dock->folded() && dock->width() == SidebarDock::RAIL_W && !side->isVisible()
+						&& rail->isVisible() && open->isVisible() && open->opacity() == 1.0,
+				"sidebar fold: a click folds it, sliding to the 40 px bar; no fold button shows while it slides, the bar's "
+				"open button fades in once it is there");
+		check(QSettings().value(QStringLiteral("ui/sidebarFolded")).toBool(), "sidebar fold: folded saved at once (ui/sidebarFolded)");
+
+		/* the bar: the open button, the dot, an icon per card in the sidebar's order, Help and Language at its foot */
+		QVector<QWidget *> items = { open, rail->dot() };
+		for (const Sidebar::Card card : { Sidebar::Card::Connection, Sidebar::Card::Devices, Sidebar::Card::Map,
+					 Sidebar::Card::Fast, Sidebar::Card::Polling, Sidebar::Card::Api })
+			if (!rail->cardButton(card)->isHidden()) items << rail->cardButton(card);
+		items << rail->helpButton() << rail->cardButton(Sidebar::Card::Language);
+		bool inside = rail->width() == SidebarDock::RAIL_W, tipped = true, hands = true;
+		int below = -1;
+		for (QWidget *item : std::as_const(items)) {
+			const QRect r = item->geometry();
+			inside = inside && item->isVisible() && r.left() >= 0 && r.right() < rail->width() && r.bottom() < rail->height()
+					&& r.top() > below;
+			below = r.bottom();
+			tipped = tipped && !item->toolTip().isEmpty();
+			if (item != rail->dot()) hands = hands && item->cursor().shape() == Qt::PointingHandCursor;
+		}
+		QWidget *fastCard = side->cardWidget(Sidebar::Card::Fast);
+		const bool fastFollows = rail->cardButton(Sidebar::Card::Fast)->isHidden() == (!fastCard || fastCard->isHidden());
+		check(inside && tipped && hands && fastFollows && items.size() >= 9 && lights(rail->cardButton(Sidebar::Card::Api)),
+				"sidebar fold, the bar: the open button, the dot, an icon for each card shown (Fast streams only with its "
+				"card), Help and Language, one under the other inside the bar, each with its tooltip, a pointing hand and "
+				"lit under the mouse");
+		const QString dotTip = rail->dot()->toolTip();
+		check(rail->dot()->property("state").toString() == side->linkStateName() && side->linkStateName() == QLatin1String("ok")
+						&& dotTip.contains(side->linkStateText()) && dotTip.contains(QLatin1String("polls/s")),
+				"sidebar fold, the bar: the link's dot in the pill's colour (connected: ok), its tooltip the pill's text and "
+				"the poll rate");
+		/* the polls, the link and the switches go on while it is folded */
+		{
+			const int was = other_.readU8(regs_.u8.addr);
+			other_.writeU8(regs_.u8.addr, 9);
+			const bool followed = cellShows(u8Cell_, QStringLiteral("9"), 5000);
+			other_.writeU8(regs_.u8.addr, quint8(was));
+			const bool back = cellShows(u8Cell_, QString::number(was), 5000);
+			check(followed && back && side->pollingOn() && side->linkStateName() == QLatin1String("ok"),
+					"sidebar fold: folded, the link stays up and the table follows the polls (another client's write shown)");
+		}
+		/* Help opens the Help, the sidebar left folded */
+		{
+			rail->helpButton()->click();
+			QTest::qWait(150);
+			HelpDialog *help = nullptr;
+			for (QWidget *top : QApplication::topLevelWidgets())
+				if (auto *dialog = qobject_cast<HelpDialog *>(top); dialog && dialog->isVisible()) help = dialog;
+			check(help && dock->folded(), "sidebar fold, the bar: Help opens the Help (as F1), the sidebar stays folded");
+			if (help) help->close();
+		}
+
+		/* a card's icon: the sidebar opens at that card, lit a moment; the fold button only once it is there */
+		QTest::mouseClick(rail->cardButton(Sidebar::Card::Api), Qt::LeftButton);
+		followSlide(dock, between, shown);
+		QWidget *apiCard = side->cardWidget(Sidebar::Card::Api);
+		const QPoint apiTop = apiCard->mapTo(side->viewport(), QPoint(0, 0));
+		std::printf("     (the API card's top at %d of the sidebar's %d px)\n", apiTop.y(), side->viewport()->height());
+		check(!dock->folded() && side->isVisible() && !rail->isVisible() && dock->width() == openWidth && between && !shown
+						&& fold->isVisible() && fold->opacity() == 1.0 && apiTop.y() >= 0
+						&& apiTop.y() < side->viewport()->height() - 40 && apiCard->property("lit").toBool(),
+				"sidebar fold: the bar's API icon opens the sidebar at the API server card, its edge lit; the fold button "
+				"hidden while it slides, shown once it is there");
+		QTest::qWait(Sidebar::LIT_MS + 100);
+		check(!apiCard->property("lit").toBool(), "sidebar fold: the card's light goes after a moment");
+
+		/* Ctrl+B folds and opens */
+		window_.activateWindow();
+		(void) QTest::qWaitForWindowActive(&window_, 2000);
+		QTest::keyClick(&window_, Qt::Key_B, Qt::ControlModifier);
+		followSlide(dock, between, shown);
+		const bool keyFolded = dock->folded() && dock->width() == SidebarDock::RAIL_W;
+		QTest::keyClick(&window_, Qt::Key_B, Qt::ControlModifier);
+		followSlide(dock, between, shown);
+		check(keyFolded && !dock->folded() && dock->width() == openWidth && fold->isVisible(),
+				"sidebar fold: Ctrl+B folds it and opens it again");
+		/* the open button from the keyboard: Space, the focus then on the sidebar's fold button */
+		QTest::mouseClick(fold, Qt::LeftButton);
+		followSlide(dock, between, shown);
+		open->setFocus(Qt::TabFocusReason);
+		QTest::keyClick(open, Qt::Key_Space);
+		followSlide(dock, between, shown);
+		check(!dock->folded() && fold->hasFocus(), "sidebar fold: the bar's open button takes Space; the focus is then on "
+				"the fold button");
+
+		/* less motion: no slide, the end at once */
+		forceReducedMotion(1);
+		fold->click();
+		const bool atOnce = dock->folded() && !dock->sliding() && dock->width() == SidebarDock::RAIL_W
+				&& open->isVisible() && open->opacity() == 1.0 && !side->isVisible();
+		open->click();
+		const bool backAtOnce = !dock->folded() && !dock->sliding() && dock->width() == openWidth && fold->isVisible()
+				&& fold->opacity() == 1.0;
+		forceReducedMotion(0);
+		check(atOnce && backAtOnce, "sidebar fold: with less motion asked (the system's Animation effects off) it folds and "
+				"opens at once, no slide");
+
+		/* restored as saved, without a slide */
+		{
+			QSettings().setValue(QStringLiteral("ui/sidebarFolded"), true);
+			auto *fresh = new Sidebar;
+			SidebarDock restored(fresh);
+			const bool asSaved = restored.folded() && restored.width() == SidebarDock::RAIL_W && fresh->isHidden()
+					&& !restored.sliding();
+			QSettings().setValue(QStringLiteral("ui/sidebarFolded"), false);
+			auto *again = new Sidebar;
+			SidebarDock openAgain(again);
+			check(asSaved && !openAgain.folded() && openAgain.width() == openWidth,
+					"sidebar fold: the dock starts as saved, folded or open, without a slide");
+		}
+
+		/* the window's minimum width: the open sidebar's, as before; folded less */
+		QApplication::processEvents();
+		const int minimumAfter = window_.minimumSizeHint().width();
+		fold->click();
+		followSlide(dock, between, shown);
+		const int minimumFolded = window_.minimumSizeHint().width();
+		std::printf("     (the window's minimum width %d px, %d after, %d folded)\n", minimumBefore, minimumAfter, minimumFolded);
+		if (qEnvironmentVariableIsSet("EVRE_TEST_SHOT")) sidebarShots(window_, QStringLiteral("en"));
+		open->click();
+		followSlide(dock, between, shown);
+		check(dockMinimum == openWidth && minimumAfter == minimumBefore && minimumBefore <= 1280 && minimumFolded < minimumBefore,
+				"sidebar fold: the window's minimum width the same with the sidebar open (at most 1280 px), less folded");
+		if (qEnvironmentVariableIsSet("EVRE_TEST_SHOT")) sidebarShots(window_, QStringLiteral("en"));
+
+		/* Arabic: the sidebar at the right, the button at the window's edge with the title beside it, the chevrons
+		 * mirrored, the bar at the right edge */
+		language::apply(*qApp, QStringLiteral("ar"));
+		{
+			MainWindow other(map_.path);
+			other.show();
+			(void) QTest::qWaitForWindowExposed(&other);
+			other.resize(1280, 800);
+			QApplication::processEvents();
+			auto *arDock = other.findChild<SidebarDock *>();
+			Sidebar *arSide = arDock ? arDock->sidebar() : nullptr;
+			QString arNotes;
+			const bool arPlaced = arSide && foldPlaced(*arSide, arNotes);
+			std::printf("     (Arabic: %s)\n", qPrintable(arNotes));
+			const int arMinimum = other.minimumSizeHint().width();
+			bool atEdge = false, barAtEdge = false, mirrored = false;
+			if (arDock) {
+				atEdge = arDock->mapTo(&other, QPoint(arDock->width(), 0)).x() >= other.width() - 1;
+				if (qEnvironmentVariableIsSet("EVRE_TEST_SHOT")) sidebarShots(other, QStringLiteral("ar"));
+				arDock->sidebar()->foldButton()->click();
+				followSlide(arDock, between, shown);
+				barAtEdge = arDock->folded() && arDock->mapTo(&other, QPoint(arDock->width(), 0)).x() >= other.width() - 1
+						&& arDock->rail()->isVisible();
+				mirrored = arDock->rail()->openButton()->pointsLeft() && arDock->rail()->isRightToLeft();
+				if (qEnvironmentVariableIsSet("EVRE_TEST_SHOT")) sidebarShots(other, QStringLiteral("ar"));
+				arDock->rail()->openButton()->click();
+				followSlide(arDock, between, shown);
+			}
+			std::printf("     (Arabic: the window's minimum width %d px)\n", arMinimum);
+			check(arPlaced && atEdge && barAtEdge && mirrored && arMinimum <= 1280,
+					"sidebar fold, Arabic: the sidebar at the right, the button at the window's edge with the title beside "
+					"it, clear of its text; folded, the bar at the right edge, its chevron mirrored; the window at most 1280 "
+					"px at its narrowest");
+		}
+		language::apply(*qApp, QStringLiteral("en"));
+		QSettings().setValue(QStringLiteral("ui/sidebarFolded"), false);
+		forceReducedMotion(-1);
+		if (tabs) tabs->setCurrentIndex(MainWindow::TabRegisters);
+		window_.resize(windowWas);
+		QApplication::processEvents();
+	}
+
+	/* EVRE_TEST_SHOT: the window as it is (sidebar open or folded), both themes:
+	 * <prefix>_sidebar_<open|folded>_<en|ar>_<light|dark>.png */
+	void sidebarShots(MainWindow &window, const QString &code) {
+		const QString prefix = qEnvironmentVariable("EVRE_TEST_SHOT");
+		auto *dock = window.findChild<SidebarDock *>();
+		if (!dock) return;
+		const bool wasDark = Theme::isDark();
+		dock->sidebar()->verticalScrollBar()->setValue(0); /* the title's row in the picture */
+		for (const bool dark : { false, true }) {
+			Theme::apply(*qApp, dark);
+			dock->sidebar()->themeChanged();
+			QTest::qWait(120);
+			window.grab().save(prefix + QStringLiteral("_sidebar_%1_%2_%3.png")
+					.arg(dock->folded() ? QStringLiteral("folded") : QStringLiteral("open"), code,
+							dark ? QStringLiteral("dark") : QStringLiteral("light")));
+		}
+		Theme::apply(*qApp, wasDark);
+		dock->sidebar()->themeChanged();
+		QApplication::processEvents();
+	}
+
+	/* The quick-write panel's fold (5.1): the mark before the title, sized to it, a pointing hand, its tooltip, lit
+	 * under the mouse; a click folds the panel to its title's line (the table taller, the row selected kept in view,
+	 * saved), another opens it (the table shorter, the row still in view); a new panel starts as saved. With
+	 * EVRE_TEST_SHOT the Registers tab with it open and folded, both themes, English and Arabic */
+	void quickWriteFold() {
+		auto *tabs = window_.findChild<QTabWidget *>();
+		auto *panel = window_.findChild<QuickWritePanel *>();
+		auto *registers = window_.findChild<RegistersTab *>();
+		FoldButton *mark = panel ? panel->foldButton() : nullptr;
+		auto *title = panel ? panel->findChild<QLabel *>(QStringLiteral("qwTitle")) : nullptr;
+		auto *value = panel ? panel->findChild<QLineEdit *>(QStringLiteral("qwValue")) : nullptr;
+		if (!tabs || !panel || !mark || !title || !value || !registers || panel->folded()) {
+			check(false, "quick write fold: the panel open, its fold mark, title and value box");
+			return;
+		}
+		tabs->setCurrentIndex(MainWindow::TabRegisters);
+		const QSize windowWas = window_.size(); /* the later steps' size again at the end */
+		window_.resize(1400, 860);
+		table_->setCurrentIndex(u8Cell_);
+		(void) QTest::qWaitFor([&] { return panel->isVisible() && value->isVisible(); }, 2000);
+		QTest::qWait(80);
+		const QRect markRect(mark->mapTo(panel, QPoint(0, 0)), mark->size());
+		const QRect titleRect(title->mapTo(panel, QPoint(0, 0)), title->size());
+		const int lineHeight = title->fontMetrics().height();
+		std::printf("     (the mark %dx%d at %d,%d; the title %d px high at %d)\n", mark->width(), mark->height(),
+				markRect.x(), markRect.y(), titleRect.height(), titleRect.y());
+		const QImage idle = mark->grab().toImage();
+		mark->setAttribute(Qt::WA_UnderMouse, true);
+		const QImage lit = mark->grab().toImage();
+		mark->setAttribute(Qt::WA_UnderMouse, false);
+		check(mark->isVisible() && mark->height() >= lineHeight && mark->height() <= lineHeight + 10
+						&& std::abs(markRect.center().y() - titleRect.center().y()) <= 1 && markRect.right() < titleRect.left()
+						&& mark->points() == FoldButton::Points::Down && mark->cursor().shape() == Qt::PointingHandCursor
+						&& mark->toolTip() == QLatin1String("Fold the quick-write panel") && idle != lit,
+				"quick write fold: the mark before the title, as tall as its line and centred on it, pointing down, a "
+				"pointing hand, the tooltip Fold the quick-write panel, lit under the mouse");
+
+		/* the row selected at the table's bottom: folded, the table taller; opened, shorter, the row still in view */
+		const auto inView = [&] {
+			const QRect cell = table_->visualRect(u8Cell_);
+			return !cell.isEmpty() && cell.top() >= 0 && cell.bottom() <= table_->viewport()->height();
+		};
+		table_->scrollTo(u8Cell_, QAbstractItemView::PositionAtBottom);
+		QTest::qWait(50);
+		const int openRoom = table_->viewport()->height();
+		const int openHeight = panel->height();
+		QTest::mouseClick(mark, Qt::LeftButton);
+		QTest::qWait(120);
+		const int foldedRoom = table_->viewport()->height();
+		const int foldedHeight = panel->height();
+		std::printf("     (the panel %d px -> %d px folded, the table's rows %d px -> %d px)\n", openHeight, foldedHeight,
+				openRoom, foldedRoom);
+		check(panel->folded() && panel->isVisible() && title->isVisible() && !value->isVisible()
+						&& foldedHeight <= mark->height() + 8 && foldedRoom > openRoom && inView()
+						&& mark->points() == FoldButton::Points::End && !mark->pointsLeft()
+						&& mark->toolTip() == QLatin1String("Open the quick-write panel"),
+				"quick write fold: a click folds it to the title's line (its chevron to the title's end, the tooltip Open "
+				"the quick-write panel), the table gets the height back, the row selected in view");
+		check(QSettings().value(QStringLiteral("ui/quickWriteFolded")).toBool(), "quick write fold: folded saved at once "
+				"(ui/quickWriteFolded)");
+		if (qEnvironmentVariableIsSet("EVRE_TEST_SHOT")) quickWriteShots(*registers, panel, QStringLiteral("en"));
+		/* another register selected while folded: its title, still folded */
+		table_->setCurrentIndex(valueCell(table_, regs_.enumU8.name));
+		QTest::qWait(80);
+		const bool staysFolded = panel->folded() && !value->isVisible() && title->isVisible();
+		table_->setCurrentIndex(u8Cell_);
+		table_->scrollTo(u8Cell_, QAbstractItemView::PositionAtBottom);
+		QTest::qWait(80);
+		const bool bottomBefore = inView();
+		QTest::mouseClick(mark, Qt::LeftButton);
+		(void) QTest::qWaitFor([&] { return table_->viewport()->height() < foldedRoom; }, 1000);
+		QTest::qWait(80);
+		check(staysFolded && bottomBefore && !panel->folded() && value->isVisible() && table_->viewport()->height() < foldedRoom
+						&& inView() && !QSettings().value(QStringLiteral("ui/quickWriteFolded")).toBool(),
+				"quick write fold: another register selected keeps it folded; a click opens it, the table shorter and the "
+				"row selected still in view (kept in view), open saved");
+		if (qEnvironmentVariableIsSet("EVRE_TEST_SHOT")) quickWriteShots(*registers, panel, QStringLiteral("en"));
+		{
+			RegisterModel model;
+			QSettings().setValue(QStringLiteral("ui/quickWriteFolded"), true);
+			QuickWritePanel folded(&model);
+			QSettings().setValue(QStringLiteral("ui/quickWriteFolded"), false);
+			QuickWritePanel opened(&model);
+			check(folded.folded() && !opened.folded(), "quick write fold: a new panel starts as saved, folded or open");
+		}
+		/* Arabic: the mark at the title's start (the right), its folded chevron mirrored */
+		language::apply(*qApp, QStringLiteral("ar"));
+		{
+			MainWindow other(map_.path);
+			other.show();
+			(void) QTest::qWaitForWindowExposed(&other);
+			other.resize(1400, 860);
+			auto *arPanel = other.findChild<QuickWritePanel *>();
+			auto *arTable = other.findChild<QTableView *>(QStringLiteral("registers"));
+			auto *arRegisters = other.findChild<RegistersTab *>();
+			bool shown = false;
+			if (arPanel && arTable && arTable->model() && arRegisters) {
+				arTable->setCurrentIndex(valueCell(arTable, regs_.u8.name));
+				shown = QTest::qWaitFor([&] { return arPanel->isVisible(); }, 2000);
+			}
+			bool arPlaced = false;
+			if (shown) {
+				FoldButton *arMark = arPanel->foldButton();
+				auto *arTitle = arPanel->findChild<QLabel *>(QStringLiteral("qwTitle"));
+				const QRect m(arMark->mapTo(arPanel, QPoint(0, 0)), arMark->size());
+				const QRect t(arTitle->mapTo(arPanel, QPoint(0, 0)), arTitle->size());
+				if (qEnvironmentVariableIsSet("EVRE_TEST_SHOT")) quickWriteShots(*arRegisters, arPanel, QStringLiteral("ar"));
+				arMark->click();
+				QTest::qWait(80);
+				arPlaced = m.left() > t.right() && arPanel->folded() && arMark->pointsLeft();
+				if (qEnvironmentVariableIsSet("EVRE_TEST_SHOT")) quickWriteShots(*arRegisters, arPanel, QStringLiteral("ar"));
+				arMark->click();
+			}
+			check(shown && arPlaced, "quick write fold, Arabic: the mark right of the title (at its start); folded, its "
+					"chevron mirrored, toward the title's end");
+		}
+		language::apply(*qApp, QStringLiteral("en"));
+		QSettings().setValue(QStringLiteral("ui/quickWriteFolded"), false);
+		if (table_->selectionModel()) table_->selectionModel()->clear();
+		window_.resize(windowWas);
+		QTest::qWait(50);
+	}
+
+	/* EVRE_TEST_SHOT: the Registers tab with the panel open or folded, both themes:
+	 * <prefix>_quickwrite_<open|folded>_<en|ar>_<light|dark>.png */
+	void quickWriteShots(RegistersTab &tab, QuickWritePanel *panel, const QString &code) {
+		const QString prefix = qEnvironmentVariable("EVRE_TEST_SHOT");
+		const bool wasDark = Theme::isDark();
+		for (const bool dark : { false, true }) {
+			Theme::apply(*qApp, dark);
+			QTest::qWait(120);
+			tab.grab().save(prefix + QStringLiteral("_quickwrite_%1_%2_%3.png")
+					.arg(panel->folded() ? QStringLiteral("folded") : QStringLiteral("open"), code,
+							dark ? QStringLiteral("dark") : QStringLiteral("light")));
+		}
+		Theme::apply(*qApp, wasDark);
+		QApplication::processEvents();
+	}
+
+	void registersGlow() {
+		auto *tabs = window_.findChild<QTabWidget *>();
+		auto *glowBox = window_.findChild<QCheckBox *>(QStringLiteral("registersGlow"));
+		DumpTab *dump = dumpTab();
+		if (!tabs || !glowBox || !dump) {
+			check(false, "Registers, the glow: the tabs, the Glow box and the Dump");
+			return;
+		}
+		tabs->setCurrentIndex(MainWindow::TabRegisters);
+		poll_->setChecked(true);
+		table_->clearSelection(); /* a selected row keeps its text colour: the glowing text is checked on a plain one */
+		QApplication::processEvents();
+		check(glowBox->isVisible() && glowBox->isChecked() && glowBox->toolTip().contains(QLatin1String("2 s"))
+						&& glowBox->cursor().shape() == Qt::PointingHandCursor
+						&& QSettings().value(QStringLiteral("registers/glow"), true).toBool() && model_->glowOn(),
+				"Registers, the Glow box: in the tab's bar beside Plot shown, on by default, a pointing hand and a tooltip "
+				"saying the rule (2 s of rest)");
+
+		const QModelIndex u8 = valueCell(table_, regs_.u8.name);
+		const QModelIndex volts = valueCell(table_, regs_.volts.name);
+		const QModelIndex named = valueCell(table_, regs_.enumU8.name);
+		const auto glowOf = [](const QModelIndex &cell) { return cell.data(RegisterModel::GlowRole).toDouble(); };
+		const auto arrowOf = [](const QModelIndex &cell) { return cell.data(RegisterModel::GlowDirectionRole).toInt(); };
+		/* a change after a rest: the clock moved on 2 s, then the other client writes the value */
+		const auto restedWrite = [&](const QModelIndex &cell, uint16_t addr, int value) {
+			heldStill(cell.siblingAtColumn(RegisterModel::ColName).data().toString()); /* nothing on its way, then the rest */
+			model_->shiftGlowClock(RegisterModel::GLOW_REST_MS);
+			other_.writeU8(addr, uint8_t(value));
+			return QTest::qWaitFor([&] { return cell.data(RegisterModel::RawRole).toByteArray() == QByteArray(1, char(value)); },
+					3000);
+		};
+		const auto cellFont = [&](const QModelIndex &cell) {
+			return qvariant_cast<QFont>(cell.data(Qt::FontRole)).resolve(table_->font());
+		};
+		const auto shot = [&](const QModelIndex &cell) {
+			table_->scrollTo(cell);
+			return table_->viewport()->grab(table_->visualRect(cell)).toImage();
+		};
+		const auto local = [&](const QModelIndex &cell) { return QRect(QPoint(0, 0), table_->visualRect(cell).size()); };
+		/* the accent's pixels in an area (logical px) of a cell's picture: the triangle's, top half and bottom half */
+		const auto accentIn = [](const QImage &picture, const QRectF &area, int *top, int *bottom) {
+			const double dpr = picture.devicePixelRatio();
+			const QRect r = QRectF(area.topLeft() * dpr, area.size() * dpr).toAlignedRect().intersected(picture.rect());
+			*top = *bottom = 0;
+			for (int y = r.top(); y <= r.bottom(); y++)
+				for (int x = r.left(); x <= r.right(); x++)
+					if (colourDistance(QColor(picture.pixel(x, y)), Theme::colors().accent) < 120)
+						(y < r.center().y() ? *top : *bottom) += 1;
+		};
+		/* the text's ink in an area: its right end and its rows' middle, in logical px (-1: none) */
+		const auto ink = [](const QImage &picture, const QRect &area, double *right, double *middle) {
+			const double dpr = picture.devicePixelRatio();
+			const QRect r = QRectF(QPointF(area.topLeft()) * dpr, QSizeF(area.size()) * dpr).toRect()
+					.adjusted(qRound(4 * dpr), 0, 0, 0).intersected(picture.rect());
+			QHash<QRgb, int> counts;
+			for (int y = r.top(); y <= r.bottom(); y++)
+				for (int x = r.left(); x <= r.right(); x++) counts[picture.pixel(x, y)]++;
+			QRgb ground = 0;
+			int most = 0;
+			for (auto it = counts.cbegin(); it != counts.cend(); ++it)
+				if (it.value() > most) {
+					most = it.value();
+					ground = it.key();
+				}
+			int maxX = -1, minY = -1, maxY = -1;
+			for (int y = r.top(); y <= r.bottom(); y++)
+				for (int x = r.left(); x <= r.right(); x++)
+					if (colourDistance(QColor(picture.pixel(x, y)), QColor(ground)) > 90) {
+						maxX = std::max(maxX, x);
+						if (minY < 0) minY = y;
+						maxY = y;
+					}
+			*right = maxX < 0 ? -1 : (maxX + 1) / dpr;
+			*middle = minY < 0 ? -1 : (minY + maxY + 1) / 2.0 / dpr;
+		};
+
+		/* a value that changes at every poll (the fake device's sine) never glows */
+		const QString voltsWas = volts.data().toString();
+		int voltsChanges = 0;
+		double voltsGlow = 0;
+		QString voltsLast = voltsWas;
+		QElapsedTimer watch;
+		watch.start();
+		while (watch.elapsed() < 2500) {
+			QTest::qWait(20);
+			if (volts.data().toString() != voltsLast) voltsChanges++;
+			voltsLast = volts.data().toString();
+			voltsGlow = std::max(voltsGlow, glowOf(volts));
+		}
+		if (voltsChanges < 5 || voltsGlow > 0)
+			std::printf("     (%s: %d changes in 2.5 s, the strongest glow %.2f)\n", qPrintable(regs_.volts.name), voltsChanges,
+					voltsGlow);
+		check(voltsChanges >= 5 && voltsGlow == 0.0, "Registers, the glow: a value that changes at every poll (a sine, "
+				"several changes a second) never glows: it never held still 2 s");
+
+		/* a change after 2 s of rest glows, up: the tint, the bar at the left, the text in glowText, a triangle up in its
+		 * slot; the strength eases out, still there just before 1.5 s, gone at 1.5 s */
+		other_.writeU8(regs_.u8.addr, 10);
+		const bool base = cellShows(u8, QStringLiteral("10"));
+		const bool rose = restedWrite(u8, regs_.u8.addr, 30);
+		const double lit = glowOf(u8);
+		const int up = arrowOf(u8);
+		const QImage upShot = shot(u8);
+		const QFont font = cellFont(u8);
+		const QRect cell = local(u8);
+		const QRectF arrow = ValueDelegate::arrowRect(cell, font);
+		const QRect bar = ValueDelegate::barRect(cell, Qt::LeftToRight);
+		int upTop = 0, upBottom = 0;
+		accentIn(upShot, arrow, &upTop, &upBottom);
+		const QColor barPixel = pixelAt(upShot, QPointF(bar.left() + 1.5, cell.center().y()));
+		const QColor tintPixel = pixelAt(upShot, QPointF(bar.right() + 3.5, cell.top() + 3.5));
+		const bool glowText = nearestIn(upShot, ValueDelegate::valueRect(cell, font), ValueDelegate::glowText(Theme::colors())) < 60;
+		model_->shiftGlowClock(RegisterModel::GLOW_MS - 400);
+		const double late = glowOf(u8);
+		model_->shiftGlowClock(400);
+		const double gone = glowOf(u8);
+		const QImage plainShot = shot(u8);
+		const QColor plainBar = pixelAt(plainShot, QPointF(bar.left() + 1.5, cell.center().y()));
+		int plainTop = 0, plainBottom = 0;
+		accentIn(plainShot, arrow, &plainTop, &plainBottom);
+		const double eased = RegisterModel::glowStrength(RegisterModel::GLOW_MS / 2);
+		std::printf("     (rose: glow %.2f, %.3f before 1.5 s, %.2f at 1.5 s; arrow %d, its pixels %d over %d; bar %s, tint %s, "
+				"plain %s; the triangle %.1f px)\n", lit, late, gone, up, upTop, upBottom, qPrintable(barPixel.name()),
+				qPrintable(tintPixel.name()), qPrintable(plainBar.name()), arrow.width());
+		check(base && rose && lit > 0.8 && late > 0 && late < 0.08 && gone == 0.0 && std::abs(eased - 0.25) < 1e-9
+						&& colourDistance(barPixel, Theme::colors().accent) < 80 && colourDistance(plainBar, barPixel) > 100
+						&& colourDistance(tintPixel, plainBar) >= 15 && glowText,
+				"Registers, the glow: a change after 2 s of rest glows (the cell tinted, a 3 px accent bar at its left, the "
+				"text in the readable accent), eased out ((1 - k)^2: a quarter at half way), still there just before 1.5 s "
+				"and gone at 1.5 s");
+		check(up == 1 && upBottom > upTop && upTop > 0 && plainTop + plainBottom == 0 && arrow.width() >= 9
+						&& arrow.width() <= 16,
+				"Registers, the glow: a rise draws a triangle pointing up (wider at its foot) in the slot after the number, "
+				"about the digits' height; gone with the glow");
+
+		/* the slot is kept: the number's right end is where it is with the triangle shown and without it, the triangle
+		 * clear of it, centred on the digits */
+		double upRight = -1, upMiddle = -1, plainRight = -1, plainMiddle = -1;
+		ink(upShot, ValueDelegate::valueRect(cell, font), &upRight, &upMiddle);
+		ink(plainShot, ValueDelegate::valueRect(cell, font), &plainRight, &plainMiddle);
+		std::printf("     (the number's right end %.1f with the triangle, %.1f without; the triangle %.1f..%.1f, its middle "
+				"%.1f, the digits' %.1f)\n", upRight, plainRight, arrow.left(), arrow.right(), arrow.center().y(), plainMiddle);
+		check(upRight > 0 && std::abs(upRight - plainRight) <= 1.0 && arrow.left() >= plainRight
+						&& std::abs(arrow.center().y() - plainMiddle) <= 2.0
+						&& ValueDelegate::valueRect(cell, font).right() < arrow.left(),
+				"Registers, the glow: the triangle's slot is kept on every row (the number's right end the same with and "
+				"without it, the triangle right of it and centred on the digits)");
+
+		/* a fall: the triangle points down */
+		const bool fell = restedWrite(u8, regs_.u8.addr, 20);
+		const int down = arrowOf(u8);
+		int downTop = 0, downBottom = 0;
+		accentIn(shot(u8), arrow, &downTop, &downBottom);
+		model_->shiftGlowClock(RegisterModel::GLOW_MS);
+		check(fell && down == -1 && downTop > downBottom && downBottom > 0,
+				"Registers, the glow: a fall draws the triangle pointing down (wider at its top)");
+
+		/* an enum's value glows without a triangle: a name has no up or down */
+		int nameValue = -1;
+		for (auto it = regs_.enumU8.enumValues.cbegin(); it != regs_.enumU8.enumValues.cend() && nameValue < 0; ++it)
+			if (it.key() != other_.readU8(regs_.enumU8.addr)) nameValue = int(it.key());
+		const int namedWas = other_.readU8(regs_.enumU8.addr);
+		const bool namedChanged = nameValue >= 0 && restedWrite(named, regs_.enumU8.addr, nameValue);
+		const double namedGlow = glowOf(named);
+		int namedTop = 0, namedBottom = 0;
+		accentIn(shot(named), ValueDelegate::arrowRect(local(named), cellFont(named)), &namedTop, &namedBottom);
+		model_->shiftGlowClock(RegisterModel::GLOW_MS);
+		if (namedWas >= 0) other_.writeU8(regs_.enumU8.addr, uint8_t(namedWas));
+		check(namedChanged && namedGlow > 0.5 && arrowOf(named) == 0 && namedTop + namedBottom == 0
+						&& !RegisterModel::showsDirection(regs_.enumU8) && RegisterModel::showsDirection(regs_.u8),
+				"Registers, the glow: an enum's value glows without a triangle (a name goes neither up nor down)");
+
+		/* readable: the glowing text on the tint, plain row and alternate row, 4.5:1 in both themes */
+		const bool wasDark = Theme::isDark();
+		bool readable = true;
+		for (const bool dark : { true, false }) {
+			Theme::apply(*qApp, dark);
+			QApplication::processEvents();
+			const ThemeColors &c = Theme::colors();
+			for (const QColor &ground : { table_->palette().color(QPalette::Base), table_->palette().color(QPalette::AlternateBase) }) {
+				const double a = ValueDelegate::GLOW_TINT;
+				const QColor tinted = QColor::fromRgbF(float(c.accent.redF() * a + ground.redF() * (1 - a)),
+						float(c.accent.greenF() * a + ground.greenF() * (1 - a)), float(c.accent.blueF() * a + ground.blueF() * (1 - a)));
+				const double ratio = contrast(ValueDelegate::glowText(c), tinted);
+				if (ratio < 4.5) {
+					readable = false;
+					std::printf("     (the glowing text on %s, %s: %.2f)\n", qPrintable(tinted.name()), dark ? "dark" : "light", ratio);
+				}
+			}
+		}
+		Theme::apply(*qApp, wasDark);
+		QApplication::processEvents();
+		check(readable, "Registers, the glow: the glowing value's text on the glow's tint (a plain and an alternate row) at "
+				"least 4.5:1 in both themes");
+
+		/* right to left (Arabic): the bar on the cell's right edge, the triangle still after the number at the right */
+		table_->setLayoutDirection(Qt::RightToLeft);
+		QApplication::processEvents();
+		const bool rtlChanged = restedWrite(u8, regs_.u8.addr, 40);
+		const QImage rtlShot = shot(u8);
+		const QRect rtlCell = local(u8);
+		const QRect rtlBar = ValueDelegate::barRect(rtlCell, Qt::RightToLeft);
+		const QColor rightEdge = pixelAt(rtlShot, QPointF(rtlBar.left() + 1.5, rtlCell.center().y()));
+		const QColor leftEdge = pixelAt(rtlShot, QPointF(1.5, rtlCell.center().y()));
+		int rtlTop = 0, rtlBottom = 0;
+		accentIn(rtlShot, ValueDelegate::arrowRect(rtlCell, font), &rtlTop, &rtlBottom);
+		model_->shiftGlowClock(RegisterModel::GLOW_MS);
+		table_->setLayoutDirection(Qt::LeftToRight);
+		QApplication::processEvents();
+		if (!rtlChanged || colourDistance(rightEdge, Theme::colors().accent) >= 80 || colourDistance(leftEdge, rightEdge) <= 100)
+			std::printf("     (right to left: the right edge %s, the left %s)\n", qPrintable(rightEdge.name()),
+					qPrintable(leftEdge.name()));
+		check(rtlChanged && rtlBar.right() == rtlCell.right() && colourDistance(rightEdge, Theme::colors().accent) < 80
+						&& colourDistance(leftEdge, rightEdge) > 100 && rtlBottom > rtlTop,
+				"Registers, the glow right to left (Arabic): the bar on the cell's right edge, its leading one; the triangle "
+				"still after the number");
+
+		/* the first value read after connecting never glows, though it differs from the last one before */
+		QPushButton *disconnectButton = buttonWithText(QStringLiteral("Disconnect"));
+		if (disconnectButton) disconnectButton->click();
+		QApplication::processEvents();
+		other_.writeU8(regs_.u8.addr, 50);
+		model_->shiftGlowClock(RegisterModel::GLOW_REST_MS);
+		QPushButton *connectButton = buttonWithText(QStringLiteral("Connect"));
+		if (connectButton) connectButton->click();
+		const bool reconnected = cellShows(u8, QStringLiteral("50"), 5000);
+		check(disconnectButton && connectButton && reconnected && glowOf(u8) == 0.0,
+				"Registers, the glow: the first value read after connecting does not glow (it came; nothing was seen to "
+				"change)");
+
+		/* the Dump's bytes keep the rest rule, each byte its own: a change 1.5 s after the last does not glow, one after
+		 * 2 s does */
+		tabs->setCurrentIndex(MainWindow::TabDump);
+		DumpView *view = dump->view();
+		const uint16_t fanAddr = 0xD084;
+		const int fanWas = other_.readU8(fanAddr);
+		const auto fanShows = [&](int value) {
+			return QTest::qWaitFor([&] {
+				const int c = dumpCard(view, 0xD080);
+				return c >= 0 && view->blocks()[c].data.size() > 4 && uint8_t(view->blocks()[c].data[4]) == value;
+			}, 3000);
+		};
+		const auto fanGlow = [&] {
+			const int c = dumpCard(view, 0xD080);
+			return c >= 0 ? view->glow(c, 4) : -1.0;
+		};
+		QEvent away(QEvent::Leave);
+		QApplication::sendEvent(view->viewport(), &away);
+		/* the tab's first blocks since it was shown again: its bytes hold still from them */
+		const bool dumpFresh = fanShows(fanWas);
+		view->shiftGlowClock(RegisterModel::GLOW_REST_MS);
+		other_.writeU8(fanAddr, 60);
+		const bool dumpLit = fanShows(60) && fanGlow() > 0.5;
+		view->shiftGlowClock(RegisterModel::GLOW_MS);
+		const bool dumpFaded = fanGlow() == 0.0;
+		other_.writeU8(fanAddr, 61);
+		const bool dumpTooSoon = fanShows(61) && fanGlow() == 0.0;
+		view->shiftGlowClock(RegisterModel::GLOW_REST_MS);
+		other_.writeU8(fanAddr, 62);
+		const bool dumpRested = fanShows(62) && fanGlow() > 0.5;
+		view->shiftGlowClock(RegisterModel::GLOW_MS);
+		check(dumpFresh && dumpLit && dumpFaded && dumpTooSoon && dumpRested, "Dump, the glow: a byte that changes after 2 s of rest "
+				"glows, fades in 1.5 s; its next change 1.5 s later does not glow (no rest), one after 2 s does");
+
+		/* the Glow box off: nothing glows, neither the table nor the Dump; saved; on again */
+		glowBox->setChecked(false);
+		QApplication::processEvents();
+		const bool savedOff = !QSettings().value(QStringLiteral("registers/glow"), true).toBool() && !model_->glowOn();
+		view->shiftGlowClock(RegisterModel::GLOW_REST_MS);
+		other_.writeU8(fanAddr, 63);
+		const bool dumpOff = fanShows(63) && fanGlow() == 0.0 && !view->glowing();
+		tabs->setCurrentIndex(MainWindow::TabRegisters);
+		const bool tableChanged = restedWrite(u8, regs_.u8.addr, 70);
+		const QImage offShot = shot(u8);
+		int offTop = 0, offBottom = 0;
+		accentIn(offShot, arrow, &offTop, &offBottom);
+		const bool tableOff = tableChanged && glowOf(u8) == 0.0 && offTop + offBottom == 0
+				&& colourDistance(pixelAt(offShot, QPointF(bar.left() + 1.5, cell.center().y())), Theme::colors().accent) > 100;
+		glowBox->setChecked(true);
+		QApplication::processEvents();
+		const bool savedOn = QSettings().value(QStringLiteral("registers/glow"), false).toBool() && model_->glowOn();
+		if (fanWas >= 0) other_.writeU8(fanAddr, uint8_t(fanWas));
+		check(savedOff && dumpOff && tableOff && savedOn, "Registers, the Glow box off: no value glows (no tint, bar or "
+				"triangle) and no byte of the Dump; saved as registers/glow; on again");
+	}
+
+	/* 1.4.1 fixes on the Registers tab: the glow drawn, Decoded wide enough and widened by hand, a selected row keeps
+	 * its grey, F2 from any cell of a row, a bit in no field, the names list following with the focus, a name picked
+	 * logged as its number, no editor without a link; the cards' plurals and the saved path; tooltips that were missing */
+	void registersFixes() {
+		auto *tabs = window_.findChild<QTabWidget *>();
+		auto *registersTab = window_.findChild<RegistersTab *>();
+		if (!tabs || !registersTab) {
+			check(false, "Registers fixes: the tabs");
+			return;
+		}
+		tabs->setCurrentIndex(MainWindow::TabRegisters);
+		allowWrites_->setChecked(true);
+		QApplication::processEvents();
+		const QModelIndex u8 = valueCell(table_, regs_.u8.name);
+		const auto distance = [](const QColor &a, const QColor &b) {
+			return std::abs(a.red() - b.red()) + std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue());
+		};
+		/* the cell's background, left of its right-aligned value */
+		const auto background = [&](const QModelIndex &cell) {
+			const QImage image = table_->viewport()->grab(table_->visualRect(cell)).toImage();
+			return image.pixelColor(int(4 * image.devicePixelRatio()), image.height() / 2);
+		};
+
+		/* the glow: a changed value's cell tinted toward the accent for a moment, after a rest (registersGlow checks
+		 * the rest): the glow's clock moved on 2 s as if the value had held still, then 1.5 s to the glow's end */
+		table_->clearSelection();
+		table_->selectionModel()->setCurrentIndex(valueCell(table_, regs_.danger.name), QItemSelectionModel::NoUpdate);
+		table_->scrollTo(u8);
+		/* the value held still first (a write of an earlier step may still be on its way): a change after the clock's
+		 * move would start the rest again */
+		heldStill(regs_.u8.name);
+		model_->shiftGlowClock(RegisterModel::GLOW_MS);
+		const QColor plain = background(u8);
+		const int next = (other_.readU8(regs_.u8.addr) + 7) % 100;
+		model_->shiftGlowClock(RegisterModel::GLOW_REST_MS);
+		other_.writeU8(regs_.u8.addr, uint8_t(next));
+		const bool changed = cellShows(u8, QString::number(next));
+		const QColor glowing = background(u8);
+		model_->shiftGlowClock(RegisterModel::GLOW_MS);
+		const QColor faded = background(u8);
+		if (!changed || distance(glowing, plain) < 20 || distance(faded, plain) > 6)
+			std::printf("     (the glow: %s plain, %s just changed, %s after %d ms)\n", qPrintable(plain.name()),
+					qPrintable(glowing.name()), qPrintable(faded.name()), int(RegisterModel::GLOW_MS));
+		check(changed && distance(glowing, plain) >= 20 && distance(faded, plain) <= 6,
+				"Registers: a changed value's cell glows (its background toward the accent), and the glow is gone 1.5 s later");
+
+		/* a selected row keeps its stale grey: the value's text in the muted colour, none in the plain text colour */
+		table_->selectionModel()->select(u8, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+		poll_->setChecked(false);
+		const bool stale = QTest::qWaitFor([&] {
+			return u8.data(Qt::ForegroundRole).value<QColor>() == Theme::colors().muted;
+		}, 3000);
+		QTest::qWait(100);
+		int nearMuted = 0, nearText = 0;
+		{
+			const QImage image = table_->viewport()->grab(table_->visualRect(u8)).toImage();
+			for (int y = 0; y < image.height(); y++)
+				for (int x = 0; x < image.width(); x++) {
+					const QColor c = image.pixelColor(x, y);
+					if (distance(c, Theme::colors().muted) < 30) nearMuted++;
+					if (distance(c, Theme::colors().text) < 30) nearText++;
+				}
+		}
+		poll_->setChecked(true);
+		(void) QTest::qWaitFor([&] { return u8.data(Qt::ForegroundRole).value<QColor>() != Theme::colors().muted; }, 3000);
+		if (!stale || nearMuted < 3 || nearText > 0)
+			std::printf("     (a selected stale value: stale %d, %d pixels near the muted colour, %d near the text's)\n",
+					int(stale), nearMuted, nearText);
+		check(stale && nearMuted >= 3 && nearText == 0,
+				"Registers: a selected row's stale value stays grey (the selection's text colour does not cover it)");
+
+		/* F2 on the row's name: its value edited, the selection kept */
+		table_->selectionModel()->setCurrentIndex(u8.siblingAtColumn(RegisterModel::ColName),
+				QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+		QTest::keyClick(table_, Qt::Key_F2);
+		QLineEdit *editor = nullptr;
+		(void) QTest::qWaitFor([&] {
+			for (QLineEdit *line : table_->viewport()->findChildren<QLineEdit *>())
+				if (line->isVisible()) editor = line;
+			return editor != nullptr;
+		}, 2000);
+		const QModelIndex edited = table_->currentIndex();
+		if (editor) QTest::keyClick(editor, Qt::Key_Escape);
+		check(editor && edited.row() == u8.row() && edited.column() == RegisterModel::ColValue,
+				"Registers: F2 on any cell of a row (its name here) edits the row's value");
+
+		/* no editor without a link, as the quick-write panel's controls */
+		QPushButton *disconnectButton = buttonWithText(QStringLiteral("Disconnect"));
+		if (disconnectButton) disconnectButton->click();
+		QApplication::processEvents();
+		const bool notEditable = !(valueCell(table_, regs_.u8.name).flags() & Qt::ItemIsEditable);
+		table_->selectionModel()->setCurrentIndex(valueCell(table_, regs_.u8.name), QItemSelectionModel::ClearAndSelect
+				| QItemSelectionModel::Rows);
+		QTest::keyClick(table_, Qt::Key_F2);
+		QTest::qWait(200);
+		bool editorOpened = false;
+		for (QLineEdit *line : table_->viewport()->findChildren<QLineEdit *>())
+			if (line->isVisible()) editorOpened = true;
+		QPushButton *connectButton = buttonWithText(QStringLiteral("Connect"));
+		if (connectButton) connectButton->click();
+		const bool back = QTest::qWaitFor([&] { return bool(valueCell(table_, regs_.u8.name).flags() & Qt::ItemIsEditable); }, 5000)
+				&& cellShows(valueCell(table_, regs_.u8.name), QString::number(next), 5000);
+		check(disconnectButton && notEditable && !editorOpened && connectButton && back,
+				"Registers: not connected, a value cannot be edited (no editor, F2 or a double-click), as the quick-write "
+				"panel cannot write; connected again it can");
+
+		/* the quick-write panel: a bit in no field, the names list with the focus, a name picked logged as its number */
+		auto *frame = window_.findChild<QFrame *>(QStringLiteral("quickWrite"));
+		auto *enumList = frame ? frame->findChild<QComboBox *>(QStringLiteral("qwEnum")) : nullptr;
+		table_->setCurrentIndex(valueCell(table_, QStringLiteral("CONFIG")));
+		QApplication::processEvents();
+		BitView *bitView = frame ? frame->findChild<BitView *>(QStringLiteral("bitView")) : nullptr;
+		int freeBit = -1;
+		for (const RegDef &def : map_.regs) {
+			if (def.name != QLatin1String("CONFIG")) continue;
+			for (int bit = 8 * def.size - 1; bit >= 0 && freeBit < 0; bit--)
+				if (std::none_of(def.fields.begin(), def.fields.end(),
+							[bit](const BitField &f) { return bit >= f.lsb && bit < f.lsb + f.width; }))
+					freeBit = bit;
+		}
+		QString freeTip;
+		if (bitView && freeBit >= 0) {
+			const QPoint at = bitView->bitCell(freeBit).center();
+			QToolTip::hideText();
+			QHelpEvent help(QEvent::ToolTip, at, bitView->mapToGlobal(at));
+			QApplication::sendEvent(bitView, &help);
+			freeTip = QToolTip::text();
+			QToolTip::hideText();
+		}
+		check(freeBit >= 0 && freeTip.contains(QStringLiteral("bit %1: click to flip").arg(freeBit))
+						&& freeTip.contains(QLatin1String("in no field")),
+				"the bit view: a bit in no field says its number and that a click flips it, as a field's bit does (not "
+				"\"in no field\" alone)");
+
+		const RegDef &named = regs_.enumU8;
+		qint64 pick = -1;
+		for (auto it = named.enumValues.begin(); it != named.enumValues.end() && pick < 0; ++it)
+			if (it.key() != 0) pick = it.key();
+		bool picked = false, logged = false, follows = false;
+		if (enumList && pick > 0 && named.enumValues.contains(0)) {
+			other_.writeU8(named.addr, 0);
+			table_->setCurrentIndex(valueCell(table_, named.name));
+			(void) QTest::qWaitFor([&] { return enumList->isVisible() && enumList->currentIndex() == enumList->findData(0); }, 3000);
+			window_.activateWindow();
+			(void) QTest::qWaitForWindowActive(&window_, 1000);
+			const int entry = enumList->findData(pick);
+			enumList->setFocus();
+			enumList->setCurrentIndex(entry);
+			emit enumList->activated(entry);
+			picked = QTest::qWaitFor([&] { return other_.readU8(named.addr) == pick; }, 3000);
+			logged = QTest::qWaitFor([&] {
+				return logText().contains(QStringLiteral("written: %1 = %2 (").arg(named.name).arg(pick));
+			}, 2000);
+			/* the device changes it meanwhile: the list follows, its focus kept after the pick */
+			other_.writeU8(named.addr, 0);
+			follows = QTest::qWaitFor([&] { return enumList->currentIndex() == enumList->findData(0); }, 3000);
+		}
+		check(picked && logged, "the named values list: a name picked is written and logged as its number (\"= 2\"), as "
+				"typed, not as hex (\"= 0x2\")");
+		check(follows, "the named values list follows the device's value while it has the focus (after a pick), only not "
+				"while its list is open");
+		table_->setCurrentIndex(u8);
+
+		/* the map card and the Devices card: "1 register", "1 device", their plurals; the saved path never cut after
+		 * "C:"; the tooltips of Record CSV, Clear cursors, Mean, RMS and Latency */
+		{
+			Sidebar fresh;
+			DeviceMap one;
+			one.device = QStringLiteral("One");
+			one.path = QStringLiteral("C:/maps/one.json");
+			const auto mapLine = [&] {
+				for (QLabel *label : fresh.findChildren<QLabel *>())
+					if (label->text().contains(QLatin1String("one.json"))) return label->text();
+				return QString();
+			};
+			fresh.showMap(one, 1, false);
+			const QString single = mapLine();
+			fresh.showMap(one, 2, true);
+			const QString several = mapLine();
+			if (!single.contains(QStringLiteral("1 register · one.json")) || !several.contains(QLatin1String("2 registers")))
+				std::printf("     (the map card: \"%s\", \"%s\")\n", qPrintable(single), qPrintable(several));
+			check(single.contains(QStringLiteral("1 register · one.json")) && !single.contains(QLatin1String("registers"))
+							&& several.contains(QStringLiteral("2 registers · one.json · modified")),
+					"the map card: \"1 register · one.json\", \"2 registers · one.json · modified\" (no \"1 registers\")");
+			fresh.showRecordSaved(QStringLiteral("C:/Users/someone/recordings/a folder for the bench/run_0042.csv"), 1234);
+			QLabel *saved = nullptr;
+			for (QLabel *label : fresh.findChildren<QLabel *>())
+				if (label->text().startsWith(QLatin1String("Saved 1234 rows"))) saved = label;
+			bool noLineAtColon = saved != nullptr;
+			if (saved) {
+				const QString text = saved->text();
+				QTextLayout layout(text, saved->font());
+				const int width = QFontMetrics(saved->font()).horizontalAdvance(QStringLiteral("Saved 1234 rows to C:")) + 4;
+				layout.beginLayout();
+				for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
+					line.setLineWidth(width);
+					if (text.mid(line.textStart(), line.textLength()).trimmed().endsWith(QLatin1Char(':'))) noLineAtColon = false;
+				}
+				layout.endLayout();
+			}
+			check(noLineAtColon, "the recording card: the saved path wraps where it must, never with \"C:\" alone at a "
+					"line's end");
+		}
+		{
+			BusPanel panel;
+			BusFile bus;
+			bus.path = QStringLiteral("C:/buses/bench.json");
+			bus.devices << BusDevice{ QStringLiteral("D1"), 1, QStringLiteral("a.json"), true, QString(), {} };
+			const auto line = [&] {
+				auto *label = panel.findChild<ElidedLabel *>(QStringLiteral("muted"));
+				return label ? label->fullText() : QString();
+			};
+			panel.showBus(&bus, 0, {}, false, false);
+			const QString single = line();
+			bus.devices << BusDevice{ QStringLiteral("D2"), 2, QStringLiteral("a.json"), true, QString(), {} };
+			panel.showBus(&bus, 0, {}, false, true);
+			const QString several = line();
+			if (single != QStringLiteral("1 device · bench.json"))
+				std::printf("     (the Devices card: \"%s\", \"%s\")\n", qPrintable(single), qPrintable(several));
+			check(single == QStringLiteral("1 device · bench.json") && several == QStringLiteral("2 devices · bench.json · modified"),
+					"the Devices card: \"1 device · bench.json\", \"2 devices · bench.json · modified\" (no \"device(s)\")");
+		}
+		{
+			QPushButton *record = buttonWithText(QStringLiteral("●  Record CSV"));
+			QPushButton *clearCursors = buttonWithText(QStringLiteral("Clear cursors"));
+			auto *measures = window_.findChild<QTableWidget *>(QStringLiteral("measures"));
+			QString meanTip, rmsTip;
+			for (int c = 0; measures && c < measures->columnCount(); c++) {
+				const QTableWidgetItem *item = measures->horizontalHeaderItem(c);
+				if (item && item->text() == QLatin1String("Mean")) meanTip = item->toolTip();
+				if (item && item->text() == QLatin1String("RMS")) rmsTip = item->toolTip();
+			}
+			QString latencyTip;
+			for (QLabel *label : window_.statusBar()->findChildren<QLabel *>())
+				if (label->text().startsWith(QLatin1String("Latency"))) latencyTip = label->toolTip();
+			check(record && !record->toolTip().isEmpty() && clearCursors && !clearCursors->toolTip().isEmpty()
+							&& !meanTip.isEmpty() && !rmsTip.isEmpty() && !latencyTip.isEmpty(),
+					"tooltips: Record CSV, Clear cursors, the measurements' Mean and RMS, the status bar's Latency");
+		}
+		/* Decoded: as wide as its longest text (nothing cut), and a width dragged wider stays */
+		{
+			QHeaderView *header = table_->horizontalHeader();
+			const bool wasHidden = table_->isColumnHidden(RegisterModel::ColDecoded);
+			table_->setColumnHidden(RegisterModel::ColDecoded, false);
+			QApplication::processEvents();
+			const bool fits = QTest::qWaitFor([&] {
+				return static_cast<QAbstractItemView *>(table_)->sizeHintForColumn(RegisterModel::ColDecoded)
+						<= header->sectionSize(RegisterModel::ColDecoded);
+			}, 2000);
+			const int need = static_cast<QAbstractItemView *>(table_)->sizeHintForColumn(RegisterModel::ColDecoded);
+			const int wider = header->sectionSize(RegisterModel::ColDecoded) + 80;
+			header->resizeSection(RegisterModel::ColDecoded, wider);
+			QTest::qWait(1200); /* the columns are fitted twice a second */
+			const int kept = header->sectionSize(RegisterModel::ColDecoded);
+			if (!fits || kept != wider)
+				std::printf("     (Decoded: its text needs %d px, the column %d; dragged to %d, now %d)\n", need,
+						header->sectionSize(RegisterModel::ColDecoded), wider, kept);
+			check(fits && kept == wider, "Registers, Decoded: the column as wide as its longest text needs (nothing cut), "
+					"and a width dragged wider stays (it only grows by itself; Fit columns makes it narrow)");
+			table_->setColumnHidden(RegisterModel::ColDecoded, wasHidden);
+		}
+		other_.writeU8(regs_.u8.addr, 0);
+		u8Cell_ = valueCell(table_, regs_.u8.name);
+		(void) cellShows(u8Cell_, QStringLiteral("0"), 3000);
+	}
+
 	/* 11. groups: several at once; "Plot shown" charts what the table shows */
 	void groups() {
 		auto *button = window_.findChild<QPushButton *>(QStringLiteral("groups"));
@@ -7558,6 +13741,136 @@ private:
 	}
 
 	/* 13. the Map editor: every change through the document, with undo; the live values stay */
+	/* 1.4.1 fixes in the Map editor: New and Open ask first while the map has changes; Ctrl+Y and Ctrl+Shift+Z redo; a
+	 * key typed into a group cell replaces the group; the Hex box shows the names' values at once; the Bit fields page
+	 * follows + Field, − Field and a rename at once */
+	void mapEditorFixes() {
+		auto *doc = window_.findChild<MapDocument *>();
+		auto *tabs = window_.findChild<QTabWidget *>();
+		auto *mapTable = window_.findChild<QTableView *>(QStringLiteral("mapTable"));
+		auto *sidebar = window_.findChild<Sidebar *>();
+		if (!doc || !tabs || !mapTable || !sidebar) {
+			check(false, "Map editor fixes: the tab and its table");
+			return;
+		}
+		tabs->setCurrentIndex(MainWindow::TabMap);
+		QApplication::processEvents();
+		QAbstractItemModel *table = mapTable->model();
+		const quint32 u8Uid = model_->rows()[regRow(regs_.u8.name)].def.uid;
+		const QString unitBefore = doc->reg(u8Uid)->unit;
+		const int registers = int(doc->map().regs.size());
+
+		/* New and Open: the changes saved, dropped, or the new map not made */
+		table->setData(table->index(doc->indexOf(u8Uid), MapTableModel::ColUnit), QStringLiteral("rpm2"));
+		const QString newAsked = answerDialog(QStringLiteral("Cancel"), [&] { emit sidebar->newMapClicked(); });
+		const bool keptAfterNew = doc->isModified() && int(doc->map().regs.size()) == registers
+				&& doc->reg(u8Uid) && doc->reg(u8Uid)->unit == QLatin1String("rpm2");
+		const QString openAsked = answerDialog(QStringLiteral("Cancel"), [&] { emit sidebar->openMapClicked(); });
+		const bool keptAfterOpen = doc->isModified() && doc->reg(u8Uid) && doc->reg(u8Uid)->unit == QLatin1String("rpm2");
+		check(newAsked == QLatin1String("Unsaved map") && keptAfterNew && openAsked == QLatin1String("Unsaved map")
+						&& keptAfterOpen,
+				"Map editor: New and Open with changes not saved ask first (Save, Discard, Cancel); Cancel keeps the map "
+				"and its changes");
+
+		/* redo by the keys: Ctrl+Y and Ctrl+Shift+Z */
+		QUndoStack *undo = doc->undoStack();
+		window_.activateWindow();
+		(void) QTest::qWaitForWindowActive(&window_, 1000);
+		mapTable->setFocus();
+		undo->undo();
+		const int undone = undo->index();
+		QTest::keyClick(mapTable, Qt::Key_Y, Qt::ControlModifier);
+		const bool redoY = undo->index() == undone + 1;
+		undo->undo();
+		QTest::keyClick(mapTable, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+		const bool redoShiftZ = undo->index() == undone + 1;
+		undo->undo();
+		if (!redoY || !redoShiftZ)
+			std::printf("     (redo keys: Ctrl+Y %d, Ctrl+Shift+Z %d; the window active %d)\n", int(redoY), int(redoShiftZ),
+					int(QApplication::activeWindow() == &window_));
+		check(redoY && redoShiftZ && doc->reg(u8Uid)->unit == unitBefore,
+				"Map editor: Ctrl+Y and Ctrl+Shift+Z both redo (Ctrl+Z undoes)");
+
+		/* a key typed into a group cell: the group typed anew, not added to the old one */
+		const QModelIndex group = table->index(doc->indexOf(u8Uid), MapTableModel::ColGroup);
+		mapTable->setCurrentIndex(group);
+		QTest::keyClick(mapTable, Qt::Key_Q);
+		QComboBox *box = nullptr;
+		(void) QTest::qWaitFor([&] {
+			for (QComboBox *c : mapTable->viewport()->findChildren<QComboBox *>())
+				if (c->isVisible()) box = c;
+			return box != nullptr;
+		}, 2000);
+		const QString typed = box ? box->currentText() : QString();
+		if (box) emit mapTable->itemDelegateForIndex(group)->closeEditor(box, QAbstractItemDelegate::RevertModelCache);
+		QApplication::processEvents();
+		if (typed != QLatin1String("q") && typed != QLatin1String("Q"))
+			std::printf("     (a key typed into the group cell: \"%s\")\n", qPrintable(typed));
+		check(box && (typed == QLatin1String("q") || typed == QLatin1String("Q")) && doc->reg(u8Uid)->group == regs_.u8.group,
+				"Map editor: a key typed into a group cell starts the group anew (\"Protocol\" + \"S\" is \"S\", not "
+				"\"ProtocolS\")");
+
+		/* value names: the Hex box shows the values in hex at once, and back */
+		{
+			NameTable names(NameTable::Keys::Integers, QStringLiteral("hexNames"));
+			names.setEntries({ { 2, QStringLiteral("two") }, { 10, QStringLiteral("ten") } }, false);
+			auto *hex = names.findChild<QCheckBox *>();
+			auto *list = names.findChild<QTableWidget *>();
+			const auto key = [&](int row) { return list && list->item(row, 0) ? list->item(row, 0)->text() : QString(); };
+			if (hex) hex->setChecked(true);
+			const bool inHex = key(0) == QLatin1String("0x2") && key(1) == QLatin1String("0xA");
+			if (hex) hex->setChecked(false);
+			const bool inDecimal = key(0) == QLatin1String("2") && key(1) == QLatin1String("10");
+			check(hex && list && inHex && inDecimal, "value names: the Hex box shows the values as 0x.. at once, and "
+					"back in decimal (the list was left as it was)");
+		}
+
+		/* the Bit fields page: + Field, a rename and − Field shown at once on the strip and in the table, while the
+		 * register editor does not give the register back (a control of the page has the focus) */
+		{
+			FieldEditor fields;
+			RegDef def;
+			def.uid = 0xF1E1D;
+			def.name = QStringLiteral("FLAGS");
+			def.type = RegType::U16;
+			def.size = 2;
+			BitField ready;
+			ready.name = QStringLiteral("READY");
+			ready.lsb = 0;
+			ready.width = 1;
+			def.fields = { ready };
+			fields.resize(700, 420);
+			fields.show();
+			(void) QTest::qWaitForWindowExposed(&fields);
+			fields.setRegister(def);
+			int editedTimes = 0;
+			QObject::connect(&fields, &FieldEditor::edited, &fields, [&] { editedTimes++; });
+			auto *strip = fields.findChild<BitView *>(QStringLiteral("fieldStrip"));
+			auto *list = fields.findChild<QTableWidget *>(QStringLiteral("fieldTable"));
+			QPushButton *add = buttonWithText(fields, QStringLiteral("+ Field"));
+			QPushButton *remove = buttonWithText(fields, QStringLiteral("− Field"));
+			bool added = false, renamed = false, removed = false;
+			if (strip && list && add && remove) {
+				add->click();
+				QApplication::processEvents();
+				added = list->rowCount() == 2 && strip->fieldCell(QStringLiteral("FIELD_2")).isValid();
+				if (QTableWidgetItem *name = list->item(0, 0)) name->setText(QStringLiteral("OK"));
+				QApplication::processEvents();
+				renamed = strip->fieldCell(QStringLiteral("OK")).isValid() && !strip->fieldCell(QStringLiteral("READY")).isValid();
+				list->setCurrentCell(1, 0);
+				remove->click();
+				QApplication::processEvents();
+				removed = list->rowCount() == 1 && !strip->fieldCell(QStringLiteral("FIELD_2")).isValid();
+			}
+			check(added && renamed && removed && editedTimes == 3, "the Bit fields page: + Field, a rename and − Field shown "
+					"at once on the strip and in the table (not only once the register is picked again)");
+		}
+		/* the page's window gone: the main window active again, on the Registers tab as the Map editor step leaves it */
+		window_.activateWindow();
+		(void) QTest::qWaitForWindowActive(&window_, 2000);
+		tabs->setCurrentIndex(MainWindow::TabRegisters);
+	}
+
 	void mapEditor() {
 		auto *doc = window_.findChild<MapDocument *>();
 		auto *tabs = window_.findChild<QTabWidget *>();
@@ -9168,7 +15481,7 @@ private:
 				view->showSpan(at - 5.0, at + 5.0);
 				host.grab(); /* the first frame of this view: binned whole */
 				const qint64 before = view->fastColumnsBinned();
-				const double column = 10.0 / view->lastPlot().width();
+				const double column = 10.0 / view->lastColumns();
 				view->showSpan(at - 5.0 + 2.5 * column, at + 5.0 + 2.5 * column);
 				host.grab();
 				const qint64 binned = view->fastColumnsBinned() - before;
@@ -9539,6 +15852,59 @@ private:
 		std::printf("     (kept bins vs binned at once: %.2f%% of the blocks alike)\n", kept * 100);
 		check(kept >= 0.995, "chart, the view's bins kept from frame to frame: fed in ten steps, the picture of one fed at once");
 
+		/* Fine detail: a bin per device pixel (at 225 % a bin per logical pixel drew a noisy 1 min line as steps 2.25 px
+		 * wide: a screen against its copied picture); off, a bin per logical pixel (a busy view's cost) */
+		{
+			const double dpr = stepsHost.devicePixelRatioF();
+			const auto columnsOk = [&](double expected) {
+				const double columns = steps->lastColumns();
+				const QVector<ChartView::BinInfo> bins = steps->lastBins(0);
+				const double columnSeconds = 60.0 / std::max(1.0, columns);
+				double widest = 0;
+				for (const ChartView::BinInfo &bin : bins) widest = std::max(widest, bin.t1 - bin.t0);
+				std::printf("     (%.0f columns in %.0f px at %.2fx, %lld bins, the widest %.2f of a column)\n", columns,
+						steps->lastPlot().width(), dpr, (long long) bins.size(), widest / columnSeconds);
+				return columns == expected && std::fabs(bins.size() - columns) <= 4 && widest <= columnSeconds;
+			};
+			const bool coarse = !steps->fineDetail() && columnsOk(std::max(1.0, steps->lastPlot().width()));
+			steps->setFineDetail(true);
+			const QImage fine = stepsHost.grab().toImage(); /* a picture of the chart: binned as the screen is */
+			const bool fineOk = steps->fineDetail() && !fine.isNull()
+					&& columnsOk(std::max(1.0, std::round(steps->lastPlot().width() * dpr)));
+			steps->setFineDetail(false);
+			stepsHost.grab();
+			const bool back = columnsOk(std::max(1.0, steps->lastPlot().width()));
+			/* the hairline joins only for a line of bars in nearly every column: a slow sine at two or three samples a
+			 * column (bars in about half its columns) was drawn as dashes in a copied picture, wide bars and hairlines */
+			{
+				QWidget sineHost;
+				sineHost.resize(1100, 480);
+				auto *sine = new ChartView(&sineHost);
+				sine->setGeometry(9, 5, 1080, 470);
+				sine->setClock([] { return 3600.0; }, 0);
+				sine->setSmooth(false);
+				sine->setMemory(3600);
+				sine->setWindow(28);
+				sine->setDrawThreads(1);
+				sine->addSeries(0, QStringLiteral("slow"), QStringLiteral("V"), QColor(80, 140, 255));
+				sine->addSeries(1, QStringLiteral("noisy"), QStringLiteral("V"), QColor(255, 140, 40));
+				for (int i = 0; i < 28 * 100; i++) sine->append(0, 3572.0 + i / 100.0, std::sin(2 * M_PI * (i / 100.0) / 2.5));
+				const QImage slowOnly = sineHost.grab().toImage();
+				const int slowHairlines = sine->hairlineLines();
+				for (int i = 0; i < 28 * 2000; i++) sine->append(1, 3572.0 + i / 2000.0, (i * 7919 % 101) / 50.0 - 1.0);
+				(void) sineHost.grab();
+				const int withNoisy = sine->hairlineLines();
+				std::printf("     (hairline joins: a 2.5 s sine at 100 Hz over 28 s %d; with a noisy line at 2 kHz beside it %d)\n",
+						slowHairlines, withNoisy);
+				check(!slowOnly.isNull() && slowHairlines == 0 && withNoisy == 1,
+						"chart, the CPU's thin joins: a slow sine with bars in some of its columns is drawn whole at the line's "
+						"width (no dashes in a copied picture); a noisy line of bars in every column keeps the one thin stroke");
+			}
+			check(coarse && fineOk && back, "chart, Fine detail: a 1 min view of a line at 500 Hz has a bin per device pixel "
+					"across the plot (its width times the screen's scale), a picture of the chart too; off, a bin per "
+					"logical pixel; none wider than a column");
+		}
+
 		/* the crosshair's box with 64 lines: in columns that fit the plot's height */
 		const int perColumn = ChartView::readoutRowsPerColumn(700);
 		const int columns = (64 + perColumn - 1) / perColumn;
@@ -9872,10 +16238,201 @@ private:
 		if (!autoSaid) std::printf("     (Display on Auto: \"%s\")\n", qPrintable(autoState));
 		check(listed && cpu && autoSaid, "chart, Display menu, Drawing: Auto, every adapter by name, CPU; CPU picked is "
 				"ticked, saved, in the button's tooltip, the info line ends \"CPU\"; on Auto the tooltip names who draws");
+		/* a card is listed once: a laptop's Intel graphics came twice from DXGI, under two LUIDs */
+		QStringList drawingTexts;
+		for (const QAction *choice : std::as_const(choices)) drawingTexts << choice->text();
+		const QStringList listedTexts = drawingTexts;
+		if (drawingTexts.removeDuplicates() > 0)
+			std::printf("     (Drawing: %s)\n", qPrintable(listedTexts.join(QStringLiteral(" | "))));
+		check(!listedTexts.isEmpty() && listedTexts == drawingTexts, "chart, Display menu, Drawing: no card listed twice");
 	}
 
 	/* Normalise and Smooth, in the Display menu with Drawing (in the row they widened it past a 1280-wide window):
 	 * Normalise takes the Y controls away, Smooth is saved; both in the button's tooltip; the button keeps its text */
+	/* Touch scrolling: a finger dragged over a scrolling area scrolls it and selects nothing, wherever it starts (a row,
+	 * a checkbox in the sidebar); a tap is a click; the mouse is unchanged (a drag selects). On a touch screen, a Windows
+	 * one as the phone's, only the scroll bars moved them, and a finger's drag over a list selected its rows. The
+	 * finger's events are the mouse events Qt makes from a touch (their device a touch screen), as TouchScroll sees them. */
+	void touchScroll() {
+		static QPointingDevice *screen = QTest::createTouchDevice();
+		qint64 ms = 100000;
+		/* `at` in w's coordinates when the drag began: a finger stays where it is on the screen while what is under it
+		 * scrolls, so the screen point is fixed at the start (w->mapToGlobal now would follow the content) */
+		QPointF origin;
+		const auto send = [&](QWidget *w, QEvent::Type type, QPoint at, bool finger, Qt::MouseButtons held) {
+			if (type == QEvent::MouseButtonPress) origin = w->mapToGlobal(QPointF(0, 0));
+			const QPointF global = origin + QPointF(at);
+			const Qt::MouseButton button = type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton;
+			QMouseEvent e(type, w->mapFromGlobal(global), global, global, button, held, Qt::NoModifier,
+					finger ? screen : QPointingDevice::primaryPointingDevice());
+			e.setTimestamp(quint64(ms += 16));
+			QApplication::sendEvent(w, &e);
+		};
+		const auto drag = [&](QWidget *w, QPoint from, QPoint to, bool finger) {
+			send(w, QEvent::MouseButtonPress, from, finger, Qt::LeftButton);
+			for (int k = 1; k <= 20; k++) {
+				QTest::qWait(5);
+				send(w, QEvent::MouseMove, from + (to - from) * k / 20, finger, Qt::LeftButton);
+			}
+			send(w, QEvent::MouseButtonRelease, to, finger, Qt::NoButton);
+		};
+		QListWidget list;
+		for (int i = 0; i < 300; i++) list.addItem(QStringLiteral("row %1").arg(i));
+		list.resize(300, 300);
+		list.show();
+		(void) QTest::qWaitForWindowExposed(&list);
+		QWidget *view = list.viewport();
+		QScrollBar *bar = list.verticalScrollBar();
+		/* a finger up the list: it scrolls, nothing selected */
+		drag(view, QPoint(150, 250), QPoint(150, 40), true);
+		const bool fingerScrolled = QTest::qWaitFor([&] { return bar->value() > 5; }, 2000);
+		QTest::qWait(600); /* the fling runs out */
+		const bool fingerSelected = !list.selectedItems().isEmpty();
+		/* a tap: the row under it selected */
+		const int top = bar->value();
+		QListWidgetItem *tapped = list.itemAt(QPoint(20, 30));
+		send(view, QEvent::MouseButtonPress, QPoint(20, 30), true, Qt::LeftButton);
+		send(view, QEvent::MouseButtonRelease, QPoint(20, 30), true, Qt::NoButton);
+		const bool tapSelects = tapped && list.selectedItems() == QList<QListWidgetItem *>{ tapped } && bar->value() == top;
+		/* the mouse: a drag selects, the list does not scroll by it */
+		list.clearSelection();
+		bar->setValue(0);
+		drag(view, QPoint(150, 250), QPoint(150, 40), false);
+		QTest::qWait(300);
+		const bool mouseAsBefore = bar->value() == 0 && !list.selectedItems().isEmpty();
+		/* from the selected row the drag selects the rows it passes, the list not scrolled (the owner's rule); from
+		 * another row it scrolls and the selection stays */
+		list.setSelectionMode(QAbstractItemView::ExtendedSelection);
+		list.clearSelection();
+		bar->setValue(0);
+		list.setCurrentRow(2, QItemSelectionModel::ClearAndSelect);
+		const QPoint onSelected = list.visualItemRect(list.item(2)).center();
+		drag(view, onSelected, onSelected + QPoint(0, list.visualItemRect(list.item(2)).height() * 5), true);
+		QTest::qWait(300);
+		const int selectedByDrag = int(list.selectedItems().size());
+		const bool dragSelects = selectedByDrag == 6 && bar->value() == 0;
+		drag(view, QPoint(150, 250), QPoint(150, 60), true);
+		const bool otherScrolls = QTest::qWaitFor([&] { return bar->value() > 5; }, 2000)
+				&& int(list.selectedItems().size()) == selectedByDrag;
+		const int otherAt = bar->value(), otherSelected = int(list.selectedItems().size());
+		QTest::qWait(600);
+		/* as Windows gives a finger: a mouse press and a release made of it, and between them only touch updates (to the
+		 * window), no mouse moves */
+		bar->setValue(0);
+		list.clearSelection();
+		QTest::qWait(100);
+		{
+			const QPointF from = view->mapToGlobal(QPointF(150, 250));
+			send(view, QEvent::MouseButtonPress, QPoint(150, 250), true, Qt::LeftButton);
+			for (int k = 1; k <= 20; k++) {
+				QTest::qWait(5);
+				const QPointF global = from - QPointF(0, 10.0 * k);
+				/* to the window, as Windows gives them (the log of the owner's screen): a widget that takes no touch is
+				 * given none */
+				QEventPoint point(0, QEventPoint::Updated, list.window()->mapFromGlobal(global), global);
+				QTouchEvent touch(QEvent::TouchUpdate, screen, Qt::NoModifier, { point });
+				touch.setTimestamp(quint64(ms += 16));
+				QApplication::sendEvent(list.window()->windowHandle(), &touch);
+			}
+			send(view, QEvent::MouseButtonRelease, QPoint(150, 50), true, Qt::NoButton);
+		}
+		const bool touchUpdatesScroll = QTest::qWaitFor([&] { return bar->value() > 5; }, 2000) && list.selectedItems().isEmpty();
+		const int touchAt = bar->value(), touchSelected = int(list.selectedItems().size());
+		QTest::qWait(600);
+		std::printf("     (touch: from the selected row %d rows selected, from another the list at %d with %d selected; by "
+				"touch updates alone the list at %d with %d selected)\n", selectedByDrag, otherAt, otherSelected, touchAt,
+				touchSelected);
+		check(dragSelects && otherScrolls && touchUpdatesScroll,
+				"touch: a finger's drag from a selected row selects the rows it passes (the list does not scroll), from "
+				"another row it scrolls and the selection stays; a drag that comes as touch updates alone (as on Windows) "
+				"scrolls too");
+		/* the sidebar: a finger that comes down on a checkbox scrolls it, the box not ticked */
+		auto *side = window_.findChild<Sidebar *>();
+		QCheckBox *box = nullptr;
+		for (QCheckBox *b : window_.findChildren<QCheckBox *>())
+			if (b->text() == QLatin1String("Reconnect by itself")) box = b;
+		bool sideScrolled = false, boxKept = false;
+		int sideFrom = -1, sideTo = -1, sideRange = 0;
+		if (side && box) {
+			const QSize was = window_.size();
+			window_.resize(was.width(), 520); /* room short of the sidebar's cards: it scrolls */
+			QTest::qWait(200);
+			side->verticalScrollBar()->setValue(0);
+			side->ensureWidgetVisible(box, 0, 160); /* the box in view, room above it for the finger to go up */
+			QTest::qWait(100);
+			sideRange = side->verticalScrollBar()->maximum();
+			sideFrom = side->verticalScrollBar()->value();
+			const bool ticked = box->isChecked();
+			const QPoint on = box->rect().center();
+			const QPoint up = on - QPoint(0, 100); /* the finger 100 px up the screen */
+			drag(box, on, up, true);
+			sideScrolled = QTest::qWaitFor([&] { return side->verticalScrollBar()->value() > sideFrom + 5; }, 2000);
+			QTest::qWait(600);
+			sideTo = side->verticalScrollBar()->value();
+			boxKept = box->isChecked() == ticked;
+			window_.resize(was);
+			QTest::qWait(200);
+		}
+		std::printf("     (touch: a finger scrolled the list to %d, selected %d, a tap selected %d; the mouse: scrolled %d, "
+				"selected %d; the sidebar (range %d) from %d to %d, the box kept %d)\n", top, int(fingerSelected),
+				int(tapSelects), bar->value(), int(!list.selectedItems().isEmpty()), sideRange, sideFrom, sideTo, int(boxKept));
+		check(fingerScrolled && !fingerSelected && tapSelects && mouseAsBefore,
+				"touch: a finger dragged over a list scrolls it and selects nothing, a tap selects the row under it; the "
+				"mouse as before (a drag selects, it does not scroll)");
+		check(sideRange > 0 && sideScrolled && boxKept,
+				"touch: a finger that comes down on a checkbox in the sidebar scrolls the sidebar, the box not ticked");
+		/* at an end the list's frame lights while the finger pushes on (the owner could not tell the end was reached; a
+		 * scroll bar is not always in sight on a phone), and goes out a moment after */
+		list.clearSelection();
+		bar->setValue(0);
+		QTest::qWait(100);
+		send(view, QEvent::MouseButtonPress, QPoint(150, 60), true, Qt::LeftButton);
+		for (int k = 1; k <= 10; k++) {
+			QTest::qWait(5);
+			send(view, QEvent::MouseMove, QPoint(150, 60 + 12 * k), true, Qt::LeftButton);
+		}
+		const bool lit = list.property("touchEnd").toBool() && bar->value() == 0;
+		send(view, QEvent::MouseButtonRelease, QPoint(150, 180), true, Qt::NoButton);
+		const bool out = QTest::qWaitFor([&] { return !list.property("touchEnd").toBool(); }, 1500);
+		/* drawn, not only set (a colour alone did not change Fusion's frame of a list styled nowhere else, and the
+		 * sidebar's own rule outranked it): the accent on the list's frame and on the sidebar's right edge, nothing moved */
+		const auto light = [](QWidget *w, bool on) {
+			w->setProperty("touchEnd", on);
+			w->style()->unpolish(w);
+			w->style()->polish(w);
+			w->update();
+			QApplication::processEvents();
+		};
+		const auto edge = [](QWidget *w, bool right) {
+			const QImage image = w->grab().toImage();
+			return image.pixelColor(right ? image.width() - 1 : 0, image.height() / 2);
+		};
+		const QColor accent = Theme::colors().accent;
+		const auto isAccent = [&](const QColor &c) {
+			return std::abs(c.red() - accent.red()) + std::abs(c.green() - accent.green()) + std::abs(c.blue() - accent.blue()) < 24;
+		};
+		const QRect viewWas = view->geometry();
+		light(&list, true);
+		const QColor listLit = edge(&list, false);
+		const bool listKept = view->geometry() == viewWas;
+		light(&list, false);
+		const QColor listOut = edge(&list, false);
+		QColor sideLit, sideOut;
+		if (side) {
+			light(side, true);
+			sideLit = edge(side, true);
+			light(side, false);
+			sideOut = edge(side, true);
+		}
+		std::printf("     (touch: the lit frame %s (out %s), the sidebar's edge %s (out %s), the accent %s, the list's "
+				"contents kept %d)\n", qPrintable(listLit.name()), qPrintable(listOut.name()), qPrintable(sideLit.name()),
+				qPrintable(sideOut.name()), qPrintable(accent.name()), int(listKept));
+		check(lit && out && isAccent(listLit) && !isAccent(listOut) && listKept && side && isAccent(sideLit) && !isAccent(sideOut),
+				"touch: a finger pushing at the top of a list lights the list's frame (the accent, drawn: a plain list's and "
+				"the sidebar's edge too, nothing moved), which goes out a moment after the finger stops; the list stays at its "
+				"top");
+	}
+
 	void displayMenu() {
 		auto *display = window_.findChild<QPushButton *>(QStringLiteral("chartDisplay"));
 		auto *normalise = window_.findChild<QAction *>(QStringLiteral("chartNormalise"));
@@ -9910,6 +16467,34 @@ private:
 			hoverValues->trigger(); /* as it was */
 		}
 		check(hoverSaved, "chart, Display menu: Hover values switches the box of values, is saved and said in the tooltip");
+		/* Fine detail: a bin per device pixel while on (the test prepares it off, its default on: a fresh ChartTab with
+		 * no setting has it on) */
+		auto *fine = window_.findChild<QAction *>(QStringLiteral("chartFineDetail"));
+		bool fineSaved = false;
+		if (fine && items.contains(fine) && !fine->toolTip().isEmpty()) {
+			ChartView *view = window_.findChild<ChartView *>();
+			const bool was = fine->isChecked();
+			fine->trigger();
+			(void) view->grab(); /* a frame, whether the Chart tab is shown or not (the card paints only a shown one) */
+			const double width = view->lastPlot().width(), dpr = view->devicePixelRatioF();
+			const double expected = std::max(1.0, !was ? std::round(width * dpr) : width);
+			fineSaved = QSettings().value(QStringLiteral("chart/fineDetail")).toBool() == !was && view->fineDetail() == !was
+					&& view->lastColumns() == expected
+					&& display->toolTip().contains(was ? QStringLiteral("Fine detail off") : QStringLiteral("Fine detail on"));
+			if (!fineSaved)
+				std::printf("     (Fine detail: was %d, saved %d, view %d, %.0f columns for %.0f px at %.2fx, tooltip \"%s\")\n",
+						int(was), int(QSettings().value(QStringLiteral("chart/fineDetail")).toBool()), int(view->fineDetail()),
+						view->lastColumns(), width, dpr, qPrintable(display->toolTip()));
+			fine->trigger(); /* as it was */
+			QSettings settings;
+			settings.remove(QStringLiteral("chart/fineDetail"));
+			ChartTab fresh([] { return 100.0; });
+			auto *freshFine = fresh.findChild<QAction *>(QStringLiteral("chartFineDetail"));
+			fineSaved = fineSaved && freshFine && freshFine->isChecked() && fresh.findChild<ChartView *>()->fineDetail();
+			settings.setValue(QStringLiteral("chart/fineDetail"), fine->isChecked()); /* the run's as it was */
+		}
+		check(fineSaved, "chart, Display menu: Fine detail bins a line per device pixel (its width times the screen's "
+				"scale) while on and per logical pixel while off, is saved, said in the tooltip, and on by default");
 		const bool sameText = display->text() == QLatin1String("Display");
 		if (!(inMenu && normalised && back && smoothSaved && sameText))
 			std::printf("     (Display: in menu %d, normalised %d, back %d, smooth saved %d, text \"%s\")\n", inMenu,
@@ -10209,6 +16794,37 @@ private:
 		check(texts, "chart, A-B bar: the time written as 123 µs, 3.525 ms, 12.35 s, 1 min 23.4 s, 2 h 05 min (999.96 µs "
 				"is 1 ms; the sign dropped)");
 
+		/* the Window and Memory boxes left without typing apply nothing: on Windows a menu taking the focus from the
+		 * Window box put its text back over a window changed since (30 s, clipped to the memory), and the memory strip's
+		 * words had no room left beside the view's box */
+		{
+			QSettings().remove(QStringLiteral("windowBoxTest"));
+			ChartTab boxes([] { return 100.0; }, nullptr, QStringLiteral("windowBoxTest"));
+			boxes.resize(1200, 700);
+			boxes.show();
+			(void) QTest::qWaitForWindowExposed(&boxes);
+			auto *windowBox = boxes.findChild<QComboBox *>(QStringLiteral("chartWindowBox"));
+			auto *memoryBox = boxes.findChild<QComboBox *>(QStringLiteral("chartMemoryBox"));
+			ChartView *boxView = boxes.view();
+			bool kept = false, typed = false;
+			if (windowBox && memoryBox && boxView) {
+				boxView->setMemory(600);
+				boxView->setWindow(0.25); /* changed past the box (a span shown, a recording's zoom) */
+				emit windowBox->lineEdit()->editingFinished(); /* left, nothing typed */
+				emit memoryBox->lineEdit()->editingFinished();
+				const double leftWindow = boxView->window(), leftMemory = boxView->memory();
+				kept = leftWindow == 0.25 && leftMemory == 600;
+				windowBox->lineEdit()->selectAll();
+				QTest::keyClicks(windowBox->lineEdit(), QStringLiteral("2 s"));
+				emit windowBox->lineEdit()->editingFinished(); /* typed: applied */
+				typed = boxView->window() == 2.0;
+				std::printf("     (the boxes left untyped: window %g, memory %g; typed \"2 s\": window %g)\n", leftWindow,
+						leftMemory, boxView->window());
+			}
+			check(kept && typed, "chart, the Window and Memory boxes: left without typing (a click away, a menu taking the "
+					"focus) they change nothing; a length typed is applied");
+		}
+
 		ChartTab tab([] { return 100.0; });
 		tab.resize(1200, 700);
 		RegDef def;
@@ -10486,6 +17102,273 @@ private:
 		feed(200.0, 2);
 		check(clear && cleared && chart.view->totalsSince() == 200.0 && std::fabs(chart.view->total(chart.key()) - 0.002) < 1e-12,
 				"chart, totals: Clear starts them again, from the next sample");
+	}
+
+	/* The Y boxes typed (7.5): a min above the max is swapped and stays, 12 and 12 read 12 and 13, a refused Log min is
+	 * put back at once; the box typed in shows what was made of it (it kept its text, and leaving it applied that again) */
+	void chartYRangeTyped() {
+		QSettings().remove(QStringLiteral("chart/yLog"));
+		QSettings().remove(QStringLiteral("chart/yAuto"));
+		LoneChart chart(QStringLiteral("TYPED"), QStringLiteral("V"));
+		MathLines::Samples samples;
+		for (int i = 0; i <= 400; i++) samples[regKey(chart.def)] << QPointF(90.0 + i / 40.0, 5 + std::sin(i * 0.05));
+		chart.tab.frame(samples);
+		chart.view->setWindow(10);
+		chart.tab.show();
+		(void) QTest::qWaitForWindowExposed(&chart.tab);
+		chart.tab.activateWindow();
+		(void) QTest::qWaitForWindowActive(&chart.tab, 2000);
+		auto *mode = chart.tab.findChild<QComboBox *>(QStringLiteral("yMode"));
+		auto *yMin = chart.tab.findChild<QLineEdit *>(QStringLiteral("yMin"));
+		auto *yMax = chart.tab.findChild<QLineEdit *>(QStringLiteral("yMax"));
+		if (!mode || !yMin || !yMax) {
+			check(false, "chart, the Y boxes typed: the Y range list and its boxes found");
+			return;
+		}
+		const auto type = [&](QLineEdit *box, const QString &text) { /* as a person: focus, the text, Enter */
+			box->setFocus();
+			box->selectAll();
+			QTest::keyClicks(box, text);
+			QTest::keyClick(box, Qt::Key_Return);
+		};
+		const auto leave = [&] { /* the focus to the chart: a box left emits editingFinished again */
+			chart.view->setFocus();
+			QApplication::processEvents();
+		};
+		const auto shows = [&](double lo, double hi) {
+			return yMin->text() == ChartTab::yFieldShown(yMin, lo, true) && yMax->text() == ChartTab::yFieldShown(yMax, hi, true);
+		};
+		yMin->setText(QStringLiteral("0"));
+		type(yMax, QStringLiteral("10"));
+		leave();
+		const bool start = !chart.view->yAuto() && chart.view->yLo() == 0 && chart.view->yHi() == 10;
+		const bool focused = (type(yMin, QStringLiteral("20")), yMin->hasFocus());
+		const bool swapped = chart.view->yLo() == 10 && chart.view->yHi() == 20 && shows(10, 20);
+		leave();
+		const bool stays = chart.view->yLo() == 10 && chart.view->yHi() == 20 && shows(10, 20);
+		yMin->setText(QStringLiteral("12"));
+		type(yMax, QStringLiteral("12"));
+		const bool equal = chart.view->yLo() == 12 && chart.view->yHi() == 13 && shows(12, 13);
+		leave();
+		const bool equalStays = chart.view->yLo() == 12 && chart.view->yHi() == 13 && shows(12, 13);
+		emit mode->activated(ChartTab::YLog);
+		yMax->setText(QStringLiteral("100"));
+		type(yMin, QStringLiteral("-1"));
+		const bool refused = chart.view->yLog() && yMin->text() != QStringLiteral("-1")
+				&& yMin->text() == ChartTab::yFieldShown(yMin, chart.view->yLo(), !chart.view->yAuto());
+		leave();
+		if (!(start && swapped && stays && equal && equalStays && refused))
+			std::printf("     (focus %d; start %d, swapped %d, stays %d, 12 and 12 %d, stays %d, Log -1 %d: %g .. %g, \"%s\" \"%s\")\n",
+					int(focused), int(start), int(swapped), int(stays), int(equal), int(equalStays), int(refused),
+					chart.view->yLo(), chart.view->yHi(), qPrintable(yMin->text()), qPrintable(yMax->text()));
+		check(start && swapped && stays && equal && equalStays && refused,
+				"chart, the Y boxes typed: a min above the max swapped (20 over 10: 10 .. 20) and kept when the box is left; "
+				"12 and 12 shown as 12 and 13 at once; a Log min of -1 refused and the box back at once");
+		emit mode->activated(ChartTab::YAuto);
+		QSettings().remove(QStringLiteral("chart/yLog"));
+		chart.tab.hide();
+	}
+
+	/* A drag with the Memory no longer than the Window (7.3): nothing is kept outside the view, so it moved nothing and
+	 * said nothing; now a tooltip says why (a click alone nothing), the view stays live; with a longer Memory it holds */
+	void chartPanRefused() {
+		LoneChart chart(QStringLiteral("PAN"), QStringLiteral("V"));
+		MathLines::Samples samples;
+		for (int i = 0; i <= 400; i++) samples[regKey(chart.def)] << QPointF(60.0 + i / 10.0, 5 + std::sin(i * 0.05));
+		chart.view->setMemory(60);
+		chart.view->setWindow(10);
+		chart.tab.frame(samples);
+		chart.tab.show();
+		(void) QTest::qWaitForWindowExposed(&chart.tab);
+		(void) chart.view->grab();
+		const QPoint middle = chart.view->lastPlot().center().toPoint();
+		const auto drag = [&] {
+			QTest::mousePress(chart.view, Qt::LeftButton, Qt::NoModifier, middle);
+			QMouseEvent moved(QEvent::MouseMove, QPointF(middle + QPoint(120, 0)),
+					chart.view->mapToGlobal(QPointF(middle + QPoint(120, 0))), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+			QApplication::sendEvent(chart.view, &moved);
+			QTest::mouseRelease(chart.view, Qt::LeftButton, Qt::NoModifier, middle + QPoint(120, 0));
+		};
+		QToolTip::hideText();
+		drag();
+		const bool held = !chart.view->live() && !QToolTip::isVisible();
+		chart.view->setLive(true);
+		chart.view->setMemory(10);
+		QTest::mouseClick(chart.view, Qt::LeftButton, Qt::NoModifier, middle); /* a click alone: no tooltip */
+		const bool quietClick = !QToolTip::isVisible();
+		QTest::mousePress(chart.view, Qt::LeftButton, Qt::NoModifier, middle);
+		QMouseEvent move(QEvent::MouseMove, QPointF(middle + QPoint(120, 0)), chart.view->mapToGlobal(QPointF(middle + QPoint(120, 0))),
+				Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+		QApplication::sendEvent(chart.view, &move);
+		const bool said = quietClick && QTest::qWaitFor([] { return QToolTip::isVisible(); }, 2000)
+				&& QToolTip::text() == ChartView::panRefusal();
+		const QString tip = QToolTip::text();
+		QTest::mouseRelease(chart.view, Qt::LeftButton, Qt::NoModifier, middle + QPoint(120, 0));
+		const bool stillLive = chart.view->live();
+		if (!(said && stillLive && held))
+			std::printf("     (memory 60 s: held %d; memory = window: tooltip \"%s\", live %d)\n", int(held), qPrintable(tip),
+					int(stillLive));
+		check(said && stillLive && held, "chart, a drag with the Memory no longer than the Window: it says why in a tooltip "
+				"(nothing to drag to; a click alone says nothing), the view stays live; with a longer Memory the drag holds "
+				"the view");
+		QToolTip::hideText();
+		chart.tab.hide();
+	}
+
+	/* Math lines (9.1): a change to one line (a new one, Shown off, removed) leaves the others' samples on the chart;
+	 * every polled math line was removed and drawn again, empty. One whose formula changed starts anew */
+	void mathLinesKept() {
+		const QString group = QStringLiteral("mathKeptTest");
+		QSettings().remove(group);
+		RegDef volts;
+		volts.addr = 0xD004;
+		volts.name = QStringLiteral("SUPPLY_V");
+		volts.unit = QStringLiteral("V");
+		volts.type = RegType::F32;
+		volts.size = 4;
+		ChartTab tab([] { return 100.0; }, nullptr, group);
+		tab.resize(1200, 700);
+		tab.setRegisters({ volts });
+		MathLine twice, plusOne, third;
+		twice.name = QStringLiteral("TWICE");
+		twice.unit = QStringLiteral("V");
+		twice.formula = QStringLiteral("SUPPLY_V * 2");
+		plusOne.name = QStringLiteral("PLUS");
+		plusOne.unit = QStringLiteral("V");
+		plusOne.formula = QStringLiteral("SUPPLY_V + 1");
+		third = plusOne;
+		third.name = QStringLiteral("THIRD");
+		const bool added = tab.addMathLine(twice) && tab.addMathLine(plusOne);
+		MathLines::Samples samples;
+		for (int i = 0; i < 200; i++) samples[regKey(volts)] << QPointF(90.0 + i / 20.0, 12 + std::sin(i * 0.1));
+		tab.frame(samples);
+		ChartView *view = tab.findChild<ChartView *>();
+		const auto count = [&](int line) { return view ? int(view->pointsKept(MathLines::chartKey(line))) : -1; };
+		const int before0 = count(0), before1 = count(1);
+		const bool newKept = tab.addMathLine(third) && count(0) == before0 && count(1) == before1 && count(2) == 0;
+		const bool offKept = tab.setMathLineShown(0, false) && count(1) == before1 && tab.setMathLineShown(0, true)
+				&& count(1) == before1 && count(0) == 0;
+		tab.removeMathLine(2);
+		const bool removedKept = count(1) == before1;
+		if (!(added && before0 > 0 && before1 > 0 && newKept && offKept && removedKept))
+			std::printf("     (added %d, samples %d and %d; a new line: %d %d %d; Shown off and on: %d (%d %d); removed: %d)\n",
+					int(added), before0, before1, count(0), count(1), count(2), int(offKept), count(0), count(1),
+					int(removedKept));
+		check(added && before0 > 0 && before1 > 0 && newKept && offKept && removedKept,
+				"math lines: a line added, one shown off and on, one removed: the other lines keep their samples on the "
+				"chart (the line shown again starts anew)");
+		QSettings().remove(group);
+	}
+
+	/* The line over the measure table on a held view (8.4): "totals since 14:03:12 (1 h 12 min)" follows the clock at the
+	 * timer's pace, as the Since Clear column does; the full measurements are not run again for it */
+	void measureSinceFollows() {
+		LoneChart chart(QStringLiteral("SINCE"), QStringLiteral("A"));
+		MathLines::Samples samples;
+		for (int i = 0; i < 100; i++) samples[regKey(chart.def)] << QPointF(90.0 + i / 10.0, 2.0);
+		chart.tab.frame(samples);
+		auto *measure = chart.tab.findChild<QPushButton *>(QStringLiteral("measure"));
+		auto *info = chart.tab.findChild<QLabel *>(QStringLiteral("measureInfo"));
+		if (!measure || !info) {
+			check(false, "chart, the measure line: its button and line found");
+			return;
+		}
+		chart.view->setLive(false);
+		chart.tab.setShown(true);
+		measure->setChecked(true);
+		measured(chart.view);
+		const QString first = info->text();
+		const int full = chart.tab.measureFullUpdates();
+		chart.now += 125; /* 2 min 5 s later, nothing new in the view */
+		const bool follows = QTest::qWaitFor([&] {
+			return info->text().endsWith(QStringLiteral("(%1)").arg(durationText(chart.now - 90.0)));
+		}, 2000);
+		if (!follows || first == info->text() || chart.tab.measureFullUpdates() != full)
+			std::printf("     (\"%s\" -> \"%s\", %d full updates)\n", qPrintable(first), qPrintable(info->text()),
+					chart.tab.measureFullUpdates() - full);
+		check(follows && first != info->text() && chart.tab.measureFullUpdates() == full,
+				"chart, a held view: the measure line's \"totals since ... (duration)\" follows the clock (2 min 5 s), "
+				"without measuring all again");
+		measure->setChecked(false);
+		chart.tab.setShown(false);
+	}
+
+	/* Totals since Clear with polls slower than one a second (8.4): every interval was a gap over 1 s, the total stayed 0
+	 * and nothing said why; the gap bridged is two poll intervals now, as a value is stale after two. The window sets it */
+	void chartTotalsSlowPolls() {
+		LoneChart chart(QStringLiteral("SLOW"), QStringLiteral("A"));
+		const auto feed = [&](double from, double step, int count) {
+			MathLines::Samples samples;
+			for (int i = 0; i < count; i++) samples[regKey(chart.def)] << QPointF(from + i * step, 2.0);
+			chart.tab.frame(samples);
+		};
+		chart.tab.setPollInterval(2000);
+		feed(100.0, 2.0, 10); /* 2 A every 2 s: 18 s */
+		const double slow = chart.view->total(chart.key());
+		feed(128.0, 2.0, 2); /* after 10 s without a sample (more than two intervals): not bridged */
+		const double gapped = chart.view->total(chart.key());
+		chart.tab.setPollInterval(100); /* fast polls: the 1 s of before */
+		const bool least = chart.view->totalGap() == ChartView::TOTAL_GAP;
+		auto *sidebar = window_.findChild<Sidebar *>();
+		auto *liveTab = window_.findChild<ChartTab *>();
+		ChartView *liveView = liveTab ? liveTab->findChild<ChartView *>() : nullptr;
+		const bool wired = sidebar && liveView
+				&& liveView->totalGap() == std::max(ChartView::TOTAL_GAP, 2 * sidebar->pollIntervalMs() / 1000);
+		if (std::fabs(slow - 36) > 1e-9 || std::fabs(gapped - 40) > 1e-9 || !least || !wired)
+			std::printf("     (2 A every 2 s: %g A·s over 18 s, %g after a 10 s gap; the gap at 100 ms polls %g s; the window's %g s)\n",
+					slow, gapped, chart.view->totalGap(), liveView ? liveView->totalGap() : -1.0);
+		check(std::fabs(slow - 36) < 1e-9 && std::fabs(gapped - 40) < 1e-9 && least && wired,
+				"chart, totals since Clear with polls every 2 s: summed (36 A·s over 18 s), a gap over two intervals not "
+				"bridged; 1 s at fast polls; the window gives the chart its poll interval");
+	}
+
+	/* The trigger row's level box holds a level of six digits whole, sign and exponent too (7.13): 90 px cut them */
+	void chartTriggerLevelFits() {
+		LoneChart chart(QStringLiteral("LEVEL"), QStringLiteral("V"));
+		chart.tab.show();
+		(void) QTest::qWaitForWindowExposed(&chart.tab);
+		auto *box = chart.tab.findChild<QLineEdit *>(QStringLiteral("triggerLevel"));
+		if (!box) {
+			check(false, "chart, the trigger's level box found");
+			return;
+		}
+		const int frame = box->style()->pixelMetric(QStyle::PM_DefaultFrameWidth, nullptr, box);
+		const int room = box->width() - 2 * frame - 4 - box->textMargins().left() - box->textMargins().right();
+		QStringList cut;
+		for (const double level : { -0.000123457, -1234.56, -123456.0, -1.23457e+06, 9.87654e-12 }) {
+			const QString text = ChartView::levelText(level);
+			if (box->fontMetrics().horizontalAdvance(text) > room) cut << text;
+		}
+		if (!cut.isEmpty()) std::printf("     (cut in %d px: %s)\n", room, qPrintable(cut.join(QStringLiteral(", "))));
+		check(cut.isEmpty(), "chart, the trigger's level box: a level of six digits fits whole (-0.000123457, -123456, "
+				"-1.23457e+06, 9.87654e-12)");
+		chart.tab.hide();
+	}
+
+	/* EVReStudio --help without a console (Windows, 14.1): its own window, the text in a fixed-pitch font and not
+	 * wrapped, as wide as its longest line, the program's name for its whole path; Qt's message box broke the columns */
+	void commandLineHelp() {
+		const QString program = QCoreApplication::arguments().value(0);
+		const QString text = QStringLiteral("Usage: %1 [options]\nEVRe register tool\n\nOptions:\n"
+				"  -h, --help                Displays help on commandline options.\n"
+				"  --interval <ms>           Poll interval, ms (0.25 = 4000/s, 0 = as fast as possible).\n").arg(program);
+		std::unique_ptr<QDialog> window(commandLineWindow(text));
+		auto *view = window->findChild<QPlainTextEdit *>(QStringLiteral("commandLineText"));
+		const QString name = QFileInfo(program).completeBaseName();
+		const bool named = view && view->toPlainText().startsWith(QStringLiteral("Usage: %1 [options]\n").arg(name))
+				&& !view->toPlainText().contains(program);
+		int widest = 0;
+		if (view)
+			for (const QString &line : view->toPlainText().split(QLatin1Char('\n')))
+				widest = std::max(widest, QFontMetrics(view->font()).horizontalAdvance(line));
+		const bool laidOut = view && QFontInfo(view->font()).fixedPitch() && view->lineWrapMode() == QPlainTextEdit::NoWrap
+				&& view->isReadOnly() && view->minimumWidth() >= widest;
+		if (!named || !laidOut)
+			std::printf("     (\"%s\"; fixed pitch %d, wrap %d, %d px for %d)\n", view ? qPrintable(view->toPlainText().section(
+					QLatin1Char('\n'), 0, 0)) : "", view ? int(QFontInfo(view->font()).fixedPitch()) : -1,
+					view ? int(view->lineWrapMode()) : -1, view ? view->minimumWidth() : -1, widest);
+		check(named && laidOut, "--help without a console: a window of its own, the text in a fixed-pitch font, not wrapped, "
+				"as wide as its longest line; \"Usage: <program> [options]\" with the program's name, not its path");
 	}
 
 	/* Log Y: decades on the axis with SI prefixes and equal heights, values <= 0 on the bottom edge, Auto over the
@@ -11229,6 +18112,226 @@ private:
 				"record and shows no such choice");
 	}
 
+	/* the paints' stages from one PerfStats a paint: their sums (the averages) and each stage's longest, so a paint
+	 * over its limit names the stage that took the time */
+	struct PaintStages {
+		ChartView::PerfStats sum, longest;
+		void add(const ChartView::PerfStats &one) {
+			sum.frames += one.frames;
+			sum.paintSum += one.paintSum;
+			sum.paintMax = std::max(sum.paintMax, one.paintMax);
+			for (double ChartView::PerfStats::*stage : STAGES) {
+				sum.*stage += one.*stage;
+				longest.*stage = std::max(longest.*stage, one.*stage);
+			}
+		}
+		QByteArray text() const {
+			const char *names[] = { "bin", "grid", "lines", "marks", "strip", "legend" };
+			QStringList parts;
+			for (int k = 0; k < 6; k++)
+				parts << QStringLiteral("%1 %2/%3").arg(QLatin1String(names[k]))
+								 .arg(sum.frames ? sum.*STAGES[k] / sum.frames : 0.0, 0, 'f', 1)
+								 .arg(longest.*STAGES[k], 0, 'f', 1);
+			return QStringLiteral("stages on average/longest ms: %1").arg(parts.join(QStringLiteral(", "))).toLatin1();
+		}
+		static constexpr double ChartView::PerfStats::*STAGES[6] = { &ChartView::PerfStats::bin, &ChartView::PerfStats::grid,
+			&ChartView::PerfStats::lines, &ChartView::PerfStats::marks, &ChartView::PerfStats::strip,
+			&ChartView::PerfStats::legend };
+	};
+
+	/* A fast chart for the bars' checks: ADC.I (and ADC.V with `both`) plotted, `blocks` blocks of 65536 records a
+	 * microsecond apart from value(record, channel), the view `window` s, held after a first frame, and its lines drawn
+	 * afresh at each picture (a held view reuses the last frame's, 23.6) */
+	struct FastBarsChart {
+		QWidget host;
+		ChartView *view = nullptr;
+		double now = 100;
+		FastBarsChart(const QSize &size, double window, int blocks, bool both,
+				const std::function<double(qint64, int)> &value) {
+			StreamDef def;
+			def.name = QStringLiteral("ADC");
+			for (const char *name : { "I", "V" }) {
+				StreamChannel channel;
+				channel.name = QString::fromLatin1(name);
+				channel.type = RegType::I16;
+				def.channels << channel;
+			}
+			view = new ChartView(&host);
+			host.resize(size + QSize(20, 10));
+			view->setGeometry(9, 5, size.width(), size.height());
+			view->setClock([this] { return now; }, 0);
+			view->setSmooth(false);
+			view->setMemory(60);
+			view->setWindow(window);
+			view->setFastStream(0, def);
+			view->addSeries(ChartView::fastKey(0, 0), QStringLiteral("ADC.I"), QStringLiteral("A"), Qt::red);
+			if (both) view->addSeries(ChartView::fastKey(0, 1), QStringLiteral("ADC.V"), QStringLiteral("A"), Qt::blue);
+			constexpr qsizetype BLOCK = 65536;
+			QByteArray records(BLOCK * 4, Qt::Uninitialized);
+			for (quint64 first = 0; first < quint64(blocks) * BLOCK; first += BLOCK) {
+				for (qsizetype i = 0; i < BLOCK * 2; i++)
+					reinterpret_cast<qint16 *>(records.data())[i] = qint16(value(qint64(first) + i / 2, int(i % 2)));
+				view->appendFast(0, first, BLOCK, records, first == 0, 0);
+				now = 100.0 + (first + BLOCK) * 1e-6;
+				view->markFast(0, first + BLOCK, now, 1e-6);
+			}
+			(void) host.grab(); /* a first frame: Hold keeps the view last shown */
+			view->setLive(false);
+			view->setLineReuse(false);
+		}
+		QImage picture() { return host.grab().toImage().convertToFormat(QImage::Format_RGB32); }
+	};
+	/* the worst channel difference of two pictures, the pixels that differ (any difference) and those more than 3 */
+	static int pictureDifference(const QImage &one, const QImage &two, int &differ, int *above = nullptr) {
+		differ = 0;
+		if (above) *above = 0;
+		if (one.size() != two.size() || one.isNull()) return 256;
+		int worst = 0;
+		for (int y = 0; y < one.height(); y++) {
+			const QRgb *a = reinterpret_cast<const QRgb *>(one.constScanLine(y));
+			const QRgb *b = reinterpret_cast<const QRgb *>(two.constScanLine(y));
+			for (int x = 0; x < one.width(); x++) {
+				const int d = std::max({ std::abs(qRed(a[x]) - qRed(b[x])), std::abs(qGreen(a[x]) - qGreen(b[x])),
+						std::abs(qBlue(a[x]) - qBlue(b[x])) });
+				worst = std::max(worst, d);
+				if (d) differ++;
+				if (above && d > 3) (*above)++;
+			}
+		}
+		return worst;
+	}
+	/* the RAM checks' records: every value in each 1000, each column of them the plot high */
+	static double ramRecord(qint64 record, int channel) { return double(((2 * record + channel) * 37) % 2000 - 1000); }
+
+	/* Drawn on threads in stripes: a fast line's bars as many rows as a stripe takes after merging (two zoomed-in fast
+	 * sines, about 4.4 columns a period: neighbouring bars share few rows), on a chart of 2400 x 1400 device pixels on
+	 * any screen, the same picture as on one thread (crisp bars snapped to whole device pixels). Bars the whole plot
+	 * high merge into a few rects and stay on one stripe (chartFastBarsMerged) */
+	static void chartFastBarsOnThreads() {
+		QWidget probe;
+		const double dpr = probe.devicePixelRatioF(); /* the same device pixels on any screen: the logical size by the ratio */
+		const QSize size(int(2400 / dpr), int(1400 / dpr));
+		const double period = 4.37 * 200000.0 / size.width(); /* records: the view is 0.2 s, a column a logical pixel */
+		FastBarsChart chart(size, 0.2, 5, true, [period](qint64 record, int channel) {
+			return 1000 * std::sin(2 * M_PI * record / (channel ? period * 1.13 : period));
+		});
+		ChartView *view = chart.view;
+		view->setDrawThreads(1);
+		const QImage one = chart.picture();
+		const int oneStripes = view->stripesDrawn();
+		view->setDrawThreads(0);
+		const QImage many = chart.picture();
+		const int stripes = view->stripesDrawn();
+		const qint64 rows = view->barRowsDrawn();
+		int differ = 0, above = 0;
+		const int worst = pictureDifference(one, many, differ, &above);
+		const QVector<ChartView::BinInfo> bins = view->lastBins(ChartView::fastKey(0, 0));
+		qsizetype bars = 0; /* columns with a bar: the line's swing in a column over its width */
+		for (const ChartView::BinInfo &bin : bins)
+			if (bin.max - bin.min > 100) bars++;
+		/* the stripes at most: the chart's pool (the CPU's threads less three, 1 to 8) and the window's thread */
+		const int drawers = std::clamp(QThread::idealThreadCount() - 3, 1, 8) + 1;
+		std::printf("     (two zoomed-in fast sines' bars, %d x %d device pixels: %lld of %lld columns with a bar, %lld rows "
+				"filled after merging, %d stripes (%d with one thread; %d threads here, %d drawing at most); against one "
+				"thread: worst channel difference %d, %d pixels differ, %d above 3)\n", one.width(), one.height(), (long long) bars,
+				(long long) bins.size(), (long long) rows, stripes, oneStripes, QThread::idealThreadCount(), drawers, worst,
+				differ, above);
+		check(bins.size() > 500 && bars >= bins.size() * 9 / 10 && rows > 300000 && oneStripes == 1 && stripes >= 2
+						&& one.size() == many.size() && above <= 200 && worst <= 32,
+				"chart, fast lines' bars still many rows after merging (zoomed-in sines): drawn on threads in stripes, the "
+				"same picture as on one thread");
+	}
+
+	/* A fast line's bars merged: x-contiguous bars that share rows filled as one rect over those rows, each bar's rows
+	 * above and below as its own, the same pixels (an opaque colour on whole device pixels). The RAM checks' chart
+	 * (1080 x 470, a bar the whole plot high in every column: 0.93 million rows at 225 %) and a noisy line: the
+	 * picture equal to each bar filled alone, fewer rows; and the stripes counted from the merged rows: the RAM
+	 * checks' chart on one stripe (no stripe images, nothing to wait for), unmerged on more */
+	static void chartFastBarsMerged() {
+		FastBarsChart full(QSize(1080, 470), 2.0, 34, false, ramRecord);
+		ChartView *view = full.view;
+		view->setDrawThreads(1);
+		view->setBarMerge(false);
+		const QImage fullAlone = full.picture();
+		const qint64 fullRowsAlone = view->barRowsDrawn();
+		view->setDrawThreads(0);
+		(void) full.picture();
+		const int stripesAlone = view->stripesDrawn();
+		view->setBarMerge(true);
+		const QImage fullMerged = full.picture();
+		const qint64 fullRows = view->barRowsDrawn();
+		const int stripes = view->stripesDrawn();
+		int fullDiffer = 0;
+		const int fullWorst = pictureDifference(fullAlone, fullMerged, fullDiffer);
+
+		quint32 seed = 63; /* the noise: a fixed sequence, the same picture on every run */
+		QVector<qint16> noisy(5 * 65536);
+		for (qsizetype r = 0; r < noisy.size(); r++) {
+			seed = seed * 1664525u + 1013904223u;
+			noisy[r] = qint16(600 * std::sin(2 * M_PI * r * 50e-6) + double((seed >> 16) % 400) - 200);
+		}
+		FastBarsChart band(QSize(1080, 470), 0.2, 5, false, [&noisy](qint64 record, int) { return double(noisy[record]); });
+		band.view->setDrawThreads(1);
+		band.view->setBarMerge(false);
+		const QImage bandAlone = band.picture();
+		const qint64 bandRowsAlone = band.view->barRowsDrawn();
+		band.view->setBarMerge(true);
+		const QImage bandMerged = band.picture();
+		const qint64 bandRows = band.view->barRowsDrawn();
+		int bandDiffer = 0;
+		const int bandWorst = pictureDifference(bandAlone, bandMerged, bandDiffer);
+		std::printf("     (the RAM checks' chart: %lld rows filled, %lld merged, %d stripes (%d unmerged), worst channel "
+				"difference %d; a noisy line: %lld rows, %lld merged, worst %d)\n", (long long) fullRowsAlone,
+				(long long) fullRows, stripes, stripesAlone, fullWorst, (long long) bandRowsAlone, (long long) bandRows,
+				bandWorst);
+		check(fullWorst == 0 && fullDiffer == 0 && bandWorst == 0 && bandDiffer == 0 && fullRowsAlone > 200000
+						&& fullRows * 20 < fullRowsAlone && bandRows * 3 / 2 < bandRowsAlone,
+				"chart, a fast line's bars merged over the rows they share: the same picture as each bar filled alone "
+				"(worst channel difference 0: bars the whole plot high, a noisy line), far fewer rows to fill");
+		const int drawers = std::clamp(QThread::idealThreadCount() - 3, 1, 8) + 1;
+		check(stripes == 1 && (fullRowsAlone < 300000 || drawers < 2 || stripesAlone >= 2),
+				"chart, the stripes counted from the bars' rows after merging: the RAM checks' chart (a bar the whole plot "
+				"high in every column) on one stripe, its bars unmerged on more");
+	}
+
+	/* The stroke a fast line's bars hide left out: a segment of its thin polyline whose pixels (two across, its cap
+	 * and partial end along) all lie inside a bar of its colour, or the rows two touching bars share, is drawn in the
+	 * colour over itself. Bars the whole plot high on 2400 x 1400 device pixels: segments left out, and the picture
+	 * against the stroke drawn whole differs by at most 1 in a channel, only where both are the line's colour */
+	static void chartFastStrokeHidden() {
+		QWidget probe;
+		const double dpr = probe.devicePixelRatioF();
+		FastBarsChart chart(QSize(int(2400 / dpr), int(1400 / dpr)), 2.0, 34, false, ramRecord);
+		ChartView *view = chart.view;
+		view->setDrawThreads(1);
+		const QImage hidden = chart.picture();
+		const qsizetype left = view->strokeSegmentsHidden();
+		view->setHiddenStroke(false);
+		const QImage whole = chart.picture();
+		const qsizetype leftWhole = view->strokeSegmentsHidden();
+		view->setHiddenStroke(true);
+		int worst = 0, differ = 0, elsewhere = 0;
+		const auto lineColour = [](QRgb c) { return qRed(c) >= 254 && qGreen(c) <= 1 && qBlue(c) <= 1; };
+		for (int y = 0; y < hidden.height() && hidden.size() == whole.size(); y++) {
+			const QRgb *a = reinterpret_cast<const QRgb *>(hidden.constScanLine(y));
+			const QRgb *b = reinterpret_cast<const QRgb *>(whole.constScanLine(y));
+			for (int x = 0; x < hidden.width(); x++) {
+				const int d = std::max({ std::abs(qRed(a[x]) - qRed(b[x])), std::abs(qGreen(a[x]) - qGreen(b[x])),
+						std::abs(qBlue(a[x]) - qBlue(b[x])) });
+				if (!d) continue;
+				differ++;
+				worst = std::max(worst, d);
+				if (!lineColour(a[x]) || !lineColour(b[x])) elsewhere++;
+			}
+		}
+		std::printf("     (bars the whole plot high, %d x %d device pixels: %lld stroke segments left out (%lld drawn whole); "
+				"against the stroke drawn: worst channel difference %d, %d pixels differ, %d not the line's colour)\n",
+				hidden.width(), hidden.height(), (long long) left, (long long) leftWhole, worst, differ, elsewhere);
+		check(left > 100 && leftWhole == 0 && hidden.size() == whole.size() && worst <= 1 && elsewhere == 0,
+				"chart, the stroke a fast line's bars hide left out: the picture within 1 in a channel of the stroke drawn, "
+				"only inside the bars");
+	}
+
 	/* The RAM budget cut with a filled fast store (O-7): a fast line's store of two i16 channels filled to its share of
 	 * 2 GB (as many as this machine fills in 20 s), then RAM set to 256 MB: at the next block the store is down to its
 	 * new share, and no block's append (its trim with it) and no paint takes over 20 ms. Letting gigabytes go took the
@@ -11275,6 +18378,7 @@ private:
 		double appendMax = 0, frameMax = 0;
 		const qint64 share = 256ll * 1024 * 1024;
 		bool down = false;
+		PaintStages stages;
 		for (int b = 0; b < 60; b++) {
 			QElapsedTimer one;
 			one.start();
@@ -11285,11 +18389,12 @@ private:
 			view->frame();
 			frameMax = std::max(frameMax, one.nsecsElapsed() / 1e6);
 			(void) host.grab();
+			stages.add(view->takePerfStats());
 		}
-		const ChartView::PerfStats perf = view->takePerfStats();
+		const ChartView::PerfStats perf = stages.sum;
 		std::printf("     (the RAM cut: %lld MB filled in %.1f s, cut to 256 MB: %lld MB kept; the longest append %.1f ms, "
-				"frame() %.1f ms, paint %.1f ms of %d)\n", (long long) (filled >> 20), fillS, (long long) (store->bytes() >> 20),
-				appendMax, frameMax, perf.paintMax, perf.frames);
+				"frame() %.1f ms, paint %.1f ms of %d; %s)\n", (long long) (filled >> 20), fillS,
+				(long long) (store->bytes() >> 20), appendMax, frameMax, perf.paintMax, perf.frames, stages.text().constData());
 		check(filled >= 512ll * 1024 * 1024 && down && appendMax < 20 && frameMax < 20 && perf.paintMax < 20
 						&& perf.frames >= 50,
 				"chart, the RAM budget cut with a filled fast store (2 GB to 256 MB): the store at its new share from the next "
@@ -11435,7 +18540,9 @@ private:
 		}
 		double now = 100;
 		ChartTab tab{ [&now] { return now; } };
-		tab.resize(1100, 560); /* the chart about as large as the RAM cut's (a paint's time follows its pixels) */
+		/* the chart about as large as the RAM cut's (a paint's time follows its pixels: on Windows the grab paints at
+		 * the screen's ratio, at 225 % five times the pixels of xvfb, the fast line's bars filled on the threads) */
+		tab.resize(1100, 560);
 		tab.show();
 		(void) QTest::qWaitForWindowExposed(&tab);
 		tab.setShown(true);
@@ -11471,6 +18578,7 @@ private:
 		const bool limited = std::abs(view->ramInUse() - LEFT) <= 2 && view->ramLimit() > 0 && view->ramBudget() == 512;
 		double appendMax = 0, frameMax = 0;
 		bool down = false;
+		PaintStages stages;
 		for (int b = 0; b < 60; b++) {
 			QElapsedTimer one;
 			one.start();
@@ -11481,9 +18589,10 @@ private:
 			view->frame();
 			frameMax = std::max(frameMax, one.nsecsElapsed() / 1e6);
 			(void) view->grab();
+			stages.add(view->takePerfStats());
 			if (b % 20 == 19) tab.watchFreeMemory(); /* the readings go on: what was let go came back as free */
 		}
-		const ChartView::PerfStats perf = view->takePerfStats();
+		const ChartView::PerfStats perf = stages.sum;
 		const bool stillLimited = std::abs(view->ramInUse() - LEFT) <= 4;
 		tab.refreshStatus();
 		auto *note = tab.findChild<QLabel *>(QStringLiteral("ramNeed"));
@@ -11496,9 +18605,9 @@ private:
 		const bool ramTip = tip.contains(QLatin1String("Free now: ")) && tip.contains(QLatin1String("of the 512 MB set"));
 		const bool stripTip = view->memoryStripTip().contains(QLatin1String("The free memory limits the budget now"));
 		std::printf("     (the free memory, a chart of %d x %d: %lld MB filled, %d MB left to it: %lld MB kept; the longest "
-				"append %.1f ms, frame() %.1f ms, paint %.1f ms of %d; \"%s\")\n", view->width(), view->height(),
-				(long long) (filled >> 20), view->ramInUse(),
-				(long long) (store->bytes() >> 20), appendMax, frameMax, perf.paintMax, perf.frames, qPrintable(noteText));
+				"append %.1f ms, frame() %.1f ms, paint %.1f ms of %d; %s; \"%s\")\n", view->width(), view->height(),
+				(long long) (filled >> 20), view->ramInUse(), (long long) (store->bytes() >> 20), appendMax, frameMax,
+				perf.paintMax, perf.frames, stages.text().constData(), qPrintable(noteText));
 		if (qEnvironmentVariableIsSet("EVRE_TEST_SHOT")) { /* the note in its warn state, in both themes */
 			if (ram) ram->setEditText(QStringLiteral("512 MB")); /* the budget set on the view, shown as the box would */
 			for (const bool dark : { false, true }) {
@@ -11562,10 +18671,11 @@ private:
 		const bool steps = full != noPaint && noPaint != noPlotted && noPlotted != noDelay && at(full, 0) == full
 				&& at(full, 1) == noPaint && at(noPaint, 0) == noPaint && at(noPaint, 1) == noPlotted
 				&& at(noPlotted, 1) == noDelay && noDelay.startsWith(QStringLiteral("1/64 · "));
-		bool whole = true;
+		bool whole = true; /* the count is never dropped: it is what is left when nothing more fits */
+		const QString count = chart.tab.infoText(0);
 		for (int width = 0; width < metrics.horizontalAdvance(full) + 4; width += 3) {
 			const QString text = chart.tab.infoText(width);
-			whole = whole && (text.isEmpty() || metrics.horizontalAdvance(text) <= width) && !text.contains(QChar(0x2026));
+			whole = whole && (text == count || metrics.horizontalAdvance(text) <= width) && !text.contains(QChar(0x2026));
 		}
 		if (!steps) std::printf("     (\"%s\" -> \"%s\" -> \"%s\" -> \"%s\")\n", qPrintable(full),
 				qPrintable(at(full, 1)), qPrintable(at(noPaint, 1)), qPrintable(at(noPlotted, 1)));
@@ -11576,6 +18686,21 @@ private:
 		check(steps && whole && label->toolTip().startsWith(chart.tab.infoText()),
 				"chart, the info line: narrow, whole parts go (the paint time, \"plotted\", the delay), no letter cut; "
 				"all of it in the tooltip");
+
+		/* the narrowest: the buttons left the line no room and it was empty; now it keeps room for the count */
+		chart.tab.show();
+		(void) QTest::qWaitForWindowExposed(&chart.tab);
+		chart.tab.resize(chart.tab.minimumSizeHint().width(), chart.tab.height());
+		chart.tab.refreshStatus();
+		QApplication::processEvents();
+		chart.tab.refreshStatus();
+		const bool kept = count == QStringLiteral("1/64") && label->text() == count
+				&& label->contentsRect().width() >= metrics.horizontalAdvance(count);
+		if (!kept)
+			std::printf("     (at the narrowest, %d px: \"%s\" in %d px, the count \"%s\" %d px)\n", chart.tab.width(),
+					qPrintable(label->text()), label->contentsRect().width(), qPrintable(count), metrics.horizontalAdvance(count));
+		check(kept, "chart, the info line: at the narrowest the count stays (1/64), with room for it, never an empty line");
+		chart.tab.hide();
 	}
 
 	/* The translations as kept (translations/<name>.ts): every message finished and not empty, Arabic's plural forms all
@@ -11767,9 +18892,9 @@ private:
 		const int arabic = widest(QStringLiteral("ar"), arabicNotes);
 		/* Arabic's texts, plurals, numbers and Help, while it is applied */
 		const bool translated = QCoreApplication::translate("Sidebar", "Language") == QStringLiteral("اللغة")
-				&& QCoreApplication::translate("BusPanel", "%n device(s) · %1", nullptr, 11).arg(QStringLiteral("x"))
+				&& QCoreApplication::translate("BusPanel", "%n devices · %1", nullptr, 11).arg(QStringLiteral("x"))
 						== QStringLiteral("11 جهازًا · x")
-				&& QCoreApplication::translate("BusPanel", "%n device(s) · %1", nullptr, 4).arg(QStringLiteral("x"))
+				&& QCoreApplication::translate("BusPanel", "%n devices · %1", nullptr, 4).arg(QStringLiteral("x"))
 						== QStringLiteral("4 أجهزة · x");
 		const bool westernDigits = QLocale().toString(1234.5) == QLatin1String("1234.5");
 		QString helpTitle, helpText;
@@ -13939,6 +21064,22 @@ private:
 										QStringLiteral("12346") }),
 				"analysis, spectrum: a rate just off 10000 Hz is written whole (9999.7 as 10000, 9999.4 as 9999, 12345.6 as "
 				"12346), never 1e+04");
+		/* one of a kind in English: a histogram of one value has "1 bin", sqrt "takes 1 value" ("1 bins", "1 values") */
+		{
+			const AnalysisWindow single(AnalysisWindow::Kind::Histogram, QStringLiteral("WAVE"), QStringLiteral("V"), Qt::blue,
+					QStringLiteral("the view"), { 1.0, 2.0, 3.0 }, { 5.0, 5.0, 5.0 }, nullptr, true);
+			MathLine wrong;
+			wrong.formula = QStringLiteral("sqrt(1, 2)");
+			const bool refused = !wrong.compile({});
+			const QString text = single.summary();
+			if (!text.startsWith(QStringLiteral("3 samples · 1 bin of ")) || !wrong.error.contains(QStringLiteral("sqrt takes 1 value"))
+					|| wrong.error.contains(QStringLiteral("1 values")))
+				std::printf("     (\"%s\"; \"%s\")\n", qPrintable(text), qPrintable(wrong.error));
+			check(refused && text.startsWith(QStringLiteral("3 samples · 1 bin of "))
+							&& wrong.error.contains(QStringLiteral("sqrt takes 1 value"))
+							&& !wrong.error.contains(QStringLiteral("1 values")),
+					"plurals: a histogram of one value says \"1 bin\", a formula's sqrt(1, 2) \"sqrt takes 1 value\"");
+		}
 	}
 
 	/* The trigger: the view holds on a crossing with it at 20 % of the window and a marker; Normal holds on each and is
@@ -14389,7 +21530,7 @@ private:
 		const qint64 fastColumns = fastView->fastColumnsBinned() - fastBefore;
 		const double fastMoved = fastView->triggeredAt() - fastFrom;
 		const int fastHolds = fastView->triggerHolds() - holds;
-		const double columns = fastView->lastPlot().width();
+		const double columns = fastView->lastColumns();
 		/* about the samples fed (a bin each: 20 a frame polled, 100 a frame fast) and the two ends of each frame; and at
 		 * least the columns the view moved by (a sample's each: 50 us polled, 10 us fast), so nothing binned fails too */
 		const bool polledNew = polledHolds >= 50 && polledColumns <= 2 * 20 * polledFrames + 4 * polledFrames
@@ -14436,7 +21577,7 @@ private:
 		}
 		const qint64 fillFast = fastView->fastColumnsBinned() - fillFastBefore;
 		const qint64 fillPolled = fastView->polledColumnsBinned() - fillPolledBefore;
-		const double fillColumns = fastView->lastPlot().width();
+		const double fillColumns = fastView->lastColumns();
 		/* the columns the data reached meanwhile, each binned about once; at most a few more a frame (the first column
 		 * and the open one at the data's end), never the filled part again (a column a frame times the frames) */
 		const double reached = (std::min(now, heldFrom + 0.8 * 2.5) - dataFrom) / 2.5 * fillColumns;
@@ -14478,7 +21619,7 @@ private:
 		}
 		const qint64 shortColumns = fastView->fastColumnsBinned() - shortBefore;
 		const int shortShown = fastView->triggerHolds() - shortHolds;
-		const double shortWide = fastView->lastPlot().width();
+		const double shortWide = fastView->lastColumns();
 		/* a frame brings 1/60 s of a 0.1 s view: a sixth of its columns, and the first and the open one */
 		const bool spread = shortShown >= 20 && showFrames >= 15 && atShowMost <= shortWide / 6 * 1.2 + 4
 				&& shortColumns <= 1.2 * shortShown * shortWide + 4 * shortFrames;
@@ -18506,22 +25647,32 @@ private:
 			return;
 		}
 		ChartView *view = opened->chartTab()->view();
+		/* the status's 500 ms turn stopped while the boxes are looked at: only the first frame can fill them (a time
+		 * bound instead failed on a slower PC, the opening alone taking 600 ms there) */
+		QList<QTimer *> statusTimers;
+		for (QTimer *timer : opened->findChildren<QTimer *>(Qt::FindDirectChildrenOnly))
+			if (timer->isActive() && timer->interval() == 500) {
+				timer->stop();
+				statusTimers << timer;
+			}
 		const int volts = int(regKey(opened->definitions().value(0)));
 		const qint64 keptAtOnce = view->pointsKept(volts);
 		const QString valueAtOnce = view->legendValue(volts);
 		(void) QTest::qWaitForWindowExposed(opened);
-		QTest::qWait(150); /* its first frame, under the status's 500 ms */
+		(void) QTest::qWaitFor([&] { return view->paints() > 0; }, 3000);
+		QTest::qWait(50);
 		auto *low = opened->findChild<QLineEdit *>(QStringLiteral("yMin"));
 		auto *high = opened->findChild<QLineEdit *>(QStringLiteral("yMax"));
 		const qint64 openedMs = since.elapsed();
-		const bool boxes = low && high && low->text() == ChartTab::yFieldText(view->yLo(), false)
+		const bool boxes = !statusTimers.isEmpty() && low && high && low->text() == ChartTab::yFieldText(view->yLo(), false)
 				&& high->text() == ChartTab::yFieldText(view->yHi(), false) && view->yLo() < 12 && view->yHi() > 17.9;
+		for (QTimer *timer : std::as_const(statusTimers)) timer->start();
 		std::printf("  opened with Measure on: %lld samples and \"%s\" at once; Y %g..%g, the boxes \"%s\" \"%s\" after %lld ms\n",
 				(long long) keptAtOnce, qPrintable(valueAtOnce), view->yLo(), view->yHi(), low ? qPrintable(low->text()) : "",
 				high ? qPrintable(high->text()) : "", (long long) openedMs);
 		check(keptAtOnce == 600 && !valueAtOnce.isEmpty(), "recording's window, Measure on: the file's samples on the chart "
 				"at once and the legend's values shown (none held back by the opening's measurement)");
-		check(boxes && openedMs < 500, "recording's window: the Y boxes show the range of its first frame at once (Auto), "
+		check(boxes, "recording's window: the Y boxes show the range of its first frame at once (Auto), "
 				"not 0 and 1 until the status's next turn");
 
 		/* a change just after a feed's frames (no frames come after them): painted all the same */
@@ -18597,11 +25748,19 @@ private:
 				return image;
 			};
 			const double front = screen.size() == cpu.size() ? blocksAlike(withoutPlot(screen), withoutPlot(cpu), 24) : 0;
+			/* a screen that cannot be read (a desktop of its own, as the test runs beside the owner's work: Windows
+			 * shows no window of it on the screen, the rest of the window only 58 % alike there): the card's own last
+			 * frame instead, against the CPU's picture as "chart on a GPU" compares it */
+			const bool screenRead = front >= 0.9;
+			const QImage card = view->gpuPicture().convertToFormat(QImage::Format_RGB32);
+			const double cardAlike = card.size() == at.size() ? blocksAlike(card, cpu.copy(at), 24) : 0;
 			std::printf("  made bigger on %s: a frame let go (%d), the layer %dx%d for the plot's %dx%d; on the screen "
-					"%.2f%% like the CPU's picture (the rest of the window %.2f%%: in front)\n", qPrintable(view->drawingName()),
-					view->gpuDropped() - dropped, view->gpuPresentedSize().width(), view->gpuPresentedSize().height(),
-					at.width(), at.height(), alike * 100, front * 100);
-			check(view->plotOnCard() && view->gpuDropped() == dropped + 1 && again && alike >= 0.97,
+					"%.2f%% like the CPU's picture (the rest of the window %.2f%%: %s); the card's own frame %.2f%%\n",
+					qPrintable(view->drawingName()), view->gpuDropped() - dropped, view->gpuPresentedSize().width(),
+					view->gpuPresentedSize().height(), at.width(), at.height(), alike * 100, front * 100,
+					screenRead ? "in front" : "the screen not readable here", cardAlike * 100);
+			check(view->plotOnCard() && view->gpuDropped() == dropped + 1 && again
+							&& (screenRead ? alike >= 0.97 : cardAlike >= 0.93),
 					"recording's window made bigger on a GPU: a frame the system let go is followed by another, the card's "
 					"layer at the new size (no blank bar over the new part), its plot the CPU's picture");
 			view->setDrawing(ChartView::Drawing::Cpu);
@@ -19124,6 +26283,124 @@ private:
 	 * one marked not plottable in the map): no question, the first 64 it may plot on the chart, the rest left off and
 	 * said; a 65th Plot ticked: refused. Then the limit by the rate: 64,000 samples a second for all the lines, a lower
 	 * limit taking the newest off. */
+	/* the recording window, 1.4.1: the Lines list stays open with 13 lines or more (its search); a math line naming a
+	 * column the recording lacks says so; a file of titles only has no span; an integer reads as one in the
+	 * crosshair's box */
+	void recordingFixes() {
+		QTemporaryDir folder;
+		const auto openFile = [&](const QString &path) {
+			RecordingWindow::closeAll();
+			window_.openRecording(path);
+			RecordingWindow *opened = nullptr;
+			(void) QTest::qWaitFor([&] {
+				return !RecordingWindow::windows().isEmpty() && (opened = RecordingWindow::windows().first()) != nullptr;
+			}, 5000);
+			if (opened) (void) QTest::qWaitForWindowExposed(opened);
+			return opened;
+		};
+		const QString many = folder.filePath(QStringLiteral("many.csv"));
+		{
+			QFile file(many);
+			if (file.open(QIODevice::WriteOnly)) {
+				QStringList titles{ QStringLiteral("time_s"), QStringLiteral("datetime") };
+				for (int c = 1; c <= 14; c++) titles << QStringLiteral("C%1 [V]").arg(c);
+				file.write(titles.join(QLatin1Char(',')).toUtf8() + '\n');
+				for (int i = 0; i < 20; i++) {
+					QStringList row{ QString::number(i * 0.1, 'f', 3), QStringLiteral("2026-11-04T10:00:0%1.%2").arg(i / 10)
+						.arg((i % 10) * 100, 3, 10, QLatin1Char('0')) };
+					for (int c = 1; c <= 14; c++) row << QString::number(c + i);
+					file.write(row.join(QLatin1Char(',')).toUtf8() + '\n');
+				}
+			}
+		}
+		QSettings().setValue(QStringLiteral("recording/math"), QStringList{ QStringLiteral("Q\tV\tNOPE * 2\t1") });
+		RecordingWindow *opened = openFile(many);
+		bool stays = false, missingSaid = false;
+		QString tip;
+		if (auto *lines = opened ? opened->findChild<QPushButton *>(QStringLiteral("recordingLines")) : nullptr) {
+			QMenu *menu = lines->menu();
+			menu->popup(lines->mapToGlobal(QPoint(0, lines->height())));
+			QTest::qWait(300);
+			stays = menu->isVisible();
+			for (QCheckBox *box : menu->findChildren<QCheckBox *>(QStringLiteral("recordingLine")))
+				if (box->property("lineName").toString() == QLatin1String("Q")) tip = box->toolTip();
+			missingSaid = tip == QLatin1String("Not drawn: this recording has no NOPE");
+			menu->hide();
+		}
+		if (!stays || !missingSaid) std::printf("     (the Lines list open %d; Q's tooltip \"%s\")\n", int(stays), qPrintable(tip));
+		check(opened && stays, "recording window: the Lines list of 14 lines (with its search) opens and stays open");
+		check(missingSaid, "recording window: a math line naming a column the recording lacks says so (\"this recording "
+				"has no NOPE\"), not that the map lacks it");
+		QSettings().remove(QStringLiteral("recording/math"));
+
+		const QString empty = folder.filePath(QStringLiteral("titles.csv"));
+		{
+			QFile file(empty);
+			if (file.open(QIODevice::WriteOnly)) file.write("time_s,datetime,A [V]\n");
+		}
+		opened = openFile(empty);
+		const QString title = opened ? opened->windowTitle() : QString();
+		check(title.contains(QLatin1String("no samples")) && !title.contains(QLatin1String("1970")),
+				qPrintable(QStringLiteral("recording window: a CSV of titles only is titled \"no samples\", no span from "
+						"1970 (\"%1\")").arg(title)));
+		RecordingWindow::closeAll();
+
+		check(ChartView::readoutNumber(2) == QLatin1String("2") && ChartView::readoutNumber(-15) == QLatin1String("-15")
+						&& ChartView::readoutNumber(2.5) == QLatin1String("2.50")
+						&& ChartView::readoutNumber(0.125) == QLatin1String("0.125"),
+				"the crosshair's box: an integer reads \"2\" (a count, an integer column), not \"2.00\"; any other value "
+				"as before (2.50)");
+	}
+
+	/* the start, 1.4.1: a bad --map's message over the window, not before it; --map leaves the map chosen last as it
+	 * was in the settings */
+	void startupFixes() {
+		QTemporaryDir folder;
+		const QString chosen = folder.filePath(QStringLiteral("chosen.json"));
+		(void) QFile::copy(map_.path, chosen);
+		const QVariant before = QSettings().value(QStringLiteral("map/file"));
+		QSettings().setValue(QStringLiteral("map/file"), chosen);
+		{
+			MainWindow other(map_.path); /* --map: this session's map */
+			other.show();
+			(void) QTest::qWaitForWindowExposed(&other);
+			other.close();
+		}
+		const QString kept = QSettings().value(QStringLiteral("map/file")).toString();
+		check(kept == chosen, qPrintable(QStringLiteral("--map: closing the Studio keeps the map chosen last in the "
+				"settings (map/file \"%1\")").arg(kept)));
+
+		const QString bad = folder.filePath(QStringLiteral("bad.json"));
+		{
+			QFile file(bad);
+			if (file.open(QIODevice::WriteOnly)) file.write("{ \"format\": \"evre-map/1\", ");
+		}
+		bool boxCame = false, overWindow = false;
+		QString boxTitle;
+		{
+			const AwaitingDialog awaiting;
+			QTimer poll;
+			poll.setInterval(50);
+			QObject::connect(&poll, &QTimer::timeout, &poll, [&] {
+				auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+				if (!box || boxCame) return;
+				boxCame = true;
+				boxTitle = box->windowTitle();
+				overWindow = box->parentWidget() && box->parentWidget()->window()->isVisible();
+				box->accept();
+			});
+			poll.start();
+			std::unique_ptr<MainWindow> other = std::make_unique<MainWindow>(bad);
+			other->show();
+			(void) QTest::qWaitFor([&] { return boxCame; }, DIALOG_WAIT_MS);
+			other.reset();
+		}
+		QSettings().setValue(QStringLiteral("map/file"), before);
+		check(boxCame && boxTitle == QLatin1String("Map not loaded") && overWindow,
+				"--map with a map that does not load: \"Map not loaded\" comes over the window, once it is shown (not "
+				"before it, alone on the screen)");
+	}
+
 	void plotShownWithoutQuestion() {
 		RegisterModel many;
 		MapDocument doc;
@@ -19496,6 +26773,82 @@ private:
 				"login required: done, the window polls the fake device of the other steps again");
 		fake.kill();
 		fake.waitForFinished(3000);
+	}
+
+	/* A device that refuses every request (ERROR_RESP permission denied) and closes the link right after, as a board
+	 * whose token was changed did: with the old token the Studio logged "token refused" and reconnected twice a second
+	 * (4000 times in 35 minutes, the pill saying only that it was connecting); with no token, every register was
+	 * "not available on this device" and the link lost every 2 s. Now: one try, the pill says why, no reconnect until
+	 * Connect is pressed. Then the fake device of the other steps again. */
+	void loginStopsReconnect() {
+		QThread deviceThread;
+		auto *device = new RefusingDevice;
+		device->moveToThread(&deviceThread);
+		deviceThread.start();
+		QMetaObject::invokeMethod(device, [device] { device->start(); }, Qt::BlockingQueuedConnection);
+		const auto stopDevice = [&] {
+			QMetaObject::invokeMethod(device, [device] { delete device; }, Qt::BlockingQueuedConnection);
+			deviceThread.quit();
+			deviceThread.wait();
+		};
+		const std::atomic<int> &connections = device->connections;
+		auto *pill = window_.findChild<ElidedLabel *>(QStringLiteral("pill"));
+		QLineEdit *tokenBox = nullptr;
+		for (QLineEdit *line : window_.findChildren<QLineEdit *>())
+			if (line->placeholderText() == QLatin1String("Token (not stored)")) tokenBox = line;
+		QCheckBox *reconnectBox = nullptr;
+		for (QCheckBox *b : window_.findChildren<QCheckBox *>())
+			if (b->text() == QLatin1String("Reconnect by itself")) reconnectBox = b;
+		const bool found = device->port != 0 && pill && tokenBox && reconnectBox && map_.loginAddr != 0;
+		check(found, "a device closing the link on a refused login: the local stand-in listening, the pill, the token box "
+				"and Reconnect by itself found, the map with a login register");
+		if (!found) {
+			stopDevice();
+			return;
+		}
+		const bool reconnectWas = reconnectBox->isChecked();
+		reconnectBox->setChecked(true);
+		/* one try with this token: how many links it opened in 3 s, what the pill and the Log said */
+		const auto tryWith = [&](const QString &token, int &tries, QString &said) {
+			if (QPushButton *disconnect = buttonWithText(QStringLiteral("Disconnect"))) disconnect->click();
+			if (QPushButton *stop = buttonWithText(QStringLiteral("Stop reconnecting"))) stop->click();
+			QTest::qWait(200);
+			MainWindow::Startup startup;
+			startup.tcp = QStringLiteral("127.0.0.1:%1").arg(device->port.load());
+			window_.applyStartup(startup);
+			tokenBox->setText(token);
+			const int before = connections;
+			QPushButton *connectButton = buttonWithText(QStringLiteral("Connect"));
+			if (connectButton) connectButton->click();
+			QTest::qWait(3000); /* at least five tries twice a second before */
+			tries = connections - before;
+			said = pill->fullText();
+			return connectButton && buttonWithText(QStringLiteral("Connect")) != nullptr;
+		};
+		int wrongTries = 0, noneTries = 0;
+		QString wrongSaid, noneSaid;
+		const bool wrongStopped = tryWith(QString::fromUtf8(wrongToken), wrongTries, wrongSaid);
+		const bool wrongLogged = logText().contains(QLatin1String("not reconnecting: token refused: type the right token, then Connect"));
+		const bool noneStopped = tryWith(QString(), noneTries, noneSaid);
+		const bool noneLogged = logText().contains(QLatin1String("the device wants a login: its map has a login register"));
+		std::printf("     (a wrong token: %d link(s) in 3 s, the pill \"%s\"; none: %d link(s), the pill \"%s\")\n", wrongTries,
+				qPrintable(wrongSaid), noneTries, qPrintable(noneSaid));
+		check(wrongStopped && wrongTries == 1 && wrongSaid.contains(QLatin1String("token refused: type the right token, then Connect")) && wrongLogged,
+				"a device closing the link on a refused token: one try, not reconnected by itself, the pill says the token "
+				"was refused and to type the right one, Connect offered");
+		check(noneStopped && noneTries == 1 && noneSaid.contains(QLatin1String("the device wants a token: type it in the Token box")) && noneLogged,
+				"a device refusing every read without a login (no token given, the map has a login register): one try, "
+				"the Log and the pill say it wants a token, not reconnected by itself");
+
+		/* the fake device of the other steps again, with its token */
+		stopDevice();
+		reconnectBox->setChecked(reconnectWas);
+		MainWindow::Startup startup;
+		startup.tcp = QStringLiteral("127.0.0.1:%1").arg(FAKE_DEVICE_PORT);
+		startup.connect = true;
+		window_.applyStartup(startup);
+		check(cellShows(valueCell(table_, regs_.u8.name), QString::number(other_.readU8(regs_.u8.addr)), 5000),
+				"a refused login: done, the window polls the fake device of the other steps again with its token");
 	}
 
 	/* the token set, but a map without "login": nothing is sent, the Log warns. The window
@@ -20643,11 +27996,11 @@ int main(int argc, char **argv) {
 		QStringList keys = own.allKeys();
 		keys.sort();
 		check(QSettings().applicationName() == QLatin1String("EVReStudioTest")
-						&& keys == QStringList{ QStringLiteral("chart/math"), QStringLiteral("chart/memory"),
-								QStringLiteral("chart/window") },
+						&& keys == QStringList{ QStringLiteral("chart/fineDetail"), QStringLiteral("chart/math"),
+								QStringLiteral("chart/memory"), QStringLiteral("chart/window") },
 				"the test's own settings (EVReStudioTest) cleared at its start: a recording/measure = true an earlier run "
-				"left is gone, only the three the test prepares are there when the first step runs");
-		if (keys.size() != 3) std::printf("  the settings at the start: %s\n", qPrintable(keys.join(QLatin1Char(' '))));
+				"left is gone, only the four the test prepares are there when the first step runs");
+		if (keys.size() != 4) std::printf("  the settings at the start: %s\n", qPrintable(keys.join(QLatin1Char(' '))));
 	}
 
 	OtherClient other;
@@ -20703,3 +28056,5 @@ int main(int argc, char **argv) {
 	std::printf("\n%d passed, %d failed\n", passed, failed);
 	return failed == 0 ? 0 : 1;
 }
+
+#include "gui_test.moc"

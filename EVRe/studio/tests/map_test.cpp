@@ -20,6 +20,7 @@
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QtTest>
 #include <cstring>
 
@@ -425,6 +426,8 @@ private slots:
 		QString err;
 		QVERIFY(!map.load(path(QStringLiteral("loop.json")), err));
 		QVERIFY2(err.contains(QLatin1String("8 maps deep")), qPrintable(err));
+		/* said once, not "base map ...: " eight times over */
+		QVERIFY2(err.count(QLatin1String("base map")) == 1, qPrintable(err));
 	}
 
 	/* a new map: written the Studio's way, and read back the same */
@@ -475,6 +478,50 @@ private slots:
 		QString err;
 		QVERIFY2(again.load(path(QStringLiteral("settings.json")), err), qPrintable(err));
 		QCOMPARE(again.usbVid, uint16_t(0x1209));
+	}
+
+	/* "auto_send" in "protocol", the device's frame rates: read, saved back with its keys, gone when neither is
+	 * given; an overlay's own "protocol" replaces the base's whole (its auto_send with it), one without keeps it */
+	void autoSendLimits() {
+		const char *text = R"JSON({ "format": "evre-map/1", "device": "Loop",
+  "protocol": { "transport": "serial", "baud": 115200, "auto_send": { "max_hz": 1000, "tick_hz": 1000 } },
+  "registers": [
+  { "addr": "0xD000", "name": "COUNT", "type": "u16" }
+] }
+)JSON";
+		DeviceMap map = loadText(QStringLiteral("loop.json"), text);
+		QCOMPARE(map.protocol.autoSendMaxHz, 1000);
+		QCOMPARE(map.protocol.autoSendTickHz, 1000);
+		QCOMPARE(map.protocol.autoSendMax(), 1000);
+		QCOMPARE(map.toJson(path(QStringLiteral("loop.json"))), QByteArray(text));
+		/* changed: both keys written, read back the same */
+		map.protocol.autoSendMaxHz = 500;
+		writeFile(path(QStringLiteral("loop2.json")), map.toJson(path(QStringLiteral("loop2.json"))));
+		DeviceMap again;
+		QString err;
+		QVERIFY2(again.load(path(QStringLiteral("loop2.json")), err), qPrintable(err));
+		QCOMPARE(again.protocol.autoSendMaxHz, 500);
+		QCOMPARE(again.protocol.autoSendTickHz, 1000);
+		QCOMPARE(again.protocol.baud, 115200);
+		/* neither given: no "auto_send" at all */
+		again.protocol.autoSendMaxHz = 0;
+		again.protocol.autoSendTickHz = 0;
+		const QByteArray none = again.toJson(path(QStringLiteral("loop2.json")));
+		QVERIFY2(!none.contains("auto_send") && none.contains("\"baud\": 115200"), none.constData());
+		/* a map without protocol: the defaults, a timer's 8000 Hz */
+		DeviceMap plain = loadText(QStringLiteral("plain.json"), R"({ "format": "evre-map/1", "registers": [] })");
+		QVERIFY(!plain.protocol.autoSendLimited() && plain.protocol.autoSendTick() == 8000 && plain.protocol.autoSendMax() == 8000);
+		/* overlays: one without "protocol" keeps the base's limits; one with its own protocol replaces them */
+		QDir(tmp_.path()).mkpath(QStringLiteral("loopbase"));
+		writeFile(path(QStringLiteral("loopbase/loop.json")), text);
+		DeviceMap keeps = loadText(QStringLiteral("keeps.json"),
+				R"({ "format": "evre-map/1", "extends": "loopbase/loop.json", "device": "Keeps", "registers": [] })");
+		QCOMPARE(keeps.protocol.autoSendMaxHz, 1000);
+		QCOMPARE(keeps.protocol.autoSendTickHz, 1000);
+		DeviceMap replaces = loadText(QStringLiteral("replaces.json"), R"({ "format": "evre-map/1", "extends": "loopbase/loop.json",
+  "protocol": { "transport": "tcp" }, "registers": [] })");
+		QCOMPARE(replaces.protocol.transport, QStringLiteral("tcp"));
+		QVERIFY(!replaces.protocol.autoSendLimited() && replaces.protocol.baud == 0);
 	}
 
 	/* the keys a specification needs: write behaviour, notes, persistence, protocol, group notes */
@@ -588,6 +635,15 @@ private slots:
 			QVERIFY2(cc.exitCode() == 0, cc.readAllStandardError().constData());
 		}
 
+		/* no prefix: the register DEVICE_ID (0xA000) is REG_DEVICE_ID; it does not overwrite the module's DEVICE_ID, the
+		 * map's device ID */
+		{
+			const QByteArray plain = exportPython(map, ExportOptions());
+			QVERIFY(plain.contains("DEVICE_ID = 0x1001\n"));
+			QVERIFY2(plain.contains("REG_DEVICE_ID = 0xa000  # the register DEVICE_ID (DEVICE_ID above is the map's own)\n"),
+					plain.constData());
+			QVERIFY(!plain.contains("\nDEVICE_ID = 0xa000"));
+		}
 		const QByteArray module = exportPython(map, options);
 		QVERIFY(module.contains("EX_FAN_SPEED = 0xd084"));
 		const QString python = QStandardPaths::findExecutable(QStringLiteral("python3")).isEmpty()
@@ -999,6 +1055,67 @@ private slots:
 		writeFile(path(QStringLiteral("badtype.json")), "{ \"registers\": [], \"streams\": [ { \"name\": \"S\", "
 				"\"addr\": \"0xD100\", \"size\": 64, \"rate\": 1, \"channels\": [ { \"name\": \"C\", \"type\": \"i12\" } ] } ] }");
 		QVERIFY(!broken.load(path(QStringLiteral("badtype.json")), err) && err.contains(QLatin1String("i12")));
+	}
+
+	/* the Markdown's table headers go through the translation, as its other words do (an Arabic export had English
+	 * headers): a translator that marks every text it is asked for */
+	void markdownHeadersTranslated() {
+		class Marker : public QTranslator {
+		public:
+			bool isEmpty() const override { return false; }
+			QString translate(const char *, const char *source, const char *, int) const override {
+				return QStringLiteral("T:") + QString::fromUtf8(source);
+			}
+		};
+		DeviceMap map;
+		QString err;
+		QVERIFY2(map.load(QCoreApplication::applicationDirPath() + QStringLiteral("/maps/example_device.json"), err),
+				qPrintable(err));
+		Marker marker;
+		QCoreApplication::installTranslator(&marker);
+		const QString md = QString::fromUtf8(exportMarkdown(map, ExportOptions()));
+		QCoreApplication::removeTranslator(&marker);
+		for (const char *header : { "| Address | Name | Type | Unit | Access | Group | Description |", "| Value | Name |",
+				 "| Bits | Name | Access | Description | Values |" }) {
+			QVERIFY2(md.contains(QStringLiteral("T:") + QLatin1String(header)), header);
+			QVERIFY2(!md.contains(QStringLiteral("\n") + QLatin1String(header)), header);
+		}
+	}
+
+	/* one stream of two changed: the other one's text is copied as it was, the changed one keeps its unchanged keys
+	 * and channels as written (0.0005 stays 0.0005, not 5e-04) */
+	void streamsSavedAsWritten() {
+		const QByteArray text = R"JSON({ "format": "evre-map/1", "device": "Two",
+  "registers": [
+    { "addr": "0xD000", "name": "A_ON", "type": "u8", "access": "rw" },
+    { "addr": "0xD001", "name": "B_ON", "type": "u8", "access": "rw" }
+  ],
+  "streams": [
+    { "name": "A", "addr": "0xDC00", "size": 1024, "rate": 10000, "enable": "A_ON",
+      "channels": [ { "name": "I", "type": "i16", "unit": "A", "scale": 0.0005 } ] },
+    { "name": "B", "addr": "0xDE00", "size": 512, "rate": 1000, "enable": "B_ON",
+      "channels": [ { "name": "V", "type": "i16", "unit": "V", "scale": 0.0005 } ] }
+  ]
+}
+)JSON";
+		DeviceMap map = loadText(QStringLiteral("two_streams.json"), text);
+		QCOMPARE(map.streams.size(), 2);
+		map.streams[1].rate = 2000;
+		const QByteArray after = map.toJson(path(QStringLiteral("two_streams.json")));
+		QStringList removed, added;
+		lineDiff(text, after, removed, added);
+		QVERIFY2(after.contains(R"(    { "name": "A", "addr": "0xDC00", "size": 1024, "rate": 10000, "enable": "A_ON",
+      "channels": [ { "name": "I", "type": "i16", "unit": "A", "scale": 0.0005 } ] },)"), after.constData());
+		QVERIFY2(after.contains(R"({ "name": "V", "type": "i16", "unit": "V", "scale": 0.0005 })"), after.constData());
+		QVERIFY2(!after.contains("5e-04") && after.contains("2000"), after.constData());
+		QVERIFY2(!removed.join(QString()).contains(QLatin1String("\"A\"")), qPrintable(removed.join(QLatin1Char('\n'))));
+		/* and it reads back */
+		writeFile(path(QStringLiteral("two_streams_saved.json")), after);
+		DeviceMap back;
+		QString err;
+		QVERIFY2(back.load(path(QStringLiteral("two_streams_saved.json")), err), qPrintable(err));
+		QCOMPARE(back.streams[1].rate, 2000.0);
+		QCOMPARE(back.streams[0].channels[0].scale, 0.0005);
 	}
 
 	/* every refusal of the checker for a stream */

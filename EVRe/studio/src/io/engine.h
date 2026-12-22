@@ -36,6 +36,19 @@
  * again, and said. (5.1: the window shows the counts; the chart takes the blocks from 5.2.) The chart's trigger on a
  * channel (setFastTrigger) is looked for in each block as it comes, and its crossings go with the block.
  *
+ * Listen (connectListen): the link belongs to another program, and the frames come from the system's USB capture
+ * (io/listen_link.h). The device's bytes still run through the master, which then has no request to match them to, so
+ * every frame comes to onUnsolicited; the other program's bytes go through a parser of their own (onHeardRequest), each
+ * request kept until its answer. A heard answer fills the table, the chart and the CSV as a polled one does, AUTO_SEND's
+ * frames and fast blocks are taken as they always are. A heard round is the sample tick: another program's reads come
+ * one by one, so an answer that would set a row already set since the last tick starts the next round. A tick here
+ * gives a point and a cell only to the rows set since the last one: a register no longer read has no news. AUTO_SEND's
+ * frames are the tick instead only while they are coming, and one frame nobody asked for proves nothing of them.
+ *
+ * Nothing is sent while listening (listening_): no login, no polls, no keep-alive, no heartbeat, no enables; the
+ * window's requests are refused with a text, the API is off. Each place that could send has its own guard, and
+ * the link drops whatever gets past them (the GUI test's nothing-sent checks go through trySendingForTests).
+ *
  * Every QObject the engine uses is its child (or is made in its thread), so
  * moveToThread() takes them all along: a timer left in the window's thread
  * could not be started from the engine's.
@@ -61,10 +74,14 @@
 #include "evre/master.h"
 #include "evre/registers.h"
 #include "io/fast_stream.h"
+#include "io/listen_link.h"
 #include "io/reg_table.h"
 
 class ApiServer;
 class QFile;
+namespace evre {
+class UsbBridge;
+}
 namespace fast {
 class RecordingWriter;
 }
@@ -103,12 +120,21 @@ public:
 	static constexpr int HEARTBEAT_MS = 100;
 	static constexpr int FIRST_FRAME_MS = 2000;  /* AUTO_SEND on and no frame by then: off again, polled */
 	static constexpr double AUTO_SEND_LINK_SHARE = 0.7;
-	/* the prescaler + 1 of every rate the device makes exactly (8000 Hz divided evenly), fastest first */
+	/* Listen: heard requests waiting for their answers, at most; and how long a heard round stays open: a program
+	 * slower than this gets a point for each round all the same, a little after its first read */
+	static constexpr int HEARD_REQUESTS_KEPT = 64;
+	static constexpr int HEARD_ROUND_MS = 250;
+	/* the prescaler + 1 of every rate the protocol names (8000 Hz divided evenly), fastest first:
+	 * evre::AUTO_SEND_DIVIDERS */
 	static const QVector<int> &autoSendDividers();
+	/* the prescaler + 1 of the rates a device makes by its map's limits (evre::autoSendRatesFor), fastest first */
+	static QVector<int> autoSendDividersFor(const MapProtocol &protocol);
 	/* the prescaler to use on a serial link at baud (0: not serial) for frames of streamBytes data bytes: the one
-	 * asked for, or the fastest of autoSendDividers() whose frames take at most AUTO_SEND_LINK_SHARE of the link
-	 * (the slowest when none does). Public for the tests. */
+	 * asked for, or the fastest of `dividers` (the device's rates; without them autoSendDividers()) whose frames
+	 * take at most AUTO_SEND_LINK_SHARE of the link (the slowest when none does). So the cap never picks a rate the
+	 * device does not make: a 1 ms loop at 1000 Hz on 115200 baud goes to 100 Hz, not 160. Public for the tests. */
 	static int autoSendPrescalerFor(int prescaler, qint32 baud, int streamBytes);
+	static int autoSendPrescalerFor(int prescaler, qint32 baud, int streamBytes, const QVector<int> &dividers);
 	/* tests: the baud rate Auto send is kept under on this link (0: none, TCP or USB CDC) */
 	qint32 autoSendBaudLimit() const { return serialBaudLimited_ ? serialBaud_ : 0; }
 
@@ -150,6 +176,14 @@ public:
 			quint64 notShown = 0; /* records the window did not take in time (FAST_QUEUE_BYTES) */
 		};
 		QVector<Fast> fast;
+		bool listening = false;  /* the link is Listen's: nothing is sent, heard says what comes */
+		struct Heard {
+			double requestsHz = 0, answersHz = 0; /* requests, and answers matched to one, a second, measured as pollHz is */
+			quint64 unmatched = 0;     /* answers with no request heard, and requests no answer came to in time */
+			quint64 notEvreBytes = 0;  /* bytes that were no frame, both ways */
+			quint64 dropped = 0;       /* captures the system says it lost */
+			quint64 sendAttempts = 0;  /* requests that reached a listening link: 0, or a guard is missing */
+		} heard;
 	};
 	Stats stats() const;
 	/* the samples of the plotted registers since the last call, every poll, by register key */
@@ -241,10 +275,33 @@ public:
 	/* baudLimited: the baud rate is the link's real speed (a UART, a USB-to-UART bridge); false on USB CDC, which runs
 	 * at USB's speed whatever the rate says (Sidebar::serialBaudLimited) */
 	void connectSerial(const QString &port, qint32 baud, bool baudLimited);
+	/* the phone's USB CDC device (link_android.h) through this bridge: the phone's program and its test */
+	void connectUsb(const QString &device, qint32 baud, evre::UsbBridge *bridge);
+	/* Listen: hear what another program says on this port; nothing is sent until another link replaces it */
+	/* pressed: a person asked for this, so a UAC prompt may come; a try by itself must not raise one. known: what the
+	 * window's lookup found on the port, not asked again here (it costs the device a request); a test's port needs none */
+	void connectListen(const QString &port, bool pressed = false, const UsbPortState &known = UsbPortState());
+	/* tests: that port is replayed from a file, for the device a lookup would find there */
+	void setListenFileForTests(const QString &port, const QString &file, const UsbTarget &target,
+			FileCapture::Pace pace = FileCapture::AtOnce);
+	void setListenCaptureForTests(const QString &port, const UsbTarget &target, const std::function<UsbCapture *()> &capture);
+	evre::ListenLink *listenLink() const; /* tests: the link, when it is Listen's */
+	/* tests: each way the engine sends by itself, tried now in the state that would send: while listening, nothing
+	 * goes. The stats are brought up to date with it (None: only that). */
+	enum class SendPath {
+		None, Login, DeviceInfo, Poll, Heartbeat, AutoSend, Fast, Silence, Retry, ReadBack, StreamGone, Offs
+	};
+	void trySendingForTests(SendPath path);
+	bool pollTickerRunning();             /* tests: the thread that wakes the polls */
 	void disconnectLink();
 	/* inFlight as the user set it; a bus on a serial link (RS-485: one transmitter at a time) always gets 1 */
 	void setLinkOptions(int slave, int timeoutMs, int inFlight);
 	void setPolling(bool on, double intervalMs); /* 0 = as fast as possible: the next poll when one ends */
+	/* a poll's samples (the chart's, a recording's row) timed when its (last) request went out, not when its last
+	 * answer came: a link that hands the answers over in bunches (a phone's TCP through a port forward, after a
+	 * reconnect) gave several polls one time, and a slope drawn from them went up in stairs. Off (the desktop's): the
+	 * answer's time, as before */
+	void setSampleAtRequest(bool on) { sampleAtRequest_ = on; }
 	/* AUTO_SEND on or off at 8000 / (prescaler + 1) Hz, on the one device (never on a bus). Kept: switched on
 	 * again after a reconnect, once the device's STATUS says it can. Answered by autoSendSet. */
 	void setAutoSend(bool on, int prescaler);
@@ -275,15 +332,20 @@ signals:
 	/* `device` below: the device's slave as the table has it (RegDef::slave): 0 for the one device of a map */
 	void opened(const QString &link);
 	void closed(const QString &why, const QString &detail); /* detail: the system's text, when why is a plain one */
+	void linkWaiting(); /* the link waits for a person: Android's permission dialog for a USB device is up */
 	void deviceInfo(int device, bool ok, quint16 id, quint16 status, const QString &err);
 	void loginRefused(int device, const QString &err); /* the device refused the token written to its login register */
 	void loginSkipped();                   /* a token was given, but no map declares a login register */
+	/* a device whose map declares a login register, given no token, refused to say its DEVICE_ID (permission denied):
+	 * it wants a login */
+	void loginNeeded(int device);
 	void deviceOnline(int device, bool online); /* a device of a bus stopped answering, or answers again */
 	void writeDone(quint64 id, bool ok, const QString &msg);
 	void readDone(quint64 id, bool ok, const QByteArray &data, const QString &msg, double latencyMs);
 	void recordStarted(bool ok, const QString &err);
 	void recordStopped(const QString &file, quint64 rows);
 	void apiStarted(bool ok, const QString &err);
+	void apiStopped(const QString &why);    /* a running API stopped by the engine, not by the card */
 	/* AUTO_SEND switched on (at hz) or off; err not empty: it was not, and is no longer wanted */
 	void autoSendSet(bool on, int hz, const QString &err);
 	void autoSendSlowed(const QString &why); /* a serial link: a slower rate than asked, and why */
@@ -312,6 +374,8 @@ private:
 	void onClosed(const QString &why, const QString &detail);
 	void sendLogin();
 	void readDeviceInfo();
+	void startListening();                    /* the link is open and is Listen's: nothing goes out, all that comes is taken */
+	static QString listeningApiReason();      /* why no API runs while listening */
 	uint8_t target(uint8_t tableSlave) const; /* where a request for a register of this device goes */
 	uint8_t tableSlave(uint8_t slave) const;  /* the table's slave of the device at this address */
 	bool isBus() const { return devices_.size() > 1 || (!devices_.isEmpty() && devices_[0].slave != 0); }
@@ -335,9 +399,10 @@ private:
 	void storeBlock(const Block &block, const QByteArray &data);
 	void onBlockRefused(const Block &block, const evre::Result &r);
 	void splitBlock(const Block &block);
-	void pollDone();
-	void appendSamples(double t);
-	void writeCsvRow(double t);
+	void pollDone(double sentAt = -1); /* sentAt: when the poll's requests went out (sampleAtRequest_), else -1 */
+	/* only: these table rows and no others (a heard tick); null: every plotted row, every CSV column */
+	void appendSamples(double t, const QSet<int> *only = nullptr);
+	void writeCsvRow(double t, const QSet<int> *only = nullptr);
 	void readBack(uint8_t tableSlave, uint16_t addr, int writtenSize);
 	/* the Dump tab's store (with dumpOn_): a block's answer kept, and the replies of blocks no longer read dropped */
 	void keepDump(const Block &block, const evre::Result &r);
@@ -396,6 +461,29 @@ private:
 	void watchFast();                              /* every 500 ms: the first block, and a stream gone silent */
 	void sendFastOffs();                           /* Disconnect: each stream that may send told 0, straight */
 
+	/* Listen */
+	struct HeardRequest {
+		uint8_t slave = 0, fn = 0;
+		uint16_t addr = 0, cnt = 0;
+		QByteArray data;
+		qint64 timeMs = 0;                         /* when it was heard (clock_) */
+	};
+	void onHeardRequest(const QByteArray &bytes);  /* the other program's bytes */
+	void onDeviceBytes(const QByteArray &bytes);   /* the device's: only what is not a frame, the master has the frames */
+	void hearStreams();                            /* every stream taken, none switched: the device's own business */
+	void dropOldRequests();                        /* those past the timeout, or past HEARD_REQUESTS_KEPT */
+	int heardRequestFor(const evre::Frame &answer) const; /* the one it answers; -1: none */
+	bool takeHeardAnswer(const evre::Frame &frame);       /* false: it answers nothing heard */
+	Block heardBlock(uint8_t slave, uint16_t addr, uint16_t count); /* the rows inside what was read */
+	void takeHeardRead(const Block &block, const evre::Frame &frame);
+	void closeRound();                             /* a point per plotted register, a CSV row */
+	void tickRound(double t);                      /* the rows set since the last tick: their points and cells */
+	bool heardFrameIsStream(const evre::Frame &frame); /* false: it waits, or it was not AUTO_SEND's */
+	bool heardFramesComing() const;                /* AUTO_SEND is in force: a frame came within HEARD_ROUND_MS */
+	void endHeardStream();                         /* the program reads the stream's block: its AUTO_SEND is over */
+	void sayStrayFrame();                          /* the frame waiting answered a request not heard: the Monitor's note */
+	void sayNotEvre(quint64 bytes);                /* the ?? line of a chunk */
+
 	/* the poll clock: a thread that sleeps to each deadline and wakes the
 	 * engine. Qt's timers tick at ~15.6 ms on Windows outside the GUI thread;
 	 * this one keeps a 1-5 ms interval on Windows and Linux alike. */
@@ -405,6 +493,7 @@ private:
 	void onTick(int ticks); /* in the ticker thread: this many more polls due */
 
 	void monitorLine(const char *direction, const QByteArray &raw, const QString &note);
+	void monitorText(const QString &text);    /* a line that is no frame, stamped the same way */
 	void updateStats();
 
 	/* the device side (children of the engine) */
@@ -445,6 +534,9 @@ private:
 	quint64 layoutGeneration_ = 0;               /* +1 on every new block layout: older answers are ignored */
 	quint64 nextPollId_ = 0;
 	QHash<quint64, int> pollsUnderWay_;          /* poll id -> blocks still to answer */
+	QHash<quint64, double> pollsSentAt_;         /* poll id -> when its last answered request went out */
+	bool sampleAtRequest_ = false;
+	double lastPollSample_ = -1;                 /* the last poll's sample time: the times keep rising */
 	int pollsSinceRate_ = 0;                     /* polls done since the rate was last measured */
 	QElapsedTimer clock_, rateClock_;
 	QVector<RegKey> plottedKeys_;
@@ -460,6 +552,7 @@ private:
 	bool statusKnown_ = false, canAutoSend_ = false; /* the device's STATUS, read at connect */
 	int autoSendPrescaler_ = 79;                 /* as asked (100 Hz) */
 	int autoSendUsed_ = 79;                      /* as written: slower on a busy serial link */
+	QVector<int> autoSendDividers_ = autoSendDividers(); /* the rates the one device makes (its map's limits, setMap) */
 	/* AUTO_SEND written on, and no off acknowledged since: the device may be sending. Unlike autoSendOn_ (cleared at
 	 * once when it is switched off, the frames ignored from then), it stays set until the device took the off, so a
 	 * Disconnect in between still sends it */
@@ -473,6 +566,27 @@ private:
 	QTimer *heartbeatTimer_;
 	QTimer *firstFrameTimer_;
 	bool heartbeatPending_ = false;              /* one CONFIG read under way at most */
+
+	/* Listen */
+	bool listening_ = false;                     /* set when the link opens, cleared when it goes: every guard reads this */
+	QHash<QString, evre::ListenFile> listenFiles_; /* the tests' ports, by name */
+	int timeoutMs_ = 500;                        /* the link's timeout: a heard request is waited for as long */
+	evre::Parser heardParser_;                   /* the other program's bytes */
+	evre::Parser deviceParser_;                  /* the device's again, the master's parser being its own: what is no frame */
+	QList<HeardRequest> heard_;                  /* waiting for their answers; oldest first */
+	QHash<quint64, Block> heardBlocks_;          /* rows by slave, address and count: a scan once, not at every answer */
+	QHash<uint8_t, quint32> heardDevices_;       /* the DEVICE_ID and STATUS last said, by table slave */
+	QSet<int> roundRows_;                        /* rows set since the last tick */
+	double roundTime_ = 0;                       /* the round's last answer: its samples' time */
+	QTimer *roundTimer_;
+	qint64 lastStreamFrameMs_ = -1;              /* AUTO_SEND's last frame heard (clock_); -1: none, or it has ended */
+	/* the read-only block, sent with no request: the whole frame until it is said (raw empty then), its place until that
+	 * block is read, for a second frame like it to prove a stream */
+	evre::Frame strayFrame_;
+	qint64 strayMs_ = 0;                         /* when it came (clock_) */
+	int requestsSinceRate_ = 0, answersSinceRate_ = 0;
+	quint64 heardUnmatched_ = 0, notEvreBytes_ = 0, capturesLost_ = 0;
+	quint64 sendAttemptsBefore_ = 0;             /* on listening links now gone */
 
 	/* Fast EVRe: the map's streams (none on a bus) */
 	QVector<FastRun> fastRuns_;

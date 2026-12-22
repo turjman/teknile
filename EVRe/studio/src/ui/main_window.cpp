@@ -23,12 +23,14 @@
 #include <QThread>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <utility>
 
 #include "evre/frame.h"
 #include "evre/registers.h"
 #include "io/engine.h"
 #include "model/map_document.h"
 #include "model/register_model.h"
+#include "ui/bulk_write_dialog.h"
 #include "ui/bus_panel.h"
 #include "ui/chart_tab.h"
 #include "ui/chart_widget.h"
@@ -43,7 +45,9 @@
 #include "ui/recording_window.h"
 #include "ui/registers_tab.h"
 #include "ui/sidebar.h"
+#include "ui/sidebar_dock.h"
 #include "ui/theme.h"
+#include "ui/touch_scroll.h"
 #include "ui/ui_helpers.h"
 
 namespace {
@@ -110,6 +114,7 @@ MainWindow::MainWindow(const QString &mapAtStart, const QString &busAtStart, QWi
 	: QMainWindow(parent), mapAtStart_(mapAtStart), busAtStart_(busAtStart) {
 	setWindowTitle(QStringLiteral("EVRe Studio"));
 	QApplication::setWindowIcon(studioIcon()); /* every window's, the recordings', the Help's and the dialogs' too */
+	if (auto *app = qobject_cast<QApplication *>(QCoreApplication::instance())) TouchScroll::install(*app); /* every window's too */
 	setAcceptDrops(true); /* a .csv dropped on the window: opened as a recording */
 	resize(1400, 860);
 	model_ = new RegisterModel(this);
@@ -281,6 +286,9 @@ void MainWindow::startEngine() {
 	ioThread_->start(QThread::HighPriority);
 	connect(engine_, &IoEngine::opened, this, &MainWindow::onOpened);
 	connect(engine_, &IoEngine::closed, this, &MainWindow::onClosed);
+	connect(engine_, &IoEngine::linkWaiting, this, [this] {
+		if (wantConnected_ && !linkPort_.isEmpty()) sidebar_->showWaitingForPermission(linkPort_);
+	});
 	connect(engine_, &IoEngine::deviceInfo, this, &MainWindow::onDeviceInfo);
 	connect(engine_, &IoEngine::deviceOnline, this, &MainWindow::onDeviceOnline);
 	connect(engine_, &IoEngine::loginRefused, this, [this](int slave, const QString &err) {
@@ -289,6 +297,13 @@ void MainWindow::startEngine() {
 		info.error = err;
 		showDeviceInfo();
 		logEvent(LogLevel::Error, deviceLabel(slave) + tr("token refused: %1").arg(err));
+		/* the reason (permission denied) is the Log's line: in the pill the protocol's English words broke an Arabic line */
+		loginStop_ = deviceLabel(slave) + tr("token refused: type the right token, then Connect");
+	});
+	connect(engine_, &IoEngine::loginNeeded, this, [this](int slave) {
+		logEvent(LogLevel::Error, deviceLabel(slave)
+				+ tr("the device wants a login: its map has a login register, and no token was given (Token box)"));
+		loginStop_ = deviceLabel(slave) + tr("the device wants a token: type it in the Token box, then Connect");
 	});
 	connect(engine_, &IoEngine::loginSkipped, this, [this] {
 		logEvent(LogLevel::Warning, tr("the map declares no login register: the token was not sent"));
@@ -303,6 +318,7 @@ void MainWindow::startEngine() {
 	connect(engine_, &IoEngine::recordStarted, this, &MainWindow::onRecordStarted);
 	connect(engine_, &IoEngine::recordStopped, this, &MainWindow::onRecordStopped);
 	connect(engine_, &IoEngine::apiStarted, this, &MainWindow::onApiStarted);
+	connect(engine_, &IoEngine::apiStopped, this, &MainWindow::onApiStopped);
 	connect(engine_, &IoEngine::autoSendSet, this, &MainWindow::onAutoSendSet);
 	connect(engine_, &IoEngine::fastStreamSet, this, &MainWindow::onFastStreamSet);
 	connect(engine_, &IoEngine::fastStreamNote, this, [this](int stream, const QString &text, bool stopped) {
@@ -310,18 +326,23 @@ void MainWindow::startEngine() {
 		logEvent(LogLevel::Warning, text);
 	});
 	connect(engine_, &IoEngine::fastRecorded, this, [this](const QString &text) { logEvent(LogLevel::Info, text); });
-	connect(engine_, &IoEngine::autoSendSlowed, this, [this](const QString &why) { logEvent(LogLevel::Warning, why); });
+	/* the Log says it; the polling card too, under the rate chosen, once autoSendSet says what was written */
+	connect(engine_, &IoEngine::autoSendSlowed, this, [this](const QString &why) {
+		autoSendSlowedWhy_ = why;
+		logEvent(LogLevel::Warning, why);
+	});
 	/* the device cleared it by itself (a reset, or another client): said once, not switched on again */
 	connect(engine_, &IoEngine::autoSendStopped, this, [this] {
 		autoSendAsked_ = false;
 		autoSendHz_ = 0;
 		updatePlotLimit();
 		sidebar_->setAutoSendOn(false);
+		sidebar_->setAutoSendTaken(0);
 		logEvent(LogLevel::Warning, tr("the device stopped auto send (reset?)"));
 	});
 }
 
-/* the sidebar at the left, the tabs beside it, the status bar under them */
+/* the sidebar at the left (or its thin bar), the tabs beside it, the status bar under them */
 void MainWindow::buildWindow() {
 	auto *central = new QWidget;
 	auto *columns = new QHBoxLayout(central);
@@ -329,7 +350,12 @@ void MainWindow::buildWindow() {
 	columns->setSpacing(0);
 	sidebar_ = new Sidebar;
 	connectSidebar();
-	columns->addWidget(sidebar_);
+	/* the sidebar in its dock: folded to a thin bar by its button, the bar's icons or Ctrl+B (sidebar_dock.h) */
+	auto *dock = new SidebarDock(sidebar_);
+	connect(dock, &SidebarDock::helpClicked, this, &MainWindow::showHelp);
+	auto *foldKey = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_B), this);
+	connect(foldKey, &QShortcut::activated, dock, &SidebarDock::toggle);
+	columns->addWidget(dock);
 
 	tabs_ = new QTabWidget;
 	tabs_->addTab(buildRegistersTab(), tr("Registers"));
@@ -346,10 +372,30 @@ void MainWindow::buildWindow() {
 	columns->addWidget(mainArea, 1);
 	setCentralWidget(central);
 	buildStatusBar();
+	if (chartOnly()) applyChartOnly(dock, mainLayout);
+}
+
+/* Throwaway: the proof's switch (ui_helpers.h), not a layout. What the phone cannot fit is hidden, not rearranged; the
+ * sidebar is folded to its thin bar, whose icons open it to connect (it has the only Connect) */
+void MainWindow::applyChartOnly(SidebarDock *dock, QLayout *mainLayout) {
+	dock->setFolded(true);
+	statusBar()->hide();
+	mainLayout->setContentsMargins(6, 4, 6, 4);
+	for (int tab = 0; tab < tabs_->count(); tab++) {
+		tabs_->setTabVisible(tab, tab == TabChart);
+		/* a hidden tab's page still sizes the tabs' stack: the Registers' and the Map editor's least widths would not fit */
+		if (tab != TabChart) tabs_->widget(tab)->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+	}
+	tabs_->setCurrentIndex(TabChart);
+	/* a map opened, a Log notice clicked: the other tabs are not there to go to */
+	connect(tabs_, &QTabWidget::currentChanged, this, [this](int tab) {
+		if (tab != TabChart) tabs_->setCurrentIndex(TabChart);
+	});
 }
 
 void MainWindow::connectSidebar() {
 	connect(sidebar_, &Sidebar::connectClicked, this, &MainWindow::toggleConnect);
+	connect(sidebar_, &Sidebar::linkChoiceChanged, this, &MainWindow::showDeviceInfo); /* "not read yet" or "not heard yet" */
 	connect(sidebar_, &Sidebar::refreshPortsClicked, this, &MainWindow::refreshPorts);
 	/* one device: the Monitor's requests and the link's keep-alive go to the slave chosen (a bus sets the box) */
 	connect(sidebar_, &Sidebar::slaveChanged, this, [this](int slave) {
@@ -396,9 +442,11 @@ void MainWindow::connectSidebar() {
 QWidget *MainWindow::buildRegistersTab() {
 	registersTab_ = new RegistersTab(model_, doc_);
 	connect(registersTab_, &RegistersTab::writeRequested, this, &MainWindow::onWriteRequested);
+	connect(registersTab_, &RegistersTab::bulkWriteRequested, this, &MainWindow::onBulkWriteRequested);
 	connect(registersTab_, &RegistersTab::broadcastRequested, this, &MainWindow::onBroadcastRequested);
-	connect(registersTab_, &RegistersTab::readRequested, this, [this](quint16 addr, quint16 count) {
-		engineRead(selectedSlave(), addr, count, true, {}); /* the table follows through the engine */
+	connect(registersTab_, &RegistersTab::readRequested, this, [this](int row) {
+		const RegDef &def = model_->rows()[row].def; /* All devices shown: its own device, not the one selected */
+		engineRead(slaveOf(def), def.addr, quint16(def.size), true, {}); /* the table follows through the engine */
 	});
 	connect(registersTab_, &RegistersTab::unplotAllRequested, this, &MainWindow::unplotAll);
 	connect(registersTab_, &RegistersTab::plotFieldRequested, this, [this](int row, int field) {
@@ -491,6 +539,8 @@ QWidget *MainWindow::buildDumpTab() {
 			statusBar()->showMessage(tr("%1 is hidden on the Registers tab by its search or groups")
 					.arg(model_->rows()[row].def.name), 4000);
 	});
+	/* a click on the Dump's empty room or Escape there: nothing selected in either tab */
+	connect(dumpTab_, &DumpTab::selectionCleared, registersTab_, &RegistersTab::clearSelection);
 	connect(dumpTab_, &DumpTab::writeRequested, this, [this](RegKey key) {
 		const int row = rowOfKey(key);
 		if (row < 0) return;
@@ -612,6 +662,10 @@ void MainWindow::restoreSettings() {
 	QSettings settings;
 	const QString mapFile = mapToOpenAtStart(settings);
 	const QString busFile = settings.value(QStringLiteral("map/bus")).toString();
+	/* the ones chosen last stay chosen while the command line's are open (they are not remembered): saved again at the
+	 * close as they were, not emptied */
+	rememberedMap_ = settings.value(QStringLiteral("map/file")).toString();
+	rememberedBus_ = busFile;
 	/* the command line's bus or map, for this session (the one chosen last stays chosen); else the bus chosen last,
 	 * the map chosen last, a new map: the first that opens */
 	bool opened = !busAtStart_.isEmpty() && loadBus(busAtStart_, false);
@@ -640,17 +694,68 @@ void MainWindow::toggleConnect() {
 		sidebar_->setAutoSendOn(false);
 		pushAutoSend();
 		stopFastStreams();
+		showListening(QString());
 	} else {
 		wantConnected_ = true;
+		connectPressed_ = true;
 		connectLink();
+		connectPressed_ = false;
 	}
 }
 
 void MainWindow::connectLink() {
 	disconnectLink();
+	loginStop_.clear(); /* a new try: its own login */
+	listenAsks_ = false;
 	pushLinkOptions();
 	pushPolling();
-	if (sidebar_->isTcp()) {
+	linkPort_.clear();
+	linkBaud_ = 0;
+	linkBaudLimited_ = true;
+	if (!sidebar_->isListen()) showListening(QString());
+	if (sidebar_->isListen()) {
+		const QString port = sidebar_->serialPort();
+		if (port.isEmpty()) {
+			wantConnected_ = false;
+			showListening(QString());
+			sidebar_->showLinkError(tr("No serial port"));
+			return;
+		}
+		const UsbPortState state = listenState(port);
+		const QString refusal = Sidebar::listenRefusal(port, state);
+		sidebar_->showListenLine(state); /* it may have changed since the port was chosen: a driver installed, a device unplugged */
+		/* refused at Connect, as a port that is not there; a try by itself goes on: the device may be back at the next */
+		if (!refusal.isEmpty() && !retrying_) {
+			wantConnected_ = false;
+			showListening(QString());
+			logEvent(LogLevel::Warning, tr("not connected: %1").arg(refusal));
+			sidebar_->showLinkError(refusal);
+			return;
+		}
+		/* A UAC prompt comes only from a person's press: not at the program's start, not at a try by itself */
+		const bool asks = state.kind == UsbPortState::Listenable && state.target.asksPermission;
+		if (asks && !connectPressed_) {
+			const QString press = tr("press Listen: Windows asks for permission first");
+			wantConnected_ = false;
+			showListening(QString());
+			logEvent(LogLevel::Warning, tr("not connected: %1").arg(press));
+			sidebar_->showLinkError(press);
+			return;
+		}
+		listenAsks_ = asks;
+		if (!retrying_) logEvent(LogLevel::Info, tr("listening to %1").arg(port));
+		showListening(port, Sidebar::listenLinkText(port, state.target));
+		/* the wishes of an earlier link stay no wishes: a listening link cannot act on them, nor the next one ask */
+		sidebar_->setAutoSendOn(false);
+		pushAutoSend();
+		stopFastStreams();
+		const bool pressed = connectPressed_;
+		engine_->post([engine = engine_, port, pressed, state] { engine->connectListen(port, pressed, state); });
+		if (asks) {
+			sidebar_->showAsking();
+			return;
+		}
+	} else if (sidebar_->isTcp()) {
 		const QString host = sidebar_->host();
 		const quint16 port = sidebar_->port();
 		const QString token = sidebar_->token();
@@ -679,9 +784,46 @@ void MainWindow::connectLink() {
 			logEvent(LogLevel::Info, (baudLimited ? tr("opening %1 at %2 (UART)")
 					: tr("opening %1 at %2 (USB CDC: the baud rate is ignored)")).arg(port).arg(baud));
 		}
+		linkPort_ = port;
+		linkBaud_ = baud;
+		linkBaudLimited_ = baudLimited;
 		engine_->post([engine = engine_, port, baud, baudLimited] { engine->connectSerial(port, baud, baudLimited); });
 	}
 	sidebar_->showConnecting();
+}
+
+/* What Listen can do with a port. On Windows finding the endpoints costs the device a descriptor request: one for a
+ * press. A try by itself asks only where the device is, and while that is where the press found it the endpoints are
+ * what they were; somewhere else it is a device plugged in again, and read as at a press. */
+UsbPortState MainWindow::listenState(const QString &port) {
+	if (retrying_) {
+		UsbPortState quiet = UsbTarget::stateOf(port, false);
+		if (quiet.kind != UsbPortState::Listenable) return quiet;
+		if (quiet.holds(listenTarget_) && quiet.target.vid == listenTarget_.vid && quiet.target.pid == listenTarget_.pid) {
+			quiet.target = listenTarget_;
+			return quiet;
+		}
+	}
+	const UsbPortState state = UsbTarget::stateOf(port);
+	listenTarget_ = state.target;
+	return state;
+}
+
+/* Listen on or off, from Connect to the end: everything that would send says why it cannot */
+void MainWindow::showListening(const QString &port, const QString &link) {
+	const bool was = listening();
+	listenPort_ = port;
+	listenLink_ = link;
+	if (listening() == was) return;
+	lostSaid_ = 0;
+	model_->setListening(listening());
+	registersTab_->setListening(listening());
+	monitorTab_->setListening(listening());
+	sidebar_->setListening(listening());
+	updateAutoSendOffer();
+	updateFastOffer();
+	showBus(); /* the presets follow */
+	showDeviceInfo();
 }
 
 void MainWindow::retryConnect() {
@@ -701,10 +843,12 @@ void MainWindow::disconnectLink() {
 	sidebar_->showDisconnected();
 	showBus();
 	autoSendCap_ = -1;
+	sidebar_->setAutoSendTaken(0);
 	updateAutoSendOffer();	updateFastOffer();
 }
 
 void MainWindow::onOpened(const QString &link) {
+	if (!wantConnected_) return; /* stopped meanwhile: a listening link opens at once, and the engine has closed it again */
 	logEvent(LogLevel::Info, tr("connected: %1").arg(link));
 	connected_ = true;
 	offlineDevices_.clear();
@@ -714,7 +858,14 @@ void MainWindow::onOpened(const QString &link) {
 	deviceInfoAtOpen_ = deviceInfoHtml(isBus() ? selectedSlave() : 0);
 	registersTab_->setConnected(true);
 	dumpTab_->setConnected(true);
-	sidebar_->showConnected(link);
+	/* the Log keeps the baud rate (its open line says USB CDC ignores it); the pill names what the link is */
+	if (listening())
+		sidebar_->showListening(listenLink_, listenPort_);
+	else if (linkPort_.isEmpty())
+		sidebar_->showConnected(link);
+	else
+		sidebar_->showConnected(Sidebar::serialLinkText(linkPort_, linkBaud_, linkBaudLimited_), linkBaudLimited_
+				? QString() : tr("the baud rate %1 is ignored on USB CDC").arg(linkBaud_));
 	showBus();
 	autoSendCap_ = -1; /* until STATUS is read */
 	updateAutoSendOffer();	updateFastOffer();
@@ -732,8 +883,10 @@ void MainWindow::onClosed(const QString &why, const QString &detail) {
 	}
 	connected_ = false; /* the engine has let go of the link already */
 	offlineDevices_.clear();
+	const QString loginStop = std::exchange(loginStop_, QString());
 	showBus();
 	autoSendCap_ = -1; /* a lost link keeps Auto send ticked: the engine switches it on again after a reconnect */
+	sidebar_->setAutoSendTaken(0);
 	updateAutoSendOffer();
 	updateFastOffer(); /* and the fast streams wanted: their buttons keep their state */
 	registersTab_->setConnected(false);
@@ -741,12 +894,23 @@ void MainWindow::onClosed(const QString &why, const QString &detail) {
 	markDeviceInfoLost();
 	if (why.isEmpty()) sidebar_->showDisconnected();
 	else sidebar_->showLinkError(why, detail);
-	if (wantConnected_ && sidebar_->autoReconnect()) {
+	/* below administrator a try by itself would raise a prompt nobody is there for: a person must press Listen */
+	if (listenAsks_ && wasUp && !why.isEmpty() && sidebar_->autoReconnect())
+		sidebar_->showLinkError(tr("%1 · press Listen to hear it again").arg(why), detail);
+	if (!loginStop.isEmpty() && !why.isEmpty()) { /* lost, not closed here: the same token, or none, would be refused again */
+		wantConnected_ = false;
+		sidebar_->showLinkError(loginStop, why);
+		showListening(QString());
+		logEvent(LogLevel::Info, tr("not reconnecting: %1").arg(loginStop));
+	} else if (wantConnected_ && sidebar_->autoReconnect() && !listenAsks_) {
 		reconnectTimer_.start(wasUp ? 500 : 2000);
 		sidebar_->showReconnecting();
 	} else {
 		wantConnected_ = false;
+		showListening(QString());
 	}
+	/* a capture lost: the line under the port box follows the pill, or it would go on saying what can be heard */
+	if (wasUp && !why.isEmpty() && sidebar_->isListen()) sidebar_->showListenLine();
 }
 
 /* a device's ID and protocol revision, under the pill (the selected device's, on a bus) and in the log; a warning
@@ -794,8 +958,10 @@ void MainWindow::markDeviceInfoLost() {
  * edit of the map shows at once */
 QString MainWindow::deviceInfoHtml(int slave) const {
 	const QString who = deviceLabel(slave);
+	const bool hears = listening() || (!wantConnected_ && sidebar_->isListen()); /* or will at the next Connect */
 	const auto it = deviceInfo_.constFind(slave);
-	if (it == deviceInfo_.constEnd()) return (who + tr("Device ID not read yet")).toHtmlEscaped();
+	if (it == deviceInfo_.constEnd())
+		return (who + (hears ? tr("Device ID not heard yet") : tr("Device ID not read yet"))).toHtmlEscaped();
 	switch (it->state) {
 	case DeviceInfo::State::NotRead:
 		return (who + tr("DEVICE_ID not read: %1").arg(it->error)).toHtmlEscaped();
@@ -807,7 +973,8 @@ QString MainWindow::deviceInfoHtml(int slave) const {
 	}
 	const QString id = it->state == DeviceInfo::State::Lost
 			? tr("last seen: Device ID %1 · protocol rev %2").arg(addrText(it->id)).arg(it->revision)
-			: tr("Device ID %1 · protocol rev %2").arg(addrText(it->id)).arg(it->revision);
+			: (hears ? tr("Device ID %1 · protocol rev %2 (heard)") : tr("Device ID %1 · protocol rev %2"))
+					.arg(addrText(it->id)).arg(it->revision);
 	/* a narrow sidebar wraps it between its pieces only ("D2:", "last seen:", "Device ID 0x1001", "protocol rev 1") */
 	QString html = Sidebar::wholePieces(who + id).toHtmlEscaped();
 	const int index = deviceOfSlave(slave);
@@ -830,7 +997,10 @@ void MainWindow::pushAutoSend() {
 /* one device only, and only one whose STATUS has CAP_AUTO_SEND; the tooltip says why not */
 void MainWindow::updateAutoSendOffer() {
 	QString why, shortWhy;
-	if (isBus()) {
+	if (listening()) {
+		why = listeningText();
+		shortWhy = tr("listening");
+	} else if (isBus()) {
 		why = tr("Not with several devices on the link: devices sending by themselves would collide on a shared link.");
 		shortWhy = tr("not on a bus");
 	} else if (!connected_ || autoSendCap_ < 0) {
@@ -846,6 +1016,10 @@ void MainWindow::updateAutoSendOffer() {
 void MainWindow::onAutoSendSet(bool on, int hz, const QString &err) {
 	autoSendHz_ = on && err.isEmpty() ? hz : 0;
 	updatePlotLimit();
+	/* what was written, the yardstick of what comes; on a UART a lower rate than chosen is said with the Log's why */
+	if (err.isEmpty() || on)
+		sidebar_->setAutoSendTaken(autoSendHz_, linkBaudLimited_ ? linkBaud_ : 0, autoSendSlowedWhy_);
+	autoSendSlowedWhy_.clear();
 	if (err.isEmpty()) {
 		logEvent(LogLevel::Info, on ? tr("auto send on: the device sends its read-only block %1 times a second").arg(hz)
 									: tr("auto send off"));
@@ -888,7 +1062,10 @@ void MainWindow::onFastPlotToggled(int stream, int channel, bool on) {
 
 void MainWindow::updateFastOffer() {
 	QString why, shortWhy;
-	if (isBus()) {
+	if (listening()) {
+		why = listeningText();
+		shortWhy = tr("listening");
+	} else if (isBus()) {
 		why = tr("Not with several devices on the link: a device sending by itself would collide with the others.");
 		shortWhy = tr("not on a bus");
 	} else if (!connected_) {
@@ -945,7 +1122,10 @@ void MainWindow::loadMap(const QString &file, bool remember) {
 	QString err;
 	if (!loaded.load(file, err)) {
 		logEvent(LogLevel::Error, tr("map not loaded: %1: %2").arg(QDir::toNativeSeparators(file), err));
-		QMessageBox::warning(this, tr("Map not loaded"), tr("%1\n\n%2").arg(QDir::toNativeSeparators(file), err));
+		const QString text = tr("%1\n\n%2").arg(QDir::toNativeSeparators(file), err);
+		/* at the start (--map, the map chosen last) the window is not shown yet: the message once it is, over it */
+		if (isVisible()) QMessageBox::warning(this, tr("Map not loaded"), text);
+		else QTimer::singleShot(0, this, [this, text] { QMessageBox::warning(this, tr("Map not loaded"), text); });
 		return;
 	}
 	logEvent(LogLevel::Info, tr("map loaded: %1 (%2 registers)")
@@ -966,6 +1146,7 @@ void MainWindow::loadMap(const QString &file, bool remember) {
 }
 
 void MainWindow::openMap() {
+	if (!keepMapEdits()) return; /* the map edited gives way: saved, dropped, or the open cancelled */
 	const QString path = doc_->map().path;
 	const QString start = path.isEmpty() ? mapsFolder() : QFileInfo(path).absolutePath();
 	const QString file = QFileDialog::getOpenFileName(this, tr("Open register map"), start, tr("EVRe map (*.json)"));
@@ -1012,6 +1193,7 @@ void MainWindow::saveMap(bool saveAs) {
 }
 
 void MainWindow::newMap() {
+	if (!keepMapEdits()) return; /* the map edited gives way: saved, dropped, or New cancelled */
 	DeviceMap map;
 	rememberedMap_.clear(); /* not saved yet: the next start opens the first map in maps/ */
 	rememberedBus_.clear();
@@ -1051,6 +1233,9 @@ void MainWindow::showMapSettings() {
 void MainWindow::updateMapInfo() {
 	const int registers = isBus() ? int(doc_->map().regs.size()) : int(model_->rows().size());
 	sidebar_->showMap(doc_->map(), registers, doc_->isModified());
+	/* the Auto send list from the one device's map (a bus keeps the list it had: Auto send is not offered there). The
+	 * engine has the map already (pushMap); asked again while on, so a UART's cap steps among the new rates */
+	if (!isBus() && sidebar_->setAutoSendLimits(doc_->map().protocol) && autoSendAsked_) pushAutoSend();
 	showFastStreams();
 }
 
@@ -1149,6 +1334,7 @@ void MainWindow::updateStaleAfter() {
 	const qint64 staleAfterMs = copyGapMs + std::max<qint64>(qint64(2 * interval), qint64(interval) + sidebar_->timeoutMs());
 	model_->setStaleAfterMs(staleAfterMs);
 	dumpTab_->view()->setStaleAfterMs(staleAfterMs); /* the Dump's replies are stale when the table's values are */
+	chartTab_->setPollInterval(interval); /* the totals since Clear bridge two intervals: slow polls are no gaps */
 }
 
 void MainWindow::applyValuePace() {
@@ -1261,7 +1447,7 @@ void MainWindow::sync() {
 	if (!fastRest_.isEmpty()) fastSyncsLeftOver_++;
 	/* a stream stopped, or the link down: its lines on the chart say so, and look live no longer */
 	for (int i = 0; i < sidebar_->fastStreamCount(); i++)
-		chartTab_->setFastFed(i, connected_ && !isBus() && sidebar_->fastOn(i));
+		chartTab_->setFastFed(i, connected_ && !isBus() && (sidebar_->fastOn(i) || listening()));
 	if (copyValues)
 		for (auto it = fastValues_.constBegin(); it != fastValues_.constEnd(); ++it) sidebar_->showFastValues(it.key(), it.value());
 	/* samples, and the chart moves on */
@@ -1483,6 +1669,113 @@ bool MainWindow::confirmDangerWrite(const RegDef &def, const QString &text, cons
 	return confirmed(this, tr("Confirm write"), question, tr("Write"));
 }
 
+/* One value to several registers (STUDIO.md 6.6). The dialog lists what each one gets and stands in for the questions
+ * of a single write (outside the limits, a ⚠ register); changed meanwhile is asked once, for all, after it. Then one
+ * WRITE_ACK per register, posted at once in address order (device by device on a bus): the Master sends them one
+ * after the other, the engine reads each one back, and a refusal does not stop the others, all confirmed. Each gets
+ * its line as a single write does (a refusal without its pop-up), and the last answer one line for them all, with
+ * the values replaced: there is no undo of a device's write. */
+void MainWindow::onBulkWriteRequested(const QVector<int> &rows, const QString &text, const QVector<QByteArray> &bases,
+		const QStringList &leftOut) {
+	QVector<BulkWriteDialog::Target> targets;
+	for (const int row : rows) {
+		const RegisterModel::Row &reg = model_->rows()[row];
+		const int device = isBus() ? deviceOfSlave(reg.def.slave) : -1; /* a bus: the Device column */
+		targets << BulkWriteDialog::Target{ reg.def, reg.valid ? reg.raw : QByteArray(),
+				device >= 0 ? bus_.devices[device].name : QString() };
+	}
+	BulkWriteDialog dialog(targets, leftOut, text, this);
+	if (dialog.exec() != QDialog::Accepted || dialog.writable() == 0) {
+		logEvent(LogLevel::Info, tr("bulk write to %n registers cancelled", nullptr, int(targets.size())));
+		return;
+	}
+	const QString typed = dialog.text();
+	/* the registers that take the value, as they are now (the table may have changed under the dialog) */
+	struct Planned {
+		RegDef def;
+		QByteArray base, now, bytes;
+	};
+	QVector<Planned> writes;
+	QStringList notTaken, changed;
+	for (int i = 0; i < targets.size(); i++) {
+		const BulkWriteDialog::Entry &entry = dialog.entries()[i];
+		const RegDef &def = targets[i].def;
+		if (entry.bytes.isEmpty()) {
+			notTaken << QStringLiteral("%1 (%2)").arg(def.name, entry.refused);
+			continue;
+		}
+		const int row = rowOfKey(regKey(def));
+		const QByteArray now = row >= 0 && model_->rows()[row].valid ? model_->rows()[row].raw : QByteArray();
+		writes << Planned{ def, bases.value(i), now, entry.bytes };
+		if (!bases.value(i).isEmpty() && !now.isEmpty() && now != bases.value(i)) {
+			changed << tr("<b>%1</b>: when you started <b>%2</b>, now on the device <b>%3</b>")
+					.arg(def.name.toHtmlEscaped(), formatValue(def, bases.value(i)).toHtmlEscaped(),
+							formatValue(def, now).toHtmlEscaped());
+		}
+	}
+	if (!changed.isEmpty() && !confirmed(this, tr("Value changed while editing"),
+			tr("Changed while you were editing (you typed <b>%1</b>):<br><br>%2<br><br>Something else writes these "
+			   "registers (the device itself, or another client). Write yours to all of them anyway?")
+					.arg(typed.toHtmlEscaped(), changed.join(QStringLiteral("<br>"))),
+			tr("Write anyway"))) {
+		logEvent(LogLevel::Info, tr("bulk write of %1 cancelled (the value changed meanwhile)").arg(typed));
+		return;
+	}
+	/* address order, device by device in the table's order of the devices */
+	QHash<uint8_t, int> deviceOrder;
+	for (const RegisterModel::Row &reg : model_->rows())
+		if (!deviceOrder.contains(reg.def.slave)) deviceOrder.insert(reg.def.slave, int(deviceOrder.size()));
+	std::stable_sort(writes.begin(), writes.end(), [&deviceOrder](const Planned &a, const Planned &b) {
+		const int da = deviceOrder.value(a.def.slave), db = deviceOrder.value(b.def.slave);
+		return da != db ? da < db : a.def.addr < b.def.addr;
+	});
+	/* the answers gathered: the last one says how it went */
+	struct Results {
+		int left = 0;
+		int total = 0;
+		QStringList written, refused;
+	};
+	auto results = std::make_shared<Results>();
+	results->left = results->total = int(writes.size());
+	const QString notTakenText = notTaken.isEmpty() ? QString()
+			: tr("; not taken: %1").arg(notTaken.join(QStringLiteral(", ")));
+	for (const Planned &write : std::as_const(writes)) {
+		const RegDef &def = write.def;
+		const QString what = tr("%1 = %2 (%3 at %4)").arg(def.name, typed, evre::hex(write.bytes), addrText(def.addr));
+		const QString was = tr("%1 (was %2)").arg(def.name, write.now.isEmpty() ? tr("not read")
+				: BulkWriteDialog::shownText(def, write.now));
+		engineWrite(slaveOf(def), def.addr, write.bytes, true,
+				[this, results, what, was, typed, notTakenText, name = def.name](bool ok, const QString &message) {
+					if (ok) {
+						logEvent(LogLevel::Info, tr("written: %1").arg(what));
+						results->written << was;
+					} else {
+						logWithoutPopUp(LogLevel::Error, tr("write refused: %1: %2").arg(what, message));
+						results->refused << QStringLiteral("%1 (%2)").arg(name, message);
+					}
+					if (--results->left > 0) return;
+					const int done = int(results->written.size());
+					if (results->refused.isEmpty()) {
+						const QString list = results->written.join(QStringLiteral(", "));
+						logEvent(LogLevel::Info, (done == 1 ? tr("bulk write of %1 (1 register): %2").arg(typed, list)
+								: tr("bulk write of %1 (%n registers): %2", nullptr, done).arg(typed, list)) + notTakenText);
+						statusBar()->showMessage(done == 1 ? tr("1 register written") : tr("%n registers written", nullptr, done),
+								3000);
+						return;
+					}
+					/* one pop-up for them all; the status bar's count names the refusal too, and comes first: when the
+					 * pop-up has no room beside the tabs, its message takes the status bar, not hidden by the count */
+					const QString refused = results->refused.join(QStringLiteral(", "));
+					statusBar()->showMessage(tr("%1 of %2 registers written; refused: %3").arg(done).arg(results->total)
+							.arg(refused), 8000);
+					QString line = tr("bulk write of %1: %2 of %3 written; refused: %4").arg(typed).arg(done)
+							.arg(results->total).arg(refused);
+					if (done > 0) line += tr("; written: %1").arg(results->written.join(QStringLiteral(", ")));
+					logEvent(LogLevel::Warning, line + notTakenText);
+				});
+	}
+}
+
 /* its answer in the Monitor, and as a card at the top of the Dump tab (the map's chips and decode on it) */
 void MainWindow::sendRawRead(quint8 slave, quint16 addr, quint16 count) {
 	engineRead(slave, addr, count, false, [this, slave, addr, count](bool ok, const QByteArray &data,
@@ -1637,9 +1930,15 @@ void MainWindow::onApiStarted(bool ok, const QString &err) {
 	sidebar_->showApiNotStarted(err);
 }
 
+void MainWindow::onApiStopped(const QString &why) {
+	logEvent(LogLevel::Warning, tr("API server stopped: %1").arg(why));
+	sidebar_->showApiStopped(why);
+}
+
 /* ---------------------------------------------- the event log, the status bar */
 
 void MainWindow::logEvent(LogLevel level, const QString &text) { eventLog_->add(level, text); }
+void MainWindow::logWithoutPopUp(LogLevel level, const QString &text) { eventLog_->add(level, text, false); }
 
 void MainWindow::showSlowHint() { statusSlow_->setFullText(sidebar_->slowPollHint()); }
 
@@ -1654,11 +1953,19 @@ void MainWindow::refreshStatus() {
 	logTimeouts(link.timeouts);
 	logCounterIncrease(link.errors, loggedErrors_, tr("%1 error answer(s) from the device (%2 in all)"));
 	logCounterIncrease(link.badFrames, loggedBadFrames_, tr("%1 bad frame(s) received (%2 in all)"));
-	statusLatency_->setText(tr("Latency %1 ms").arg(link.avgLatencyMs, 0, 'f', 1));
+	statusLatency_->setText(stats.listening ? Sidebar::heardRateText(stats.heard.requestsHz)
+			: tr("Latency %1 ms").arg(link.avgLatencyMs, 0, 'f', 1));
+	statusLatency_->setToolTip(stats.listening ? tr("The other program's requests heard a second") : tr("How long one answer takes, on average: well under 1 ms on "
+			"USB or this PC, 1–5 ms over Wi-Fi"));
 	statusTraffic_->setText(tr("TX %1 · RX %2").arg(link.tx).arg(link.rx));
+	/* TX stands still while listening, and rightly: it counts what the Studio sends, the other program's frames are heard */
+	statusTraffic_->setToolTip(stats.listening ? tr("TX: frames the Studio has sent since it started, none while listening. "
+			"RX: the device's frames. The other program's requests are heard: the rate beside this, ->DEV in the Monitor.")
+			: QString());
 	statusErrors_->setText(tr("Timeouts %1 · Errors %2 · Bad frames %3")
 			.arg(link.timeouts).arg(link.errors).arg(link.badFrames));
 	sidebar_->showStats(stats, connected_);
+	if (stats.listening) logLostCaptures(stats);
 	if (stats.pollHz > 0) measuredPollHz_ = std::ceil(stats.pollHz / 100.0) * 100.0; /* steps of 100: no flapping */
 	if (sidebar_->pollIntervalMs() <= 0) updatePlotLimit();
 	showSlowHint();
@@ -1681,6 +1988,17 @@ void MainWindow::logTimeouts(quint64 total) {
 		loggedTimeouts_ += retries;
 	}
 	logCounterIncrease(total, loggedTimeouts_, tr("%1 request(s) timed out (%2 in all)"));
+}
+
+/* The signs of a capture that lost something, in the Log at most once a minute: a program that stops mid-exchange
+ * would otherwise be said at every look */
+void MainWindow::logLostCaptures(const IoEngine::Stats &stats) {
+	quint64 total = stats.heard.unmatched + stats.heard.dropped;
+	for (const IoEngine::Stats::Fast &stream : stats.fast) total += stream.lost;
+	if (total == lostSaid_ || (lostClock_.isValid() && lostClock_.elapsed() < LOST_SAID_MS)) return;
+	lostClock_.start();
+	lostSaid_ = total;
+	logWithoutPopUp(LogLevel::Warning, Sidebar::lostCapturesText(stats));
 }
 
 /* a counter of link problems went up since it was last logged: a warning with how many are new */

@@ -112,6 +112,11 @@ constexpr int STRIP_ALPHA = 170;     /* the lines on the memory strip, a little 
 constexpr qint64 RELEASE_NS = 3000000; /* a frame's time for freeing what the fast stores' trims let go */
 constexpr qint64 RELEASE_SLICE = 4 << 20; /* bytes of a summary's pages discarded at a time (1.3 to 2.6 ms) */
 constexpr qsizetype POINTS_PER_STRIPE = 20000; /* the lines' points that make drawing on threads worth it */
+/* the bars' rows that do the same, about 2 ms on one thread with the stroke joining them: a fill costs a call per
+ * row it fills, hardly its pixels (a bar is 3 device pixels wide at 225 %). Counted after merging (mergeBars): a fast
+ * line's bars the whole plot high in every column were 0.93 million rows on a 1080 x 470 chart at 225 % and are a
+ * thousand, one thread's work; a zoomed-in fast sine, whose bars share few rows, still takes stripes */
+constexpr double BAR_ROWS_PER_STRIPE = 1.5e5;
 constexpr int STRIPE_OVERLAP = 8; /* device pixels each stripe draws past its edges: an image's own edge pixels are
                                      antialiased a little differently, and are never shown */
 constexpr double FRAME_SHARE = 0.6;            /* the chart's frames take at most this share of the thread */
@@ -149,12 +154,7 @@ double niceTimeStep(double span, int target) {
 /* A value with about four significant digits, for the legend, the crosshair
  * and the state line. Not the register's own format (formatValue in the model)
  * nor the measurements' (measureText in the Chart tab): short, whatever the line. */
-QString chartNumber(double v) {
-	const double a = std::fabs(v);
-	if (a == 0) return QStringLiteral("0");
-	if (a >= 1e5 || a < 1e-3) return QString::number(v, 'g', 4);
-	return QString::number(v, 'f', a >= 100 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 3);
-}
+QString chartNumber(double v) { return ChartData::number(v); } /* shared with the phone's legend (chart_data.h) */
 
 /* chartNumber's widest text: the exponent form with a sign (a three-digit
  * exponent, beyond 1e100, is wider still). The legend gives every value this
@@ -250,25 +250,6 @@ qsizetype nearestIndex(const QVector<double> &times, double t) {
 	return k;
 }
 
-/* the value at t, straight between the samples around it; NaN outside the samples */
-double valueAt(const QVector<double> &times, const QVector<double> &values, double t) {
-	if (!std::isfinite(t) || t < times.front() || t > times.back()) return NAN;
-	const qsizetype k = std::lower_bound(times.begin(), times.end(), t) - times.begin();
-	if (k == 0) return values[0];
-	const double ta = times[k - 1], tb = times[k];
-	return tb > ta ? values[k - 1] + (values[k] - values[k - 1]) * (t - ta) / (tb - ta) : values[k];
-}
-
-/* the smallest positive value a bin is known to hold (its min, else its first, last or max); +inf: none. A bin of
- * chunks whose min is <= 0 may hold a smaller positive one: close enough for the Log scale's Auto range */
-double smallestPositive(double min, double first, double last, double max) {
-	if (min > 0) return min;
-	double out = std::numeric_limits<double>::infinity();
-	for (const double v : { first, last, max })
-		if (v > 0) out = std::min(out, v);
-	return out;
-}
-
 /* a value on the Y scale's own axis: log10 on the Log scale */
 double toScale(double v, bool log) { return log ? std::log10(v) : v; }
 double fromScale(double v, bool log) { return log ? std::pow(10.0, v) : v; }
@@ -294,21 +275,6 @@ QString chartLogLabel(double v) {
 	const int group = std::clamp(int(std::floor(exponent / 3.0)), -5, 5);
 	const double mantissa = v / std::pow(10.0, group * 3);
 	return QString::number(mantissa, 'g', 4) + QLatin1Char(' ') + QString::fromUtf8(prefixes[group + 5]);
-}
-
-void ChartView::Bin::add(double ta, double tb, double firstValue, double lastValue, double lo, double hi, int samples) {
-	if (count == 0) {
-		t0 = ta;
-		first = firstValue;
-		min = lo;
-		max = hi;
-	} else {
-		min = std::min(min, lo);
-		max = std::max(max, hi);
-	}
-	t1 = tb;
-	last = lastValue;
-	count += samples;
 }
 
 ChartView::ChartView(QWidget *parent) : QWidget(parent) {
@@ -623,17 +589,6 @@ qsizetype ChartView::pointsPerLine() const {
 }
 
 namespace {
-/* A line's arrays take what its share of the RAM needs, not up to twice it (2 GB for a RAM of 1 GB): they grow by
- * about doubling only up to `most` elements, and what goes from the front moves the rest to the front. Qt's vectors
- * keep the room freed at the front, and when the end comes with two thirds of them in use they double instead of
- * moving. spread (0 to 7, the line's): it grows 2 + spread / 16 times, so lines that fill together grow at different
- * moments (all at once, 64 lines at RAM 1 GB moved 0.5 GB in one frame at their last growth) */
-template <typename T>
-void roomForOne(QVector<T> &v, qsizetype most, int spread) {
-	if (v.size() < v.capacity()) return;
-	const qsizetype grown = v.size() * (32 + spread) / 16;
-	v.reserve(std::max(v.size() + 1, std::min(std::max<qsizetype>(grown, 1024), most)));
-}
 template <typename T>
 void dropFront(QVector<T> &v, qsizetype n, qsizetype most) {
 	n = std::min(n, v.size());
@@ -664,10 +619,10 @@ void ChartView::appendNow(int key, double t, double v) {
 	if (it == series_.end() || !std::isfinite(v)) return;
 	Series &s = *it;
 	/* the total since Clear, from every sample as it comes (not from what the memory keeps: trims lose nothing); a gap
-	 * over TOTAL_GAP is not bridged */
+	 * over totalGap_ is not bridged */
 	if (std::isnan(s.totalT) || t >= s.totalT) {
 		const double dt = t - s.totalT;
-		if (dt > 0 && dt <= TOTAL_GAP) s.total += 0.5 * (v + s.totalV) * dt;
+		if (dt > 0 && dt <= totalGap_) s.total += 0.5 * (v + s.totalV) * dt;
 		s.totalT = t;
 		s.totalV = v;
 		if (std::isnan(totalsSince_)) totalsSince_ = t;
@@ -691,35 +646,6 @@ void ChartView::appendNow(int key, double t, double v) {
 	addChunks(s, limit);
 	s.last = v;
 	s.hasLast = true;
-}
-
-/* the chunk of each level the newest sample completes: the smallest from its
- * samples, each larger one from the LEVEL_STEP chunks below it */
-void ChartView::addChunks(Series &s, qsizetype limit) {
-	const qsizetype n = s.times.size();
-	for (int level = 0; level < LEVELS && n % CHUNK_SIZE[level] == 0; level++) {
-		Chunk chunk;
-		if (level == 0) {
-			const qsizetype begin = n - CHUNK_SIZE[0];
-			chunk = { s.times[begin], s.times[n - 1], s.values[begin], s.values[begin], s.values[begin], s.values[n - 1] };
-			for (qsizetype i = begin + 1; i < n; i++) {
-				chunk.min = std::min(chunk.min, s.values[i]);
-				chunk.max = std::max(chunk.max, s.values[i]);
-			}
-		} else {
-			const QVector<Chunk> &below = s.chunks[level - 1];
-			const qsizetype begin = below.size() - LEVEL_STEP;
-			chunk = below[begin];
-			for (qsizetype k = begin + 1; k < below.size(); k++) {
-				chunk.min = std::min(chunk.min, below[k].min);
-				chunk.max = std::max(chunk.max, below[k].max);
-			}
-			chunk.t1 = below.last().t1;
-			chunk.last = below.last().last;
-		}
-		roomForOne(s.chunks[level], limit / CHUNK_SIZE[level] + 1, s.spread);
-		s.chunks[level].push_back(chunk);
-	}
 }
 
 /* ----------------------------------------------------------- the fast lines */
@@ -867,7 +793,7 @@ QVector<ChartView::BinInfo> ChartView::freshBins(int key, double t0, double t1, 
 	const auto it = series_.constFind(key);
 	if (it == series_.constEnd() || !it->fast) return out;
 	BinnedLine line;
-	binFast(*it, t0, t1, columns, line, nullptr);
+	binFast(*it, t0, t1, columns, line, nullptr, fastColumnsBinned_);
 	for (const Bin &bin : line.bins) out.push_back({ bin.t0, bin.t1, bin.min, bin.max, bin.count, bin.gap, bin.bar });
 	return out;
 }
@@ -956,38 +882,6 @@ void ChartView::postWatch() {
 	watchSerial_++;
 	emit fastTriggerChanged();
 }
-
-namespace {
-/* the trapezoids of a fast line's records i0 .. i1 - 1, each segment apart (nothing across a gap): a segment's
- * records are evenly spaced, so its trapezoids are dt x (sum - (first + last) / 2), the sums from the summaries.
- * shifted: the same of (value - shift), for the standard deviation (statsOf's reason) */
-struct Trapezoids {
-	double area = 0, areaOfSquares = 0, shifted = 0, shiftedSquares = 0, span = 0;
-};
-Trapezoids trapezoids(const fast::Store &store, int channel, qsizetype i0, qsizetype i1, double shift) {
-	Trapezoids out;
-	for (qsizetype k = i0; k < i1;) {
-		const qsizetype e = std::min(store.segmentEnd(k), i1);
-		const qsizetype n = e - k;
-		if (n >= 2) {
-			double sum, squares;
-			store.sums(channel, k, e, sum, squares);
-			const double f = store.value(channel, k), l = store.value(channel, e - 1);
-			const double duration = store.timeAt(e - 1) - store.timeAt(k), dt = duration / double(n - 1);
-			const double sumShifted = sum - double(n) * shift;
-			const double squaresShifted = squares - 2 * shift * sum + double(n) * shift * shift;
-			const double fs = f - shift, ls = l - shift;
-			out.area += dt * (sum - 0.5 * (f + l));
-			out.areaOfSquares += dt * (squares - 0.5 * (f * f + l * l));
-			out.shifted += dt * (sumShifted - 0.5 * (fs + ls));
-			out.shiftedSquares += dt * (squaresShifted - 0.5 * (fs * fs + ls * ls));
-			out.span += duration;
-		}
-		k = e;
-	}
-	return out;
-}
-} // namespace
 
 /* A fast line's total since Clear: the trapezoids from its last summed record to its newest with a time (the
  * memory's trims lose nothing: summed as they come), none across a gap */
@@ -1780,6 +1674,12 @@ int ChartView::noteAtPoint(const QPointF &pos) const {
 	return -1;
 }
 
+void ChartView::setFineDetail(bool on) {
+	if (on == fineDetail_) return;
+	fineDetail_ = on;
+	refresh(); /* the columns are part of the binning's key: binned again at the next frame */
+}
+
 void ChartView::setHoverValues(bool on) {
 	hoverValues_ = on;
 	readoutTick_ = ~quint64(0); /* made again (or let go) at the next frame */
@@ -1976,91 +1876,6 @@ ChartView::Stats ChartView::stats(int key) const {
 	if (it->fast) result = statsOfFast(*it->fast, it->channel, t0, t1, cursorA_, cursorB_);
 	else if (!it->times.isEmpty()) result = statsOf(it->times, it->values, t0, t1, cursorA_, cursorB_);
 	result.total = std::isnan(it->totalT) ? NAN : it->total;
-	return result;
-}
-
-ChartView::Stats ChartView::statsOf(const QVector<double> &times, const QVector<double> &values, double t0, double t1,
-		double a, double b) {
-	Stats result;
-	result.atA = valueAt(times, values, a);
-	result.atB = valueAt(times, values, b);
-	const qsizetype i0 = std::lower_bound(times.begin(), times.end(), t0) - times.begin();
-	const qsizetype i1 = std::upper_bound(times.begin(), times.end(), t1) - times.begin();
-	if (i1 - i0 < 1) return result;
-	result.min = result.max = values[i0];
-	/* the standard deviation from sums shifted by the first value: a 12 V line with 1 mV of ripple squared whole loses
-	 * the ripple to the 144 V^2 (rms^2 - mean^2 cancels to the rounding) */
-	const double shift = values[i0];
-	double area = 0, areaOfSquares = 0, span = 0, shifted = 0, shiftedSquares = 0;
-	for (qsizetype i = i0; i < i1; i++) {
-		result.min = std::min(result.min, values[i]);
-		result.max = std::max(result.max, values[i]);
-		if (i == i0) continue;
-		const double dt = times[i] - times[i - 1];
-		area += 0.5 * (values[i] + values[i - 1]) * dt;
-		areaOfSquares += 0.5 * (values[i] * values[i] + values[i - 1] * values[i - 1]) * dt;
-		const double d1 = values[i] - shift, d0 = values[i - 1] - shift;
-		shifted += 0.5 * (d1 + d0) * dt;
-		shiftedSquares += 0.5 * (d1 * d1 + d0 * d0) * dt;
-		span += dt;
-	}
-	result.n = int(i1 - i0);
-	result.integral = area;
-	result.p2p = result.max - result.min;
-	if (span > 0) {
-		result.mean = area / span;
-		result.rms = std::sqrt(std::max(0.0, areaOfSquares / span));
-		const double shiftedMean = shifted / span;
-		result.std = std::sqrt(std::max(0.0, shiftedSquares / span - shiftedMean * shiftedMean));
-	} else {
-		result.mean = result.rms = values[i0];
-	}
-	result.ok = true;
-	return result;
-}
-
-double ChartView::fastValueAt(const fast::Store &store, int channel, double t) {
-	if (!std::isfinite(t) || store.size() == 0 || !store.hasTime()) return NAN;
-	const qsizetype k = store.lowerBound(t);
-	if (k >= store.size()) return NAN;
-	const double tb = store.timeAt(k);
-	if (tb == t) return store.value(channel, k);
-	if (k == 0 || store.startsAfterGap(k)) return NAN; /* before the first, or in a gap: not measured */
-	const double ta = store.timeAt(k - 1), va = store.value(channel, k - 1), vb = store.value(channel, k);
-	return tb > ta ? va + (vb - va) * (t - ta) / (tb - ta) : vb;
-}
-
-/* the same as statsOf, from the summaries: what it costs follows the segments and the summaries' chunks, not the
- * records (an hour at a million a second within a frame) */
-ChartView::Stats ChartView::statsOfFast(const fast::Store &store, int channel, double t0, double t1, double a, double b) {
-	Stats result;
-	result.atA = fastValueAt(store, channel, a);
-	result.atB = fastValueAt(store, channel, b);
-	if (store.size() == 0 || !store.hasTime()) return result;
-	const qsizetype i0 = store.lowerBound(t0), i1 = store.upperBound(t1);
-	if (i1 - i0 < 1) return result;
-	store.minMax(channel, i0, i1, result.min, result.max);
-	result.n = int(std::min<qsizetype>(i1 - i0, std::numeric_limits<int>::max()));
-	if (i0 < store.recordsFrom()) { /* summaries only in it: their min and max; a mean, an area need every record */
-		result.p2p = result.max - result.min;
-		result.mean = result.rms = result.std = result.integral = NAN;
-		result.summaries = true;
-		result.ok = true;
-		return result;
-	}
-	const double shift = store.value(channel, i0);
-	const Trapezoids sums = trapezoids(store, channel, i0, i1, shift);
-	result.integral = sums.area;
-	result.p2p = result.max - result.min;
-	if (sums.span > 0) {
-		result.mean = sums.area / sums.span;
-		result.rms = std::sqrt(std::max(0.0, sums.areaOfSquares / sums.span));
-		const double shiftedMean = sums.shifted / sums.span;
-		result.std = std::sqrt(std::max(0.0, sums.shiftedSquares / sums.span - shiftedMean * shiftedMean));
-	} else {
-		result.mean = result.rms = shift;
-	}
-	result.ok = true;
 	return result;
 }
 
@@ -2314,6 +2129,11 @@ void ChartView::mousePressEvent(QMouseEvent *e) {
 	setCursor(Qt::ClosedHandCursor);
 }
 
+QString ChartView::panRefusal() {
+	return tr("Nothing to drag to: the Memory is no longer than the Window, so the view holds all that is kept. A longer "
+			"Memory keeps more to look back on.");
+}
+
 /* Lanes: on the scroll bar, the handle is dragged and a click above or below it moves one plot height; a click on an
  * open lane's unit name folds it, one anywhere on a folded strip opens it */
 bool ChartView::pressLanes(const QPointF &pos) {
@@ -2423,6 +2243,12 @@ void ChartView::mouseMoveEvent(QMouseEvent *e) {
 	const QRectF plot = plotRect();
 	switch (drag_) {
 	case Drag::Pan:
+		/* nothing kept outside the view: the drag moves nothing (it said nothing either), the tooltip says why */
+		if (memory_ <= window_) {
+			if (std::fabs(pos.x() - dragStartX_) >= QGuiApplication::styleHints()->startDragDistance())
+				QToolTip::showText(e->globalPosition().toPoint(), panRefusal(), this);
+			break;
+		}
 		holdAt(dragStartEnd_ - (pos.x() - dragStartX_) / plot.width() * window_);
 		break;
 	case Drag::Overview: {
@@ -2698,6 +2524,13 @@ void ChartView::keyPressEvent(QKeyEvent *e) {
 		e->accept();
 		return;
 	}
+	/* Escape: no note chosen, as a click on empty room (the rule for every selection, STUDIO.md 4.11) */
+	if (e->key() == Qt::Key_Escape && e->modifiers() == Qt::NoModifier && selectedNote_ >= 0) {
+		selectedNote_ = -1;
+		refresh();
+		e->accept();
+		return;
+	}
 	QWidget::keyPressEvent(e);
 }
 
@@ -2849,16 +2682,7 @@ bool ChartView::chipValue(const Series &s, double t0, double t1, double &value) 
 }
 
 bool ChartView::latestInView(const Series &s, double t0, double t1, double &value) const {
-	if (s.fast) {
-		const qsizetype k = s.fast->upperBound(t1) - 1;
-		if (k < s.fast->recordsFrom() || s.fast->timeAt(k) < t0) return false;
-		value = s.fast->value(s.channel, k);
-		return true;
-	}
-	const qsizetype k = std::upper_bound(s.times.begin(), s.times.end(), t1) - s.times.begin() - 1;
-	if (k < 0 || s.times[k] < t0) return false;
-	value = s.values[k];
-	return true;
+	return ChartData::latestInView(s, t0, t1, value); /* shared with the phone's legend */
 }
 
 /* ------------------------------------------------------------------ drawing */
@@ -2908,7 +2732,12 @@ void ChartView::paintFrame(QPainter &p, bool onScreen) {
 	axes.t1 = lastViewEnd_ = viewEnd();
 	axes.t0 = axes.t1 - window_;
 	axes.span = window_;
-	axes.columns = std::max(1.0, axes.rect.width());
+	/* Fine detail: a column per device pixel (at 225 % a column per logical pixel drew a 1 min view of a noisy line as
+	 * steps 2.25 px wide, its detail lost in them), on the screen and in a picture of the chart (grab) alike. Off: a
+	 * column per logical pixel, the cost of a busy view (2.25 times the columns made the lines two to three times as
+	 * slow to build at 225 %) */
+	const double dpr = p.device()->devicePixelRatioF();
+	axes.columns = std::max(1.0, fineDetail_ ? std::round(axes.rect.width() * dpr) : axes.rect.width());
 	placeCursors(axes); /* on the grid: the times under them in this view */
 	QElapsedTimer stage; /* the timing aid's stages (perf_) */
 	stage.start();
@@ -3114,7 +2943,7 @@ void ChartView::binPending(const Axes &axes) {
 		const BinnedLine *before = nullptr;
 		for (const BinnedLine &line : std::as_const(previous))
 			if (line.series == lines[i]) before = &line;
-		binFast(*lines[i], next.t0, next.t1, next.columns, binned[i], before);
+		binFast(*lines[i], next.t0, next.t1, next.columns, binned[i], before, fastColumnsBinned_);
 	});
 	pendingBinned_ = binned;
 	pendingKey_ = key;
@@ -3159,305 +2988,6 @@ void ChartView::drawLinesPicture(QPainter &p, const QVector<Lane> &plots, const 
 	p.drawImage(linesAt_, linesPicture_);
 }
 
-/* A line's samples from t0 to t1, one bin per pixel column on absolute time,
- * with the min / max of what lies inside [t0, t1]. With many samples per column
- * it bins min/max chunks instead, of the largest level that is at most half a
- * column (a whole one on the overview), smaller ones up to where those start,
- * so the cost follows the pixels, not the samples: a long view with millions
- * of samples costs what a short one does. */
-void ChartView::binSeries(const Series &s, double t0, double t1, double columns, bool overview,
-		BinnedLine &out) const {
-	if (s.fast) { /* the memory strip: binned whole (a strip of 60 px) */
-		binFast(s, t0, t1, columns, out, nullptr);
-		return;
-	}
-	out.series = &s;
-	out.bins.clear();
-	out.lo = std::numeric_limits<double>::max();
-	out.hi = -out.lo;
-	out.posLo = std::numeric_limits<double>::infinity();
-	if (s.times.isEmpty() || t1 <= t0) return;
-	const double columnSeconds = (t1 - t0) / columns;
-	/* from one sample before to one after, so the line enters and leaves at the edges */
-	qsizetype i0 = std::lower_bound(s.times.begin(), s.times.end(), t0) - s.times.begin();
-	qsizetype i1 = std::upper_bound(s.times.begin(), s.times.end(), t1) - s.times.begin();
-	i0 = std::max<qsizetype>(0, i0 - 1);
-	i1 = std::min<qsizetype>(s.times.size(), i1 + 1);
-	if (i1 <= i0) return;
-	out.bins.reserve(int(std::min<qsizetype>(i1 - i0, qsizetype(columns) + 4)));
-	const double perColumn = double(i1 - i0) / columns, fit = overview ? 1.0 : 2.0;
-	int top = LEVELS - 1; /* the largest level that fits a column */
-	while (top >= 0 && perColumn <= fit * CHUNK_SIZE[top]) top--;
-	binRange(s, i0, i1, columnSeconds, top, out.bins);
-	for (const Bin &bin : std::as_const(out.bins)) {
-		if (bin.t1 < t0 || bin.t0 > t1) continue; /* the range of what lies inside the span */
-		out.lo = std::min(out.lo, bin.min);
-		out.hi = std::max(out.hi, bin.max);
-		out.posLo = std::min(out.posLo, smallestPositive(bin.min, bin.first, bin.last, bin.max));
-	}
-	rangeAtEdges(out, t0, t1);
-}
-
-void ChartView::rangeAtEdges(BinnedLine &out, double t0, double t1) {
-	const auto take = [&out](double v) {
-		out.lo = std::min(out.lo, v);
-		out.hi = std::max(out.hi, v);
-		if (v > 0) out.posLo = std::min(out.posLo, v);
-	};
-	/* the line's value at t between bin a's end and bin b's start */
-	const auto at = [](const Bin &a, const Bin &b, double t) {
-		if (b.t0 <= a.t1) return b.first;
-		return a.last + (b.first - a.last) * (t - a.t1) / (b.t0 - a.t1);
-	};
-	const QVector<Bin> &bins = out.bins;
-	for (qsizetype k = 0; k + 1 < bins.size(); k++) {
-		const Bin &a = bins[k], &b = bins[k + 1];
-		if (b.gap) continue;
-		if (a.t1 < t0 && b.t0 > t0) take(at(a, b, t0));
-		if (a.t1 < t1 && b.t0 > t1) take(at(a, b, t1));
-	}
-}
-
-void ChartView::binRange(const Series &s, qsizetype i0, qsizetype i1, double columnSeconds, int top, QVector<Bin> &bins) {
-	qsizetype current = i0; /* the sample the piece put starts with */
-	auto put = [&](double ta, double tb, double first, double last, double lo, double hi, int samples) {
-		const qint64 column = qint64(std::floor(ta / columnSeconds));
-		if (bins.isEmpty() || bins.back().column != column) {
-			Bin bin;
-			bin.column = column;
-			bin.firstSample = s.dropped + current;
-			bins.push_back(bin);
-		}
-		bins.back().add(ta, tb, first, last, lo, hi, samples);
-	};
-	/* a chunk that starts here, ends inside the samples asked for, and lies in one column (so a column's bin is its
-	 * own samples, whatever sample binning began at: the kept bins and the ones binned at once agree) */
-	auto fits = [&](int level, qsizetype i) {
-		const int n = CHUNK_SIZE[level];
-		if (i % n || i + n > i1 || i / n >= s.chunks[level].size()) return false;
-		const Chunk &chunk = s.chunks[level][i / n];
-		return std::floor(chunk.t0 / columnSeconds) == std::floor(chunk.t1 / columnSeconds);
-	};
-	for (qsizetype i = i0; i < i1;) {
-		current = i;
-		int level = top; /* the largest that fits */
-		while (level >= 0 && !fits(level, i)) level--;
-		if (level < 0) {
-			put(s.times[i], s.times[i], s.values[i], s.values[i], s.values[i], s.values[i], 1);
-			i++;
-			continue;
-		}
-		const Chunk &chunk = s.chunks[level][i / CHUNK_SIZE[level]];
-		put(chunk.t0, chunk.t1, chunk.first, chunk.last, chunk.min, chunk.max, CHUNK_SIZE[level]);
-		i += CHUNK_SIZE[level];
-	}
-}
-
-/* The view's bins, the complete columns kept from the frame before: only the samples after them are binned (the
- * open last column again), so a live view costs the new samples, not the whole window. Binned from the view's start
- * when they do not hold: another column width (window, size), the lines changed, or the view starts before them
- * (held, dragged back). Chunks start on fixed sample numbers, so the bins come out as binned at once, give or take
- * where a chunk at a column's edge falls (less than half a column). */
-void ChartView::binViewSeries(const Series &s, double t0, double t1, double columns, BinnedLine &out,
-		const BinnedLine *previous) const {
-	if (s.fast) { /* from its summaries: what a column costs does not grow with its records */
-		binFast(s, t0, t1, columns, out, previous);
-		return;
-	}
-	out.series = &s;
-	out.bins.clear();
-	out.lo = std::numeric_limits<double>::max();
-	out.hi = -out.lo;
-	out.posLo = std::numeric_limits<double>::infinity();
-	Series::ViewBins &kept = s.viewBins;
-	if (s.times.isEmpty() || t1 <= t0) {
-		kept = {};
-		return;
-	}
-	const double columnSeconds = (t1 - t0) / columns;
-	qsizetype i0 = std::lower_bound(s.times.begin(), s.times.end(), t0) - s.times.begin();
-	qsizetype i1 = std::upper_bound(s.times.begin(), s.times.end(), t1) - s.times.begin();
-	i0 = std::max<qsizetype>(0, i0 - 1);
-	i1 = std::min<qsizetype>(s.times.size(), i1 + 1);
-	if (i1 <= i0) return;
-	const qint64 firstColumn = qint64(std::floor(s.times[i0] / columnSeconds));
-	/* drop what is left of the view; the rest holds when it starts at or before the view and is of these columns */
-	while (!kept.bins.isEmpty() && kept.bins.first().column < firstColumn) kept.bins.removeFirst();
-	const bool holds = kept.columnSeconds == columnSeconds && kept.generation == seriesGeneration_
-			&& kept.binnedTo >= s.dropped + i0 && kept.binnedTo <= s.dropped + i1
-			&& (kept.bins.isEmpty() ? kept.binnedTo == s.dropped + i0 : kept.bins.first().column <= firstColumn);
-	if (!holds) {
-		kept = {};
-		kept.columnSeconds = columnSeconds;
-		kept.generation = seriesGeneration_;
-		kept.binnedTo = s.dropped + i0;
-	}
-	const double perColumn = double(i1 - i0) / columns;
-	int top = LEVELS - 1; /* the largest level that fits half a column, as binSeries */
-	while (top >= 0 && perColumn <= 2.0 * CHUNK_SIZE[top]) top--;
-	QVector<Bin> fresh;
-	binRange(s, kept.binnedTo - s.dropped, i1, columnSeconds, top, fresh);
-	polledColumnsBinned_ += fresh.size();
-	out.bins.reserve(kept.bins.size() + fresh.size());
-	out.bins = kept.bins;
-	out.bins += fresh;
-	/* the complete columns are kept: all but the last, which may still fill */
-	if (fresh.size() > 1) {
-		kept.bins.append(fresh.first(fresh.size() - 1));
-		kept.binnedTo = fresh.last().firstSample;
-	}
-	for (const Bin &bin : std::as_const(out.bins)) {
-		if (bin.t1 < t0 || bin.t0 > t1) continue; /* the range of what lies inside the span */
-		out.lo = std::min(out.lo, bin.min);
-		out.hi = std::max(out.hi, bin.max);
-		out.posLo = std::min(out.posLo, smallestPositive(bin.min, bin.first, bin.last, bin.max));
-	}
-	rangeAtEdges(out, t0, t1);
-}
-
-/* A fast line's bins: for each column on absolute time its records, found by their times (the store inverts its
- * clock), their first, last, min and max (the min and max from the summaries: the work follows the columns, not the
- * records, and a spike of one record is in every column's max that holds it). A column where few records lie keeps
- * each at its own time (toPolyline: one or two in a bin). A gap ends a column's bin early, and the bin after it says
- * so: the line is not drawn across. */
-/* A column is a whole number of columnSeconds from time 0, so the last frame's bins of the columns this frame
- * shares are the same bins: a live view, which moves by a column or two a frame, keeps them and bins only the
- * columns at its ends (the first and the last bin of a frame may be part of a column: never kept). Kept bins hold
- * their records' numbers, so a trim that dropped them, a clear, a new start or a shift of a start (the store's
- * timeVersion) and another column width start afresh. */
-void ChartView::binFast(const Series &s, double t0, double t1, double columns, BinnedLine &out, const BinnedLine *previous)
-		const {
-	out.series = &s;
-	out.bins.clear();
-	out.lo = std::numeric_limits<double>::max();
-	out.hi = -out.lo;
-	out.posLo = std::numeric_limits<double>::infinity();
-	const fast::Store &store = *s.fast;
-	out.columnSeconds = (t1 - t0) / columns;
-	out.timeVersion = store.timeVersion();
-	out.wholeFrom = store.dropped() + store.recordsFrom();
-	if (store.size() == 0 || !store.hasTime() || t1 <= t0) return;
-	const double columnSeconds = out.columnSeconds;
-	const qsizetype i0 = std::max<qsizetype>(0, store.lowerBound(t0) - 1);
-	const qsizetype i1 = std::min(store.size(), store.upperBound(t1) + 1);
-	if (i1 <= i0) return;
-	out.bins.reserve(int(std::min<qsizetype>(i1 - i0, qsizetype(columns) * 2 + 4)));
-	qint64 binned = 0;
-	/* the records from i to end into bins, as the loop always did */
-	auto binRecords = [&](qsizetype i, qsizetype end) {
-		while (i < end) {
-			const double ti = store.timeAt(i);
-			const qint64 column = qint64(std::floor(ti / columnSeconds));
-			qsizetype j = std::min(store.segmentEnd(i), end);
-			j = std::min(j, store.lowerBound(double(column + 1) * columnSeconds));
-			if (j <= i) j = i + 1;
-			Bin bin;
-			bin.column = column;
-			bin.count = int(std::min<qsizetype>(j - i, std::numeric_limits<int>::max()));
-			bin.firstSample = qsizetype(store.dropped()) + i;
-			bin.t0 = ti;
-			bin.t1 = j - 1 == i ? ti : store.timeAt(j - 1);
-			bin.first = store.value(s.channel, i);
-			bin.last = store.value(s.channel, j - 1);
-			store.minMax(s.channel, i, j, bin.min, bin.max);
-			bin.gap = i > i0 && store.startsAfterGap(i);
-			out.bins.push_back(bin);
-			binned++;
-			i = j;
-		}
-	};
-	/* Records kept as summaries only (before whole): a summary of SMALL records at a time, in the column of its first
-	 * record (its min and max are the records' own, so a column of SMALL records or more is binned as from them). A
-	 * column it holds no first record of, zoomed in past one a column, gets it again as a bar: the summary drawn over
-	 * every column it covers, up to the next one's */
-	const qsizetype whole = store.recordsFrom();
-	auto binSummaries = [&](qsizetype i, qsizetype end) {
-		constexpr qsizetype SMALL = fast::Store::SMALL;
-		i -= i % SMALL; /* to its summary's first (dropped() is a whole number of them) */
-		const qint64 firstShown = qint64(std::floor(t0 / columnSeconds)) - 1;
-		const qint64 lastShown = qint64(std::floor(t1 / columnSeconds)) + 1;
-		qsizetype before = -1; /* the bin before's first record */
-		while (i < end) {
-			const double ti = store.timeAt(i);
-			const qint64 column = qint64(std::floor(ti / columnSeconds));
-			qsizetype j = store.lowerBound(double(column + 1) * columnSeconds);
-			j = std::min(end, (j + SMALL - 1) / SMALL * SMALL);
-			if (j <= i) j = std::min(end, i + SMALL);
-			Bin bin;
-			bin.column = column;
-			bin.count = int(std::min<qsizetype>(j - i, std::numeric_limits<int>::max()));
-			bin.firstSample = qsizetype(store.dropped()) + i;
-			bin.t0 = ti;
-			bin.t1 = store.timeAt(j - 1);
-			store.minMax(s.channel, i, j, bin.min, bin.max);
-			bin.first = bin.last = (bin.min + bin.max) / 2; /* their values are gone: the line runs through the middle */
-			/* a segment begun since the bin before (a gap inside a summary breaks the line at the next bin) */
-			bin.gap = i > i0 && (before >= 0 ? store.segmentEnd(before) <= i : store.startsAfterGap(i));
-			out.bins.push_back(bin);
-			binned++;
-			before = i;
-			const qint64 next = j < store.size() ? qint64(std::floor(store.timeAt(j) / columnSeconds)) : column + 1;
-			const qint64 barTo = std::min({ next - 1, qint64(std::floor(bin.t1 / columnSeconds)), lastShown });
-			if (barTo > column) {
-				Bin bar;
-				store.minMax(s.channel, j - 1, j, bar.min, bar.max); /* the last summary's: the one that goes on */
-				bar.first = bar.last = (bar.min + bar.max) / 2;
-				bar.firstSample = qsizetype(store.dropped()) + j;
-				bar.bar = true;
-				for (qint64 k = std::max(column + 1, firstShown); k <= barTo; k++) {
-					bar.column = k;
-					bar.t0 = bar.t1 = (double(k) + 0.5) * columnSeconds;
-					out.bins.push_back(bar);
-				}
-			}
-			i = j;
-		}
-	};
-	/* records from i to end, those before whole as summaries */
-	auto binSpan = [&](qsizetype i, qsizetype end) {
-		if (i < whole) binSummaries(i, std::min(end, whole));
-		binRecords(std::max(i, whole), end);
-	};
-	/* the kept bins: whole columns of the last frame (not its first or last bin) inside this frame's columns, with
-	 * their records still kept, made with the same column width over the same times; those of summaries only while
-	 * the records kept whole began where they did */
-	qsizetype keep0 = -1, keep1 = -1; /* previous->bins[keep0 .. keep1) */
-	if (previous && previous->series == &s && previous->columnSeconds == columnSeconds
-			&& previous->timeVersion == store.timeVersion() && previous->bins.size() >= 3) {
-		const qint64 c0 = qint64(std::floor(t0 / columnSeconds)), c1 = qint64(std::floor(t1 / columnSeconds));
-		const qint64 firstColumn = previous->bins.first().column, lastColumn = previous->bins.last().column;
-		for (qsizetype k = 1; k + 1 < previous->bins.size(); k++) {
-			const Bin &b = previous->bins[k];
-			const qsizetype from = qsizetype(b.firstSample - store.dropped()); /* its records, as indexes now */
-			const bool inside = b.column > firstColumn && b.column < lastColumn && b.column >= c0 && b.column <= c1
-					&& from >= i0 && from + b.count <= i1 /* inside what this frame bins: its ends stay partial bins */
-					&& (from >= whole || previous->wholeFrom == out.wholeFrom);
-			if (inside && keep0 < 0) keep0 = k;
-			if (inside) keep1 = k + 1;
-			if (!inside && keep0 >= 0) break; /* one run: the kept bins stay contiguous in records */
-		}
-	}
-	if (keep0 < 0) {
-		binSpan(i0, i1);
-	} else {
-		const Bin &firstKept = previous->bins[keep0], &lastKept = previous->bins[keep1 - 1];
-		const qsizetype keptFrom = qsizetype(firstKept.firstSample - store.dropped());
-		const qsizetype keptTo = qsizetype(lastKept.firstSample - store.dropped()) + lastKept.count;
-		binSpan(i0, std::min(keptFrom, i1));              /* before the kept columns */
-		for (qsizetype k = keep0; k < keep1; k++) out.bins.push_back(previous->bins[k]);
-		binSpan(std::max(keptTo, i0), i1);                /* the newest columns */
-	}
-	fastColumnsBinned_ += binned;
-	for (const Bin &bin : out.bins) {
-		if (bin.t1 >= t0 && bin.t0 <= t1) { /* the range of what lies inside the span */
-			out.lo = std::min(out.lo, bin.min);
-			out.hi = std::max(out.hi, bin.max);
-			out.posLo = std::min(out.posLo, smallestPositive(bin.min, bin.first, bin.last, bin.max));
-		}
-	}
-	rangeAtEdges(out, t0, t1);
-}
-
 /* every line binned for the view, in the order of series_, on the chart's threads */
 QVector<ChartView::BinnedLine> ChartView::binView(const Axes &axes, const QVector<BinnedLine> &previous) const {
 	QVector<const Series *> lines;
@@ -3469,7 +2999,8 @@ QVector<ChartView::BinnedLine> ChartView::binView(const Axes &axes, const QVecto
 		const BinnedLine *before = nullptr;
 		for (const BinnedLine &line : previous)
 			if (line.series == lines[i]) before = &line;
-		binViewSeries(*lines[i], axes.t0, axes.t1, axes.columns, binned[i], before);
+		binViewSeries(*lines[i], axes.t0, axes.t1, axes.columns, binned[i], before, seriesGeneration_, polledColumnsBinned_,
+				fastColumnsBinned_);
 	});
 	return binned;
 }
@@ -4222,12 +3753,12 @@ ChartView::GridTicks ChartView::gridTicks(const Axes &axes) const {
 			if (x > axes.rect.left() + 0.5 && x < axes.rect.right() - 0.5) ticks.lineX << x;
 		}
 	} else {
-		int target = std::max(2, int(axes.columns / TIME_LABEL_SPACING));
+		int target = std::max(2, int(axes.rect.width() / TIME_LABEL_SPACING));
 		ticks.timeStep = niceTimeStep(window_, target);
 		/* below a millisecond a label is wider ("14:03:12.34567"): fewer of them, a clear gap between two */
 		const QFontMetricsF labels(smallFont());
 		while (ticks.timeStep < 1e-3 && target > 2
-				&& ticks.timeStep / window_ * axes.columns < labels.horizontalAdvance(timeLabel(epochMs_, axes.t1, ticks.timeStep)) + 24)
+				&& ticks.timeStep / window_ * axes.rect.width() < labels.horizontalAdvance(timeLabel(epochMs_, axes.t1, ticks.timeStep)) + 24)
 			ticks.timeStep = niceTimeStep(window_, --target);
 		for (double t = std::ceil(axes.t0 / ticks.timeStep) * ticks.timeStep; t <= axes.t1; t += ticks.timeStep) {
 			ticks.times << t;
@@ -4607,83 +4138,157 @@ void ChartView::strokePieces(QPainter &p, const QPolygonF &poly, const QVector<q
 	}
 }
 
-/* A line's bins as a polyline. A column with one or two samples keeps them at
- * their exact times (smooth at slow polls); a fuller one becomes a vertical
- * stroke at the column's centre: its first value, the min and the max (the
- * max first when the line falls), then its last value. With `bands`, that
- * stroke is a plain bar the line's width instead, from the min to the max, and
- * the polyline goes through the first and the last value only: a column of a
- * fast, noisy line is a few pixels wide and as tall as its swing, and filling
- * it once costs a fraction of five antialiased strokes over it. A level run is
- * one segment: while the line stays at the same height its end moves on instead
- * of a point being added, the same pixels drawn (a register that does not
- * change costs two points, not four per column). A full column whose swing is
- * under `pixel` (one device pixel) is one point: a slow line costs one point a
- * column, not four. */
-template <typename MapX, typename MapY>
-QPolygonF ChartView::toPolyline(const QVector<Bin> &bins, double columnSeconds, MapX x, MapY y,
-		QVector<QRectF> *bands, double bandWidth, double pixel, QVector<qsizetype> *breaks) {
-	QPolygonF poly;
-	poly.reserve(bins.size() * 4);
-	qsizetype piece = 0; /* where the piece being drawn began: a level run or a point is never merged across a break */
-	const auto put = [&poly, &piece](const QPointF &point) {
-		const qsizetype n = poly.size();
-		if (n - piece >= 2 && poly[n - 1].y() == point.y() && poly[n - 2].y() == point.y()) poly[n - 1] = point;
-		else if (n == piece || poly[n - 1] != point) poly << point;
-	};
-	for (const Bin &b : bins) {
-		if (b.gap && breaks && !poly.isEmpty()) { /* a fast line's gap: the next point begins a new piece */
-			piece = poly.size();
-			breaks->push_back(piece);
+/* Bars in x order that touch or overlap in x and share rows, filled as one rect over the rows they all share and
+ * each bar's rows above and below that as its own: the same union of pixels, so with an opaque colour on whole
+ * device pixels the same picture, but far fewer rows to fill (a fill's cost is a call per row; a fast line's bars the
+ * whole plot high are one rect). A run grows only while it saves at least as many rows as before (m bars sharing h
+ * rows save (m - 1) h); what is left above and below gets `passes` more such passes (a noisy band's edges) */
+void ChartView::mergeBars(const QVector<DeviceBar> &bars, QVector<DeviceBar> &out, int passes) {
+	QVector<DeviceBar> above, below;
+	for (qsizetype k = 0; k < bars.size();) {
+		int top = bars[k].y0, bottom = bars[k].y1, right = bars[k].x1;
+		qsizetype end = k + 1;
+		for (; end < bars.size(); end++) {
+			const DeviceBar &b = bars[end];
+			if (b.x0 < bars[end - 1].x0 || b.x0 > right) break; /* not touching: the union would not be one rect */
+			const int t = std::max(top, b.y0), u = std::min(bottom, b.y1);
+			if (u <= t || qint64(u - t) * (end - k) < qint64(bottom - top) * (end - k - 1)) break;
+			top = t;
+			bottom = u;
+			right = std::max(right, b.x1);
 		}
-		if (b.count <= 2 && !b.bar) {
-			put(QPointF(x(b.t0), y(b.first)));
-			if (b.count == 2) put(QPointF(x(b.t1), y(b.last)));
-			continue;
+		if (end - k == 1) {
+			out << bars[k];
+		} else {
+			out << DeviceBar{ bars[k].x0, right, top, bottom };
+			for (qsizetype j = k; j < end; j++) {
+				if (bars[j].y0 < top) above << DeviceBar{ bars[j].x0, bars[j].x1, bars[j].y0, top };
+				if (bars[j].y1 > bottom) below << DeviceBar{ bars[j].x0, bars[j].x1, bottom, bars[j].y1 };
+			}
 		}
-		const double cx = x((double(b.column) + 0.5) * columnSeconds);
-		const double top = y(b.max), bottom = y(b.min);
-		if (std::fabs(bottom - top) < pixel) { /* a stroke shorter than a pixel draws nothing more than its end */
-			put(QPointF(cx, y(b.last)));
-			continue;
-		}
-		if (bands && std::fabs(bottom - top) > bandWidth) {
-			bands->push_back(QRectF(QPointF(cx - bandWidth / 2, std::min(top, bottom)),
-					QPointF(cx + bandWidth / 2, std::max(top, bottom))));
-			put(QPointF(cx, y(b.first)));
-			put(QPointF(cx, y(b.last)));
-			continue;
-		}
-		put(QPointF(cx, y(b.first)));
-		put(QPointF(cx, y(b.first <= b.last ? b.min : b.max)));
-		put(QPointF(cx, y(b.first <= b.last ? b.max : b.min)));
-		put(QPointF(cx, y(b.last)));
+		k = end;
 	}
-	return poly;
+	for (const QVector<DeviceBar> *left : { &above, &below }) {
+		if (passes > 0) mergeBars(*left, out, passes - 1);
+		else out << *left;
+	}
+}
+
+/* each bar snapped to whole device pixels: the same pixels on p and on a stripe (a stripe lies on whole device
+ * pixels, its transform p's shifted by whole pixels) */
+QVector<ChartView::DeviceBar> ChartView::crispBars(const QTransform &toDevice, const QRectF *bands, qsizetype count,
+		bool merge) {
+	QVector<DeviceBar> bars;
+	bars.reserve(count);
+	for (qsizetype k = 0; k < count; k++) {
+		const QRectF d = toDevice.mapRect(bands[k]);
+		const int x0 = int(std::round(d.left())), x1 = std::max(x0 + 1, int(std::round(d.right())));
+		const int y0 = int(std::round(d.top())), y1 = std::max(y0 + 1, int(std::round(d.bottom())));
+		bars.push_back(DeviceBar{ x0, x1, y0, y1 });
+	}
+	if (!merge || bars.size() < 2) return bars;
+	QVector<DeviceBar> merged;
+	merged.reserve(bars.size());
+	mergeBars(bars, merged, 1);
+	return merged;
+}
+
+/* A segment of a thin stroke (one antialiased cosmetic line) touches the two pixels nearest its line across it and
+ * reaches half a pixel past its ends (its cap) and a pixel more (the ends' partial pixels) along it: when all of that
+ * lies inside one bar, or inside the rows two touching bars share, the segment is drawn in the line's colour over the
+ * same colour and changes nothing (1 in a channel at most, the blend's rounding). Such runs are left out: in a fast
+ * line's bars the whole plot high that is the whole stroke, half of the lines' cost. Each piece keeps a stub of the
+ * segment beside the break, so its new end and cap lie inside the bar too; a run shorter than HIDDEN_MIN device
+ * pixels stays (a piece costs a stroke's call) */
+qsizetype ChartView::leaveOutHidden(const QTransform &toDevice, const QVector<DeviceBar> &bars, QPolygonF &poly,
+		QVector<qsizetype> &breaks) {
+	constexpr double HIDDEN_MIN = 384, STUB = 2; /* device pixels */
+	const qsizetype n = poly.size();
+	if (n < 2 || bars.isEmpty()) return 0;
+	QVector<QPointF> d(n);
+	for (qsizetype j = 0; j < n; j++) d[j] = toDevice.map(poly[j]);
+	QVector<char> begins(n + 1, 0), hidden(n, 0);
+	for (qsizetype b : std::as_const(breaks)) begins[b] = 1;
+	const auto inside = [&](int x0, int x1, int y0, int y1) { /* pixels x0..x1, y0..y1 */
+		const auto at = std::upper_bound(bars.begin(), bars.end(), x0, [](int x, const DeviceBar &b) { return x < b.x1; });
+		if (at == bars.end() || at->x0 > x0) return false;
+		if (x1 < at->x1) return y0 >= at->y0 && y1 < at->y1;
+		const auto next = at + 1;
+		return next != bars.end() && next->x0 <= at->x1 && next->x0 >= at->x0 && x1 < next->x1
+				&& y0 >= std::max(at->y0, next->y0) && y1 < std::min(at->y1, next->y1);
+	};
+	/* across the segment: the two pixels nearest its line, shifted by half its slope at a cap */
+	const auto across = [](double lo, double hi, double slope, int &p0, int &p1) {
+		p0 = int(std::floor(lo - slope / 2 - 0.5));
+		p1 = int(std::floor(hi + slope / 2 - 0.5)) + 1;
+	};
+	const auto along = [](double lo, double hi, int &p0, int &p1) { /* along it: its cap and the ends' partial pixels */
+		p0 = int(std::floor(lo - 1.5));
+		p1 = int(std::floor(hi + 1.5));
+	};
+	for (qsizetype j = 0; j + 1 < n; j++) {
+		if (begins[j + 1]) continue;
+		const QPointF a = d[j], b = d[j + 1];
+		const double dx = std::fabs(b.x() - a.x()), dy = std::fabs(b.y() - a.y());
+		int x0, x1, y0, y1;
+		if (dy >= dx) {
+			across(std::min(a.x(), b.x()), std::max(a.x(), b.x()), dy > 0 ? dx / dy : 0, x0, x1);
+			along(std::min(a.y(), b.y()), std::max(a.y(), b.y()), y0, y1);
+		} else {
+			across(std::min(a.y(), b.y()), std::max(a.y(), b.y()), dy / dx, y0, y1);
+			along(std::min(a.x(), b.x()), std::max(a.x(), b.x()), x0, x1);
+		}
+		hidden[j] = inside(x0, x1, y0, y1);
+	}
+	const auto stub = [&](qsizetype from, qsizetype to) { /* STUB device pixels from `from` towards `to` */
+		const double length = std::hypot(d[to].x() - d[from].x(), d[to].y() - d[from].y());
+		return poly[from] + (poly[to] - poly[from]) * std::min(1.0, STUB / std::max(length, 1e-9));
+	};
+	QPolygonF out;
+	QVector<qsizetype> outBreaks;
+	out.reserve(n);
+	qsizetype left = 0;
+	for (qsizetype j = 0; j < n;) {
+		if (begins[j] && !out.isEmpty()) outBreaks << out.size();
+		out << poly[j];
+		qsizetype end = j;
+		double length = 0;
+		for (; end + 1 < n && hidden[end]; end++)
+			length += std::max(std::fabs(d[end + 1].x() - d[end].x()), std::fabs(d[end + 1].y() - d[end].y()));
+		if (end > j && length >= HIDDEN_MIN) {
+			out << stub(j, j + 1);
+			outBreaks << out.size();
+			out << stub(end, end - 1);
+			left += end - j;
+			j = end;
+			continue;
+		}
+		for (qsizetype k = j + 1; k < end; k++) out << poly[k];
+		j = std::max(end, j + 1);
+	}
+	if (left == 0) return 0;
+	poly = out;
+	breaks = outBreaks;
+	return left;
 }
 
 /* a line's bars, plain fills, antialiased: an edge on half a pixel is the same partly covered pixel whether it is
  * drawn here or on a stripe (without, the two rounded it to different sides). crisp (a fast line, a bar in nearly
  * every column): each bar snapped to whole device pixels and filled without antialiasing, the same pixels here and on
  * a stripe (a stripe lies on whole device pixels), at a fraction of the cost (two such lines took 9 ms antialiased;
- * fillRect without antialiasing is the raster engine's fastest path, drawRects went through its general one) */
-void ChartView::fillBands(QPainter &p, const QRectF *bands, qsizetype count, const QColor &color, bool crisp) {
+ * fillRect without antialiasing is the raster engine's fastest path, drawRects went through its general one).
+ * merge: the bars merged over the rows they share, only for an opaque colour (a colour seen through would show
+ * where bars overlap, and merging takes the overlaps away) */
+void ChartView::fillBands(QPainter &p, const QRectF *bands, qsizetype count, const QColor &color, bool crisp, bool merge) {
 	if (count <= 0) return;
 	if (crisp) {
 		/* snapped in the device's pixels, then back into p's coordinates: whole device pixels each way (the device's
 		 * transform holds the widget's place in the window too, which drawing in it would count twice) */
 		const QTransform toDevice = p.deviceTransform(), back = toDevice.inverted();
-		QVector<QRectF> rects;
-		rects.reserve(count);
-		for (qsizetype k = 0; k < count; k++) {
-			const QRectF d = toDevice.mapRect(bands[k]);
-			const double x0 = std::round(d.left()), x1 = std::max(x0 + 1, std::round(d.right()));
-			const double y0 = std::round(d.top()), y1 = std::max(y0 + 1, std::round(d.bottom()));
-			rects.push_back(back.mapRect(QRectF(QPointF(x0, y0), QPointF(x1, y1))));
-		}
+		const QVector<DeviceBar> bars = crispBars(toDevice, bands, count, merge && color.alpha() == 255 && p.opacity() >= 1);
 		p.save();
 		p.setRenderHint(QPainter::Antialiasing, false);
-		for (const QRectF &r : std::as_const(rects)) p.fillRect(r, color);
+		for (const DeviceBar &b : bars) p.fillRect(back.mapRect(QRectF(QPointF(b.x0, b.y0), QPointF(b.x1, b.y1))), color);
 		p.restore();
 		return;
 	}
@@ -4694,10 +4299,11 @@ void ChartView::fillBands(QPainter &p, const QRectF *bands, qsizetype count, con
 	p.restore();
 }
 
-/* The lines, clipped to the plot (with room for their thickness). Many points:
- * the plot is cut into vertical stripes on whole device pixels, each drawn on a
- * thread into an image of its own (every line's part in it, a little past its
- * edges), then the stripes side by side: the same pixels as drawn on p. */
+/* The lines, clipped to the plot (with room for their thickness). Many points or
+ * many bars' rows: the plot is cut into vertical stripes on whole device pixels,
+ * each drawn on a thread into an image of its own (every line's part in it, a
+ * little past its edges), then the stripes side by side: the same pixels as drawn
+ * on p. */
 void ChartView::drawLines(QPainter &p, const QVector<Lane> &plots, const QVector<BinnedLine> &lines, qreal dpr) const {
 	/* each line in its plot (lanes: its unit's), clipped to it with room for its thickness; lanes: to its part in the
 	 * plot, none for a folded lane or one scrolled out of view */
@@ -4714,7 +4320,10 @@ void ChartView::drawLines(QPainter &p, const QVector<Lane> &plots, const QVector
 			clips[i] = shown.adjusted(-2, -2, 2, 2);
 		}
 	}
-	if (all.isEmpty()) return;
+	if (all.isEmpty()) {
+		stripesDrawn_ = 1;
+		return;
+	}
 	const QRectF clip = all.adjusted(-2, -2, 2, 2);
 	const auto clipOf = [&clips](qsizetype i) { return clips[i]; };
 	if (dpr <= 0) dpr = p.device()->devicePixelRatioF();
@@ -4733,22 +4342,46 @@ void ChartView::drawLines(QPainter &p, const QVector<Lane> &plots, const QVector
 		const auto y = [&](double v) { return normalized_ ? axes.y((v - lo) / (hi - lo)) : axes.y(v); };
 		polys[i] = toPolyline(line.bins, axes.columnSeconds(), x, y, &bands[i], bandWidth, 1 / dpr, &breaks[i]);
 	});
-	/* a line that is mostly bars (fast and noisy): its polyline only joins them, one stroke is enough; five over the
-	 * whole height of each column cost the most of a frame */
+	/* a line that is bars in nearly every column (fast and noisy): its polyline only joins them, one stroke is enough;
+	 * five over the whole height of each column cost the most of a frame. Not a line of bars in half its columns: a
+	 * slow sine at two or three samples a column drew its bars wide and the rest of it as a hairline, dashes in a
+	 * copied picture where the card drew one line */
 	QVector<char> thin(lines.size());
 	qsizetype points = 0;
+	/* the rows the bars fill, a fill's cost (their points alone kept a full-height fast line on one thread): a fast
+	 * line's as merged, so a picture that merges into a few rects is not cut into stripes it no longer needs */
+	qint64 barRows = 0;
+	const QTransform toDevice = p.deviceTransform();
+	segmentsHidden_ = 0;
+	hairlines_ = 0;
 	for (qsizetype i = 0; i < lines.size(); i++) {
-		thin[i] = 2 * bands[i].size() > lines[i].bins.size();
+		thin[i] = !lines[i].bins.isEmpty() && 10 * bands[i].size() >= 9 * lines[i].bins.size();
+		hairlines_ += thin[i];
+		const bool opaque = lines[i].series->color.alpha() == 255 && p.opacity() >= 1;
+		if (lines[i].series->fast && thin[i] && opaque && hiddenStroke_) /* the stroke its bars hide, left out */
+			segmentsHidden_ += leaveOutHidden(toDevice, crispBars(toDevice, bands[i].constData(), bands[i].size(), false),
+					polys[i], breaks[i]);
 		points += polys[i].size() + 2 * bands[i].size();
+		if (lines[i].series->fast) {
+			const bool merge = barMerge_ && opaque;
+			for (const DeviceBar &b : crispBars(toDevice, bands[i].constData(), bands[i].size(), merge))
+				barRows += b.y1 - b.y0;
+		} else {
+			for (const QRectF &band : std::as_const(bands[i])) barRows += qint64(std::ceil(band.height() * dpr));
+		}
 	}
+	barRowsDrawn_ = barRows;
 	const int threads = drawThreads_ > 0 ? drawThreads_ : pool_.maxThreadCount() + 1;
-	const int stripes = int(std::clamp<qsizetype>(points / POINTS_PER_STRIPE, 1, threads));
+	const int stripes = int(std::clamp<qsizetype>(
+			std::max(points / POINTS_PER_STRIPE, qsizetype(double(barRows) / BAR_ROWS_PER_STRIPE)), 1, threads));
+	stripesDrawn_ = stripes;
 	if (stripes == 1) {
 		p.save();
 		for (qsizetype i = 0; i < lines.size(); i++) {
 			if (!axesOf[i]) continue;
 			p.setClipRect(clipOf(i));
-			fillBands(p, bands[i].constData(), bands[i].size(), lines[i].series->color, lines[i].series->fast != nullptr);
+			fillBands(p, bands[i].constData(), bands[i].size(), lines[i].series->color, lines[i].series->fast != nullptr,
+					barMerge_);
 			if (!polys[i].isEmpty()) strokePieces(p, polys[i], breaks[i], 0, polys[i].size(), lines[i].series->color, thin[i], dpr);
 		}
 		p.restore();
@@ -4786,7 +4419,8 @@ void ChartView::drawLines(QPainter &p, const QVector<Lane> &plots, const QVector
 			const QVector<QRectF> &bars = bands[i]; /* in x order too: the ones that reach the stripe */
 			const qsizetype first = std::lower_bound(bars.begin(), bars.end(), rect.left(), bandBefore) - bars.begin();
 			const qsizetype last = std::upper_bound(bars.begin(), bars.end(), rect.right(), bandAfter) - bars.begin();
-			fillBands(ip, bars.constData() + first, last - first, lines[i].series->color, lines[i].series->fast != nullptr);
+			fillBands(ip, bars.constData() + first, last - first, lines[i].series->color, lines[i].series->fast != nullptr,
+					barMerge_);
 			const QPolygonF &poly = polys[i]; /* its x never falls: the part in the stripe, a point either side */
 			const qsizetype from = std::max<qsizetype>(
 					0, std::lower_bound(poly.begin(), poly.end(), rect.left() - REACH, beforeX) - poly.begin() - 1);
@@ -5965,7 +5599,7 @@ void ChartView::drawMemoryLines(QPainter &p, const Axes &strip) const {
 	lines.reserve(series_.size());
 	for (const Series &s : series_) lines << &s;
 	QVector<BinnedLine> all(lines.size());
-	inParallel(lines.size(), [&](qsizetype i) { binSeries(*lines[i], strip.t0, strip.t1, strip.columns, true, all[i]); });
+	inParallel(lines.size(), [&](qsizetype i) { binSeries(*lines[i], strip.t0, strip.t1, strip.columns, true, all[i], fastColumnsBinned_); });
 	for (const BinnedLine &binned : std::as_const(all)) {
 		const Series &s = *binned.series;
 		if (binned.bins.isEmpty()) continue;
@@ -6141,7 +5775,7 @@ bool ChartView::crosshair(const Axes &axes, const QVector<Lane> &plots, const QV
 			v = s.values[k];
 		}
 		if (std::fabs(sampleTime - t) > window_ / READOUT_REACH) continue;
-		if (remake && hoverValues_) rows.push_back({ s.name, chartNumber(v), s.unit, s.color });
+		if (remake && hoverValues_) rows.push_back({ s.name, ChartView::readoutNumber(v), s.unit, s.color });
 		double lo = line.lo, hi = line.hi; /* Normalize: the line's own range, as drawLines scales it */
 		widenFlatRange(lo, hi);
 		const double y = normalized_ ? lineAxes.y((v - lo) / (hi - lo)) : lineAxes.y(v);
@@ -6320,6 +5954,10 @@ const QImage &ChartView::dotPicture(const QColor &color, qreal dpr) const {
 	p.drawEllipse(QPointF(DOT_PICTURE / 2, DOT_PICTURE / 2), 3.5, 3.5);
 	p.end();
 	return *dots_.insert(color.rgba(), dot);
+}
+
+QString ChartView::readoutNumber(double v) {
+	return v == std::trunc(v) && std::fabs(v) < 1e5 ? QString::number(qint64(v)) : chartNumber(v);
 }
 
 int ChartView::readoutRowsPerColumn(double plotHeight) {

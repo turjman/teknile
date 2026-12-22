@@ -9,13 +9,16 @@
 #include <QString>
 #include <QVector>
 
+class QAbstractItemView;
 class QComboBox;
+class QDialog;
 class QFont;
 class QIcon;
 class QMenu;
 class QLabel;
 class QLayout;
 class QObject;
+class QPlainTextEdit;
 class QPushButton;
 class QStyledItemDelegate;
 class QWidget;
@@ -25,6 +28,9 @@ class QWidget;
 /* a number and its unit as one left-to-right piece in a right-to-left window: between U+2066 and U+2069 (an isolate,
  * invisible), so the Arabic around it does not split it ("s 0.886", "MB 122"); left to right, the text as it is */
 QString ltrPiece(const QString &text);
+
+/* why a control does nothing while Listen is on: every one of them says the same */
+QString listeningText();
 
 /* a table's or a column's cells drawn as ltrPiece ("-3.000 V", "°C" in Arabic, not "V 3.000-" and "C°"): only
  * the drawn text, the cell's data stays plain, so a cell copied (Ctrl+C) carries no isolate */
@@ -52,6 +58,11 @@ QString coloredSpan(const QString &html, const QColor &color);
 /* the maps beside the program: where Open and Save start, and where a first start looks */
 QString mapsFolder();
 
+/* The proof of the Android app (A.0) only, until narrow mode (A.2) replaces it: the Chart tab alone, the sidebar folded to
+ * its thin bar and no status bar, its rows of controls scrolled sideways, so a phone in landscape (915 x 412) can show it.
+ * EVRE_CHART_ONLY=1, or on Android the start intent's extra chartOnly (main.cpp) */
+bool chartOnly();
+
 /* ------------------------------------------------------------------ widgets */
 
 /* a card of the sidebar: its title in capitals over the content */
@@ -75,6 +86,27 @@ bool confirmed(QWidget *parent, const QString &title, const QString &html, const
  * the dialog (the property "noAnimation", for the tests); nothing else on Linux. Called where the dialog is made. */
 void noWindowAnimation(QWidget *dialog);
 
+/* the system asks for less motion: Windows' Animation effects off (Settings, Accessibility, Visual effects; the switch
+ * browsers read as prefers-reduced-motion); Linux has no such switch, the answer is no. What moves by itself (the
+ * sidebar's slide) is then shown at its end at once. forceReducedMotion: the tests' answer in place of the system's
+ * (1 yes, 0 no, -1 the system's again) */
+bool reducedMotion();
+void forceReducedMotion(int reduced);
+
+/* The rule for every view with a selection (STUDIO.md 4.11): a click on empty room in it (no row or item under the
+ * mouse) clears what it has selected and its current row, and so does Escape while it has the keyboard's focus; what
+ * follows the view's selection or current row then shows nothing selected. In a dialog escape is false: Escape
+ * closes the dialog there, as in every Qt dialog, and the click still clears. Qt itself does neither: a click on
+ * empty room clears the highlight of a table of several rows but keeps its current row, and Escape does nothing. */
+void clearSelectionOnEmpty(QAbstractItemView *view, bool escape = true);
+/* the same for a read-only text view (the Monitor's frames, the Log): Escape clears the text selected (a click
+ * anywhere clears it already, Qt's own) */
+void clearSelectionOnEscape(QPlainTextEdit *view);
+/* a list or table keeps its current row in view when it gets shorter: a panel opening beside it (the Registers
+ * tab's quick-write panel for a read-write register) no longer hides the row just selected. Only a row that was
+ * in view is kept, scrolled up or down as little as needed; one scrolled away stays away, and nothing moves sideways */
+void keepCurrentInView(QAbstractItemView *view);
+
 /* the style sheet again, after a change of the object name or of a property it selects on */
 void repolish(QWidget *widget);
 
@@ -85,6 +117,14 @@ void setHighlighted(QWidget *widget, bool on, const QColor &color);
 
 /* the monospace font of the frame monitor and the event log */
 QFont monospaceFont();
+
+/* EVReStudio --help, --version or a wrong option: the text on the console it was started from (on Windows the
+ * parent's, attached: a program with a window has none of its own; or where its output is sent), else in
+ * commandLineWindow. Qt's message box there had a proportional font (the columns did not line up, words wrapped onto
+ * lines of their own) and the program's whole path on its first line: the path is cut to the program's name here. */
+void showCommandLineText(const QString &text, bool error);
+/* the window for it: the text in a fixed-pitch font, not wrapped, as wide as its longest line (within the screen) */
+QDialog *commandLineWindow(const QString &text);
 
 /* a pause (two bars) or play (a triangle) icon, both the same size and weight: the font's
  * glyphs for them are not (a big pause beside a small play) */

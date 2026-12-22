@@ -49,11 +49,13 @@ class IoEngine;
 class MonitorTab;
 class Notice;
 class QLabel;
+class QLayout;
 class QTabWidget;
 class QThread;
 class RegisterModel;
 class RegistersTab;
 class Sidebar;
+class SidebarDock;
 struct RegValue;
 namespace fast { struct TriggerWatch; }
 enum class LogLevel;
@@ -93,6 +95,8 @@ public:
 	static bool restartAsked();
 	/* tests: what the engine's fast trigger watches on a stream now, asked on its thread after what was posted to it */
 	fast::TriggerWatch engineFastWatch(int stream) const;
+	/* tests: the engine, for what only it can say (post() and its copies) */
+	IoEngine *engineForTests() const { return engine_; }
 	/* tests: the syncs that left fast blocks for the next (a backlog spread over frames, sync()) */
 	int fastSyncsLeftOver() const { return fastSyncsLeftOver_; }
 	/* tests: the device line as the last connect left it, before any answer (it passes too fast to be seen) */
@@ -122,6 +126,7 @@ private:
 	/* building the window: the constructor, in this order */
 	void startEngine();           /* its thread, and its results into the window */
 	void buildWindow();           /* the sidebar, the tabs, the status bar */
+	void applyChartOnly(SidebarDock *dock, QLayout *mainLayout); /* chartOnly() (ui_helpers.h): the proof's switch */
 	void connectSidebar();        /* its choices and buttons, to the engine and the map */
 	QWidget *buildRegistersTab(); /* its writes, reads and map edits go through the window */
 	QWidget *buildChartTab();     /* wired to the engine and the table */
@@ -138,6 +143,7 @@ private:
 	void toggleConnect();
 	void connectLink();
 	void retryConnect();          /* Reconnect by itself, after a lost link */
+	UsbPortState listenState(const QString &port); /* what Listen can do with it, at what the moment may ask of the device */
 	void disconnectLink();
 	void onOpened(const QString &link);
 	void onClosed(const QString &why, const QString &detail);
@@ -235,6 +241,10 @@ private:
 	void onWriteRequested(int row, const QString &text, const QByteArray &base);
 	bool confirmOverwrite(const RegDef &def, const QByteArray &base, const QByteArray &now, const QString &text);
 	bool confirmDangerWrite(const RegDef &def, const QString &text, const QByteArray &bytes);
+	/* one value to several registers (STUDIO.md 6.6): the dialog in place of the questions above, then one write per
+	 * register in address order, each read back, and one line in the Log for them all */
+	void onBulkWriteRequested(const QVector<int> &rows, const QString &text, const QVector<QByteArray> &bases,
+			const QStringList &leftOut);
 	/* "To all devices": the value in one broadcast frame, then each device read back */
 	void onBroadcastRequested(int row, const QString &text);
 	void broadcastValue(const RegDef &def, const QString &text); /* the checks, the confirmation, the frame, the reads */
@@ -262,9 +272,11 @@ private:
 	/* the API server */
 	void setApiRunning(bool on);
 	void onApiStarted(bool ok, const QString &err);
+	void onApiStopped(const QString &why);
 
 	/* the event log, the status bar, the theme, help */
 	void logEvent(LogLevel level, const QString &text); /* the Log tab, logs/studio_<date>.log, a pop-up */
+	void logWithoutPopUp(LogLevel level, const QString &text); /* the same, no pop-up: a line after it sums it up */
 	void refreshStatus();         /* twice a second: the statistics everywhere */
 	void showSlowHint();          /* the status bar's hint (cut to its room, the whole of it in the tooltip) */
 	void logTimeouts(quint64 total); /* the timeouts not made by an offline device's retries */
@@ -301,7 +313,13 @@ private:
 	int autoSendCap_ = -1;              /* the one device's STATUS has CAP_AUTO_SEND: 1, 0, -1 not read yet */
 	bool autoSendAsked_ = false;        /* the engine was last told: on */
 	int autoSendHz_ = 0;                /* the device sends at this rate: on and taken; 0: off */
-	double measuredPollHz_ = 0;         /* the polls a second, as last measured (an interval of 0) */
+	QString autoSendSlowedWhy_;         /* the engine's sentence for the rate a UART lowered, until autoSendSet */
+	/* the serial link as it was opened (port empty: TCP): the kind is the one Connect used, a Link row changed while
+	 * connected changes the next connect only */
+	QString linkPort_;
+	qint32 linkBaud_ = 0;
+	bool linkBaudLimited_ = true;
+	double measuredPollHz_ = 0;        /* the polls a second, as last measured (an interval of 0) */
 
 	/* the engine, and copying its values (sync) */
 	IoEngine *engine_;
@@ -331,6 +349,21 @@ private:
 	bool connected_ = false;
 	bool wantConnected_ = false;  /* Connect clicked and not Disconnect: a lost link is tried again */
 	bool retrying_ = false;       /* a reconnect by itself: not logged each time */
+	/* the token refused, or none given to a device that wants one: a reconnect by itself would only be refused again
+	 * (a device closing the link at once was tried twice a second, 4000 times in 35 minutes), so the link stays
+	 * closed with this as the pill's reason until Connect is pressed */
+	QString loginStop_;
+	bool connectPressed_ = false;   /* a person pressed Connect, now: only that may raise a UAC prompt */
+	bool listenAsks_ = false;       /* this Listen had to ask: nothing may start it again but a press */
+	/* Listen is on, from Connect until it is stopped or given up: the port, and what the pill calls it. Empty: not */
+	UsbTarget listenTarget_;        /* what the last press found: a try by itself goes on it while the device stays put */
+	QString listenPort_, listenLink_;
+	bool listening() const { return !listenPort_.isEmpty(); }
+	void showListening(const QString &port, const QString &link = QString()); /* port empty: off */
+	void logLostCaptures(const IoEngine::Stats &stats);
+	static constexpr qint64 LOST_SAID_MS = 60000; /* the capture's losses in the Log, at most this often */
+	quint64 lostSaid_ = 0;        /* those the Log has, all counted together */
+	QElapsedTimer lostClock_;
 	bool recording_ = false;
 	QString recordFile_;          /* the file being recorded into (asked for: startRecord; certain: onRecordStarted) */
 	double recordFrom_ = 0;       /* the time base when it started: the notes from then on go beside it */

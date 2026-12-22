@@ -1,7 +1,7 @@
 # EVRe Studio — Software Documentation
 
-EVRe Studio is a desktop register tool for any device that speaks **EVRe**, over TCP or a serial / USB CDC port. A
-JSON device map names the device's registers; the Studio polls them live, shows and decodes them in a table, charts
+EVRe Studio is a desktop register tool for any device that speaks **EVRe**, over TCP or a serial / USB CDC port, or by
+listening to what another program says to a USB device (3.11). A JSON device map names the device's registers; the Studio polls them live, shows and decodes them in a table, charts
 them like an oscilloscope, measures and records them, writes them with safety checks, and shares the device with
 other programs through a local API.
 
@@ -9,14 +9,14 @@ It is for engineers who bring up and test devices, for test and automation scrip
 for developers of EVRe firmware. It runs on **Windows** and **Linux** (C++17, Qt 6). EVRe is a register protocol of
 **teknile**.
 
-This document has three parts:
+This document has four parts:
 
 - **Part I, Using the Studio**: what it does and how to use it, from the first session to troubleshooting.
 - **Part II, Reference**: the device map format, the API and the protocol as the Studio uses it.
 - **Part III, Internals**: the architecture, threads, data flows, source layout, building and tests, for people who
   maintain or extend the Studio.
 - **Part IV, Making maps**: the Map editor, value names and bit fields, exporting (Markdown, C, Python, CSV),
-  overlays, the `evre` command-line tool and the `evre-sim` simulator.
+  overlays, the `evre` command-line tool, the `evre-sim` simulator, the `evre` Python package and the Dump tab.
 
 The built-in help (F1) is a short form of Part I. Every example uses the registers of `maps/example_device.json`.
 
@@ -44,6 +44,7 @@ The built-in help (F1) is a short form of Part I. Every example uses the registe
     - [3.8 What the state pill shows](#38-what-the-state-pill-shows)
     - [3.9 Several devices on one link (a bus)](#39-several-devices-on-one-link-a-bus)
     - [3.10 Broadcast](#310-broadcast)
+    - [3.11 Listen](#311-listen)
   - [4. The Registers tab](#4-the-registers-tab)
     - [4.1 The toolbar](#41-the-toolbar)
     - [4.2 The columns](#42-the-columns)
@@ -68,6 +69,7 @@ The built-in help (F1) is a short form of Part I. Every example uses the registe
     - [6.3 Danger confirmation](#63-danger-confirmation)
     - [6.4 The order of the checks](#64-the-order-of-the-checks)
     - [6.5 What is logged](#65-what-is-logged)
+    - [6.6 One value to several registers](#66-one-value-to-several-registers)
   - [7. The Chart](#7-the-chart)
     - [7.1 The axes row](#71-the-axes-row)
     - [7.2 The actions row](#72-the-actions-row)
@@ -132,6 +134,7 @@ The built-in help (F1) is a short form of Part I. Every example uses the registe
     - [14.2 Environment variables](#142-environment-variables)
     - [14.3 Settings](#143-settings)
     - [14.4 Help, the theme and the language](#144-help-the-theme-and-the-language)
+    - [14.5 Folding the sidebar](#145-folding-the-sidebar)
   - [15. Troubleshooting and FAQ](#15-troubleshooting-and-faq)
     - [15.1 The pill turns red: *Connection refused*](#151-the-pill-turns-red-connection-refused)
     - [15.2 It connects, then drops after a moment](#152-it-connects-then-drops-after-a-moment)
@@ -145,10 +148,11 @@ The built-in help (F1) is a short form of Part I. Every example uses the registe
     - [15.10 The table shows another value than the one I wrote](#1510-the-table-shows-another-value-than-the-one-i-wrote)
     - [15.11 *Value changed while editing* appears when I write](#1511-value-changed-while-editing-appears-when-i-write)
     - [15.12 The map does not load](#1512-the-map-does-not-load)
-    - [15.13 *the map is for device 0x1001, this is 0x2002*](#1513-the-map-is-for-device-0x1001-this-is-0x2002)
+    - [15.13 *the map is for device 0x1001, this is 0x1002*](#1513-the-map-is-for-device-0x1001-this-is-0x1002)
     - [15.14 An API client gets *API writes are off* or cannot connect](#1514-an-api-client-gets-api-writes-are-off-or-cannot-connect)
     - [15.15 A math line draws nothing](#1515-a-math-line-draws-nothing)
     - [15.16 The Monitor shows frames marked *(not a pending request)*](#1516-the-monitor-shows-frames-marked-not-a-pending-request)
+    - [15.17 Listen says *USBPcap is not installed*, or *not a USB port*](#1517-listen-says-usbpcap-is-not-installed-or-not-a-usb-port)
 - **[Part II. Reference](#part-ii-reference)**
   - [16. The device map format "evre-map/1"](#16-the-device-map-format-evre-map1)
     - [16.1 A minimal map](#161-a-minimal-map)
@@ -208,6 +212,7 @@ The built-in help (F1) is a short form of Part I. Every example uses the registe
     - [22.4 Module `model`](#224-module-model)
     - [22.5 Module `api`](#225-module-api)
     - [22.6 Module `ui`](#226-module-ui)
+    - [22.7 Module `phone`](#227-module-phone)
   - [23. The chart renderer](#23-the-chart-renderer)
     - [23.1 Data structures](#231-data-structures)
     - [23.2 Binning on absolute time](#232-binning-on-absolute-time)
@@ -234,6 +239,7 @@ The built-in help (F1) is a short form of Part I. Every example uses the registe
     - [25.3 Linux](#253-linux)
     - [25.4 CMake targets and options](#254-cmake-targets-and-options)
     - [25.5 Installers and releases](#255-installers-and-releases)
+    - [25.6 The phone's interface (Android)](#256-the-phones-interface-android)
   - [26. Tests](#26-tests)
     - [26.1 Overview](#261-overview)
     - [26.2 The GUI test](#262-the-gui-test)
@@ -244,6 +250,8 @@ The built-in help (F1) is a short form of Part I. Every example uses the registe
     - [26.7 The map test and the schema test](#267-the-map-test-and-the-schema-test)
     - [26.8 `EVRE_PERF_LOG`](#268-evre_perf_log)
     - [26.9 Fast EVRe without a window](#269-fast-evre-without-a-window)
+    - [26.10 Listen without a window](#2610-listen-without-a-window)
+    - [26.11 The phone test](#2611-the-phone-test)
   - [27. Design decisions and pitfalls](#27-design-decisions-and-pitfalls)
   - [28. Glossary](#28-glossary)
   - [29. Open items](#29-open-items)
@@ -279,11 +287,12 @@ The built-in help (F1) is a short form of Part I. Every example uses the registe
   - [36. The `evre` Python package](#36-the-evre-python-package)
   - [37. The Dump tab](#37-the-dump-tab)
     - [37.1 What a card shows](#371-what-a-card-shows)
-    - [37.2 Follow, Hold and the amber frame](#372-follow-hold-and-the-amber-frame)
+    - [37.2 Follow, Hold, the stripe and the banner](#372-follow-hold-the-stripe-and-the-banner)
     - [37.3 Colours](#373-colours)
-    - [37.4 The mouse and the menu](#374-the-mouse-and-the-menu)
+    - [37.4 The mouse, the keys and the menu](#374-the-mouse-the-keys-and-the-menu)
     - [37.5 Other reads](#375-other-reads)
     - [37.6 How it works](#376-how-it-works)
+    - [37.7 The fast stream's newest block](#377-the-fast-streams-newest-block)
 
 ---
 
@@ -293,7 +302,7 @@ The built-in help (F1) is a short form of Part I. Every example uses the registe
 
 ### 1.1 What EVRe Studio is
 
-EVRe Studio is a desktop tool for devices that speak the EVRe register protocol. It connects to one device over TCP or a serial port (including USB CDC). It reads the device's registers many times a second and shows them in a table. It charts them like an oscilloscope, records them to CSV and writes them. It also serves them to other programs through a local API.
+EVRe Studio is a desktop tool for devices that speak the EVRe register protocol. It connects to one device, or several on one link, over TCP or a serial port (including USB CDC), or listens to what another program says to a USB device (3.11). It reads the device's registers many times a second and shows them in a table. It charts them like an oscilloscope, records them to CSV and writes them. It also serves them to other programs through a local API.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/pictures/hero-chart-dark.png">
@@ -317,24 +326,28 @@ The Studio runs on Windows and Linux. It is written in C++17 with Qt 6.
 | Area | What it does |
 |---|---|
 | Links | TCP (any EVRe-over-TCP server or gateway) or a serial / USB CDC port. Slave address, answer timeout, pipelining (*In flight*), reconnect by itself. |
+| Listen | What another program says to a USB device, heard from the system's USB capture on a port that program holds: the Monitor, the table, the chart, the CSV and the Dump fill, and the Studio sends nothing (3.11). |
 | Login | An optional token, written after connecting to a login register that the map declares. |
 | Device&nbsp;check | Reads DEVICE_ID and STATUS at every connect. Warns when the map was made for another device ID. |
-| Register&nbsp;table | Live values with units. Decoded bit fields and enum names. Stale values turn grey and changed values glow. Search, group filter, tooltips, a detail line for the selected register. |
+| Register&nbsp;table | Live values with units. Decoded bit fields and enum names. Stale values turn grey; a value that changes after holding still glows, with ▲ or ▼ for a number's direction. Search, group filter, tooltips, a detail line for the selected register. |
 | Writes | Only when *Allow writes* is on. Registers marked danger ask first. Every write is read back, and a write asks first when the value changed while you were editing. |
 | Quick&nbsp;write | A panel for the selected register: a value box with the map's range, its list of named and special values, a Default button, and its bits drawn as in a datasheet (click a bit to flip it). |
+| Bulk&nbsp;write | One value to several registers of one type: right-click, **F2** or the quick-write panel. A dialog lists what each one holds and gets, and each is written and read back on its own (6.6). |
 | Map&nbsp;editor | Make a map from nothing or change one: a table edited in place, bulk edits, copy and paste, undo and redo, value names and bit fields on a bit strip, limits, defaults, notes, live checks, a live preview of the value. Saving changes only what was edited (Part IV). |
 | Export | The map as a Markdown specification, a C header, a Python module, CSV, the device table for firmware on the EVRe library (1.0, or 1.1 with EVRe Guard), or EVRe Guard's table; CSV back in; a JSON Schema of the format (chapter 32). |
-| Chart | Oscilloscope style: the memory depth is set apart from the view, with Hold / Live, a memory strip, cursors A and B, Auto or Manual Y, Normalise and Smooth. |
+| Chart | Oscilloscope style: the memory depth is set apart from the view, with Hold / Live, a memory strip, cursors A and B, Auto, Manual or Log Y, lanes (a plot per unit), Normalise and Smooth. |
 | Measurements | Per line: the value at A and B, B − A, and min, max, mean, RMS, standard deviation, peak to peak and area over A..B or over the view, and the total since Clear. Area units follow the line's unit (W → J and Wh, A → A·s and Ah). Columns shown or hidden by a right-click on the header. |
 | Math&nbsp;lines | Formulas over registers (`SUPPLY_V * SUPPLY_I`), drawn and measured like registers. |
 | Analysis | A line's histogram (Freedman–Diaconis bins) or spectrum (Welch, Hann) over A → B or the view, in a window of its own; a trigger holds the chart on a level crossing, as an oscilloscope (7.13, 8.6). |
 | Several&nbsp;devices&nbsp;on&nbsp;one&nbsp;link | A bus file (`evre-bus/1`) puts devices at their slave addresses on one link (RS-485, a gateway). Their registers are named after them (`D1_SPEED`) in the table, chart, CSV and API; a device that stops answering goes offline without slowing the others (3.9). |
 | Broadcast | One write to every device at once (slave 0), only where it means the same to each, then each read back (3.10). |
 | Auto&nbsp;send | A device that can sends its read-only block by itself at a set rate: one chart point and one CSV row per frame (13.8). |
+| Fast&nbsp;streams | A device sends samples taken on its own clock in numbered blocks: every record on the chart at its own time, measured, triggered on and recorded beside the CSV as `.evrs` (7.14, 12.7, 13.9). |
 | Monitor | Every frame sent and received. Raw reads and writes, to any slave address or as a broadcast. |
 | Dump | The device's bytes as the reads bring them: a card per block read with its request and reply, the payload as a hex grid with each register a coloured chip and its value beside its row; live, or held (chapter 37). |
 | Log | Every event in a tab and in a daily file. Pop-ups for warnings and errors; the same message pops up at most every 30 s (11.3). |
 | CSV | One row per poll of the registers you choose (per frame with auto send). |
+| Touch | On a touch screen a finger dragged over any list, table or panel (the sidebar, the Registers table, the Monitor, the Help, a dialog's list) scrolls it, with momentum, wherever it comes down (on a row, a button, a box), and selects or presses nothing; a tap is a click. A drag that starts on a selected row of a list or table selects the rows it passes instead, as a mouse drag does. A fast flick glides on a little; at an end of a list its frame lights in the accent colour while the finger pushes on. The mouse is unchanged: a mouse drag still selects. The chart's plot keeps the mouse's ways. |
 | Recordings | A recording (or an export of the chart) opened in a window of its own with its chart, measurements and notes, while the live chart goes on; the chart's view or A → B exported to CSV; pictures of the chart; notes on the chart, kept beside a recording (7.10, 7.11, 12.6). |
 | API | Port 1220: JSON lines by register name. Port 1219: EVRe pass-through for existing EVRe clients. |
 | Speed | All device I/O runs on its own thread with a high-resolution poll clock. Registers are merged into block reads and polls can overlap. Auto send: one device sends its read-only block by itself, up to 4000 frames/s (13.8). |
@@ -364,14 +377,16 @@ This chapter installs or builds the Studio, starts the fake device from `tests/`
 | `EVReStudio-<version>-windows.zip` | Windows, portable: unzip anywhere and run `EVReStudio.exe`. |
 | `EVReStudio-<version>-x86_64.AppImage` | Linux: make it executable (`chmod +x`) and run it. |
 | `evre-tools-<version>-linux-x86_64.tar.gz` | Linux: `evre` and `evre-sim` with the Qt libraries they need (`bin/`, `lib/`). |
+| `EVReStudio-<version>-arm64.apk` | Android 9 or newer, arm64: open it on the phone and allow the browser or file manager to install unknown apps; a board goes on the phone's USB port through an OTG adapter (25.6). |
 
-The Windows installer and zip hold the Studio, `evre`, `evre-sim`, the Qt runtime, the example map (`maps/`),
-README, LICENSE and NOTICE. The installer is not code-signed: Windows SmartScreen may say it does not know it;
+The Windows installer and zip hold the Studio, `evre`, `evre-sim`, the Qt runtime, the example maps and bus file (`maps/`),
+README, LICENSE, NOTICE and the map format's JSON Schema (`evre-map-1.schema.json`, 32.5; the Linux tools' archive has it
+too). The installer is not code-signed: Windows SmartScreen may say it does not know it;
 choose **More info**, then **Run anyway**.
 
 **Build from source.** You need:
 
-- Qt 6.5 or newer, with the modules Widgets, Network, SerialPort and Test. Test is needed for every build, not only for the GUI test: CMake asks for all four modules at once, so configuring fails without it.
+- Qt 6.5 or newer, with the modules Widgets, Network, SerialPort and Test, and the Linguist tools (`lupdate`, `lrelease`). Test is needed for every build, not only for the GUI test: CMake asks for all of them at once, so configuring fails without it.
 - a C++17 compiler
 - CMake 3.21 or newer
 
@@ -387,7 +402,7 @@ cmake --build build
 
 Chapter 25 has the details: toolchains, short build paths on Windows, deployment and the CMake targets.
 
-The build creates four programs:
+The build creates these programs:
 
 | Program | Purpose |
 |---|---|
@@ -395,6 +410,10 @@ The build creates four programs:
 | `evre_gui_test` | Drives the real window with QtTest against the fake device. |
 | `evre_probe` | The protocol core without the window, for checking a device. It reads the registers and writes nothing, except the login token when `EVRE_TOKEN` is set (26.5). |
 | `evre_fake_fast` | A fast fake device, for measuring the Studio. |
+| `evre`,&nbsp;`evre-sim` | The command-line tool and a device made from a map (chapters 34, 35). |
+| `evre_map_test` | The map files without a window (26.7). |
+| `evre_fast_test` | Fast EVRe without a window (26.9). |
+| `evre_listen_test` | Listen without a window (26.10). |
 
 After each build, the contents of `maps/` are copied next to the executable, into `build/maps/`.
 
@@ -427,7 +446,7 @@ To measure the Studio at thousands of polls a second, use `evre_fake_fast [port]
 
 ### 2.3 A first session, step by step
 
-1. **Start the Studio.** Run `build/EVReStudio` (on Windows `build\EVReStudio.exe`). The window has a sidebar on the left and five tabs: *Registers*, *Chart*, *Monitor*, *Map editor* and *Log*.
+1. **Start the Studio.** Run `build/EVReStudio` (on Windows `build\EVReStudio.exe`). The window has a sidebar on the left and six tabs: *Registers*, *Chart*, *Dump*, *Monitor*, *Map editor* and *Log*.
    - On a fresh install the link settings are already TCP, host `127.0.0.1`, port `1210`.
    - The example map is loaded by itself: with no saved choice, the Studio opens the first `*.json` in the `maps/` folder next to the program.
    - The sidebar's *Device map* card reads **Example device**, *16 registers · example_device.json*.
@@ -436,7 +455,7 @@ To measure the Studio at thousands of polls a second, use `evre_fake_fast [port]
    - The line under the pill reads *Device ID 0x1001 · protocol rev 1*.
    - The Log tab records `connecting to 127.0.0.1:1210`, `connected: 127.0.0.1:1210` and `device ID 0x1001, protocol revision 1`.
 3. **Read.** The Registers tab now shows live values at the default interval of 100 ms. The *Polling & recording* card reads about *10.0 polls/s, 15 registers in 3 reads*. Of the 16 registers, 15 are polled. MSG_BUFFER is a 255-byte array, which is read only on request (see 13.3).
-   - SUPPLY_V, SUPPLY_I and TEMPERATURE change. Each changed value glows for a moment.
+   - SUPPLY_V, SUPPLY_I and TEMPERATURE change at every poll. They do not glow: a value glows only when it changes after holding still for 2 s (4.3). The values you write in steps 8 and 9 glow: MOTOR_SPEED's with ▲ beside it.
    - UPTIME counts up.
    - STATE shows `0x0000`, with an ⓘ beside it. Hover the ⓘ to see the decoded fields: `MODE=idle`.
 
@@ -473,7 +492,7 @@ All options are in chapter 14.
 
 Everything about the link is in the sidebar's **Connection** card. The card has, from top to bottom:
 
-- the choice **TCP** / **Serial / USB**
+- the choice **TCP** / **Serial / USB** / **Listen**
 - the fields for the chosen link
 - **Slave**, **Timeout** and **In flight**
 - **Reconnect by itself**
@@ -503,13 +522,23 @@ The Studio sets no connect timeout of its own. A host that does not answer takes
 | Field | Range&nbsp;/&nbsp;default | Meaning |
 |---|---|---|
 | port | the&nbsp;ports&nbsp;found | Every serial port the operating system lists. The refresh button beside it (a circular arrow) looks for ports again. |
-| Baud | editable&nbsp;list,&nbsp;default&nbsp;`115200` | 9600, 57600, 115200, 230400, 460800, 921600, 2000000, 3000000, 4000000, 6000000, 12000000 (an FTDI bridge's top), or any rate typed from 300 to 20000000. The list is a hint, not a limit. Only digits can be typed, and never a number past 20000000; emptied, the box reads *type a rate*. Its tooltip: *Pick a rate or type any rate, 300 to 20000000. Ignored on USB CDC (see Link).* |
+| Baud | editable&nbsp;list,&nbsp;default&nbsp;`115200` | 9600, 57600, 115200, 230400, 460800, 921600, 2000000, 3000000, 4000000, 6000000, 12000000 (an FTDI bridge's top), or any rate typed from 300 to 20000000. The list is a hint, not a limit. Only digits can be typed, and never a number past 20000000; emptied, the box reads *type a rate*. The number, the placeholder and the text cursor sit at the left, in Arabic too, and so do the rates in the list opened; the rate selected there is in the text colour on the pale accent, in both looks. Its tooltip: *Pick a rate or type any rate, 300 to 20000000. Not used on USB CDC (see Link).* While the Link row means USB CDC, the number is muted, like its label, and *USB CDC: the baud rate is not used* stands right under the box (below). |
 | Link | Auto,&nbsp;USB&nbsp;CDC,&nbsp;UART;&nbsp;default&nbsp;Auto | What the port is: a USB CDC port or a UART. **Auto** tells them apart by the port's USB IDs and says what it found (*Auto: USB CDC*, *Auto: UART*); **USB CDC** (*full speed, baud ignored*) and **UART** (*Auto send kept under the baud rate*) say it outright. Saved at once (`link/serialKind`). |
 
 - **Port settings.** The port is opened at 8 data bits, no parity, one stop bit and no flow control. After opening, the Studio sets **DTR** on (many USB CDC devices send nothing until DTR is set) and clears the port's buffers. RTS is left as the driver sets it.
 - **The port list.** A USB port is listed as `COM10 · <description> · 0483:5740`: the port name, the driver's description, and the USB vendor and product IDs in hex, single spaces and a dot before each part. A port without USB IDs shows its description, if it has one. With no port at all, the list shows *no ports found*. A label longer than the box (Windows names a board's own USB port after its product string, so it can be anything) is cut with an ellipsis, never mid-word at the box's edge; the box's tooltip has the whole label, and the list opens as wide as its longest label, every port whole. A long label never widens the sidebar. In Arabic the label is one left-to-right piece.
 - **The map's USB IDs.** If the loaded map declares `"usb": { "vid", "pid" }` (see 16.2), a port with exactly those IDs is listed with the map's device name in place of the driver's description. The Studio picks that port by itself only when no port was selected before. This happens, for example, when the list said *no ports found* until the device was plugged in and the refresh button was clicked.
-- **Baud rate.** For USB CDC the baud rate does not matter, but for a real UART it must match the device. A rate out of 300 to 20000000, or an empty box, does not connect (3.5). A rate the driver refuses comes back as *COM10 did not open*, the system's text in the pill's tooltip and in the Log (3.8).
+- **Baud rate.** For USB CDC the baud rate does not matter, but for a real UART it must match the device. While the
+  Link row means USB CDC (chosen, or Auto for the port selected), the Baud row says so: the number is muted, like the
+  label, and a line of its own right under the box reads *USB CDC: the baud rate is not used* (on a UART the line
+  goes); in a narrow sidebar it goes on two lines, broken after *USB CDC:*, never cut. The line belongs to the Baud
+  row: it is a small gap (at most 3 px) under the box, at the box's leading edge (left; right in Arabic), and the
+  usual row gap follows it before the Link row, so it never reads as a note of its own or as Link's. The Link box is
+  never narrower than its widest short text, so *Auto: USB CDC* is never cut. The label, the box and that
+  text share one tooltip: *The baud rate is ignored on USB CDC: the port runs at USB's speed whatever the number says.
+  It matters on a UART (Link).* The box stays a box to type in, with its frame and arrow, and its number is in the text
+  colour while it is typed in: the number is kept for the case Link is switched to UART. Baud's and Link's boxes
+  start and end together. On a UART the row is as before. A rate out of 300 to 20000000, or an empty box, does not connect (3.5). A rate the driver refuses comes back as *COM10 did not open*, the system's text in the pill's tooltip and in the Log (3.8).
 - **USB CDC or UART.** A USB CDC port (a board's own USB, a virtual COM port) runs at USB's speed whatever the baud rate says: the hardware ignores the number. A UART, or a USB-to-UART bridge, really runs at the baud rate. The difference matters to Auto send (13.8), which a UART must leave room for. On **Auto** the Studio decides by the port's USB IDs, not by its description (Windows names a CDC port after the device's own product string):
   - no USB vendor ID (a motherboard's COM port, Linux's `ttyS`): a UART;
   - a USB-to-UART bridge by its vendor ID: FTDI `0x0403`, Silicon Labs `0x10C4` (CP210x), WCH `0x1A86` (CH340, CH343), Prolific `0x067B` (PL2303), Microchip `0x04D8` with the product `0x00DF` or `0x00DD` (MCP2200, MCP2221): a UART (the baud rate is real on the bridge's far side);
@@ -518,7 +547,7 @@ The Studio sets no connect timeout of its own. A host that does not answer takes
   - any other USB ID (Windows' *USB Serial Device*, a vendor's VCP driver, ST's `0483:5740`): USB CDC.
 
   Unsure means a UART: the slower side. When Auto guesses wrong, choose **USB CDC** or **UART** in the Link row. In flight's rule is the same for both: a bus on a serial link gets In flight 1 (3.9), since a USB CDC board in front of an RS-485 bus still has one transmitter at a time behind it.
-- **One program per port.** A serial port can be open in one program only. See 15.5.
+- **One program per port.** A serial port can be open in one program only. See 15.5. **Listen** (3.11) hears a port another program holds, from this same list.
 - **No token.** The token is sent only over TCP.
 
 ### 3.3 Slave and timeout
@@ -528,7 +557,7 @@ The Studio sets no connect timeout of its own. A host that does not answer takes
 | **Slave** | 1&nbsp;–&nbsp;255,&nbsp;default&nbsp;1 | The EVRe slave address put in every request. It is set from the map's `"slave"` when a map loads, and written back to the map when you save it. It is not a setting of its own. 0 is the broadcast address, which no device answers: a map with `"slave": 0` is an error. On a bus each device has its own (3.9) and the box only shows the selected one's. |
 | **Timeout** | 20&nbsp;–&nbsp;10000&nbsp;ms,&nbsp;default&nbsp;500 | How long the Studio waits for an answer before it fails the request with `timeout (<n> ms)`. Radio links and slow gateways need more. |
 
-The Studio sends Slave, Timeout and In flight to its I/O engine each time it connects. It also sends them each time In flight changes. After changing Slave or Timeout while connected, reconnect for the change to apply. The Timeout also sets how soon a value turns grey (see 4.3), and that part applies at once.
+The Studio sends Slave, Timeout and In flight to its I/O engine each time it connects. It also sends them each time Slave or In flight changes, so a new Slave applies at once, to the next request. After changing only the Timeout while connected, reconnect for the requests' timeout to change. The Timeout also sets how soon a value turns grey (see 4.3), and that part applies at once.
 
 ### 3.4 In flight
 
@@ -569,7 +598,8 @@ With **Reconnect by itself** off, a lost or failed link stays down until you cli
 
 A serial link with no port selected fails at once. The pill shows *No serial port*. A Baud box emptied, or a rate
 out of 300 to 20000000, does not connect either: the pill shows *Baud rate out of range: 300 to 20000000* (where it
-is too narrow, *Baud rate out of range*) and the box gets the focus. While the Studio waits to try again, the pill stays red with the last reason (3.8).
+is too narrow, on two lines: *Baud rate out of range:* and *300 to 20000000* under it, never cut, 3.8) and the box gets
+the focus. While the Studio waits to try again, the pill stays red with the last reason (3.8).
 
 ### 3.6 The token and the map's login register
 
@@ -586,8 +616,17 @@ Some devices, or the TCP gateway in front of them, answer only after the client 
 - **What is written.** The token is encoded as UTF-8, then cut or zero-padded to exactly `size` bytes. It is written with an acknowledged write (`WRITE_ACK`). For example, the token `abc` with size 16 becomes `61 62 63 00 00 00 00 00 00 00 00 00 00 00 00 00`.
 - **A token but no login register.** The Log shows the warning *the map declares no login register: the token was not sent*.
 - **A refused login.** When the write fails (an error answer, or a timeout), the Log shows the error *token refused: <reason>*, and it pops up. For example: *token refused: permission denied*. The line under the pill shows it too, until the answer to the device ID read replaces that line.
+- **The link closed after a refused login.** A device (or a gateway) may close the link when it refuses the token.
+  The Studio then does not reconnect by itself, even with *Reconnect by itself* ticked: the same token would only be
+  refused again (a board whose token was changed was tried twice a second, 4000 times in 35 minutes). The pill says
+  *token refused: type the right token, then Connect*, the Log *not reconnecting: ...* beside its *token refused:
+  permission denied*, and the link stays closed until Connect is pressed.
 - **No token.** Nothing is written, whatever the map says.
 - **A device that requires the login.** A device with EVRe Guard's login (library 1.1) refuses every other request with code 13 until a token is accepted, and after an idle time without requests. The registers then show *error*, the Log says once *login required: the device takes no request without a session. Give its token in the sidebar and connect again*, and the Studio does not log in again by itself (18.3).
+- **No token, and the device wants one.** When the map declares a login register, no token is given, and the device
+  refuses the device ID read with *permission denied*, the Log says *the device wants a login: its map has a login
+  register, and no token was given (Token box)*. If the device then closes the link, the pill says *the device wants
+  a token: type it in the Token box, then Connect*, and the Studio does not reconnect by itself either.
 
 Only a TCP link sends the token. A serial link never does.
 
@@ -600,7 +639,7 @@ there. The fake device accepts the token `example-token` and refuses any other (
 Right after the login (or right after the link opens, when there is none), the Studio reads 4 bytes at `0xA000`. These are DEVICE_ID (`0xA000`) and STATUS (`0xA002`), which every EVRe device has.
 
 - **The answer comes.** The line under the pill shows *Device ID 0x1001 · protocol rev 1*. The protocol revision is the low byte of STATUS. The Log records *device ID 0x1001, protocol revision 1*.
-- **The map is for another device.** If the map has a non-zero `device_id` that differs from the device's, the line adds *the map is for 0x1001* in amber. The Log adds the warning *the map is for device 0x1001, this is 0x2002*. The Studio still polls: the warning only tells you that the map may not fit.
+- **The map is for another device.** If the map has a non-zero `device_id` that differs from the device's, the line adds *the map is for 0x1001* in amber. The Log adds the warning *the map is for device 0x1001, this is 0x1002*. The Studio still polls: the warning only tells you that the map may not fit.
 - **The read fails.** The line shows *DEVICE_ID not read: <reason>*, and the same error goes to the Log. Polling goes on.
 
 A map without `device_id` (or with 0) is not checked.
@@ -613,13 +652,17 @@ has no tint at all. The pill is one line and its tooltip has the whole text. An 
 Only what still does not fit, a long host name, is cut in the middle. A reason is never cut: when it is longer than
 the pill, the pill takes two lines (or more), the part up to the colon on the first (*COM10 is gone:*) and the rest
 under it (*unplugged or reset?*). The device line under it is always there, two lines tall, so the card changes
-height only while a reason takes more than one line.
+height only while a reason takes more than one line, or while the device line needs a third (*last seen: Device ID
+0x1001 ·* / *protocol rev 1* / *the map is for 0x1002* in a sidebar of normal width): then the card grows for it and
+the sidebar scrolls if it must. The pill keeps its whole height in every case.
 
 | Pill | Colour | Meaning |
 |---|---|---|
 | *Disconnected* | grey,&nbsp;no&nbsp;tint | No link. |
 | *Connecting…* | amber | The link is opening. |
-| *Connected&nbsp;·&nbsp;127.0.0.1:1210* | green | The link is open. The text names the link: `host:port`, or `COM7 @ 115200` for serial. |
+| *Asking&nbsp;Windows&nbsp;for&nbsp;permission…* | amber | Listen on Windows: its prompt is open, for as long as you take (3.11). *Asking Windows…* where that does not fit; the tooltip keeps the whole. |
+| *Connected&nbsp;·&nbsp;127.0.0.1:1210* | green | The link is open. The text names the link: `host:port`; for serial `COM7 @ 115200` on a UART, where the number is the link's speed, and `COM13 · USB CDC` on USB CDC, where the baud rate means nothing (the tooltip adds *the baud rate 12000000 is ignored on USB CDC*). The kind is the one Connect opened the link with: a Link row changed while connected counts at the next connect. The serial name is one left-to-right piece, so Arabic reads it unturned. The Log's line keeps the number: *connected: COM13 @ 12000000*, after *opening COM13 at 12000000 (USB CDC: the baud rate is ignored)*. |
+| *Listening&nbsp;·&nbsp;COM13&nbsp;·&nbsp;USB&nbsp;CDC* | blue | Listen is on (3.11): the Studio hears the port and sends nothing. Its own tint in both looks, so it is not read as connected. The tooltip adds what is heard, *heard: 120 requests/s · 118 answers/s · 0 unmatched · 0 bytes not EVRe*, and any sign of a capture that lost something. The name is one left-to-right piece, and a bridge reads `COM13 · FTDI`. |
 | the reason, for example *Connection refused* | red | The last attempt failed, or the link was lost. The text is the reason; a serial port's is in plain words (below). When it is longer than the pill, it is shown whole on two lines (or more), never cut. The tooltip adds the system's text, and the Log has both. |
 
 <picture>
@@ -641,6 +684,7 @@ reset? (The system cannot find the file specified.)*.
 | *COM10&nbsp;is&nbsp;busy&nbsp;or&nbsp;not&nbsp;allowed* | at&nbsp;the&nbsp;open | *...: another program holds it, or you have no permission for it*. Another program has the port open, or (on Linux) your user may not open it (15.5): the system gives both the same error. |
 | *COM10&nbsp;did&nbsp;not&nbsp;open* | at&nbsp;the&nbsp;open | Any other failure, a baud rate the driver refuses among them: the tooltip has the system's text. |
 | *Baud&nbsp;rate&nbsp;out&nbsp;of&nbsp;range* | at&nbsp;Connect | *...: 300 to 20000000*. The Baud box is empty (read as 0) or out of range: nothing is opened (3.5). |
+| *COM3&nbsp;is&nbsp;not&nbsp;a&nbsp;USB&nbsp;port* | at&nbsp;Listen | *...: it cannot be listened to*. Refused at once and not tried again, as every reason of the Listen line (3.11). |
 
 The device line under the pill keeps the device's ID while the link is down, said to be old: *last seen: Device ID
 0x1001 · protocol rev 1* (on a bus *D2: last seen: ...*), in the same muted colour, with the map's warning under it
@@ -685,6 +729,10 @@ does not know are kept when the bus file is saved again. Tokens are never in it.
 math lines, the CSV columns and the API all use those names, so any register of any device is reached by its name
 alone, without a slave address.
 
+**Several devices at once.** With **All devices** shown on the Registers tab, rows of several devices can be selected
+together: one value to all of them (6.6) writes each register to its own device, an acknowledged write each, never a
+broadcast, and the dialog has a **Device** column; **Read N registers now** reads each from its own device (4.9).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/pictures/bus-devices-dark.png">
   <img src="../../docs/assets/pictures/bus-devices-light.png" alt="A bus of three example devices: D1 and D2 online, D3 offline, and the Registers tab showing D1 with its D1_ register names" width="900">
@@ -718,7 +766,8 @@ with a bus, In flight is 1 whatever is set: a UART answers one request at a time
 again with one device or over TCP.
 
 **A device that stops answering.** After 3 timeouts in a row it is *offline*: its dot turns red, the Log says so once,
-it is left out of the polls (its values go grey, as any stale value) and it is asked for its DEVICE_ID again: every
+it is left out of the polls (the values it last sent stay and turn grey, as any stale value; a device that never
+answered has none, and its cells read *error* in red, the timeout in their tooltip) and it is asked for its DEVICE_ID again: every
 2 s one offline device, in turn, with never more than one such request waiting.
 The others keep their poll rate instead of each poll waiting a timeout for it. Its first answer brings it back. On a
 new connection every device starts online.
@@ -773,6 +822,198 @@ A device built on EVRe 1.1 takes a broadcast into its own registers (0xD000 and 
 (`ACCEPT_BROADCAST_D000`, STATUS bit 14); a 1.0 device takes it as a unicast WRITE. Read the register back to know.
 
 The API's pass-through (17) sends a client's broadcast WRITE on a bus under the same rule and the same write switches.
+
+### 3.11 Listen
+
+Listen shows what **another program** says to a USB device, on a port that program holds: a Python script, a test
+tool. A serial port belongs to one program (15.5), so the Studio cannot open it beside the other. It reads the USB
+traffic under the port instead, with the system's own capture, and **sends nothing**.
+
+One thing does reach the device on Windows: to find the endpoints, the device's hub reads its USB descriptor, the standard
+request every USB host makes, when the Listen line looks at a port and once when **Listen** starts. A try by itself does
+not, unless the device came back at a new address. While a capture runs nothing reaches the device. On Linux all this
+comes from sysfs, and nothing reaches the device at all.
+
+On **Windows** it hears with USBPcap, a capture driver you install once, and Windows asks for your permission each time
+**Listen** is pressed. On **Linux** it hears with usbmon, the kernel's own capture. All the rest of this section works on both. The automatic tests replay
+captures (26.10); the Windows capture was also checked on a real USB CDC board, and the Linux one on a real kernel with an emulated USB device.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/pictures/listen-card-dark.png">
+    <img src="../../docs/assets/pictures/listen-card-light.png" alt="The Connection card listening: Listen selected, the line listens to USB CDC bus 2 device 5, Stop, and the blue pill Listening COM13 USB CDC" width="320">
+  </picture>
+  <br>
+  <em>Listening: the line says what is heard, the pill has a blue tint of its own.</em>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/pictures/listen-registers-dark.png">
+    <img src="../../docs/assets/pictures/listen-registers-light.png" alt="The Registers table filled from the other program's reads, the write row disabled, and the note Listening: the Studio sends nothing" width="700">
+  </picture>
+  <br>
+  <em>The table fills from what the other program reads, and writing is disabled.</em>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/pictures/listen-monitor-dark.png">
+    <img src="../../docs/assets/pictures/listen-monitor-light.png" alt="The Monitor while listening: the other program's requests marked -&gt;DEV, each followed by the device's answer marked DEV-&gt;" width="800">
+  </picture>
+  <br>
+  <em>The Monitor: -&gt;DEV the other program's request, DEV-&gt; the device's answer.</em>
+</p>
+
+**What it hears.** USB devices only: USB CDC (a board's own USB, a debug probe's virtual port) and USB-UART bridges
+(FTDI, CP210x, CH340, PL2303), whose bulk data carries the UART's bytes. Not a motherboard's COM port, RS-485 without
+a USB bridge, Bluetooth, virtual port pairs, another program's TCP link, or a port held inside a VM or WSL. The
+frames are read as they pass: a split frame or two in one transfer cost nothing, bytes that are no EVRe frame are
+counted, and the capture sees **everything on that USB device**, whatever it is.
+
+**The card.** **Listen** is the third segment of the Connection card (`link/listen`). It shares the port box of
+Serial / USB; Baud and Link are hidden, for the port is another program's. Under the port box stands the Listen line.
+In flight stays in its place, muted, with the tooltip *Listening: the Studio sends nothing*. Slave says whose answers
+fill the table, Timeout how long a heard request waits for its answer. **Connect** reads **Listen**, and **Stop** while
+it is on; the device line says *Device ID not heard yet*, then *Device ID 0x1001 · protocol rev 1 (heard)* from a heard
+read of `0xA000`.
+
+| The&nbsp;Listen&nbsp;line | When | What to do |
+|---|---|---|
+| *listens&nbsp;to&nbsp;USB&nbsp;CDC&nbsp;·&nbsp;bus&nbsp;2,&nbsp;device&nbsp;5* | a&nbsp;USB&nbsp;CDC&nbsp;port | Nothing: **Listen** starts. |
+| *listens&nbsp;to&nbsp;a&nbsp;USB-UART&nbsp;bridge&nbsp;(FTDI)* | a&nbsp;bridge | Nothing. |
+| *not&nbsp;a&nbsp;USB&nbsp;port:&nbsp;cannot&nbsp;be&nbsp;listened&nbsp;to* | no&nbsp;USB&nbsp;under&nbsp;the&nbsp;port | The port stays in the list; Listen refuses it with the reason in the pill. |
+| *USBPcap&nbsp;is&nbsp;not&nbsp;installed* | Windows | **Get USBPcap…** opens its page. It is a capture driver, installed once as administrator; then unplug and plug the device again (the driver joins a device when it is plugged in). |
+| *USBPcap&nbsp;is&nbsp;not&nbsp;on&nbsp;this&nbsp;device&nbsp;yet* | Windows | Unplug the device and plug it in again; if that does not help, restart the PC. A second line says so. |
+| *usbmon&nbsp;is&nbsp;not&nbsp;loaded&nbsp;or&nbsp;/dev/usbmon2&nbsp;is&nbsp;not&nbsp;readable* | Linux | **Copy the commands**: `sudo modprobe usbmon`, `sudo chgrp "$(id -gn)" /dev/usbmon2` and `sudo chmod g+r /dev/usbmon2`, for the port's own bus, good until the PC restarts. Whoever is in your group can then read that bus. What lasts is below the table. |
+| *not&nbsp;found:&nbsp;unplugged?* | no&nbsp;such&nbsp;port | The port is not there now: plug the device in, then the refresh button. In the pill, *COM13 not found*; with **Reconnect by itself** on it stands there until the device is back. |
+| *no&nbsp;USB&nbsp;capture&nbsp;on&nbsp;this&nbsp;system* | another&nbsp;system | Nothing can be done from the Studio. |
+| *no&nbsp;serial&nbsp;port* | no&nbsp;port&nbsp;in&nbsp;the&nbsp;list | Plug the device in, then the refresh button. |
+
+On Windows, unless the Studio runs as administrator, a muted second line under *listens to …* says *Windows asks for
+your permission each time Listen is pressed*. Under *USBPcap is not installed* a second line says what it is, and in
+Arabic the line wraps rather than cut. A port
+whose endpoints could not be read is heard all the same, on every bulk endpoint of its device, and a second line says
+so: *its endpoints could not be read: every bulk endpoint of the device is heard*. The line is read when a port is
+chosen, at the refresh button and at Connect.
+
+**USBPcap on Windows.** The Studio does not bundle it: **Get USBPcap…** opens its page, <https://desowin.org/usbpcap/>.
+Its installer asks for administrator rights once. The driver joins a USB bus when the PC starts and a device when that
+is plugged in, so a device that was already there reads *USBPcap is not on this device yet* until it is unplugged and
+plugged in again; a restart settles it when that is not enough. Then the Studio starts USBPcap's own program,
+`USBPcapCMD.exe`, for that one device, by its address on its bus, and reads what it writes. It looks for the program in
+`%ProgramFiles%\USBPcap`, then beside the uninstaller the registry names. It never asks for a whole bus, so a keyboard
+on the same bus stays out of it.
+
+**Windows asks each time.** USBPcap lets only an administrator capture: its control device, `\\.\USBPcap1`, refuses to open
+for reading from a normal process with *access denied* (error 5), even for a user in the Administrators group, because
+Windows starts programs without those rights unless asked. So when you press **Listen**, `USBPcapCMD.exe` asks: Windows
+shows its permission prompt, and the pill reads *Asking Windows for permission…* for as long as you take, with no
+clock on it. It has started when the first bytes come. If you do not see the prompt, it may be waiting on the taskbar.
+
+- **Only your press raises the prompt.** A prompt must never come up with nobody there, so **Reconnect by itself** does not
+  start a capture, and nor does `--connect` at the start: a lost capture reads *COM13 is gone: unplugged or reset? · press
+  Listen to hear it again*, and the Studio waits.
+- **Answered no**, the pill reads *permission refused: press Listen to ask again*, and nothing tries again.
+- **Run as administrator** and none of this applies: no prompt, and **Reconnect by itself** works. Everything the Studio
+  does then runs with those rights, so close it when you are done.
+
+**Nothing is left behind.** Asking for permission means a second, elevated `USBPcapCMD.exe`, the worker, and the Studio
+cannot kill a process above it. So the Studio runs the program in a Windows job, which the system ends when the Studio
+goes, however it goes, and the worker is born into that job: **Stop**, closing the Studio and a crash each end both,
+and only then does the driver let go of the bus. This rests on Windows putting a process started through its prompt in
+its parent's job, which USBPcap's own design rests on too. The check
+is Task Manager's Details tab: no `USBPcapCMD.exe` after a Stop. The pipe between the two does not do this job. The
+worker notices it broken only at its next write, which on a silent device never comes.
+
+**One capture to a bus.** The driver lets one capture read a USB bus at a time. With Wireshark capturing the same bus,
+Listen ends at once with *USBPcap refused this USB bus: another capture holds it*; below administrator the worker's words
+reach nobody, so it reads *the capture ended before anything came: another capture may hold this USB bus*. A capture has
+started when its first bytes come, with or without a prompt: the driver writes the stream's header at once, on a silent
+device too. One that ends before them never opened, so it is a failed try: a Warning in the Log, its repeats counted on
+one line, and **Reconnect by itself** tries again every 2 s.
+
+**usbmon, so that it lasts.** The commands above end with the PC's next start. Three steps keep it. The module at every
+start:
+
+```sh
+echo usbmon | sudo tee /etc/modules-load.d/usbmon.conf
+```
+
+The udev rule, which gives the group `dialout` the devices, the group a serial port asks for anyway:
+
+```sh
+echo 'SUBSYSTEM=="usbmon", GROUP="dialout", MODE="0640"' | sudo tee /etc/udev/rules.d/60-usbmon.rules
+sudo udevadm control --reload
+sudo udevadm trigger
+```
+
+And you in that group: `sudo usermod -aG dialout $USER`, then log in again. Think before doing this on a shared PC:
+`/dev/usbmon2` holds **all** the traffic of bus 2, a keyboard's too, so whoever can read it reads that. The Studio keeps
+only the port's own device and endpoints, but the rule is about the file.
+
+**Two limits on Linux.** A program that holds the tty open across an unplug brings the device back under a new name, such as
+`ttyACM1`, so a Studio listening to `ttyACM0` waits on a name that does not come back: choose the new one. And a transfer
+over 64 KiB is cut; only usbfs or libusb can make one, never a tty.
+
+**The pill** reads *Listening · COM13 · USB CDC* on a blue tint, its own (3.8): not the connected green, nothing is
+being sent. Where that does not fit it reads *Listening · COM13*, never cut. Its tooltip adds what is heard, *heard: 120 requests/s · 118 answers/s · 0 unmatched · 0 bytes not EVRe*.
+A capture that ends says why in the pill as a lost link does, and **Reconnect by itself** listens again where no prompt
+is needed: on Linux, or run as administrator. On Windows below administrator it waits for your press (above). A capture hears
+a bus, which outlives the device, so the Studio looks twice a second: a device unplugged reads *COM13 is gone: unplugged
+or reset?*, and one plugged in again, which has a new address, is heard from the next try. On Windows the capture is a
+program, and its end is said too: *USBPcapCMD stopped*, with what it said, if it said anything.
+
+**What fills.** The Monitor marks who sent each line (10.2). The table, the chart, the CSV and the Dump fill from heard
+answers: a `READ_RESP` matched to a heard `READ` sets the registers it covers, and heard AUTO_SEND frames and fast
+blocks are taken. A register the other program never reads stays `—`, with the tooltip *not read by the other
+program yet*. A heard write goes to the Dump's write card and the Monitor only: the table changes at the next heard
+read, the device being the truth. An error answer sets the rows' error, never *not available*: the Studio did not ask.
+
+**One point per round.** A poll ticks once for all its registers; another program's reads come one by one. The Studio
+takes its round for a poll: when an answer would set a register again the round is over and the chart gets its point
+and the CSV its row; a round left open ends after 250 ms. A program that reads one register twice in a row makes short
+rounds: more points, never wrong ones. A point's time is the round's last answer, not the moment the round was seen to
+be over.
+
+**Only what the round read.** A register gets a point and a CSV cell in a round that set it, and in no other. One the
+program read once and no longer reads has one point, no flat line, and its cell stays empty in the rows after that, as
+an offline device's does. So does a register whose read the device refused. The chart and the CSV say what was heard:
+the table goes on showing the last value.
+
+**AUTO_SEND heard.** The read-only block from the device with no request heard may be AUTO_SEND, or an answer that lost
+its request: a poll under way when Listen started, a request the capture missed, a late answer. One such frame proves
+nothing: it fills no row, and the Monitor marks it *(no request heard)*. A second like it, with no read of that block
+between, says frames are coming, and both are taken. While they come (one in the last 250 ms) each frame is the sample
+tick, and whatever else was read goes with it. They end when they stop coming, or at once when a read of that block is
+answered: from then on the rounds tick again, and the Dump's frames card goes with a read's.
+
+The status bar's first field and the Polling card read *heard 120 req/s*, and the Auto send row *heard 100/s* while
+AUTO_SEND frames come. A stream's row reads *heard 10.0 k samples/s*, with what was lost. In the status bar TX stands
+still: it counts what the Studio sends, from its start, and its tooltip says so.
+
+**Disabled while listening**, each with the tooltip *Listening: the Studio sends nothing*:
+
+| Control | While&nbsp;listening |
+|---|---|
+| Poll,&nbsp;the&nbsp;interval | Disabled. |
+| Allow&nbsp;writes | Unticked and disabled; no cell can be edited. It stays unticked after Stop. |
+| Quick&nbsp;write | Disabled, the panel saying why. |
+| Read&nbsp;now,&nbsp;the&nbsp;bulk&nbsp;write | Disabled in the table's right-click menu. |
+| Dump's&nbsp;Write… | Disabled. |
+| The&nbsp;Monitor's&nbsp;request&nbsp;row | Disabled; Log frames and Clear work. |
+| Auto&nbsp;send,&nbsp;its&nbsp;rate | Disabled; the rate box reads *listening*. |
+| A&nbsp;stream's&nbsp;Start | Disabled. The Plot and Log ticks work. |
+| Serve&nbsp;API,&nbsp;the&nbsp;API&nbsp;card | Disabled: Serve API, Network, Allow API writes and including ⚠ registers. A running API is stopped when listening starts, and said in the Log: its clients could send. |
+| A&nbsp;bus's&nbsp;presets | Disabled. |
+
+Record CSV, the chart, the Dump, notes, exports and Reconnect by itself work. Even a request that got past all of
+these would stop at the engine (22.3), and at the link, which writes nothing.
+
+**Lost captures.** A capture can miss traffic, and nothing in the file says so; the signs are read at the EVRe level:
+a request no answer came to, an answer with no request, a stream's numbers that skip, and on Linux usbmon's own count.
+They are said in the pill's tooltip and in the Log, at most once a minute: *the capture may have lost data: 3 requests
+without an answer, 100 records lost*.
 
 ## 4. The Registers tab
 
@@ -831,11 +1072,15 @@ The Value column shows:
 | Read failed and no good value yet | *error*&nbsp;in&nbsp;red | |
 | Refused&nbsp;by&nbsp;the&nbsp;device&nbsp;for&nbsp;good | *not&nbsp;available*&nbsp;in&nbsp;red&nbsp;(see&nbsp;4.5) | |
 
-The columns fit their content when a map loads and after each edit of the map. The Value column is at least 110 pixels wide, so values have room to grow. Twice a second while the tab is shown, a column widens when its values have grown; when the tab is shown again (after the Chart, say), it widens at once, before the table is drawn, so it does not stretch in front of you. The columns do not shrink by themselves, so they do not jump. Right-click → **Fit columns** shrinks them to fit again. Decoded is as wide as its longest text. If the window is narrower than the columns, a scroll bar appears: nothing is cut off.
+The columns fit their content when a map loads and after each edit of the map. The Value column is at least 110 pixels wide, so values have room to grow. Twice a second while the tab is shown, a column widens when its values have grown; when the tab is shown again (after the Chart, say), it widens at once, before the table is drawn, so it does not stretch in front of you. The columns do not shrink by themselves, so they do not jump. Right-click → **Fit columns** shrinks them to fit again. Decoded is as wide as its longest text, every row's, with the cell's margins, so no decoded text is cut; dragged wider by hand it stays so. If the window is narrower than the columns, a scroll bar appears: nothing is cut off.
 
 ### 4.3 Glow and stale grey
 
-- **Glow.** When a register's value changes, its cell glows in the accent colour. The glow fades out over 0.7 s. A value read again unchanged does not glow.
+- **Glow.** A value glows when it changes **after holding still for at least 2 s** (its previous change was 2 s or more ago). A value that keeps changing (a noisy ADC, a counter) stays plain, so a glow always means *this just moved*. A value read again unchanged does not glow, and neither does the first value read after connecting (it only came; nothing was seen to change).
+  - **The look.** For 1.5 s, fading fast at first and then softly: a faint accent tint over the cell, a 3 px accent bar on the cell's leading edge (the left; in Arabic, right to left, the right one), and the value's text in a readable accent blue while the glow is strong (Listen's blue: at least 4.5:1 on the tint in both themes; a selected row keeps its own text colour).
+  - **The arrow.** A plain number gets a filled triangle after it: **▲** when it went up, **▼** when it went down, about the digits' height, fading with the glow. An enum's name, bit fields, a hex value and bytes get none: they have no up or down. The triangle has a slot of its own at the cell's right end, kept on every row at all times, so neither the numbers nor the triangle move when it shows and right-aligned numbers stay lined up. In Arabic it stays at the right: values read left to right there.
+  - **On or off.** The **Glow** box in the tab's bar (beside *Plot shown*) turns it on or off; on by default, saved (`registers/glow`). Off, nothing glows: neither the table nor the Dump's bytes (37.1).
+- **A selected row keeps its colours.** A stale value stays grey, and an *error* red, in a selected row too: the selection tints the row, it does not turn every cell's text to the plain colour.
 - **Stale grey.** A value that has not been read successfully for longer than **the larger of two poll intervals and one poll interval plus the timeout, plus the time between two value updates on screen** (*Show values*, 13.2) turns grey. This applies to the Value and Decoded columns. At the defaults (100 ms interval, 500 ms timeout, 10 values per second) that is 700 ms. With the interval *max* (0) it is the timeout plus 100 ms. With *Show values* at *every frame* nothing is added.
 
   Grey means *not refreshed*. Polling may be off, the link may be lost, or reads of this register fail while an older good value is kept. The value stays visible so you can still read it, but it is marked old.
@@ -899,7 +1144,8 @@ The groups button lists **All groups**, then a check box for every group of the 
 
 - Tick one or several groups to show only those. Ticking a box does not close the menu.
 - **All groups** unticks them all. No group ticked means every group is shown.
-- A register whose group is empty is listed under *(no group)*.
+- A register without a `"group"` key is in the group *Registers* (16.3). Only one whose map says `"group": ""` is
+  listed under *(no group)*.
 
 The button shows the names of the groups ticked. When they do not fit, it shortens them and adds the count, for example `Power & supply, Sen… (3)`. The full list is in its tooltip. The groups ticked stay ticked when the map is edited, as long as the map still has them. They are not saved.
 
@@ -918,14 +1164,21 @@ Neither tick is saved. A map loads with every Plot off and every Log on. To plot
 
 ### 4.9 The right-click menu
 
-On a register:
+On a register, the menu acts on the rows selected. A right-click on a row outside the selection selects that row
+alone first (as a file manager does), so the menu always acts on what is highlighted. With one row the entries read
+as below; with several, those that act on all of them say how many, and those about one register name the row under
+the mouse.
 
-- **Plot** or **Remove from chart** (numeric registers only)
-- **Read now**: one read of this register at once, into the table. This is how a byte array too long to be polled is read (see 13.3).
-- **Copy value**: the value text, as shown when the menu opened.
-- **Show in dump**: the Dump tab on this register, its chips selected and in view (chapter 37).
-- **Edit definition…** (see 4.11)
-- **Remove**: removes the **selected** rows from the map. It does not ask.
+| Entry | What it does |
+|---|---|
+| **Plot**&nbsp;/&nbsp;**Remove&nbsp;from&nbsp;chart** | Numeric registers only. Several selected: **Plot 3 registers** charts every one of them not on the chart yet (as many as there is room for, as Plot shown); when all of them are on it, **Remove 3 from chart** takes them off. |
+| **Plot&nbsp;a&nbsp;field** | A register with bit fields, shown raw: one field as a line of its own (a math line). Several selected: the register under the mouse, named (*Plot a field of CONFIG*). |
+| **Read&nbsp;now** | One read of this register at once, into the table. This is how a byte array too long to be polled is read (see 13.3). Several selected: **Read 3 registers now**, each from its own device. |
+| **Write&nbsp;to&nbsp;N&nbsp;selected&nbsp;registers…** | One value to every rw register selected (6.6). Disabled (greyed, as every menu entry that cannot be used now) while it cannot be, its tooltip says why: *Tick Allow writes first*, *Not connected: connect to the device first*, fewer than two rw registers selected, or *The selected registers are of different types: f32, u8*. Read-only rows in the selection are left out, and its tooltip names them. |
+| **Copy&nbsp;value** | The value text, as shown when the menu opened. Several selected: **Copy 3 values**, a line each in the table's order: the name, a tab, the value (`FAN_SPEED<TAB>35`), ready to paste into a spreadsheet. |
+| **Show&nbsp;in&nbsp;dump** | The Dump tab on this register, its chips selected and in view (chapter 37). Several selected: the register under the mouse, named (*Show FAN_SPEED in dump*). |
+| **Edit&nbsp;definition…** | See 4.11. Several selected: the register under the mouse, named (*Edit FAN_SPEED's definition…*). |
+| **Remove** | Removes the row from the map without asking (Undo on the Map editor tab brings it back). Several selected: **Remove 3 registers…** names them in a question first (*Remove registers*, Cancel the default), then removes them as one undo step. |
 
 Anywhere on the table:
 
@@ -978,6 +1231,31 @@ Examples from the example map:
 
 With nothing selected, it says *Select a register to see it here in full: value, decoded, raw bytes, description.*
 
+**Nothing selected.** A click on empty room in the table (below the rows), or **Esc** while the table has the focus,
+selects no register: no row is highlighted or current, the detail line says *Select a register…*, the quick-write
+panel hides, and the Dump lights no register (37.4). A click on a row selects it again, and all three follow. Qt's own
+table cleared only the highlight on such a click and kept the current row, so the line, the panel and the Dump went
+on showing it.
+
+The same rule holds in every view of the Studio with a selection: a click on its empty room, or **Esc** while it has
+the focus, selects nothing, and what shows the selection follows. In a dialog **Esc** closes the dialog, as in every
+dialog; the click still clears its lists.
+
+| View | Cleared by, and what follows |
+|---|---|
+| Registers&nbsp;table | A click below the rows, **Esc**: the detail line, the quick-write panel and the Dump show nothing selected. |
+| Dump | A click anywhere but a register's chip or decode line (and a fast card's channels and records), **Esc**: the Registers tab has no current row either (37.4). |
+| Map&nbsp;editor&nbsp;table | A click below the rows, **Esc**: the form shows *No register selected* (30.5). |
+| Map&nbsp;editor's&nbsp;checks | A click below the list, **Esc**. |
+| Bit&nbsp;fields | A click below the fields' rows, **Esc**, a click on the strip's empty room (its bit numbers, a bit no field has, under the bits): no field picked, *Pick a field to name its values* (31.3). |
+| Value&nbsp;names | A click below the rows, **Esc** (31.1). |
+| Chart's&nbsp;notes | A click on the plot away from the tags, **Esc**: no note chosen, so **Delete** removes nothing (7.11). |
+| Measurement&nbsp;table | A click below the rows, **Esc**: no cell selected. |
+| Recording's&nbsp;window | As the chart: its notes and its measurement table. |
+| Monitor,&nbsp;Log | A click in the text (Qt's own), **Esc**: no text selected. |
+| Dialogs'&nbsp;lists | A click below the rows (the Map settings' streams, a stream's channels, the groups' notes); **Esc** closes the dialog. No stream selected: its form is empty and greyed. |
+| Devices&nbsp;on&nbsp;the&nbsp;link | Not a selection but a choice: one device is always the one shown (3.9), so nothing clears it. The Help's list of topics is one too. |
+
 **Definitions are made on the Map editor tab** (chapter 30). **+ Register** and *Edit definition…* open it, with the
 new register (after the selected one) or the chosen one selected; *Remove* takes the selected registers out as an
 undoable step. What follows describes the old *Add register* form, kept for reference: the Map editor's table and
@@ -1014,7 +1292,11 @@ Each of these edits marks the map *modified* in the sidebar. **Save** writes it,
 
 ### 4.12 Editing a value in the table
 
-With **Allow writes** on, double-click the value of a read-write register, or press the platform's edit key (F2 on Windows and most Linux desktops). Type the new value and press **Enter** to write it, or **Esc** to cancel.
+With **Allow writes** on and the device connected, double-click the value of a read-write register, or press the platform's edit key (F2 on Windows and most Linux desktops) on any cell of its row: the row's value is edited. Type the new value and press **Enter** to write it, or **Esc** to cancel. Not connected, no editor opens, as the quick-write panel's controls are disabled (5.1).
+
+**F2 keeps the selection, a double-click does not.** With several rw registers of one type selected (Ctrl-click,
+Shift-click), F2 on one of them and Enter write the value to all of them, after a list of what each one gets (6.6).
+A double-click selects its row alone first, so it always edits one register.
 
 - **The editor starts from the value as shown.** For example `12.000`, `0x0005` for a register with fields, or `2` for an enum register.
 - **Polls do not overwrite your typing.** New values keep arriving while you type, but the editor's text stays yours.
@@ -1024,6 +1306,8 @@ With **Allow writes** on, double-click the value of a read-write register, or pr
 ## 5. Quick write and the bit view
 
 When you select a **read-write** register, the quick-write panel appears under the detail line. For a read-only register it hides.
+The table gets shorter by the panel's height, and the row you selected stays in view: it scrolls up as far as
+needed. Every list and table of the Studio does the same when something beside it takes its room.
 
 ### 5.1 The controls
 
@@ -1039,6 +1323,7 @@ The panel has one row of controls:
 | **To&nbsp;all&nbsp;devices** | On a bus only (3.9): the value typed, to every device on the link in one broadcast frame, after a confirmation; then each device is read back and the Log says whether every one took it. Enabled only where the broadcast rule allows it (3.10); the tooltip says why not. |
 | **Bits** | Shown for an integer register that has no bit fields and no scale or offset. Ticked, it draws the bit view (5.4) for that register too. Saved (`ui/quickBits`). |
 | Hint,&nbsp;at&nbsp;the&nbsp;right | *tick Allow writes to write*, or *not connected*. |
+| Fold&nbsp;mark | Before the title: the sidebar's fold button (14.5) at the title's height, pointing down. A click folds the panel to the title's line (tooltip *Fold the quick-write panel*); the mark then points to the title's end, and a click opens it again (*Open the quick-write panel*). Saved (`ui/quickWriteFolded`). |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/pictures/quick-write-dark.png">
@@ -1048,6 +1333,22 @@ The panel has one row of controls:
 *Above: SETPOINT, its limits in the box's hint and a Default button; below: LED_MODE's list of names open, Bits ticked.*
 
 The controls are enabled only while **Allow writes** is on **and** the link is up. The hint says which of the two is missing.
+
+**Folded**, the panel is one line, its fold mark and *Write NAME*: the value box, the buttons, the bit view and the
+list of several are hidden, and the register table gets the height back. It stays folded when another register is
+selected. Opened again, the table gets shorter and keeps its selected row in view (4.11's rule for every list).
+
+**Several registers selected** (two or more rw rows of one type, with Ctrl-click or Shift-click; read-only rows in the
+selection are left out): the panel writes one value to all of them, through the dialog of 6.6, as the right-click
+menu's entry and F2 do.
+
+| Control | With several selected |
+|---|---|
+| *Write&nbsp;3&nbsp;selected&nbsp;registers&nbsp;(u8)* | The title, with ⚠ when one of them is a danger register. Of different types it reads *3 selected: different types (f32, u8)*, and the box and **Write** are disabled. |
+| Value&nbsp;box | Starts with the value they all hold; empty, with *(several values)* in it, while they differ. It follows the polls until something is typed in it. **Enter** or **Write** opens the dialog of 6.6: what each one holds and gets. |
+| List&nbsp;of&nbsp;them | Under the box: each register and its value now, a name with its number (`off (0)`), kept live as the polls bring values; four rows high, a scroll bar for more. |
+| Named&nbsp;values&nbsp;list | Only when all of them have the same value names and special values: a name picked opens the dialog with it. |
+| **Default**,&nbsp;**To&nbsp;all&nbsp;devices**,&nbsp;**Bits** | Hidden: each belongs to one register (a default is the register's own, a broadcast sends one register to every device, a bit is written read-modify-write per register). |
 
 Every quick write follows exactly the same path as an edit in the table: the danger confirmation and the other checks of chapter 6. After each attempt, written or not, the named-values list and the bit view show the device's value again. The value box keeps the text you typed, so a refused value can be corrected. It is emptied only when the panel is set up anew: another register is selected, a map is loaded, or **Bits** is switched.
 
@@ -1111,7 +1412,7 @@ What each part shows and does:
 | Wider field, or one with value names | `NAME = value`, using the value's name when it has one | Opens a menu of its named values (the current one checked) and **Value…**, which asks for a number from 0 to the field's maximum. |
 | A&nbsp;bit&nbsp;in&nbsp;no&nbsp;field | a&nbsp;box&nbsp;with&nbsp;`—` | |
 
-The tooltip over a bit or field shows its bits (`bits 1:0`), its value names and what a click does.
+The tooltip over a bit or field shows its bits (`bits 1:0`), its value names and what a click does. A bit in no field says so under its number: *bit 6: click to flip*, *in no field*.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/pictures/bit-field-menu-dark.png">
@@ -1130,6 +1431,8 @@ Example with STATE on the example map. MODE (bits 1:0) shows `MODE = idle`. A cl
 
 - edits in the table
 - the quick-write panel
+- one value to several registers (6.6)
+- broadcasts (3.10)
 - raw writes on the Monitor tab
 
 It is off at every start and it is never saved. While it is on, its text is amber and bold. The login token (see 3.6) is written whatever the switch says, because it is not a register write that you ask for.
@@ -1177,10 +1480,11 @@ The dialog has **Cancel** (the default) and **Write**. A cancel logs *MOTOR_SPEE
 
 *300 typed into MOTOR_SPEED (rw ⚠): the question names the value and the register, its description muted, before anything is sent.*
 
-Two write paths do not show this dialog:
+Three write paths do not show this dialog:
 
 - **The Monitor's raw write** is a raw tool. It needs only Allow writes.
 - **API clients** need the separate switch *including ⚠ registers* instead (see 17.2).
+- **One value to several registers** has one sentence for all the ⚠ registers in its own dialog (6.6).
 
 ### 6.4 The order of the checks
 
@@ -1211,8 +1515,83 @@ Section 21.3 follows the same path through the code.
 | Not&nbsp;a&nbsp;valid&nbsp;value | Error | `FAN_SPEED: 300 not written: 300 is out of range for u8 (0 … 255)` |
 | Cancelled | Info | `…: write of … cancelled (the value changed meanwhile)` or `… cancelled at the confirmation` |
 | Monitor&nbsp;raw&nbsp;write | Info&nbsp;/&nbsp;Error | `raw write 00 64 at 0xD086: OK` or `…: refused: <reason>` |
+| Bulk&nbsp;write&nbsp;(6.6) | Info | `bulk write of 2 (3 registers): MSG_CNT (was 0), FAN_SPEED (was 35 %), LED_MODE (was off (0))`, after each register's own `written: …` line; *3 registers written* in the status bar |
+| Bulk&nbsp;write&nbsp;refused | Warning | `bulk write of 1: 2 of 3 written; refused: SETPOINT (permission denied); written: FAN_SPEED (was 35 %), LED_MODE (was off (0))`: one pop-up for them all (each refusal's own Error line pops up no more); *2 of 3 registers written; refused: SETPOINT (permission denied)* in the status bar |
+| Bulk&nbsp;write&nbsp;cancelled | Info | `bulk write to 3 registers cancelled` or `bulk write of 2 cancelled (the value changed meanwhile)` |
 
-Errors also pop up (see 11.3).
+Errors and warnings also pop up (see 11.3).
+
+### 6.6 One value to several registers
+
+Select several **read-write** registers of one type with **Ctrl-click** or **Shift-click**, then either:
+
+- right-click one of them, **Write to N selected registers…** (4.9): the dialog opens with a value box at its top,
+- type the value in the quick-write panel under the table, which then writes to all of them (5.1), and press
+  **Enter** or click **Write**, or
+- press **F2** on one of them (the others stay selected), type the value and press **Enter** (4.12).
+
+A double-click cannot start it: it selects the row clicked alone before its editor opens (Qt's selection does this),
+so that edit is a single write as always. The detail line under the table says how, while several are selected:
+*3 registers selected: one value to all with F2 and Enter, the panel below or the right-click menu*.
+
+**Which rows.** The targets are the rows selected and shown by the table that are read-write. Read-only rows in the
+selection are left out and named (*STATUS is read-only: left out.*, in the menu entry's tooltip and in the dialog).
+The targets must be of **one type** (and of one size for `bytes`), so the text typed means one thing; their unit,
+scale, names and limits may differ. Different types: the entry is disabled, its tooltip names them (*The selected
+registers are of different types: f32, u8*), and F2 + Enter writes the edited row alone, as a single write. Fewer
+than two targets: everything is as for one register.
+
+**The dialog** (always, for two or more):
+
+```
++------------------------------------------------------------------+
+| Write to 3 registers                                             |
++------------------------------------------------------------------+
+| Value  2                                                         |
+|                                                                  |
+| Register     Address   Now        New        Note                |
+| MSG_CNT      0xA006    0          2                              |
+| FAN_SPEED    0xD084    0 %        2 %                            |
+| LED_MODE     0xD085    off (0)    blink (2)                      |
+|                                                                  |
+| STATUS is read-only: left out.                                   |
+| There is no undo: the Log keeps the values replaced.             |
+|                                                                  |
+|                                          [ Write 3 ]  [ Cancel ] |
++------------------------------------------------------------------+
+```
+
+- The text is taken by **each register on its own** (`encodeValue` for each): `22.5` is scaled by each one's scale, a
+  name is looked up in each one's names, a special value too. **New** shows what each one gets, a name with its
+  number (`blink (2)`). **Now** is the value when the dialog opened (it does not follow the polls).
+- A register that does not take the text is **refused** in the list: greyed, its reason in **Note**
+  (*refused: not a number: "blink"*), not written. The button then reads **Write 1 of 3**. None takes it: the button
+  is disabled and the dialog says so.
+- A value past a register's map limits gets a note (*above the maximum 100 %*) and the button reads **Write 3
+  anyway**. This stands in for the question of 6.4 step 3, with the same rules: a value outside a closed set or with
+  a reserved bit set has its note too, and a register with `"past_limits": "clamp"` has none.
+- A ⚠ register is marked in the list, and one sentence names the ⚠ ones (*⚠ CONFIG moves, powers or changes
+  something on the device.*): one confirmation for all of them, in place of one "Confirm write" each (6.3).
+- **Cancel** is the default and has the focus: **Enter** and **Space** cancel, **Esc** too. **Write** needs a click,
+  or Tab and Space. Opened from the menu, the value box has the focus; Enter there writes nothing (the list follows
+  the typing already).
+- On a bus with All devices shown, each register is written to its own device (`slaveOf`); no broadcast is used.
+  The list then has a **Device** column (D1, D2), and the order is device by device (3.9).
+
+**Changed meanwhile.** At Write, every target's value is compared with the one its write started from (the edited
+row: the editor's; the others: their values at Enter, or when the menu opened). The ones another client or the
+device changed meanwhile are listed in one *Value changed while editing* question (*FAN_SPEED: when you started 0,
+now on the device 7*). **Cancel** writes none of them; **Write anyway** writes all.
+
+**The writes.** One `WRITE_ACK` per register, posted at once in address order (on a bus device by device, in the
+order of the devices). The Master sends them one after the other (21.3), and the engine reads each one back: the
+table shows what the device holds. A refusal does not stop the others: they were all confirmed. No frame writes
+several registers at once (the read back, the Dump's record of a write and a refusal are per register).
+
+**The Log.** Each register gets its line as a single write does (`written: …`, `write refused: …`; a refusal here
+without its own pop-up). After the last answer one line sums them up with the values replaced (6.5), so they can be
+written back by hand: **there is no undo** of a write to the device. The status bar says *3 registers written* or
+*2 of 3 registers written*.
 
 ## 7. The Chart
 
@@ -1262,7 +1641,7 @@ Window, Memory, Smooth and the Y mode (Log too) with its range are saved at each
 | **Cursors** | Cursor mode: clicks place cursors A and B (7.7). Turning it on turns Measure on, and turning Measure off turns Cursors off. Turning it off takes A and B off the chart. |
 | **Clear&nbsp;cursors** | Removes A and B. |
 | **ƒ&nbsp;Math** | The math lines menu (chapter 9). The button shows the count of active lines: *ƒ Math (2)*. |
-| **Display** | A menu of how the lines are drawn. The button keeps its text; its tooltip says what is on now: *Normalise off · Smooth on · Hover values on · drawn by the GPU: NVIDIA Quadro T1000*. In the menu: |
+| **Display** | A menu of how the lines are drawn. The button keeps its text; its tooltip says what is on now: *Normalise off · Lanes off · Smooth on · Trigger off · Hover values on · Fine detail on · drawn by the GPU: NVIDIA Quadro T1000*. In the menu: |
 | &#8209;&nbsp;**Normalise** | Each line scaled to its own range (7.6). |
 | &#8209;&nbsp;**Smooth** | A small display delay so that the lines scroll without steps (7.6). On by default. Not in a recording's window, where nothing comes late (12.6). |
 | &#8209;&nbsp;**Lanes** | A plot per unit, stacked, each with its own Y range (7.12). Saved. |
@@ -1272,10 +1651,11 @@ Window, Memory, Smooth and the Y mode (Log too) with its range are saved at each
 | &#8209;&nbsp;**Trigger&nbsp;line** | While the chart holds on a trigger's crossing, a faint dashed line from the T flag down the plot, across every lane. On by default. Saved (7.13). |
 | &#8209;&nbsp;**Lock&nbsp;short&nbsp;windows** | Below a 100 ms window a live chart with the trigger off locks on its busiest line. On by default. Saved (7.13). |
 | &#8209;&nbsp;**Hover&nbsp;values** | The box of every line's value beside the mouse over the chart. On by default. Off: only the crosshair's line and its dots (the box can cover the cursors' tags). Saved. |
+| &#8209;&nbsp;**Fine&nbsp;detail** | On a scaled screen (125 % and up), a line is binned and drawn to the screen's own pixels, not its logical ones: a fast or noisy line shows every swing, on the screen and in Copy picture and Save picture alike (23.2). It costs more drawing time (at 225 % about two to three times the lines' work), so turn it off when a busy chart (many lines, fast streams) runs slow. At 100 % it changes nothing. On by default. Saved. |
 | &#8209;&nbsp;**Time&nbsp;grid** | **Auto (divisions below 1 s)**, the default; **Clock times**; **Divisions**: 10 fixed divisions labelled by their offset from the right edge or from T, with a *1 ms/div* readout above the plot (7.9). Saved. |
 | &#8209;&nbsp;**Drawing** | Who draws the lines: **Auto (a dedicated GPU if there is one, else the CPU)**, the default; each graphics adapter found by name (*Dedicated GPU: NVIDIA Quadro T1000*, *Internal GPU: Intel(R) UHD Graphics 630*); or **CPU**. A card draws many fast lines at the display's rate (23.7). The processor's graphics is offered but draws slower than the CPU on a large screen. Saved; the Log says which draws, and when a card fails the CPU takes over and the Log says why. A card picked (or at start) takes a moment to open, up to about a second while it wakes: the CPU draws meanwhile and the window answers; the tooltip then says *CPU, opening the GPU: …*. The info line ends with *GPU* or *CPU*. On a system without Direct3D 11 (Linux): Auto and CPU. |
 | **File&nbsp;▾** | Copy picture, Save picture…, Export to CSV…, Open recording… and Recent recordings: the chart's right-click menu (7.10) but *Add note here*, so none is reached by a right-click alone. A note needs its place on the chart: it stays on the right-click, and the button's tooltip says so. A recording's window has its own beside Lines (12.6). |
-| Info&nbsp;line | *32/64 plotted · 2 math · 60 fps · 3.2 ms · delay 12 ms · GPU*: every line on the chart, registers, math and fast lines together, of as many as it may hold now (64 at most, the registers at the rate now, 4.8), the math and fast lines among them when there are any, frames drawn in the last second (*idle* when none was: a held view is drawn only when something in it changes; a recording's window has no fps part at all), the average time to draw one, and the Smooth delay (7.9). Narrow, whole parts go, never letters: first the time to draw one, then the word *plotted*, then the delay (then the fps, *GPU*/*CPU*, the math lines); the count stays longest. The tooltip holds all of it and says what each number is. |
+| Info&nbsp;line | *32/64 plotted · 2 math · 60 fps · 3.2 ms · delay 12 ms · GPU*: every line on the chart, registers, math and fast lines together, of as many as it may hold now (64 at most, the registers at the rate now, 4.8), the math and fast lines among them when there are any, frames drawn in the last second (*idle* when none was: a held view is drawn only when something in it changes, which while samples still come in is a few times a second, about 4 fps, for its legend's values, the memory strip and the measurements; a recording's window has no fps part at all), the average time to draw one, and the Smooth delay (7.9). Narrow, whole parts go, never letters: first the time to draw one, then the word *plotted*, then the delay (then the fps, *GPU*/*CPU*, the math lines); the count stays longest. The tooltip holds all of it and says what each number is. |
 | **Clear** | Empties every line and the memory, and starts the totals since Clear again (8.4). The lines go on from now. |
 | **Remove&nbsp;all** | Takes every register off the chart (every Plot is unticked). Math lines stay. |
 
@@ -1302,7 +1682,7 @@ The chart keeps the last *Memory* seconds of every line, and shows *Window* seco
 
 Ways to look back:
 
-- **Drag** the chart left or right to pan through the memory. Dragging holds the view by itself. Dragging back until the view's end is within 0.2 % of the window from now goes Live again.
+- **Drag** the chart left or right to pan through the memory. Dragging holds the view by itself. Dragging back until the view's end is within 0.2 % of the window from now goes Live again. With the Memory no longer than the Window the view already holds all that is kept: a drag on the chart says so in a tooltip, and the view stays.
 - **Hold**, then drag or use the memory strip.
 - **Live** (the same button) jumps back to now.
 
@@ -1355,7 +1735,9 @@ The value axis labels all have the decimals their step needs: with a step of 2 t
 
 **Manual** keeps the min and max:
 
-- Typed min and max are swapped if min is greater than max. Equal values become min and min + 1.
+- Typed min and max are swapped if min is greater than max. Equal values become min and min + 1. Enter (or leaving
+  the box) applies them, and both boxes show at once what was made of them: *20* typed as min over a max of *10* reads
+  *10* and *20*, *12* and *12* read *12* and *13*, so leaving the box does not apply the old text again.
 - **Ctrl + mouse wheel** zooms Y around the value under the mouse, by 1.25 per wheel notch. This switches to Manual.
 - A **double-click** on the chart goes back to Auto.
 - The top right shows *Y manual*.
@@ -1422,7 +1804,7 @@ Drag a cursor to move it. Each cursor is a dashed line with a lettered tag at th
 
 Once both are placed, a bar joins their tags at the top of the plot and says the time between them, |B − A|, whether A or B is the earlier:
 
-- **The text.** Four significant digits below a minute, in the first unit where they stay below 1000: *123 µs*, *3.525 ms*, *12.35 s* (999.96 µs is written *1 ms*). From a minute: *1 min 23.4 s*; from an hour: *2 h 05 min*. The line above the measurements says the same span to the millisecond (*A → B = 4.457 s*, chapter 8); the bar is there to read at a glance.
+- **The text.** Four significant digits below a minute, in the first unit where they stay below 1000: *123 µs*, *3.525 ms*, *12.35 s* (999.96 µs is written *1 ms*). From a minute: *1 min 23.4 s*; from an hour: *2 h 05 min*. The line above the measurements says the same span in seconds, with the digits of a measurement (8.5): *Measured between the cursors: A → B = 4.457 s*, *0.1235 s* below a second, *123.46 s* from 100 s, chapter 8; the bar is there to read at a glance.
 - **A cursor off the view.** The bar ends at the plot's edge on that side, and its text stays the whole time between them. With both off, one each side, it runs across the plot. With both off on one side there is no bar.
 - **Close cursors.** When the text does not fit between the tags, it stands beside the right tag (beside the left one when the plot ends there). No bar is drawn between the tags then: a sliver of it would only look like a mistake.
 
@@ -1504,6 +1886,7 @@ On the grid the tooltip and the line give the place first, as above. In Arabic e
 | Trigger's&nbsp;T&nbsp;▼&nbsp;flag&nbsp;above&nbsp;the&nbsp;plot | Drag&nbsp;/&nbsp;double&#8209;click | The crossing's place in the window, 0 to 90 %, from where it was taken; a double-click puts it back at 50 %, the default; its tooltip says when the line crossed (7.13). |
 | Chart | Right-click | The chart's menu: Copy picture, Save picture, Export to CSV, Add note here, Open recording (7.10). |
 | Note's&nbsp;tag | Drag&nbsp;/&nbsp;double&#8209;click&nbsp;/&nbsp;Delete | Move the note / edit its text / remove the note clicked last with Delete (7.11). |
+| Chart,&nbsp;away&nbsp;from&nbsp;the&nbsp;tags | Click&nbsp;/&nbsp;Esc | No note chosen: Delete then removes nothing (7.11). |
 | Legend&nbsp;(chips&nbsp;overflow) | Wheel | Scroll the chips, 60 px per notch. The time zoom is left alone. |
 | Legend&nbsp;scroll&nbsp;bar | Click&nbsp;/&nbsp;drag | Bring the thumb under the mouse, then drag it. |
 | Legend&nbsp;arrows | Click | Scroll half a row that way. |
@@ -1512,7 +1895,9 @@ On the grid the tooltip and the line give the place first, as above. In Arabic e
 | Memory&nbsp;strip | Click&nbsp;/&nbsp;drag | Centre the view there, and hold. Taken by its box (or the 12 px handle at a short window), the view follows the mouse from where it was. |
 | Memory&nbsp;strip | Wheel | The view a window earlier (up) or later (down), held (7.4). |
 | Measurement&nbsp;table's&nbsp;header | Right-click | Show or hide columns (8). |
+| Measurement&nbsp;table | Click&nbsp;below&nbsp;the&nbsp;rows&nbsp;/&nbsp;Esc | No cell selected (4.11). |
 | Anywhere | F1 | Help. |
+| Anywhere | Ctrl&nbsp;+&nbsp;B | Fold or open the sidebar (14.5). |
 | Register&nbsp;table | Enter&nbsp;/&nbsp;Esc&nbsp;/&nbsp;F2 | Write the edited value / cancel the edit / start an edit. |
 
 <picture>
@@ -1522,7 +1907,7 @@ On the grid the tooltip and the line give the place first, as above. In Arabic e
 
 *The crosshair: a dot on each line in its lane, and one box with the clock time, how long ago, and every value with its unit.*
 
-The chart takes one key: **Delete** (or Backspace) removes the note clicked last (7.11).
+The chart takes two keys: **Delete** (or Backspace) removes the note clicked last, **Esc** leaves none chosen (7.11).
 
 ### 7.9 Legend, labels and the info line
 
@@ -1553,7 +1938,7 @@ The chart takes one key: **Delete** (or Backspace) removes the note clicked last
   room; it keeps its place (the state's parts go first), and the chips end before it. The whole text is its
   tooltip. In Arabic it reads from the right. With Lanes it says nothing about them: the lanes' ▾ and ⋯ show the
   fold and the menu.
-- **Number format of the legend and the crosshair.** Both show about four significant digits, whatever the register's own format: no decimal from 100 up, one from 10 up, two from 1 up and three below 1. Values from 100 000 up or below 0.001 are written in exponent form (`1.235e+05`). Zero is `0`.
+- **Number format of the legend and the crosshair.** Both show about four significant digits, whatever the register's own format: no decimal from 100 up, one from 10 up, two from 1 up and three below 1. Values from 100 000 up are written in exponent form (`1.235e+05`). Below 0.001 they keep four significant digits, written out down to 0.0001 (`0.0005123`) and in exponent form below it (`5.123e-05`). Zero is `0`.
 - **Value labels.** They use 1-2-5 steps, about five of them.
 - **Time labels.** From a 1 s window up they show the **clock time**, as precise as the grid step needs (`14:03:12`, `14:03:12.5`, `14:03:12.35`, `14:03:12.345`). The grid lines are fixed to clock times, so they move with the data.
 - **Divisions below 1 s.** Below a 1 s window the time axis is a scope's graticule: **10 fixed divisions** across the
@@ -1579,7 +1964,7 @@ The chart takes one key: **Delete** (or Backspace) removes the note clicked last
 
 - **Display → Time grid.** *Auto (divisions below 1 s)*, the default; *Clock times* (as before, at every window);
   *Divisions* (at every window: a 10 s window reads *1 s/div*, *-10 s* ... *0*). Saved (`chart/timeGrid`, 14.3).
-- **Info line.** It starts with every line on the chart, registers, math and fast lines together, of as many as it may hold now (*32/64 plotted*: 64 at most, the registers at the rate now), and the math and fast lines among them, then shows *fps*, the frames drawn in the last second (*idle* when none was: a held view is drawn only when something in it changes, so it costs nothing while it stands; the frames of its last change are not kept on the line), and *ms*, the average time to draw one frame. With Smooth on it also shows *delay*. It ends with who draws, *GPU* or *CPU* (Drawing, 7.2). A recording's window leaves the fps out (*6/6 plotted · 1 math · 1.8 ms · CPU*): its chart is drawn only when something in it changes, so a rate says nothing there. When the row is too narrow, whole parts go in this order: the time to draw, the word *plotted*, the delay, then the fps, who draws and the math lines (*32/64 · 60 fps · GPU*); a part is never cut in the middle. Its tooltip holds the whole text. It is updated twice a second, only while the Chart tab is shown. Frames that take more than about 60 % of a refresh skip one now and then, as many as needed, so the chart never takes more than about 60 % of the window's time: with very many lines the fps drops, but the rest of the window keeps answering (23.6).
+- **Info line.** It starts with every line on the chart, registers, math and fast lines together, of as many as it may hold now (*32/64 plotted*: 64 at most, the registers at the rate now), and the math and fast lines among them, then shows *fps*, the frames drawn in the last second (*idle* when none was: a held view is drawn only when something in it changes, so it costs nothing while it stands; while samples still come in, its legend's values, the memory strip and the measurements change a few times a second, about 4 fps, not the display's rate; the frames of its last change are not kept on the line), and *ms*, the average time to draw one frame. With Smooth on it also shows *delay*. It ends with who draws, *GPU* or *CPU* (Drawing, 7.2). A recording's window leaves the fps out (*6/6 plotted · 1 math · 1.8 ms · CPU*): its chart is drawn only when something in it changes, so a rate says nothing there. When the row is too narrow, whole parts go in this order: the time to draw, the word *plotted*, the delay, then the fps, who draws and the math and fast lines (*32/64 · 60 fps · GPU*); a part is never cut in the middle. The count stays: the row keeps room for it, at the narrowest window too. Its tooltip holds the whole text. It is updated twice a second, only while the Chart tab is shown. Frames that take more than about 60 % of a refresh skip one now and then, as many as needed, so the chart never takes more than about 60 % of the window's time: with very many lines the fps drops, but the rest of the window keeps answering (23.6).
 
 Frames follow the display's refresh. On Windows the Studio waits for each refresh of the compositor. Without a compositor (a remote session, a screen that is off), and on other systems, a 16 ms timer paces the frames instead (see 20.6).
 
@@ -1631,7 +2016,8 @@ A note marks a moment on the chart with a few words: *pump on*, *valve shut*.
   warning colour at that time and a tag with the text at the bottom of the plot (a long text is cut to 180 px; the
   tag stands left of its line at the plot's right edge).
 - **Move it:** drag its tag. **Edit it:** double-click its tag (an empty text removes it). **Remove it:** click its
-  tag (its edge turns to the accent colour) and press **Delete**.
+  tag (its edge turns to the accent colour) and press **Delete**. **Esc**, or a click on the plot away from the tags,
+  leaves none chosen (4.11).
 - Notes are times, as the cursors are: in a live view they move left with the data, and a note older than the
   memory is no longer shown. **Clear** leaves them.
 - A graphics card draws them too: the line on the card, the tag as a picture, as the cursors' tags.
@@ -1790,7 +2176,7 @@ repeating wave held still.
 |---|---|
 | Line | The line watched: any register, math line or fast line (7.14) on the chart, each with its colour dot before its name (as on its chip). Another line chosen brings its own level and edge. |
 | Rising&nbsp;/&nbsp;Falling&nbsp;/&nbsp;Either | Rising: from below the level to it or above it; Falling: from above to it or below; Either: both. |
-| level | The level, in the line's unit (written after the box, muted): the dashed line on the chart. |
+| level | The level, in the line's unit (written after the box, muted): the dashed line on the chart. Written as it is set, six significant digits; the box is as wide as the widest such level (*-0.000123457*, *-1.23457e+06*), so none is cut. |
 | Find&nbsp;level | Sets the level halfway between the line's lowest and highest in view: the rule a line watched for the first time starts with. |
 | Auto&nbsp;/&nbsp;Normal&nbsp;/&nbsp;Single | The mode (below). |
 | hold-off | After a crossing, no other counts for this long: *window* (the window's length, the default: a picture per window) or a time typed, 0 to 10 s (`5 ms`, `0`). |
@@ -1843,8 +2229,8 @@ only when stopped:
 
 *Triggered* stays while crossings keep coming, until none has for a window plus the hold-off, and for a second at
 least: a wave that keeps crossing a short window never flips it to *waiting* (or Auto to *free running*) between its
-crossings. Its text is the same at every crossing and frame, and so is its place, in the row and in the corner (the
-owner saw both dance: a rate whose digits changed twice a second, and *capturing after T* coming and going at each
+crossings. Its text is the same at every crossing and frame, and so is its place, in the row and in the corner (both
+used to dance: a rate whose digits changed twice a second, and *capturing after T* coming and going at each
 re-trigger). No number is written while the trigger runs, as on the reference scopes; the crossing's time is
 written only in Single's state and in Normal's *last at* (to the second, set when the state changes).
 
@@ -2090,7 +2476,8 @@ the charge of a whole test run, however long, without placing cursors.
 - **From every sample as it comes,** summed by trapezoids when the sample is added to the chart, not from what the
   memory keeps: the memory may hold one minute, the total covers hours, and the trims (7.4) take nothing from it.
 - **A gap of more than 1 s** between two samples of a line (no polls, the device gone) is not bridged: the time
-  without samples adds nothing.
+  without samples adds nothing. With polls slower than one every half second the gap is two poll intervals (polled
+  every 2 s: more than 4 s), as a value is stale after two.
 - **A fast line** sums its records as its blocks come, with nothing across a gap (records lost); from the records
   that come after it was ticked.
 - **Reset only by Clear** (and by another map, whose lines are others). A line taken off the chart and put back keeps
@@ -2102,7 +2489,9 @@ the charge of a whole test run, however long, without placing cursors.
 
 ### 8.5 Number format
 
-Values show five significant digits from 1e6 up and below 1e-3. Between those, they show 1 to 4 decimals depending on size: 1 from 1000, 2 from 100, 3 from 1, 4 below 1. Each value carries the line's unit. The table's cells can be selected and copied.
+Values show five significant digits from 1e6 up and below 1e-3. Between those, they show 1 to 4 decimals depending on size: 1 from 1000, 2 from 100, 3 from 1, 4 below 1. Each value carries the line's unit. The table's cells can be selected, but **Ctrl + C** copies one cell's text, the
+one clicked last, not the whole selection; the table has no copy menu (a picture or a CSV of the lines: the chart's
+File menu, 7.10).
 
 ### 8.6 Histogram and spectrum
 
@@ -2238,6 +2627,7 @@ Function names match in any case.
 | `floor`,&nbsp;`ceil`,&nbsp;`round` | 1 | `round` rounds halves away from zero |
 | `sign(x)` | 1 | −1, 0 or 1 |
 | `clamp(x, lo, hi)` | 3 | x limited to [lo, hi]; the limits may be in either order |
+| `bits(x, lsb, width)` | 3 | `width` bits of the integer x from bit `lsb` up: a bit field (`bits(STATUS, 4, 2)`); **Plot a field** (4.9) makes such a line |
 
 | Constant | Value |
 |---|---|
@@ -2366,8 +2756,6 @@ Answers to requests sent from here are printed in the view:
 !! bad address "0xG000"             input errors: also "READ needs a count", "WRITE needs hex bytes"
 ```
 
-A write sent without acknowledgement is reported `OK` as soon as it is sent.
-
 A READ's answer also shows in the Dump tab, as a card at the top with the map's chips and values on it, until the next READ (37.5); its line here ends with *(shown in the Dump)*.
 
 ### 10.2 The frame lines
@@ -2385,7 +2773,8 @@ With **Log frames** on, each frame is one line:
 | `TX`&nbsp;/&nbsp;`RX` | Sent by the Studio / received from the link. |
 | bytes | The whole frame in hex, from the start byte `7B` to the end byte `7D` (layout in 18.1). |
 | note&nbsp;(RX&nbsp;only) | The function name: `READ_RESP`, `WRITE_ACK_RESP` or `ERROR_RESP`. For an error answer the code is the data byte before the CRC (codes in 18.3). |
-| `(not a pending request)` | A valid frame that answers nothing the Studio is waiting for (see below). |
+| `(not a pending request)` | A valid frame that answers nothing the Studio is waiting for (see below): `READ_RESP (not a pending request)`. |
+| `READ_RESP (fast stream ADC)` | A block of a fast stream the map names (13.9), in place of `(not a pending request)`. |
 
 The Monitor shows **all** traffic: polls, the keep-alive reads of `0xA000` (18.7), reads and writes from the table, the login, and every request from API clients.
 
@@ -2393,9 +2782,29 @@ A frame marked `(not a pending request)` is usually one of these:
 
 - a late answer that came after its request timed out
 - the echo of the Studio's own request on a half-duplex line (RS-485 converters often echo)
-- a frame the device sends by itself
+- a frame the device sends by itself: an auto-send frame (13.8) reads `READ_RESP (not a pending request)`; a fast
+  stream's block is named instead, `READ_RESP (fast stream ADC)`
 
 Frames with a wrong CRC or end byte are not shown. They only increase the *Bad frames* counter in the status bar.
+
+**Listening (3.11).** The marks say who sent each line, in place of `TX` and `RX`:
+
+```
+14:03:12.345  listening on COM13 (bus 2, device 5): ->DEV the other program's request, DEV-> the device's answer
+14:03:12.345  ->DEV  7B 01 AA 00 A0 04 00 4E 21 7D   READ
+14:03:12.346  DEV->  7B 01 AB 00 A0 04 00 01 10 01 3F B3 19 7D   READ_RESP
+14:03:12.350  DEV->  7B 01 AB 10 D0 02 00 05 00 0E 1E 7D   READ_RESP (no request heard)
+14:03:12.400  ??     12 bytes not EVRe
+```
+
+| Mark | Meaning |
+|---|---|
+| `->DEV` | The other program's request, with its function's name. |
+| `DEV->` | The device's bytes. *(no request heard)*: an answer the capture heard no request for, counted *unmatched*. |
+| `??` | Bytes that are no EVRe frame, one line with their count. |
+
+The marks are ASCII and not translated, as `TX` and `RX`. Every line of the view runs left to right, in Arabic too: the
+time and the mark first, whatever the words after them. The request row is disabled while listening.
 
 ### 10.3 Limits
 
@@ -2422,7 +2831,7 @@ start (one *map loaded*), not after the one chosen last.
 | `connection lost: <why>` (a link that was up) | Error |
 | `not connected: <why>` (an attempt that failed) | Warning |
 | `device ID 0x1001, protocol revision 1` | Info |
-| `the map is for device 0x1001, this is 0x2002` | Warning |
+| `the map is for device 0x1001, this is 0x1002` | Warning |
 | `DEVICE_ID not read: <why>` | Error |
 | `token refused: <why>` | Error |
 | `the map declares no login register: the token was not sent` | Warning |
@@ -2434,7 +2843,7 @@ start (one *map loaded*), not after the one chosen last.
 | `3 request(s) timed out (17 in all)` | Warning |
 | `1 error answer(s) from the device (4 in all)` | Warning |
 | `2 bad frame(s) received (2 in all)` | Warning |
-| Writes, refusals, cancels, raw writes (6.5) | Info / Error |
+| Writes, refusals, cancels, raw writes, bulk writes (6.5) | Info / Warning / Error |
 | `CSV recording started`, `CSV recording stopped: 1200 rows in <path>` | Info |
 | `CSV recording not started: <why>` (also a message box) | Error |
 | `recording opened: <path>` | Info |
@@ -2442,6 +2851,7 @@ start (one *map loaded*), not after the one chosen last.
 | `chart not exported to <path>: <why>` (cancelled too), `notes not saved beside <path>: <why>` | Warning |
 | `API server started` | Info |
 | `API server not started: <why>` | Error |
+| `API server stopped: <why>` | Warning |
 | `math line P = SUPPLY_V * SUPPLY_I` | Info |
 
 ### 11.2 The Log tab and the file
@@ -2449,7 +2859,7 @@ start (one *map loaded*), not after the one chosen last.
 The tab's bar shows where the file is (*Also saved to …*) and has four controls:
 
 - **Pop-ups**: on by default, and saved (`ui/popups`)
-- **Show info**: on by default, not saved. Off, the tab shows only warnings and errors, while the file still gets everything. Info lines hidden this way do not come back when you turn it on again.
+- **Show info**: on by default, not saved. Off, the tab shows only warnings and errors, while the file still gets everything. It applies to the lines already in the tab too: off hides their info lines, and on brings them back.
 - **Open folder**: opens the folder of the log file
 - **Clear**: empties the tab, not the file
 
@@ -2543,7 +2953,8 @@ time_s,datetime,DEVICE_ID,STATUS,CONFIG,MSG_CNT,UPTIME [ms],SUPPLY_V [V],SUPPLY_
 ### 12.4 Timing
 
 - **One row per completed poll.** A poll is complete when every block read of it has been answered, or has failed.
-  With auto send (13.8) a row is written per frame instead. On a bus, an offline device (3.9) leaves its cells empty,
+  With auto send (13.8) a row is written per frame instead. While listening (3.11) a row is written per round of the
+  other program's reads, with only what that round read. On a bus, an offline device (3.9) leaves its cells empty,
   and its lines get no chart points.
 - **Rows are written in the I/O thread.** The window's drawing never delays a row, and CSV gets every poll.
 - **The file is flushed every 250 ms** and when the recording stops.
@@ -2602,7 +3013,8 @@ recordings can be open.
 
   *A file bigger than the RAM: how much it needs, the part that fits, and Keep the last part or Cancel.*
 
-- **The window.** Its title is the file's name and its span: *run.csv · 2026-10-05 09:00:00 – 10:30:00 (1 h 30 min)*.
+- **The window.** Its title is the file's name and its span: *run.csv · 2026-10-05 09:00:00 – 10:30:00 (1 h 30 min)*;
+  a file of titles only reads *no samples* there.
   The line above the chart says the same, with the lines, the rows and the columns left out. The chart is held on
   the whole recording: there is no Live, Memory, RAM, Clear or Remove all, and no Smooth in Display (always off:
   nothing comes late to a file); Window, the wheel, a drag and the memory strip move through it as through a held
@@ -2640,11 +3052,12 @@ recordings can be open.
 
   *The Lines list: All and None, the file's columns with their units (ƒ P [W] is the math column the recording holds), and the window's own math line P off the chart (a ring).*
 
-- **With a map loaded,** a column named as one of its registers takes that register's definition: its value names
-  and fields. **Lines** then lists the fields of such a register under its checklist (*Fields of CONFIG*) and plots one as a math line
+- **With a map loaded,** a column named as one of its registers takes that register's definition: its fields (the
+  chart draws numbers, so a value's name, *blink* for 2, is not shown). **Lines** then lists the fields of such a register under its checklist (*Fields of CONFIG*) and plots one as a math line
   (`CONFIG.MSG_ENABLE`, 31.4). A byte array of the map is left out.
-- **Its own settings.** The window's chart keeps its choices under `recording/…` (14.3): its Window, Y range, Measure
-  and columns, Display, and its **own math lines** (`recording/math`), computed from the file's values.
+- **Its own settings.** The window's chart keeps its choices under `recording/…` (14.3): its Y range, Measure
+  and columns, Display, and its **own math lines** (`recording/math`), computed from the file's values. The Window is
+  not taken from them: each file opens with all of it in view, the Window box showing its span.
 - **Notes** beside the file (12.5) are shown, and saved again at every change.
 
 ### 12.7 Fast streams' recordings (.evrs)
@@ -2656,7 +3069,8 @@ default) is recorded **beside the CSV, as it came**:
 
 - **Written by the I/O thread**, the blocks as they arrive, from the first block after the recording starts to
   **■ Stop recording**; whether the chart shows the stream or not. With the CSV's flush (every 250 ms) its data goes
-  to the disk. The Log says at the stop: *fast stream ADC recorded: run.ADC.evrs (1517 blocks, 5.9 MB)*.
+  to the disk. The Log says at the stop, with the whole path in the system's separators as the CSV's line has it: *fast stream ADC
+  recorded: C:\Users\me\run.ADC.evrs (1517 blocks, 5.9 MB)*.
 - **The clock.** The file's time marks are the clock's fit (13.9) on the Studio's clock, the CSV's `time_s`: a
   recording opened with its CSV lays both on one time axis.
 - **The format** (`evre-fast-rec/1`, FAST_PLAN.md section 8.3): pieces, each a name of 4 bytes and a length before
@@ -2824,12 +3238,13 @@ A device whose STATUS has `CAP_AUTO_SEND` (bit 11) can send its read-only block 
 | Part | Behaviour |
 |---|---|
 | The&nbsp;box | Offered only with one device on the link (not on a bus: devices sending by themselves would collide on a shared link), once connected and STATUS (read at connect) has `CAP_AUTO_SEND`. Otherwise disabled; its tooltip says why. Never saved: it changes the device, so it is off at every start. |
-| The&nbsp;rate | The 16 rates the device makes exactly, 8000 Hz divided by 2, 4, 5, 8, 10, 16, 20, 25, 32, 40, 50, 80, 100, 125, 160, 200 (prescaler + 1): 4000, 2000, 1600, 1000, 800, 500, 400, 320, 250, 200, 160, 100, 80, 64, 50, 40 Hz. The prescaler is the device timer's reload and a reload of 0 stops a timer, so it is never 0 (a device replaces a 0: by 1, or by its default 0x4F); the protocol's rates are 4000 Hz to 40 Hz. Default 100 Hz, saved (`poll/autoSendHz`). A change while on is written to the device at once. |
+| The&nbsp;rate | The 16 rates the device makes exactly, 8000 Hz divided by 2, 4, 5, 8, 10, 16, 20, 25, 32, 40, 50, 80, 100, 125, 160, 200 (prescaler + 1): 4000, 2000, 1600, 1000, 800, 500, 400, 320, 250, 200, 160, 100, 80, 64, 50, 40 Hz. The prescaler is the device timer's reload and a reload of 0 stops a timer, so it is never 0 (a device replaces a 0: by 1, or by its default 0x4F); the protocol's rates are 4000 Hz to 40 Hz. A map that declares the device's limits (`protocol.auto_send`, below) leaves only the rates the device makes: a device on a 1 ms tick lists 1000, 500, 250, 200, 100, 50, 40 Hz. Default 100 Hz, saved (`poll/autoSendHz`). A change while on is written to the device at once. The tooltip names the rates and the map's limits (*The rates this device makes: 1000, 500, 250, 200, 100, 50, 40 Hz (its map: at most 1000 Hz, a 1000 Hz tick).*), or, without limits, says a map can declare them. |
+| The&nbsp;note | Two lines under the row, always there (the card keeps its height), the text wrapped between words, the rate first and then why; cut with "…" only when even two lines are too short, the whole in its tooltip; empty when there is nothing to say. One text at a time, the first that applies: what comes short of what was asked (warn colour, below); the rate a UART lowered, muted: *250 Hz: the UART at 115200 baud caps the 1000 Hz asked* (tooltip: the Log's sentence); the saved rate the map's device does not make, muted: *1000 Hz: the saved 4000 Hz is over the map's top rate*, or *500 Hz: the saved 800 Hz is not one of the map's rates* (800 Hz saved, a 1 ms tick). |
 
 What the Studio does:
 
 - **On:** CONFIG is read, then written with WRITE_ACK as (CONFIG & `0x0004`) | `0x0008` | (prescaler << 8): MSG_ENABLE kept as read, AUTO_SEND set, SYS_RESET and DFU always 0 (HEARTBEAT is the device's). At 100 Hz the prescaler is 79: `0x4F08`. The Log says *auto send on: the device sends its read-only block 100 times a second*.
-- **The frames:** each READ_RESP from the device's slave at `0xD000` that answers no request fills the registers wholly inside it, and is one sample tick: a point on the chart per plotted register, one CSV row. The answer to a read is matched by slave, function, offset **and** count (18.6), so a frame is never taken for the answer to a read of part of the block (the Monitor's READ of `0xD000`, 4 bytes, still gets its 4 bytes).
+- **The frames:** each READ_RESP from the device's slave at `0xD000` that answers no request fills the registers wholly inside it, and is one sample tick: a point on the chart per plotted register, one CSV row. The answer to a read is matched by slave, function, offset **and** count (18.6), so a frame is never taken for the answer to a read of part of the block (the Monitor's READ of `0xD000`, 4 bytes, still gets its 4 bytes). The Monitor (with *Log frames* ticked) shows each frame as `READ_RESP (not a pending request)`: it answers no request (10.2).
 - **The polls** read everything else (CONFIG, the writable registers, the messages): the registers the last frame covered leave the blocks (13.3); until the first frame, everything is polled, and the polls give the chart points and the CSV rows, so a device that
 never sends a frame still gives samples. From the first frame on, a poll gives no chart point and no CSV row: the frames do. Poll and its interval work as before, for the rest.
 - **The device's host watchdog:** while on, CONFIG is read every 100 ms whatever the polling is (Poll off, or nothing left to poll), so a device that stops its actuators after 2 s without a request never does. A read that finds AUTO_SEND cleared (the device reset, or another client wrote CONFIG) is logged once, *the device stopped auto send (reset?)*; the box unticks and the Studio does not switch it on again by itself.
@@ -2838,7 +3253,33 @@ never sends a frame still gives samples. From the first frame on, a poll gives n
 - **No frames:** when not one frame has come 2 s after the device took AUTO_SEND, something between the Studio and the device does not pass them on (a gateway that answers requests from its own copy of the device and streams nothing). The Studio switches it off again (on the device too), unticks the box, says so in the Log (*no frame came in 2 s ...*), and the registers are polled as before.
 - **Not offered:** the box is greyed and its rate list says why in a word or two in place of a rate: *not connected*, *not offered* (the device's STATUS has no CAP_AUTO_SEND) or *not on a bus*. The box's tooltip has the whole reason; the rate chosen is kept and comes back with the offer.
 - **A lost link** keeps it: after the reconnect (Reconnect by itself), once STATUS says the device can, it is switched on again.
-- **A bus:** loading one switches it off first; a broadcast that sets AUTO_SEND is refused (3.10).
+- **A bus:** loading one switches it off first; a broadcast that sets AUTO_SEND is refused (3.10). The rate list keeps the one device's map's rates.
+
+**The device's limits.** A device whose frames are timed by a timer at 8000 Hz makes every rate of the list exactly. One
+that sends from a main loop on a 1 ms tick makes at most 1000 frames a second, and other rates only as 1000 / n: asked
+for 4000 Hz it sends 1000, asked for 727 Hz it sends 1000 too. The protocol cannot say so; the map can, in its
+`protocol` object (MAP_FORMAT.md section 3): `"auto_send": { "max_hz": 1000, "tick_hz": 1000 }`. `max_hz` is the highest
+rate the device delivers, `tick_hz` its timing resolution (a frame period is a whole number of ticks); both are
+integers 40 to 8000, `tick_hz` 8000 when not given (a timer), `max_hz` the tick's when not given. The list then holds a
+rate r of the 16 when r <= `max_hz` and `tick_hz` % r == 0. The Map settings' Protocol page has the two boxes and the
+rates they leave (30.7); the map's checks refuse limits out of range, a `max_hz` above `tick_hz` and a tick that
+leaves no rate, and warn of a `max_hz` between two rates (30.6).
+
+- **A saved rate the map's device does not make** (4000 Hz saved, a map with a 1000 Hz top): the list shows the
+  nearest rate at or below it (the lowest when none is below), never a faster one, and the note says so. The setting is
+  not changed, so the next map that allows 4000 Hz gets it back. A rate picked (the one shown too) is saved and the
+  note goes.
+- **A UART's cap among the device's rates:** the cap steps down inside the list, so the lower of the two limits wins: a
+  device on a 1 ms tick at 1000 Hz on 115200 baud goes to 100 Hz (its list), not to 160 Hz (the full list's, which it
+  cannot make). The note names the UART.
+- **What comes, measured:** the frames a second (the engine's 1 s average, as in the rate line) against the rate
+  written. Under 90% for 2 s, the note says *only 727/s of 1000 Hz: the device, the link or the PC's load* in the
+  warn colour; its tooltip has the numbers: *Asked 1000 Hz (CONFIG written with prescaler 7); 727 frames a
+  second came over the last 2 s, more than 10% under. The device's timer or loop may not make this rate (its map can
+  say so: "auto_send"), the link may drop frames, or this PC is too busy to read them.* One reading at 90% or more takes
+  it away. Nothing counts in the first 3 s after Auto send is switched or its rate changed (the first second's window is
+  partial and the frames start late), nor while it is off or the link is down. Poll does not matter: the frames come
+  whatever Poll does. It works for a map that declares nothing too: it compares with the rate asked.
 
 The sidebar's rate line while on: *Auto send 99.8/s · 10.0 polls/s* (the frames a second, then the polls of the rest; past 100 a second without decimals, so it stays one line at 8000 and 4000 in Linux's wider fonts too). The "slower than asked" hint (13.6) stays empty meanwhile: the polls then read only what the frames leave.
 
@@ -2865,7 +3306,7 @@ its **Log** tick (below). The tooltip holds all of it, the channels' names and t
 
 | Part | Behaviour |
 |---|---|
-| **▶&nbsp;Start&nbsp;stream** | Switches the stream on: the stream's `rate_reg` (if the map names one) is read for the rate the device was set to, then its `enable` register is written 1 with WRITE_ACK. A stream without `enable` is the device's own business: Start only listens for its blocks. The button turns red, **■&nbsp;Stop&nbsp;ADC**, which writes 0. Never saved: it changes the device, so every stream is off at every start. Its tooltip says what it writes. |
+| **▶&nbsp;Start&nbsp;stream** | Switches the stream on: the stream's `rate_reg` (if the map names one) is read for the rate the device was set to, then its `enable` register is written 1 with WRITE_ACK. A stream without `enable` is the device's own business: Start only listens for its blocks. The button turns red, **■&nbsp;Stop&nbsp;stream**, which writes 0. Never saved: it changes the device, so every stream is off at every start. Its tooltip says what it writes. |
 | The&nbsp;rate | *off · 10.0 k samples/s* (the rate set, as in the header) while off; *waiting for the first block*; then *10.0 k samples/s (+32 ppm)*: the samples a second as the Studio's clock measures the device's, and the correction against the rate the device was set to (below). Its tooltip counts the samples and blocks since Start, the bad blocks, and the samples not shown (below). |
 | Lost | *lost 0*, or *lost 1 024* in amber: samples the device numbered that never arrived, counted from the blocks' numbers (a gap, never filled in). |
 | **Log** | At the end of the stream's header, on by default: while **● Record CSV** runs the stream is written beside the CSV (`run.ADC.evrs`, 12.7), as a register's **Log** column puts it into the CSV. A whole stream or none: each block carries every channel of its instants and the file keeps the blocks as the device sent them, so there is no tick per channel (the tooltip says so). Off: not written, its lines still plot. Taken when a recording starts; kept by the stream's name (`fast/notLogged`). |
@@ -2949,7 +3390,7 @@ EVReStudio [--tcp host:port | --serial COMx[:baud]] [--map file.json | --bus bus
 |---|---|
 | `--tcp host:port` | Chooses TCP and fills host and port. The port follows the last `:`. With no `:` only the host is set. |
 | `--serial COMx[:baud]` | Chooses Serial / USB and that port (on Linux for example `/dev/ttyACM0`), added to the list if it is not there. Optionally sets the baud rate. |
-| `--map file.json` | Loads this map **for this run only**. The next plain start opens the map chosen last. |
+| `--map file.json` | Loads this map **for this run only**. The next plain start opens the map chosen last: closing the Studio keeps it in the settings. A map that does not load says so over the window, once it is shown. |
 | `--bus bus.json` | Loads this bus (3.9) **for this run only**, in place of a map. |
 | `--plot NAME,NAME` | Ticks Plot on these registers (names in any case). One the map marks fixed (`"plot": false`), or past what the chart holds at the poll rate (4.8), is left off, and the Log says which. |
 | `--tab registers\|chart\|dump\|monitor\|map` | The tab shown at start (`map`: the Map editor). Any other value is ignored. |
@@ -2961,9 +3402,9 @@ EVReStudio [--tcp host:port | --serial COMx[:baud]] [--map file.json | --bus bus
 | `--api` | Ticks Serve API. |
 | `--api-writes` | Ticks Allow API writes. Implies `--api`. |
 | `--api-writes-danger` | Also ticks including ⚠ registers. Implies both of the above. |
-| `--help`,&nbsp;`--version` | Prints the help or the version, and ends. |
+| `--help`,&nbsp;`--version` | Prints the help or the version, and ends. On Windows it goes to the console the Studio was started from (or where its output is sent); started without one (a shortcut), it shows in a window of its own, in a fixed-pitch font. |
 
-A bad option ends the program with a message. Options are applied in this order, after the window opens:
+A bad option ends the program with a message (exit code 1), shown the same way. Options are applied in this order, after the window opens:
 
 1. map
 2. link
@@ -2997,6 +3438,7 @@ The Studio saves its settings with Qt's `QSettings`, under the organisation `tek
 | Key | Default | Saved | Meaning |
 |---|---|---|---|
 | `link/tcp` | `true` | on&nbsp;close | TCP (true) or Serial / USB. |
+| `link/listen` | `false` | on&nbsp;close | Listen (true) chosen in the card (3.11): it goes before `link/tcp`. |
 | `link/host` | `127.0.0.1` | on&nbsp;close | TCP host. |
 | `link/port` | `1210` | on&nbsp;close | TCP port. |
 | `link/serial` | empty | on&nbsp;close | Serial port name. |
@@ -3007,18 +3449,32 @@ The Studio saves its settings with Qt's `QSettings`, under the organisation `tek
 | `link/inflightTcp` | `4` | on&nbsp;change | In flight for TCP. |
 | `link/inflightSerial` | `1` | on&nbsp;change | In flight for serial. |
 | `poll/interval` | `100` | on&nbsp;close | Poll interval, ms (0 = max). |
-| `poll/autoSendHz` | `100` | on&nbsp;change | Auto send's rate, Hz (13.8): one of 8000 / (prescaler + 1) for the 16 prescalers offered (4000 Hz to 40 Hz); another number, an 8000 saved by an older version too, takes the nearest. |
+| `poll/autoSendHz` | `100` | on&nbsp;change | Auto send's rate, Hz (13.8): one of 8000 / (prescaler + 1) for the 16 prescalers offered (4000 Hz to 40 Hz); another number, an 8000 saved by an older version too, shows the nearest rate at or below. A rate the map's device does not make (`protocol.auto_send`) is shown as the nearest it makes at or below, and the setting is kept until a rate is picked. |
 | `api/on` | `false` | on&nbsp;close | Serve API. |
 | `api/network` | `false` | on&nbsp;close | Network (not only this computer). |
 | `api/evrePort` | `1219` | never&nbsp;(read&nbsp;only) | The EVRe pass-through port. Change it by editing the settings. |
 | `api/jsonPort` | `1220` | never&nbsp;(read&nbsp;only) | The JSON port. Change it by editing the settings. |
 | `map/bus` | empty | on&nbsp;close | The bus file to open at start (3.9), in place of `map/file`: the bus last opened or saved. Empty: none (a map opened, made, or the bus closed). |
 | `map/file` | empty | on&nbsp;close | The map to open at start (an absolute path): the map last loaded or saved. A load or a save only notes it; the key is written when the window closes normally, so a program that ends otherwise keeps the old value. |
+| `phone/tcp`,&nbsp;`phone/host`,&nbsp;`phone/port` | `true`,&nbsp;`127.0.0.1`,&nbsp;`1210` | on&nbsp;connect | The phone's link (25.6): TCP or USB, the host, the port. |
+| `phone/usbDevice`,&nbsp;`phone/baud` | empty,&nbsp;`115200` | on&nbsp;connect | The phone's USB device (Android's name of it) and baud rate. |
+| `phone/reconnect` | `true` | on&nbsp;change | The phone's Reconnect by itself. |
+| `phone/polling`,&nbsp;`phone/interval` | `true`,&nbsp;`100` | on&nbsp;change | The phone's polling and its interval, ms (0: as fast as the device answers). |
+| `phone/map` | empty | on&nbsp;change | The map the phone opens at start: a path, or Android's `content://` one; empty or gone: the app's first map. |
+| `phone/logLevels` | `0,&nbsp;1,&nbsp;2` | on&nbsp;change | The levels the phone's Log shows (0 info, 1 warning, 2 error: its filter chips, 25.6). |
+| `phone/monitorSides` | `0,&nbsp;1,&nbsp;2` | on&nbsp;change | The frames the phone's Monitor shows (0 sent, TX; 1 received, RX; 2 its notes, always: its TX and RX chips). |
+| `phone/chartHintSeen` | `false` | on&nbsp;change | The Chart's gesture line upright (*Pinch: zoom the time · Drag: look back · Double tap: live*) is gone for good once a finger has pinched, dragged or double tapped the plot (25.6). |
+| `phone/foldedGroups/<device>` | empty | on&nbsp;change | The groups folded on the phone's Registers screen, for the map of that device name (its `/` and `\` made `_`): their headers' fold (25.6). |
+| `android/keepScreenOn` | `true` | on&nbsp;change | The phone keeps its screen on while connected (25.6). |
 | `ui/dark` | `true` | on&nbsp;close | Dark theme. |
 | `ui/language` | `system` | on&nbsp;change | The language: `system`, `en` or `ar`; applied at the next start (14.4). |
 | `ui/geometry` | none | on&nbsp;close | The window's size and place. |
 | `ui/decodedColumn` | `false` | on&nbsp;change | Decoded column shown. |
+| `registers/glow` | `true` | on&nbsp;change | The Registers tab's Glow: a value that changes after 2 s of rest glows, with an arrow for a number's direction; the Dump's bytes too (4.3). |
 | `ui/quickBits` | `false` | on&nbsp;change | Quick write: Bits ticked. |
+| `ui/quickWriteFolded` | `false` | on&nbsp;change | Quick write: the panel folded to its title's line (5.1). |
+| `ui/sidebarFolded` | `false` | on&nbsp;change | The sidebar folded to its thin bar (14.5). |
+| `ui/mapEditorSplit` | empty | on&nbsp;change | The place of the handle between the Map editor's table and its form (`QSplitter::saveState`); empty: 1100 to 420. |
 | `ui/popups` | `true` | on&nbsp;change | Log: Pop-ups. |
 | `dump/colour` | `all` | on&nbsp;change | The Dump tab's Colour: `all` (every register's chips in colour) or `plotted` (only the plotted ones) (37.3). |
 | `dump/fields` | `true` | on&nbsp;change | The Dump tab's Fields: each frame a strip of named fields (`true`) or one line of bytes (`false`) (37.1). |
@@ -3030,6 +3486,7 @@ The Studio saves its settings with Qt's `QSettings`, under the organisation `tek
 | `chart/ramMB` | `2048` | on&nbsp;change | RAM: the most memory the chart's samples take, all the lines together, MB (7.4); kept within 256 and three quarters of the computer's memory. |
 | `chart/smooth` | `true` | on&nbsp;change | Smooth. |
 | `chart/hoverValues` | `true` | on&nbsp;change | Hover values: the crosshair's box. |
+| `chart/fineDetail` | `true` | on&nbsp;change | Fine detail: a bin per device pixel (23.2). |
 | `chart/autoShortWindows` | `true` | on&nbsp;change | Lock short windows: below a 100 ms window a live chart with the trigger off locks on its busiest line (7.13). |
 | `chart/timeGrid` | `0` | on&nbsp;change | Time grid: 0 Auto (divisions below a 1 s window), 1 Clock times, 2 Divisions (`ChartView::TimeGrid`, 7.9). |
 | `chart/yAuto` | `true` | on&nbsp;change | Y range Auto. |
@@ -3048,7 +3505,7 @@ The Studio saves its settings with Qt's `QSettings`, under the organisation `tek
 | `chart/measureSplit` | empty | on&nbsp;change | The place of the handle between the chart and the measure table (`QSplitter::saveState`); empty: the chart 600 to the table's 170, shared 4:1 when the tab grows (8). A recording's window keeps its own, `recording/measureSplit`. |
 | `chart/measureColumns` | empty | on&nbsp;change | The measurement columns hidden, by key (`atA`, `atB`, `diff`, `min`, `max`, `mean`, `rms`, `std`, `p2p`, `area`, `areaHours`, `total`); empty: all shown (8). |
 | `chart/math` | empty | on&nbsp;change | Math lines: one text per line, `name⇥unit⇥formula⇥1\|0`. The last field means shown, and a line without it counts as shown. |
-| `recording/…` | as&nbsp;`chart/…` | on&nbsp;change | The recording windows' chart (12.6): the same keys as `chart/` (`recording/window`, `recording/math`, …); Memory, RAM and Smooth are not used there. |
+| `recording/…` | as&nbsp;`chart/…` | on&nbsp;change | The recording windows' chart (12.6): the same keys as `chart/` (`recording/math`, `recording/measureColumns`, …); Memory, RAM and Smooth are not used there, and `recording/window` is written but a file opens with all of it in view. |
 | `recording/recent` | empty | at&nbsp;each&nbsp;open&nbsp;or&nbsp;export | The last 8 recordings opened or exported, newest first; one whose file is gone is taken off with a click on it, and **Clear the list** empties it (12.6). |
 | `fast/notLogged` | empty | at&nbsp;each&nbsp;tick | The fast streams whose **Log** is off in the Fast streams card, by the map's stream name: not written beside a CSV recording (13.9). |
 | `recording/linesHidden` | empty | at&nbsp;each&nbsp;tick | The lines unticked in a recording window's **Lines** list, by name (`SUPPLY_V`, `ADC.I_LOAD`): a recording opened later comes without them (12.6). |
@@ -3073,10 +3530,10 @@ The map opened at start is the one saved in `map/file` if that file still exists
 
 ### 14.4 Help, the theme and the language
 
-The foot of the sidebar holds two buttons, the language and the version line (*v1.1.0 · teknile*):
+The foot of the sidebar holds two buttons, the language and the version line (*v1.6.0 · teknile*):
 
-- **Help** (tooltip *Help (F1)*) opens the built-in help, a short form of Part I, in a window of its own that does not block the main window. **F1** anywhere does the same. Its pages: Getting started, Connecting, Polling & speed, Fast streams, Registers & writes, Chart & recording, Device maps, Map editor, API (MATLAB, LabVIEW, Python), Monitor, Log & pop-ups, Command line, Keys & mouse.
-- The **theme button** switches between the dark and the light theme at once: the window, the table's glow colour and the chart follow without a restart. Its text names the other theme: *☀  Light theme* while the dark one is shown, *☾  Dark theme* while the light one is. The Studio starts dark; the theme in use is saved on close (`ui/dark`).
+- **Help** (tooltip *Help (F1)*) opens the built-in help, a short form of Part I, in a window of its own that does not block the main window. **F1** anywhere does the same. Its pages: Getting started, Connecting, Polling & speed, Fast streams, Registers & writes, Chart & recording, Device maps, Map editor, API (MATLAB, LabVIEW, Python), Dump, Monitor, Log & pop-ups, Command line, Keys & mouse.
+- The **theme button** switches between the dark and the light theme at once: the window, the table's glow colour and the chart follow without a restart. Its text names the other theme: *☀  Light theme* while the dark one is shown, *☾  Dark theme* while the light one is. The Studio starts dark; the theme in use is saved on close (`ui/dark`). In both themes a menu entry that cannot be used now is drawn in the muted grey and is not highlighted under the mouse; where it matters its tooltip says why.
 - **Language**: **System** (the default: the computer's language when the Studio has it, else English), **English**
   or **العربية** (Arabic), each in its own words. It is saved at once (`ui/language`) and applied at the next start: a
   window rebuilt in another language half-way would keep the texts made before. While the choice is not the language
@@ -3138,6 +3595,41 @@ files programs read (CSV, JSON, the C header, the Python module) do not change.
 
 *The Chart tab in Arabic: the controls mirrored, while the chart, its legend and the measured values read left to right.*
 
+### 14.5 Folding the sidebar
+
+The sidebar folds to a thin bar, 40 px wide, and the tabs take the width. Three ways fold and open it:
+
+| Where | Action | Effect |
+|---|---|---|
+| Fold&nbsp;button | Click | The arrow button at the end of the title's row (*EVRe Studio*), tooltip *Fold the sidebar (Ctrl+B)*: folds it. |
+| Open&nbsp;button | Click | The same arrow at the top of the thin bar, pointing the other way, tooltip *Open the sidebar (Ctrl+B)*: opens it. |
+| Anywhere | Ctrl+B | Folds or opens it. |
+| A&nbsp;card's&nbsp;icon | Click | Opens the sidebar at that card: scrolled to it, its edge lit in the accent for a moment. |
+
+The thin bar holds, from the top: the open button; the link's dot, in the pill's colour (grey not connected, amber
+connecting, green connected, blue listening, red an error), its tooltip the pill's text and the poll rate; one icon
+for each card, in the sidebar's order (Connection, Devices on the link, Device map, Fast streams only while the map
+has streams, Polling & recording, API server), each with the card's name as its tooltip; and at its foot **Help**
+(the Help, as F1, the sidebar left folded) and **Language** (the sidebar opened at the language box). Every button
+is lit under the mouse, shows the pointing hand and takes the keyboard's focus (Tab, then Space).
+
+The buttons are drawn, not text: a chevron on a 32 px square with rounded corners (8 px), framed as a button, its
+edge in the accent under the mouse, filled with the accent while pressed and ringed with the focus from the
+keyboard. The quick-write panel's fold mark (5.1) is the same control at its title's height.
+
+The sidebar slides (220 ms): it moves out over the window's edge while the bar comes out from under it. The button
+of the side arriving (the sidebar's fold button, the bar's open button) is hidden while it slides and fades in once
+it is there. The Studio has no animation setting of its own: the slide follows the system's choice of less motion,
+Windows' *Animation effects* (Settings, Accessibility, Visual effects; the switch browsers read as
+*prefers-reduced-motion*). With it off the sidebar is folded or open at once. Linux has no such switch: it slides.
+
+In Arabic the sidebar is on the right: the fold button sits at the window's edge with the title beside it, the bar is
+at the right edge and both chevrons are mirrored.
+
+Folding only hides the sidebar: the link, the polls, a recording, the fast streams and the API go on, and nothing it
+holds changes. Folded or open is saved at once (`ui/sidebarFolded`) and the next start opens that way, without the
+slide. A recording's window has no sidebar.
+
 ## 15. Troubleshooting and FAQ
 
 ### 15.1 The pill turns red: *Connection refused*
@@ -3172,7 +3664,7 @@ The device refused its address for good: code 3 (permission denied), 4 (offset o
 ### 15.5 The serial port cannot be opened (*Access denied*, *Permission denied*, busy)
 
 The pill says *COM10 is busy or not allowed: another program holds it, or you have no permission for it* (the
-system's text, *Access denied* or *Permission denied*, is in its tooltip and in the Log). A serial port can be open in only one program at a time. Close any terminal program, other tool or second Studio that holds the port.
+system's text, *Access denied* or *Permission denied*, is in its tooltip and in the Log). A serial port can be open in only one program at a time. Close any terminal program, other tool or second Studio that holds the port. To hear what that program says instead of closing it, use Listen (3.11), on a USB port.
 
 On Linux, your user also needs permission for the device file. On many distributions this means being a member of the `dialout` group. Log out and in again after adding the group.
 
@@ -3186,7 +3678,7 @@ The Studio sets **DTR** after opening a serial port, because many USB CDC device
 
 ### 15.7 The poll rate is lower than the interval asks for
 
-Read the amber hint under the poll rate (13.6):
+Read the amber hint at the end of the status bar, at the right of the link's numbers (13.6):
 
 - It suggests an In flight value: set it, if the link allows pipelining (TCP usually does, a UART does not).
 - It says the link takes *n* ms per answer: the link or the device is the limit. Use a longer interval, or fewer registers in the map.
@@ -3228,14 +3720,15 @@ The register changed on the device between the start of your edit and Enter. The
 
 A message box and the Log give the reason:
 
-- `JSON error at <offset>: <message>`: the file is not valid JSON (a trailing comma, a comment, a missing quote)
+- `line L, column C: <what>`: the file is not valid JSON (a trailing comma, a comment, a missing quote); a bus file and a
+  recording's notes say the same (16.10)
 - `register "NAME": bad address`
 - `register NAME: unknown type "x"`
 - `login: bad address` / `login: bad size`
 
 The map that was loaded before stays. See 16.10.
 
-### 15.13 *the map is for device 0x1001, this is 0x2002*
+### 15.13 *the map is for device 0x1001, this is 0x1002*
 
 The map's `device_id` does not match the device's DEVICE_ID. You may be connected to another device than you think, or using the wrong map. The Studio keeps polling. Remove `device_id` from the map (or set it to 0) to turn off the check.
 
@@ -3255,11 +3748,40 @@ The map's `device_id` does not match the device's DEVICE_ID. You may be connecte
 
 These are late answers after a timeout, echoes of the Studio's own requests on a half-duplex RS-485 line, or frames the device sends by itself (with **Auto send** on, its read-only block at `0xD000`, which the Studio takes into the table: 13.8). They do no harm. Many late answers mean the Timeout is too short for the link.
 
+### 15.17 Listen says *USBPcap is not installed*, or *not a USB port*
+
+- *USBPcap is not installed*: **Get USBPcap…** on the Listen line opens its page. Install it once, as administrator, then
+  unplug and plug the device again: the driver joins a device when it is plugged in.
+- *USBPcap is not on this device yet*: it is installed, but it has not joined this device. Unplug the device and plug it
+  in again; if that does not help, restart the PC, which is what the driver needs after its install.
+- *Asking Windows for permission…*: Windows's prompt is open. If you do not see it, look on the taskbar. Nothing runs out
+  while it waits.
+- *permission refused: press Listen to ask again*: the prompt was answered no, or let run out. Nothing tries again by itself.
+- *press Listen: Windows asks for permission first*, or *... · press Listen to hear it again*: a prompt comes only from your
+  press, so neither **Reconnect by itself** nor `--connect` starts a capture. Run the Studio as administrator and neither
+  is needed (3.11).
+- *USBPcap refused this USB bus: another capture holds it*, or *the capture ended before anything came: another capture
+  may hold this USB bus*: Wireshark or another program is capturing that bus. Stop it. Listen ends at once, and run as
+  administrator with **Reconnect by itself** on it tries again every 2 s, one line in the Log.
+- After a **Stop**, a `USBPcapCMD.exe` left in Task Manager's Details tab should never happen (3.11). Reboot if it does,
+  and say so: it would hold the bus for itself.
+- The pill says *Listening* and nothing comes: the other program is not talking yet. On a Windows that does not say which
+  drivers are on a device, it may be a device plugged in before USBPcap was: unplug it and plug it in again.
+- A line stops on the chart while others go on, and its CSV cells are empty: the other program no longer reads that
+  register, or the device refuses it. Only what a round read gets a point (3.11). The Monitor shows what it reads.
+- *usbmon is not loaded or /dev/usbmon2 is not readable*: **Copy the commands**, paste them into a terminal. Section 3.11
+  and the Help's Connecting page have the steps that last. The number is the USB bus the port is on.
+- *not a USB port: cannot be listened to*: a motherboard's COM port, Bluetooth and virtual ports have no USB traffic to
+  read. See 3.11.
+- *not found: unplugged?*, or *ttyACM0 not found* in the pill: the port is not there now. Plug the device in, then the
+  refresh button. On Linux, if the other program held it open, it may be back under a new name such as `ttyACM1`.
+- *no USB capture on this system*: the Studio has a capture for Windows and Linux only (3.11).
+
 # Part II. Reference
 
 ## 16. The device map format "evre-map/1"
 
-A device map is a JSON file (UTF-8) that describes one kind of device: how to reach it, and its registers. The Studio opens maps with **Device map → Open…** and saves them with **Save** / **Save as…**. **New** starts an empty one. Maps are made and changed on the Map editor tab (Part IV). The format's contract for every tool, not only the Studio, is [MAP_FORMAT.md](MAP_FORMAT.md); `docs/evre-map-1.schema.json` says the same for tools that check JSON (32.5).
+A device map is a JSON file (UTF-8) that describes one kind of device: how to reach it, and its registers. The Studio opens maps with **Device map → Open…** and saves them with **Save** / **Save as…**. **New** starts an empty one. **Open…** and **New** ask first (Save, Discard, Cancel) when the map open has changes not saved. Maps are made and changed on the Map editor tab (Part IV). The format's contract for every tool, not only the Studio, is [MAP_FORMAT.md](MAP_FORMAT.md); `docs/evre-map-1.schema.json` says the same for tools that check JSON (32.5).
 
 ### 16.1 A minimal map
 
@@ -3287,7 +3809,7 @@ Every top-level key has a default. Even `format` and `device` may be left out, a
 | `slave` | number | `1` | The slave address, loaded into the Slave box. Saving the map writes the box's value back. |
 | `usb` | object | none | `{ "vid": "0x1234", "pid": "0xABCD" }`: the device's USB vendor and product IDs, in hex or decimal. The serial port list names the port with these IDs after the map's device, and picks it when no port was selected (3.2). |
 | `login` | object | none | `{ "addr": "0xF000", "size": 16 }`: the register the token is written to after a TCP connect (3.6). `addr` must be 1 – 0xFFFF (a JSON number is not range-checked, see 16.10). `size` is 1 – 65535 bytes, 16 when left out. Without `login`, no token is sent. |
-| `protocol` | object | none | `{ "transport": "serial", "baud": 115200, "tcp_port": 1210, "timeout_ms": 200, "notes": "…" }`: how the device is reached, for the reader of the map and its export. Every key is optional. The Studio connects as the sidebar says. |
+| `protocol` | object | none | `{ "transport": "serial", "baud": 115200, "tcp_port": 1210, "timeout_ms": 200, "auto_send": { "max_hz": 1000, "tick_hz": 1000 }, "notes": "…" }`: how the device is reached, for the reader of the map and its export. Every key is optional. The Studio connects as the sidebar says; `auto_send` says which Auto send rates it offers (13.8). |
 | `groups` | object | none | `{ "Power": { "notes": "…" } }`: notes on a group, by its name. |
 | `extends` | string | none | An overlay: the map this one changes, relative to this file (chapter 33). |
 | `registers` | array | empty | The registers (16.3). |
@@ -3431,7 +3953,7 @@ they have (26.7).
 | Message | Cause |
 |---|---|
 | The operating system's message, e.g. *No such file or directory* | The file cannot be read. |
-| `line L, column C: <what>` | Not valid JSON: *',' or '}' is expected*, *the string is not closed*, … JSON allows no comments and no trailing commas. |
+| `line L, column C: <what>` | Not valid JSON: *',' or '}' is expected*, *the string is not closed*, … JSON allows no comments and no trailing commas: a comma before `]` reads *line 12, column 3: unexpected character ']'*, the place of the `]`. A bus file (3.9) and a recording's notes (12.5) say the same, not Qt's own text. |
 | `not a map: the file is not a JSON object` | A top-level array, number or string. |
 | `"registers" is not a list`, `"registers": an item is not an object` | |
 | `device_id: not a 16-bit number` | |
@@ -3588,6 +4110,7 @@ The ports can be changed only in the settings (`api/evrePort`, `api/jsonPort`, s
   *Serving on this PC: EVRe :1219 and JSON :1220, with its clients and requests.*
 
 - **Off:** the card says *Off. Scripts: see Help → API.* (MATLAB, LabVIEW, Python: the Help page names them)
+- **Listening (3.11):** Serve API, Network and the write switches are disabled, and a running server is stopped when listening starts, as the Log says: its clients could send.
 - **A failed start:** for example when a port is in use. Serve API is unticked again, the card shows *not started: EVRe port 1219: <reason>*, and the Log has the error.
 
 The server keeps running while the Studio has no link. In that state `info`, `list` and `stop` work, and every other JSON command answers *EVRe Studio is not connected to a device*.
@@ -3642,7 +4165,7 @@ The refusal texts:
 | `bytes` | a string of hex digits without spaces (`"48454c4c4f"`) |
 | No&nbsp;valid&nbsp;value,&nbsp;or&nbsp;not&nbsp;finite | `null` |
 
-**A request that is not a JSON object** gets `{"ok":false,"error":"not a JSON object: <parser message>"}`, without an `id`.
+**A request that is not a JSON object** gets `{"ok":false,"error":"not a JSON object: line 1, column C: <what>"}` (the place and the reason in the words a map's errors use, 16.10), or `"not a JSON object"` for valid JSON of another kind, without an `id`.
 
 **Command order.** The commands `info`, `list` and `stop` work without a device. Every other command, including an unknown one, first needs the Studio to be connected. Otherwise it gets `EVRe Studio is not connected to a device`.
 
@@ -4009,9 +4532,11 @@ How the Studio uses them:
 | 15 | value&nbsp;refused | a write: the device's EVRe Guard did not take the value (past its limits, outside its closed set, a bit set that must be 0, NaN or an infinity); nothing was stored. The Log shows *write refused: …: value refused* |
 | other | `error <n>` | the register shows *error*, and is tried again |
 
-An error answer to a merged block splits the block first (13.4), except code 13: a device with EVRe Guard's login refuses every request without a session, so the code says nothing about the addresses. Only a single-register read refused with code 3, 4 or 5 marks the register *not available*. The status bar's *Errors* counts every error answer.
+These names are the protocol's words, as the function names are (READ_RESP, ERROR_RESP): they stay in English in
+every language, in the Log, the Monitor, the Dump and the tooltips (*write refused: … : permission denied*), so a
+refusal reads the same as in the protocol's documents and the device's own. An error answer to a merged block splits the block first (13.4), except code 13: a device with EVRe Guard's login refuses every request without a session, so the code says nothing about the addresses. Only a single-register read refused with code 3, 4 or 5 marks the register *not available*. The status bar's *Errors* counts every error answer.
 
-A device that answers 13 wants a login (3.6). The Studio sends the token once, when it connects, and does not log in again by itself: a refused token, or a session the device closed after an idle time, stays so until you give the token and connect again. The Log says *login required: the device takes no request without a session* once for each device and connection. The registers are still asked at every poll, so a session another client opens (through a gateway, say) brings the values at the next poll.
+A device that answers 13 wants a login (3.6). The Studio sends the token once, when it connects, and does not log in again by itself: a refused token, or a session the device closed after an idle time, stays so until you give the token and connect again. The Log says *login required: the device takes no request without a session* once for each device and connection. The registers are still asked at every poll, so a session another client opens (through a gateway, say) brings the values at the next poll. The phone says the same, with the Connect drawer in place of the sidebar.
 
 ### 18.4 CRC
 
@@ -4066,7 +4591,7 @@ An answer that matches nothing is reported as unsolicited (the Monitor's *(not a
 
 | Counter | Meaning |
 |---|---|
-| TX&nbsp;/&nbsp;RX | Frames sent and received. |
+| TX&nbsp;/&nbsp;RX | Frames the Studio sent and received since it started. TX stands still while listening (3.11). |
 | Timeouts | Requests that got no answer in time. |
 | Errors | Error answers from the device. |
 | Bad&nbsp;frames | Frames with a wrong CRC or end byte (18.5). |
@@ -4080,7 +4605,7 @@ An answer that matches nothing is reported as unsolicited (the Monitor's *(not a
 - A timed-out read of a poll leaves its registers' last good values (4.5), and the next poll tries again.
 - A late answer that comes after its timeout is matched to a newer request with the same offset if there is one, or reported as unsolicited. Either way no request is left hanging.
 
-**The keep-alive.** Every **400 ms**, when the link is open and nothing is queued or waiting, the Studio reads 2 bytes at `0xA000` (DEVICE_ID). Some servers drop a client that stays silent for about a second, and a device may watch its host the same way. With polling on, the queue is rarely empty, so the keep-alive is rarely sent. With polling off, it keeps the link alive.
+**The keep-alive.** Every **400 ms**, when the link is open and nothing is queued or waiting, the Studio reads 2 bytes at `0xA000` (DEVICE_ID). Some servers drop a client that stays silent for about a second, and a device may watch its host the same way. With polling on, the queue is rarely empty, so the keep-alive is rarely sent. With polling off, it keeps the link alive. Not while listening (3.11): it is the one request the master sends by itself.
 
 ### 18.8 The connect sequence and the device ID read
 
@@ -4141,13 +4666,14 @@ engine's `RegTable` (`io/reg_table.h`) and its master. `ui` uses all of them.
 |---|---|---|---|
 | `evre` | `src/evre/` | Qt&nbsp;Core,&nbsp;Network,&nbsp;SerialPort | frames and the CRC, the links (TCP, serial), the master (queue, pipelining, timeouts) |
 | `model` | `src/model/` | `evre`&nbsp;(byte&nbsp;order&nbsp;helpers) | the device map and value coding, formulas, math lines, the register table model |
-| `io` | `src/io/` | `evre`,&nbsp;`model`,&nbsp;`api` | the I/O engine: the connection, the poller, CSV, the table the I/O thread writes |
+| `io` | `src/io/` | `evre`,&nbsp;`model`,&nbsp;`api` | the I/O engine: the connection, the poller, CSV, the table the I/O thread writes; Listen's capture and link |
 | `api` | `src/api/` | `evre`,&nbsp;`model`,&nbsp;`io/reg_table.h` | the API server (EVRe pass-through, JSON lines) |
 | `ui` | `src/ui/` | all&nbsp;of&nbsp;the&nbsp;above | the window, the tabs, the chart, the theme, help |
 
-`src/main.cpp` reads the command line, applies the theme and opens the window. The four executables are built from
-the same sources (25.4). `evre_probe` and `evre_fake_fast` link only `evre_protocol`: the `evre` files and
-`device_map`. They do not link the window.
+`src/main.cpp` reads the command line, applies the theme and opens the window. The programs are built from the same
+sources (25.4). `evre`, `evre-sim`, `evre_probe`, `evre_fake_fast` and the tests without a window link only
+`evre_protocol`: the `evre` files, the map files, fast streams and recordings, and Listen's capture and link. They do
+not link the window.
 
 ```
  GUI thread
@@ -4157,6 +4683,7 @@ the same sources (25.4). `evre_probe` and `evre_fake_fast` link only `evre_proto
  |  +- RegistersTab       QTableView <- RegisterFilter <- RegisterModel           |
  |  |                     ValueDelegate, detail line, QuickWritePanel (BitView)   |
  |  +- ChartTab           ChartWidget / ChartView, MathLines, measurements        |
+ |  +- DumpTab            a block's frames and bytes, each register a chip        |
  |  +- MonitorTab         frames on the link, hand-typed requests                 |
  |  +- EventLog + Notice  Log tab, logs/studio_<date>.log, the pop-up             |
  |  +- FrameClock --tick--> MainWindow::sync()   (once per display refresh)       |
@@ -4173,7 +4700,7 @@ the same sources (25.4). `evre_probe` and `evre_fake_fast` link only `evre_proto
  |  +- poller            blocks, polls under way     <-- ticker thread            |
  |  +- CSV writer        one row per poll                                         |
  |  +- ApiServer         :1219 EVRe, :1220 JSON      <-- other programs           |
- |  +- evre::Master -- evre::Link (TcpLink | SerialLink) -- the device            |
+ |  +- evre::Master -- evre::Link (TcpLink | SerialLink | ListenLink) -- device   |
  +--------------------------------------------------------------------------------+
 ```
 
@@ -4208,12 +4735,12 @@ callback out of the hash and run it in the GUI thread.
 | `RegTable` | `IoEngine`&nbsp;member&nbsp;(not&nbsp;a&nbsp;`QObject`) | written&nbsp;in&nbsp;I/O | see 19.4 |
 | `evre::Master` | `IoEngine`&nbsp;(child) | I/O | moved along with the engine |
 | `ApiServer` | `IoEngine`&nbsp;(child) | I/O | its two `QTcpServer`s are its children |
-| `QTimer statsTimer_`, `offlineTimer_` (the offline retry, 3.9), `heartbeatTimer_` (auto send, 13.8), `QFile csvFile_` | `IoEngine`&nbsp;(children) | I/O | |
-| `evre::Link` | `IoEngine::link_`&nbsp;(`std::unique_ptr`) | I/O | created with `new` in `IoEngine::connectTcp` / `connectSerial`, which run in the I/O thread; `attach()` takes it over; its socket or port is its child |
+| `QTimer statsTimer_`, `offlineTimer_` (the offline retry, 3.9), `heartbeatTimer_` (auto send, 13.8), `roundTimer_` (the heard round, 3.11), `QFile csvFile_` | `IoEngine`&nbsp;(children) | I/O | |
+| `evre::Link` | `IoEngine::link_`&nbsp;(`std::unique_ptr`) | I/O | created with `new` in `IoEngine::connectTcp`, `connectSerial` or `connectListen`, which run in the I/O thread; `attach()` takes it over; its socket or port is its child |
 | API&nbsp;client&nbsp;sockets | the `QTcpServer` that accepted them | I/O | created by `nextPendingConnection()` in the I/O thread |
 | API&nbsp;stream&nbsp;timers | `ApiServer`&nbsp;(child) | I/O | created in the I/O thread by `startStream()` |
 | ticker&nbsp;`std::thread` | `IoEngine` | its&nbsp;own | only while polling at an interval > 0 |
-| `RegisterModel` | `MainWindow`&nbsp;(child) | GUI | the window's copy of the values; its text colours come from the window (`setColors`), the model knows no theme |
+| `RegisterModel` | `MainWindow`&nbsp;(child) | GUI | the window's copy of the values; its text colours come from the window (`setColors`), the model knows no theme; a value is editable only while the link is up (`setLinkUp`) |
 | `FrameClock` | `MainWindow`&nbsp;(child) | GUI | on Windows its waiting `std::thread` |
 | chart&nbsp;data&nbsp;(`ChartView::series_`) | `ChartView` | GUI | read by the chart's own threads (`pool_`) during a paint, while the GUI thread waits for them (23.6); written only by the GUI thread |
 | `DeviceMap map_` | `MainWindow`&nbsp;member | GUI | the engine gets copies of the definitions |
@@ -4302,6 +4829,8 @@ Qt timers still serve jobs that need no fine pacing:
 | measurements | 250 ms; at most every 100 ms while the cursors move | `ChartTab` |
 | reconnect | 500 ms after a lost link, 2000 ms after a failed connect | `MainWindow` |
 | frame&nbsp;clock&nbsp;fallback | 16&nbsp;ms,&nbsp;`Qt::PreciseTimer` | `FrameClock` |
+| heard&nbsp;round | 250&nbsp;ms,&nbsp;single&nbsp;shot | `IoEngine` |
+| a&nbsp;capture's&nbsp;look&nbsp;at&nbsp;its&nbsp;device | 500&nbsp;ms | `UsbmonCapture`, `UsbPcapCapture` |
 
 The API stream timers use `Qt::PreciseTimer` because coarse timers drift by about 20 % on Windows (comment in
 `ApiServer::startStream`).
@@ -4552,6 +5081,16 @@ union of the plotted registers and the registers the active math lines read.
 Example: with `FAN_SPEED` (u8, %, RW), typing `300` stops at step 4 with "300 is out of range for u8 (0 … 255)".
 Typing `2` into `MOTOR_SPEED` (i16, danger) asks at step 5 before anything is sent.
 
+**Several rows selected (6.6).** At step 2 the Registers tab looks at the selection (`RegistersTab::bulkTargets`).
+When the edited row is one of two or more rw rows of one type, it sends `bulkWriteRequested(rows, text, bases,
+leftOut)` instead (the edited row's base is the editor's, the others' their values at Enter); the right-click
+menu's entry sends the same with no text, and the quick-write panel on several selected
+(`QuickWritePanel::bulkWriteRequested`) with its text, every base the value at Enter. `MainWindow::onBulkWriteRequested` shows `BulkWriteDialog`, which encodes
+the text for each register and checks its limits (steps 4 and 5 for all of them at once, one dialog). After Write,
+step 3 runs once for all (one question for the rows changed meanwhile), then step 6 for each register, in address
+order, all posted at once; the Master sends them one after the other. A shared counter gathers the answers, and
+the last one writes the summary line (6.5).
+
 ### 21.4 A map load
 
 1. `MainWindow::loadMap(file)` calls `DeviceMap::load`. The file is parsed into a temporary map, so a file that
@@ -4620,19 +5159,28 @@ so the queue waits for it. The client hears of the result only if it asked for a
 
 | File | Role |
 |---|---|
-| `CMakeLists.txt` | the build: the protocol library, the core library, the program, the GUI test, the probe, the fast fake device, the maps copied beside them |
-| `src/main.cpp` | command line → `MainWindow::Startup`, organisation and application names, theme, the `EVRE_SHOT` test aid, the fast stores' frees hurried at the quit (`fast::hurryLettingGo`) |
+| `CMakeLists.txt` | the build: the protocol library, the engine library, the core library, the program, `evre`, `evre-sim`, the GUI test, the map, fast and Listen tests, the probe, the fast fake device, the maps and the USB captures copied beside them; with `EVRE_PHONE` the phone's program and its test; on Android only the phone's program, as an APK (25.4, 25.6) |
+| `src/main.cpp` | command line → `MainWindow::Startup`, organisation and application names, theme, the `EVRE_SHOT` test aid, the fast stores' frees hurried at the quit (`fast::hurryLettingGo`); on Android the start intent's extras `chartOnly` and `perfLog` as `EVRE_CHART_ONLY` and `EVRE_PERF_LOG` (A.0's proof; `EVReStudio` is no longer built for Android, the phone has its own program, 25.6) |
 | `src/evre/frame.h`,&nbsp;`.cpp` | function codes, CRC-16/X-25, `build()`, `Parser`, byte order helpers, names for codes and errors |
 | `src/evre/link.h`,&nbsp;`.cpp` | `Link` interface, `TcpLink`, `SerialLink` (its errors in plain words, `plainReason`) |
+| `src/evre/usb_bridge.h` | `UsbBridge`: what the Android link needs of Android's USB host API (the devices, open, send, close) and its `Sink`; `UsbBridge::system()` on Android |
+| `src/evre/link_android.h`,&nbsp;`.cpp` | `AndroidUsbLink`: a USB CDC device on Android through a `UsbBridge`, its words queued to the link's thread. Built on every system, so the GUI test drives it with a fake bridge |
+| `android/src/com/teknile/evre/EvreService.java` | the phone's foreground service (type `connectedDevice`) and its notification while a link is wanted; the screen kept on; a screen's orientation |
+| `src/evre/usb_bridge_jni.cpp` | the `UsbBridge` over JNI to `android/src/com/teknile/evre/EvreUsb.java` (the Java layer: permission, the CDC interfaces, the line coding, DTR, the reader thread). Built on Android only |
 | `src/evre/master.h`,&nbsp;`.cpp` | `Master`: queue, pipelining, answer matching, timeouts, keep-alive, statistics |
-| `src/evre/registers.h` | namespace `evre`: the reserved bank's addresses (DEVICE_ID, STATUS, CONFIG and its bits), the STATUS capability bits, the read-only block at 0xD000, the AUTO_SEND base rate (8000 Hz) and its prescaler (1 to 255, default 0x4F; 40 Hz the least the protocol names) |
+| `src/evre/registers.h` | namespace `evre`: the reserved bank's addresses (DEVICE_ID, STATUS, CONFIG and its bits), the STATUS capability bits, the read-only block at 0xD000, the AUTO_SEND base rate (8000 Hz) and its prescaler (1 to 255, default 0x4F; 40 Hz the least the protocol names), `AUTO_SEND_DIVIDERS` (the 16 prescalers + 1 of 13.8) and `autoSendRatesFor(maxHz, tickHz)` (the rates a map's `auto_send` limits leave; the checker, the Map settings and the sidebar use it) |
 | `src/io/reg_table.h` | `RegValue`, `RegTable`: the I/O thread's table (19.4) |
-| `src/io/engine.h`,&nbsp;`.cpp` | `IoEngine`: connect sequence, login, device ID, ticker, blocks and polls, samples, CSV, monitor lines, reads and writes asked for, API control, auto send, fast streams, the Dump tab's store (its replies, each fast stream's newest block) |
+| `src/io/engine.h`,&nbsp;`.cpp` | `IoEngine`: connect sequence (`connectUsb`: the phone's USB link through a given bridge), login, device ID, ticker, blocks and polls, samples, CSV, monitor lines, reads and writes asked for, API control, auto send, fast streams, Listen (heard requests and answers, the heard round, the guards), the Dump tab's store (its replies, each fast stream's newest block) |
 | `src/io/fast_stream.h`,&nbsp;`.cpp` | `fast::`: a fast stream's block read and checked (`fastBlock`), its running state (`FastStream`: the 64-bit numbers, starts, losses, counts), the clock's fit (`FastClock`), and for the fake devices a stream as a device sends it (`FastSource`) and a connection's streams with a host watchdog (`FastSender`); the chart's trigger on a channel, looked for in each block (`TriggerWatch`, `Crossing`, `TriggerScan`) |
+| `src/io/usb_capture.h`,&nbsp;`.cpp` | Listen, the USB side (22.3): `UsbTarget`, `UsbEvent`, the decoders `UsbPcapDecoder` and `UsbmonDecoder`, the `UsbCapture` interface and `FileCapture` |
+| `src/io/usbmon_capture.h`,&nbsp;`.cpp` | `UsbmonCapture`: Listen's live capture on Linux, `/dev/usbmonN` and its ioctls (22.3). Built on Linux only |
+| `src/io/usbpcap_capture.h`,&nbsp;`.cpp` | `UsbPcapCapture`: Listen's live capture on Windows, `USBPcapCMD.exe` as a `QProcess` (22.3). Built on every system, so its tests run everywhere |
+| `src/io/usbpcap_lookup.cpp` | `usbPcapFacts`, `usbPcapProgram`: what Windows says of a COM port, from SetupAPI, the device tree, the hub's ioctls and USBPcap's control devices (22.3). Built on Windows only |
+| `src/io/listen_link.h`,&nbsp;`.cpp` | `evre::ListenLink`: Listen's link, which hears both ways and never sends (22.3); `ListenFile`, a file replayed for a port (the tests) |
 | `src/model/device_map.h`,&nbsp;`.cpp` | `RegType`, `BitField`, `RegDef`, `DeviceMap`, `MapIssue`; decode, format and encode of values, limits, special values; addresses; block-merge rule; pollable rule; chart keys `regKey(slave, addr)`, `regKeySlave`, `regKeyAddr`; `requestSlave` |
 | `src/model/map_file.cpp` | `DeviceMap::load`, `save`, `toJson`: reading with `extends`, and writing back only what changed; `registersToJson` / `registersFromJson` (the clipboard) |
 | `src/model/map_check.cpp` | `checkMap`: the Map editor's checks |
-| `src/model/json_doc.h`,&nbsp;`.cpp` | `jsondoc`: JSON as an ordered tree that remembers where each value was in its text; rendering (pretty, compact) and `patchSequence` |
+| `src/model/json_doc.h`,&nbsp;`.cpp` | `jsondoc`: JSON as an ordered tree that remembers where each value was in its text; rendering (pretty, compact) and `patchSequence`; `qtParseError`: Qt's JSON reader's refusal in `parse`'s words (a bus file, a recording's notes, the API) |
 | `src/model/map_export.h`,&nbsp;`.cpp` | Markdown, C header, Python, CSV, device table (`exportDeviceTable`, `exportDeviceTable11`) and EVRe Guard table export, CSV import, `identifier` |
 | `src/model/map_document.h`,&nbsp;`.cpp` | `MapDocument`: the map being edited, its undo history, uids, the checks' cache |
 | `src/model/bus_file.h`,&nbsp;`.cpp` | `BusFile`, `BusDevice`: several devices on one link (`evre-bus/1`); `checkBus`, `nextBusDevice`, `busRegisterName`, `broadcastNames` (a register by the map's or the bus name), `broadcastRefusal` (the broadcast rule); `nextBusDevice` gives slave 0 when all 255 are taken |
@@ -4645,16 +5193,20 @@ so the queue waits for it. The client hears of the result only if it asked for a
 | `src/model/register_model.h`,&nbsp;`.cpp` | `RegisterModel` (the table's model), `RegisterFilter` (search and groups) |
 | `src/api/api_server.h`,&nbsp;`.cpp` | `ApiServer`: EVRe pass-through on 1219, JSON lines on 1220, streams, write permissions, `broadcastWriteRefusal` (a pass-through broadcast under the rule) |
 | `src/ui/main_window.h`,&nbsp;`.cpp` | `MainWindow`: builds the window, wires the parts to the engine, sync per frame, writes, CSV, API, log |
-| `src/ui/sidebar.h`,&nbsp;`.cpp` | `Sidebar`: the connection, devices, map, polling and recording, fast streams, and API cards; link settings |
+| `src/ui/sidebar.h`,&nbsp;`.cpp` | `Sidebar`: the connection (with Listen's segment and line, 3.11), devices, map, polling and recording, fast streams, and API cards; link settings |
+| `src/ui/sidebar_dock.h`,&nbsp;`.cpp` | `SidebarDock`: the sidebar or its thin bar (`SidebarRail`), the slide between them, `ui/sidebarFolded` (14.5) |
+| `src/ui/fold_button.h`,&nbsp;`.cpp` | `FoldButton`: the drawn chevron button of the sidebar's fold, the thin bar's open and the quick-write panel's title |
 | `src/ui/main_window_bus.cpp` | `MainWindow`'s bus part (the same class): the bus file, its devices, the pickers, broadcasts |
 | `src/ui/limit_spin_box.h`,&nbsp;`.cpp` | `LimitSpinBox`: a number box held to the map's limits |
-| `src/ui/elided_label.h`,&nbsp;`.cpp` | `ElidedLabel`: one line, cut with an ellipsis, the whole text in its tooltip (`setFullText`, `fullText`, `isCut`); the Map editor's banner, the Devices card's info line, the status bar's hint, the link state pill (`setElideMode`: cut in the middle; `setFullText`'s `shorter`: a shorter text shown whole first, the address alone; `setWraps`: an error's reason on more lines, never cut, its first line ending at the colon) |
+| `src/ui/touch_scroll.h`,&nbsp;`.cpp` | `TouchScroll`: a filter on the application (`install`, once, from the main window). The mouse events Qt makes from a finger (their device a touch screen) over a `QAbstractScrollArea`'s viewport, or over a widget inside it, are held back; the finger's way (the touch updates, or the mouse moves where there are none: on Windows Qt makes a press and a release of a touch but no moves) sets the area's scroll bar itself, along one axis a drag, and a fast release glides on (`FLING_TAU`); at the release, one that never moved more than `TAP_SLOP` is sent on as the click (or double click) it was. Down on a selected row of a `QAbstractItemView`, the drag selects from that row instead (`selectFrom_`). At an end the list's frame lights (the property `touchEnd`, the theme's accent) until `END_FLASH_MS` after the last push. Not `QScroller`: on Android (Qt 6.8) a scroller-driven area tore and left old strips on the screen (QTBUG-135011). The mouse, a finger on a scroll bar and on the chart's plot are left alone |
+| `src/ui/elided_label.h`,&nbsp;`.cpp` | `ElidedLabel`: one line, cut with an ellipsis, the whole text in its tooltip (`setFullText`, `fullText`, `isCut`); the Map editor's banner, the Devices card's info line, the status bar's hint, the link state pill (`setElideMode`: cut in the middle; `setFullText`'s `shorter`: a shorter text shown whole first, the address alone; `setWraps`: an error's reason on more lines, never cut, its first line ending at the colon; `setLines`: always that many lines tall, the text wrapped between words and cut at the end of the last, Auto send's note) |
+| `src/ui/bulk_write_dialog.h`,&nbsp;`.cpp` | `BulkWriteDialog`: one value to several registers (6.6): what each one holds and gets, refused or past a limit, ⚠; the value box |
 | `src/ui/bus_panel.h`,&nbsp;`.cpp` | `BusPanel`: the Devices on the link card: one device, or the devices of a bus and their state |
 | `src/ui/bus_device_dialog.h`,&nbsp;`.cpp` | `BusDeviceDialog`: one device of a bus: name, slave, map, polled, its own token; checked while typing |
 | `src/ui/bus_preset_dialog.h`,&nbsp;`.cpp` | `BusPresetDialog`: a broadcast kept in the bus file: name, register, value; checked while typing |
-| `src/ui/registers_tab.h`,&nbsp;`.cpp` | `RegistersTab`: toolbar, table, menus, groups, Plot shown, map editing, detail line |
-| `src/ui/value_delegate.h`,&nbsp;`.cpp` | `ValueDelegate`: the Value column's drawing (the ⓘ mark) and editor (`base`) |
-| `src/ui/quick_write_panel.h`,&nbsp;`.cpp` | `QuickWritePanel`: value box, named values, bit view for the selected RW register |
+| `src/ui/registers_tab.h`,&nbsp;`.cpp` | `RegistersTab`: toolbar, table, menus (on every row selected, counted), groups, Plot shown, map editing, detail line |
+| `src/ui/value_delegate.h`,&nbsp;`.cpp` | `ValueDelegate`: the Value column's drawing (the glow, its direction's triangle, the ⓘ mark) and editor (`base`) |
+| `src/ui/quick_write_panel.h`,&nbsp;`.cpp` | `QuickWritePanel`: value box, named values, bit view for the selected RW register; one value for several selected, with the list of them |
 | `src/ui/bit_view.h`,&nbsp;`.cpp` | `BitView`: a register drawn bit by bit; click to flip or pick a field value |
 | `src/ui/map_editor_tab.h`,&nbsp;`.cpp` | `MapEditorTab`: toolbar, the register table, checks list, clipboard, export and import; on a bus the banner (whose map, `showDevices`) and the Live values from picker |
 | `src/ui/map_table_model.h`,&nbsp;`.cpp` | `MapTableModel`: the Map editor's table, edited in place, bulk edits |
@@ -4665,7 +5217,8 @@ so the queue waits for it. The client hears of the result only if it asked for a
 | `src/ui/chart_tab.h`,&nbsp;`.cpp` | `ChartTab`: chart controls, measurements table, math-line menu, the right-click menu (pictures, export, notes) and the File ▾ button, chart settings; `MeasureSplitter` / `MeasureSplitHandle` (the splitter under the chart, its handle drawn as a grip, lit under the mouse) |
 | `src/ui/analysis_window.h`,&nbsp;`.cpp` | `AnalysisWindow`: a line's histogram or spectrum in a window of its own, its plot, readout, picture and CSV |
 | `src/ui/recording_window.h`,&nbsp;`.cpp` | `RecordingWindow`: a recording opened in a window of its own, its reading on a thread, the recent recordings |
-| `src/ui/chart_widget.h`,&nbsp;`.cpp` | `ChartView` (the chart) and `ChartWidget` (its wrapper) |
+| `src/ui/chart_widget.h`,&nbsp;`.cpp` | `ChartView` (the chart) and `ChartWidget` (its wrapper); the samples, bins and axes it keeps are the chart's data (`chart_data`) |
+| `src/ui/chart_data.h`,&nbsp;`.cpp` | `ChartData`: the chart's data, shared by the desktop's chart and the phone's: `Series`, `Chunk`, `Bin`, `BinnedLine`, `Axes`, `Stats` and the functions on them (`addChunks`, `binSeries`, `binViewSeries`, `binRange`, `binFast`, `rangeAtEdges`, `statsOf`, `statsOfFast`, `toPolyline`, and the legend's `latestInView` and `number`); in `evre_engine`, without Qt Widgets (23.1) |
 | `src/ui/gpu_lines.h`,&nbsp;`.cpp` | `GpuLines`: the chart's plot drawn by a graphics card and shown as a layer of the window (Direct3D 11, a swap chain, DirectComposition) |
 | `src/ui/math_line_dialog.h`,&nbsp;`.cpp` | `MathLineDialog`: name, unit and formula, checked while typing |
 | `src/ui/formula_completer.h`,&nbsp;`.cpp` | `FormulaCompleter`: the list of registers and functions while a formula is typed |
@@ -4674,16 +5227,57 @@ so the queue waits for it. The client hears of the result only if it asked for a
 | `src/ui/dump_view.h`,&nbsp;`.cpp` | `DumpView`: the cards painted (the request's and the reply's strips of named fields, the hex grid of one-line rows with chips, the decode list; a fast stream's block with its header strip, its records and Show all), the glow, the hover, the amber stripe, the tooltips' places, the mouse, the keys and the copy texts; `DumpBlock` |
 | `src/ui/event_log.h`,&nbsp;`.cpp` | `EventLog` (Log tab and daily file), `Notice` (the pop-up) |
 | `src/ui/frame_clock.h`,&nbsp;`.cpp` | `FrameClock`: one tick per display refresh |
-| `src/ui/language.h`,&nbsp;`.cpp` | `language::`: the choice (`ui/language`), the translators (the Studio's and Qt's), the direction and the numbers' locale |
-| `translations/evre_studio_ar.ts` | Arabic: every text and Help page (`qt_add_translations`, built into the program at `:/i18n`) |
+| `src/ui/language.h`,&nbsp;`.cpp` | `language::`: the choice (`ui/language`), the translators (the Studio's and Qt's), the direction and the numbers' locale; `apply` takes any application (`QCoreApplication`), the desktop's and the phone's |
+| `translations/evre_studio_ar.ts` | Arabic: every text and Help page, the phone's QML texts too (`qt_add_translations` on `evre_engine`, built into each program at `:/i18n`) |
 | `src/ui/value_pace.h`,&nbsp;`.cpp` | `ValuePace` (the *Show values* choices and setting), `ValuePacer`: how often the numbers on screen change |
-| `src/ui/help_dialog.h`,&nbsp;`.cpp` | `HelpDialog`: the help pages, kept as HTML in the source |
+| `src/ui/help_dialog.h`,&nbsp;`.cpp` | `HelpDialog`: the help pages (`help_topics.cpp`) in a dialog, the topics beside the page |
+| `src/ui/help_topics.h`,&nbsp;`.cpp` | `help::`: the help pages, kept as HTML in the source (context `HelpDialog`), their titles and pages translated, styled and with their markers filled; in `evre_engine`, shown by the desktop's dialog and the phone's Help screen (split 5): the phone its own topic first and the desktop's that apply on a phone (`onPhone`) |
 | `src/ui/theme.h`,&nbsp;`.cpp` | `ThemeColors`, `Theme::apply`: Fusion style, palettes, style sheet, the combo boxes' arrow image |
-| `src/ui/ui_helpers.h`,&nbsp;`.cpp` | time lengths as text and back, `durationText` (the cursors' A-B bar: *3.525 ms*, *1 min 23.4 s*), `ltrPiece` (a number and its unit one left to right piece in Arabic), `ltrCells` (a table's or a column's cells drawn as `ltrPiece`, their data plain), `noMnemonic`, `coloredSpan`, card, muted label, segment button, `repolish`, `setHighlighted`, `monospaceFont`, `mediaIcon`, `warningIcon` (a tab's warning sign), `refreshIcon`, `confirmed` (a yes/no question), `noWindowAnimation` (a dialog without the compositor's animations, 27), `mapsFolder`, `stateDot` and `fillDevicePicker` (one look for every device picker), `studioIcon` (the teknile mark, every window's icon) |
+| `src/ui/theme_colors.cpp` | `Theme::colorsFor(dark)`: the dark and the light look's colours, one table for both interfaces (in `evre_engine`, without Qt Widgets) |
+| `src/phone/main_phone.cpp` | `EVReStudioPhone`: the application's names (the desktop's settings), the saved language, the Material style, `Main.qml` (25.6) |
+| `src/phone/phone_app.h`,&nbsp;`.cpp` | `phone::`: `mapsFolder`, `setStyle`, `p9Asked` (`EVRE_P9`, the intent's extra `p9`), `perfAsked` (`EVRE_PERF`, the intent's extra `perf`), `chartDemoAsked` (`EVRE_CHARTDEMO`, the intent's extra `chartdemo`), `useOwnFolder` (the settings and recordings in a folder of their own: the test's run, `EVRE_SETTINGS_DIR`), `loadMain` (the window, as the program and its test load it; its frames run `PhoneSession::sync`; Android's back to `Main.qml` first; `NoRippleWave`: Material's ripples without their wave, a Switch's halo off, before each press) |
+| `src/phone/phone_theme.h`,&nbsp;`.cpp` | `PhoneTheme`: the colours of `Theme::colorsFor` and `dark` (`ui/dark`) for QML |
+| `src/phone/phone_language.h`,&nbsp;`.cpp` | `PhoneLanguage`: the drawer's language choice (`ui/language`), `pending` until the next start, `restart` (Restart now) |
+| `src/phone/phone_session.h`,&nbsp;`.cpp` | `PhoneSession`: the phone's part of `MainWindow` (Q-6): the engine on its thread, the map, the link (USB, TCP) and its states, Reconnect by itself, polling, Allow writes, recording into the app's folder (25.6) |
+| `src/phone/port_list.h`,&nbsp;`.cpp` | `PortList`: the USB devices plugged in (`UsbBridge::devices()`), the map's own named by it |
+| `src/phone/log_model.h`,&nbsp;`.cpp` | `LogModel`: the phone's Log, the newest 2000 lines, each level's count, Copy (the levels shown, each line with its level) and Clear |
+| `src/phone/row_filter.h`,&nbsp;`.cpp` | `RowFilter`: a list model's rows filtered by one role's values (the Log's levels, the Monitor's sides), the choice kept in a setting |
+| `src/phone/register_list.h`,&nbsp;`.cpp` | `RegisterList`: the Registers screen's rows over `RegisterModel`, a row per register in sections by group, the desktop's search, its changes forwarded row by row; each plottable register's last values for its sheet's trend |
+| `src/phone/phone_system.h`,&nbsp;`.cpp` | `SystemBridge`: what Android does for the app: the foreground service with its notification, the screen kept on, a screen's orientation, a short buzz (haptic feedback), the animator scale (Remove animations); Android's over JNI to `android/src/com/teknile/evre/EvreService.java`, none elsewhere, a test's stand-in in the test |
+| `src/phone/phone_help.h`,&nbsp;`.cpp` | `PhoneHelp`: the Help screen's topics and pages (`help_topics.cpp`: the phone's list), right to left in Arabic |
+| `src/phone/p9_proof.h`,&nbsp;`.cpp` | the proof P-9: `P9Registers` (the example map's registers, values changed 20 times a second), `P9Meter` (the frames, a line a second to logcat; also the Registers screen's and the chart demo's speed line, `EVRE_PERF`) |
+| `src/phone/chart_item.h`,&nbsp;`.cpp` | `ChartItem`: the phone's chart, drawn by the GPU from nodes of its own, binned by `ChartData`; `ChartTicks`: an axis's labels; `ChartLines`: the legend; `CursorReadouts` and `MeasureRows`: the cursors' readouts and the Measure sheet (25.6) |
+| `src/phone/chart_demo.h`,&nbsp;`.cpp` | `ChartDemo`: the chart's test feed (`EVRE_CHARTDEMO`, the intent's extra `chartdemo`): 8 lines at 1,000 Hz |
+| `src/phone/frame_log.h`,&nbsp;`.cpp` | `FrameLog`: the Monitor's frames, the newest 5000, each split into its time, direction, bytes and note, its side and its function's name and kind; the counts each way; `decode` (a frame field by field, the Dump's words); Pause and Clear (25.6) |
+| `src/phone/qml/Main.qml` | the phone's window: header and tab bar upright, the rail across, the drawer, the screens (their change's motion), the Chart's whole window, mirroring, Material's colours |
+| `src/phone/qml/ConnectDrawer.qml` | the Connect drawer in sections (Link, Device, Polling, Recording, Display): USB or TCP, Connect, the link's state, Reconnect by itself, the map and the device's ID, Allow writes, polling, Record, the theme switch, the language and Restart now; a field typed in kept above the keyboard; at its top each time it opens |
+| `src/phone/qml/LinkPill.qml` | the link's state in the header, a dot in its colour on the state's soft tone, the poll rate while connected, a chevron; a tap opens the drawer |
+| `src/phone/qml/PhoneIcon.qml` | the drawn icons (rectangles on a grid of 24): the tabs' four, the magnifier, the clear cross, the warning, the chevrons, Copy's, the Log's levels (info, warn, error), the Chart's full screen (expand, shrink) |
+| `src/phone/qml/FilterChip.qml` | a filter chip: an icon, a name and a count on a rounded rectangle, on or off (the Log's levels, the Monitor's TX and RX) |
+| `src/phone/qml/PressTint.qml` | a press in the item's own shape: a flat tint over its rounded rectangle, at once on the press and fading on the release; never a ripple's circle (25.6) |
+| `src/phone/qml/FrameSheet.qml` | a frame's sheet: the Monitor's frame field by field as the Dump spells it, Copy the bytes |
+| `src/phone/qml/EmptyState.qml` | a screen with nothing to show: its icon, a title, a line, one button (the Chart, the Log, the Registers) |
+| `src/phone/qml/LogScreen.qml` | the Log screen: each line its level's icon and colour, its time monospaced, the levels' chips with their counts, Copy, Clear, its empty states |
+| `src/phone/qml/MonitorScreen.qml` | the Monitor screen: the frames, each its function as a label in its kind's colour, the TX and RX chips, Pause, Clear, a frame's sheet, its empty state |
+| `src/phone/qml/RegistersScreen.qml` | the Registers screen: the rows in sections by group (each header scrolls with its rows: none lies over them), the search field (magnifier, clear cross), the strip when not connected, the empty states, the notices |
+| `src/phone/qml/RegisterRow.qml` | one register's row, as the desktop's table: name and address, the value lined up in tabular digits and its unit, a chevron; the second line (stale, plotted, decoded text, error); the glow |
+| `src/phone/qml/RegisterSheet.qml` | a register's sheet: the value large, the decoded text, its trend, Plot and Copy; the quick write (the field, the number pad, an enum's list, Write and Enter), the limits asked first in a warning box, the answer and the value read back; kept above the keyboard |
+| `src/phone/qml/PlaceholderScreen.qml` | a screen still to come: its note |
+| `src/phone/qml/P9Screen.qml` | the proof P-9's list |
+| `src/phone/qml/HelpScreen.qml` | the Help over the whole window: the topics, a topic's page, back by steps |
+| `src/phone/qml/ChartScreen.qml` | the Chart screen: the chart, its labels, Live / Hold, the window's and Y's buttons with their menu and sheet; the pinch, the drag and the double tap; across, the whole window (the bars button), the legend beside the buttons; the legend's fades |
+| `src/phone/qml/PhoneMenu.qml` | every menu of the phone's (a chip's "⋯", Fast lines): 8 dp inside the window, under its button toward the screen's middle, an edge in the control colour |
+| `android/AndroidManifest.xml` | the APK's manifest: package `com.teknile.evrestudio`, USB host, the launcher icon |
+| `android/res/` | the launcher icon, drawn: an adaptive icon, the dark square of `packaging/icons/evre-studio.svg` behind its mark, inside the circle every launcher's mask keeps; the notification's small icon, the mark in white (`ic_stat_evre`) |
+| `src/ui/ui_helpers.h`,&nbsp;`.cpp` | time lengths as text and back, `durationText` (the cursors' A-B bar: *3.525 ms*, *1 min 23.4 s*), `ltrPiece` (a number and its unit one left to right piece in Arabic), `ltrCells` (a table's or a column's cells drawn as `ltrPiece`, their data plain), `noMnemonic`, `coloredSpan`, `keepCurrentInView` (a list or table keeps its current row in view when it gets shorter), card, muted label, segment button, `repolish`, `setHighlighted`, `monospaceFont`, `mediaIcon`, `warningIcon` (a tab's warning sign), `refreshIcon`, `confirmed` (a yes/no question), `noWindowAnimation` (a dialog without the compositor's animations, 27), `reducedMotion` (the system asks for less motion: the sidebar folds without its slide, 14.5), `mapsFolder` (`assets:/maps` on Android), `chartOnly` (the Android proof's switch, `EVRE_CHART_ONLY`: `MainWindow` shows the Chart tab alone, `ChartTab` scrolls its rows of controls sideways), `stateDot` and `fillDevicePicker` (one look for every device picker), `studioIcon` (the teknile mark, every window's icon), `clearSelectionOnEmpty` and `clearSelectionOnEscape` (a click on a view's empty room or Esc selects nothing, 4.11), `showCommandLineText` / `commandLineWindow` (`--help` on the console or in a window of its own, 14.1) |
 | `tests/gui_test.cpp` | `evre_gui_test`: the real window driven by QtTest against the fake device |
+| `tests/phone_test.cpp` | `evre_phone_test`: the phone's window driven by QtTest (26.11) |
 | `tests/map_test.cpp` | `evre_map_test`: the map files (save byte for byte, edits, overlays, keys, checks, streams, exports) without a window |
 | `tests/fast_test.cpp` | `evre_fast_test`: Fast EVRe without a window: the block's rules, a fuzz, the clock's fit, the fake devices' source, the frames `lib/fast` builds |
 | `tests/fast_lib_test.py` | the device's helper `lib/fast` compiled with the library (C++11 to 20, -O0 to -Os) and run; no heap, its stack; its frames through `evre_fast_test`; PROTOCOL.md's example block |
+| `tests/listen_test.cpp` | `evre_listen_test`: Listen's capture decoders, its lookups, its capture on a stand-in and its link without a window, a driver or a USB device (26.10) |
+| `tests/make_captures.py` | writes `tests/captures/`, the six USB scenes in both formats, from the Python package and the example maps (26.10) |
+| `tests/captures/` | those scenes, `.pcap` and `.usbmon`, copied beside the programs at every build as `maps/` is |
 | `maps/example_fast.json` | the example map with a fast stream (`ADC`), served by `evre_fake_fast` in the fast tests |
 | `cli/evre.cpp` | `evre`: the command-line tool (chapter 34) |
 | `cli/evre_sim.cpp` | `evre-sim`: a device made from a map (chapter 35) |
@@ -4707,7 +5301,8 @@ so the queue waits for it. The client hears of the result only if it asked for a
 **`frame.h` / `frame.cpp`.** The frame layout, the function codes with their DATA lengths and the CRC are in 18.1,
 18.2 and 18.4. `build()` makes a frame. `Parser::next()` reads frames out of a byte stream by the rules of 18.5: a
 byte that is no function code, or a wrong CRC or end byte, costs exactly one byte, so noise and half frames are
-skipped, never fatal. `badFrames()` counts the CRC and end-byte failures. `errorName()` gives the words for the
+skipped, never fatal. `badFrames()` counts the CRC and end-byte failures, `skippedBytes()` the bytes taken out of the
+stream without a frame (Listen says them in the Monitor). `errorName()` gives the words for the
 error codes 1, 2, 3, 4, 5 and 12 (18.3). `hex()` formats bytes for the monitor.
 
 **`link.h` / `link.cpp`.** `Link` is the interface: `open()`, `close()`, `isOpen()`, `send()`, `flush(ms)` (what was
@@ -4726,6 +5321,18 @@ the signals `opened()`, `closed(why, detail)` and `received(bytes)`. `why` is em
   port's `errorString()`.
 
 The socket or port is the link's child, so it lives in the link's thread.
+
+**`link_android.h` / `link_android.cpp` (the Android app's proof, A.0).** An app on Android may not open `/dev/tty*`
+and Qt Serial Port has no USB host backend, so on Android `IoEngine::connectSerial` makes an `AndroidUsbLink` in place
+of the `SerialLink`, and the sidebar's port list is the USB devices the Java layer lists. The link asks its `UsbBridge`
+to open the device; the bridge answers through the link's `Sink` from Java's threads (`usbAsking`, `usbOpened`,
+`usbRefused`, `usbFailed`, `usbBytes`, `usbGone`), and each answer is queued to the link's thread, where it becomes
+`waiting()` (the pill's *Waiting for permission…*), `opened()`, `received(bytes)` or `closed(why, detail)`: *permission
+refused for <device>*, *<device> could not be opened* (the Java layer's reason as the detail), or the serial link's
+*<device> is gone: unplugged or reset?*. A link deleted before an answer arrives never hears it. One device at a
+time; CDC only (a communication interface, class 2, and a data interface, class 10, with a bulk endpoint each way).
+The phone's program opens it with `IoEngine::connectUsb(device, baud, bridge)`: Android's bridge on the phone, the
+phone test's fake one on any system (26.11).
 
 **`master.h` / `master.cpp`.** `Master` implements the queue and the matching of 18.6 and the timeouts and
 keep-alive of 18.7:
@@ -4754,17 +5361,20 @@ pass-through checks compare frames byte for byte (chapter 26).
 **`IoEngine`** (see chapters 19 – 21 for the flows).
 
 - Called through `post()`: `setMap`, `connectTcp`, `connectSerial(port, baud, baudLimited)` (baudLimited: Auto send
-  kept under the baud rate, false on USB CDC), `disconnectLink`, `setLinkOptions`,
+  kept under the baud rate, false on USB CDC), `connectUsb(device, baud, bridge)` (the phone's `AndroidUsbLink`),
+  `connectListen(port, pressed, known)`, `disconnectLink`, `setLinkOptions`,
   `setPolling`, `setAutoSend(on, prescaler)`, `setPlotted`, `startRecord` (with the streams not logged), `stopRecord`, `write`, `read`,
   `setMonitor`, `setDump` (the Dump tab shown: each block's latest reply kept, 37.6), `apiStart`, `apiStop`, `apiSetWrites`.
 - Called with `QMetaObject::invokeMethod(..., Qt::BlockingQueuedConnection)`: `shutdown`, from `~MainWindow`
   (19.3), so the window waits until the engine has stopped.
 - Called from any thread: `table()`, `now()`, `stats()`, `takeSamples()`, `takeFrames(dropped)`, `takeDumps(blocks)` (every block's `DumpReply` when one moved), and the static
-  `autoSendDividers()` (the 18 prescalers + 1 of 13.8) and `autoSendPrescalerFor(prescaler, baud, streamBytes)` (the
-  serial link's cap, public for the tests); `autoSendBaudLimit()` (tests: the baud rate the cap uses, 0 for none).
+  `autoSendDividers()` (the 16 prescalers + 1 of 13.8), `autoSendDividersFor(protocol)` (those a map's `auto_send`
+  leaves) and `autoSendPrescalerFor(prescaler, baud, streamBytes[, dividers])` (the serial link's cap, stepping among
+  `dividers`, all 16 without them; public for the tests); `autoSendBaudLimit()` (tests: the baud rate the cap uses, 0
+  for none). `setMap` takes the one device's rates from its map, so the cap never picks one it does not make.
 - AUTO_SEND's signals: `autoSendSet(on, hz, err)` (switched, or not and why), `autoSendSlowed(why)` (a serial link
   cut the rate), `autoSendStopped()` (CONFIG shows it cleared). `Stats::autoSend` and `Stats::autoSendHz` give the
-  sidebar its rate line.
+  sidebar its rate line and the measured note under the Auto send row.
 - Fast EVRe: `setFastTrigger(stream, watch)` (posted: the chart's trigger on a channel, -1 none; each block's crossings
   in `FastBlock::crossings`, the blocks still queued scanned again by `rescanWaiting`, public for the tests, 23.10; `fastTriggerWatch(stream)`, what it watches now, for the tests); `setFastStream(stream, on)` (posted; the stream's index in `DeviceMap::streams`); signals
   `fastStreamSet(stream, on, rate, err)`, `fastStreamNote(stream, text, stopped)` and `fastRecorded(text)` (a stream's
@@ -4818,6 +5428,228 @@ every 250 ms (`updateStats`) and when recording stops.
 
 *Tested by:* the GUI test (polling, stale values, reconnect, writes and read-back, the login sent first, refused
 and skipped, auto send, fast streams, thread warnings) and the API test; `fast_stream` by `evre_fast_test`.
+
+**Listen's capture sources (`usb_capture`).** Listen hears what another program says to a USB device through the
+system's own USB capture. This part holds what does not depend on the system or on EVRe, so the Windows format is
+checked on Linux as well:
+
+| Class | Role |
+|---|---|
+| `UsbTarget` | the device a capture listens to: port, bus, address, VID and PID, the kind (`Cdc`, `Ftdi`, `OtherBridge`), its bulk endpoints (an empty list hears every bulk endpoint of that direction) and the IN endpoint's `wMaxPacketSize` |
+| `UsbEvent` | one bulk transfer's bytes: direction, endpoint, transfer type, status, data, the capture's stamp (microseconds, UTC; kept, not shown yet) |
+| `UsbDecoder` | what the formats share: `feed(bytes, out)` takes a stream cut at any byte and keeps what is not a whole record yet (`pendingBytes`); the target's filter; FTDI's status bytes; `error()` when the stream cannot be read |
+| `UsbPcapDecoder` | USBPcap's pcap stream: the 24-byte header (link type 249 or it is refused), per record 16 bytes and the driver's packet, whose own `headerLen` is obeyed (27 on bulk, 28 on control) |
+| `UsbmonDecoder` | usbmon's records: the 64-byte `mon_bin_hdr` and its `len_cap` bytes; `fitRecord` cuts a record's `len_cap` to the buffer that took it |
+| `UsbCapture` | a source of heard bytes: `start(target)`, `stop()`, `opensOnFirstBytes()` (true: a link opens at `started()`, not at the start; only `UsbPcapCapture`'s is); signals `data(direction, bytes)`, `started()`, `dropped(total)`, `ended(why)`. What is heard comes from the event loop, never inside `start()`, and nothing follows `stop()` |
+| `FileCapture` | a `UsbCapture` replaying a `.pcap` or `.usbmon` file, at once or by its stamps: the tests' source |
+| `UsbmonCapture` | the live `UsbCapture` on Linux (`usbmon_capture`), which `UsbCapture::live()` makes |
+| `UsbPcapCapture` | the live `UsbCapture` on Windows (`usbpcap_capture`), which `UsbCapture::live()` makes; nullptr on a system with neither |
+| `UsbPortFacts` | what Windows says of a port (`usbPcapFacts`): the instance IDs up the device tree, the address, the stack of drivers, the configuration descriptor, USBPcap's hubs, whether its program is there and the Studio elevated. `usbPcapPortState` decides from it |
+
+The rule of both formats: **OUT**, the other program's bytes, comes from the submission; **IN**, the device's, from
+the completion with status 0. Only bulk transfers of the target's device and endpoints with data become events:
+control transfers (`SET_LINE_CODING`) and interrupt notifications are skipped. A record longer than `MAX_RECORD` = 2 MiB
+is a broken stream, not something to wait for. FTDI: 2 status bytes are taken off at each multiple of `wMaxPacketSize`
+of a completed IN transfer (64 when it is not known), and a transfer of only status bytes, the chip's poll, is no
+event; the other bridges and USB CDC have no framing. A test gives the target with the file (`setListenFileForTests`);
+without either, a port is refused in plain words.
+
+`UsbPortState` is what Listen can do with a port: its kind (`Listenable`, `NotUsb`, `NoUsbPcap`, `NoFilter`,
+`NoUsbmon`, `NoCapture`) and, when it can be heard, the target. The Listen line, the pill's refusal and Connect read
+`UsbTarget::stateOf(port)`, on the window's thread: a state forced by `UsbTarget::stateForTests`, or the system's answer.
+`UsbTarget::liveStateOf(port)` is the one place the system is asked: it sends nothing of its own and opens no port, so
+`IoEngine::connectListen`, the branch without a file, asks it again on the engine's thread (a try by itself reaches it
+without the window's refusal). A system with no capture says `NoCapture`.
+
+**A port to its device on Linux (`usbmonPortState`).** It takes the sysfs and `/dev` roots as parameters and uses nothing
+but files, so its tests run on every system. `<sys>/class/tty/ttyACM0/device` is a link to the tty's interface (one level
+deeper for `ttyUSB0`); the walk goes up to the directory with `busnum` and `devnum`, which also has `idVendor` and
+`idProduct`. `ttyACM` is USB CDC, by the driver and whatever the VID says; anything else is a bridge, FTDI by VID `0403`.
+An FTDI chip under another maker's VID is told by its interface's `driver` link, which ends in `ftdi_sio`. A bridge's data
+is on the tty's own interface. A CDC port's tty is on the control interface: its data interface is the one the Union
+descriptor names, read from `<device>/descriptors` (the 18 bytes of the device descriptor, then each configuration; the
+one whose value is `bConfigurationValue`) with `usbReadEndpoints`, as on Windows. Functions can be nested, crossed or
+data-first, and a real kernel showed the neighbours then hearing the other port's valid frames behind a good-looking line.
+Only with nothing to read does it go by the interface of class `0a` nearest above, or else nearest below, and the
+interface's `ep_*` directories, which give the bulk endpoints and the IN endpoint's `wMaxPacketSize`; a device that gives
+none is heard on every bulk endpoint, and the Listen line says so. A tty with no USB device above it is `NotUsb`; no such
+tty at all is `NotUsb` with `missing`, which reads *not found*, for it says nothing of what the port is when it is there.
+`<dev>/usbmon<bus>` missing or unreadable is `NoUsbmon`, the target known and the file named.
+
+**The live capture on Linux (`usbmon_capture`).** `UsbmonCapture` opens `/dev/usbmon<bus>` read-only and non-blocking,
+asks for a ring of 8 MiB (1200 KiB on the older kernels that refuse it, the default of 300 KiB when both fail), and a
+`QSocketNotifier` reads records with `MON_IOCX_GETX` into a 64-byte header and 64 KiB of data, at most 1024 at a turn
+of the engine's event loop; a transfer over 64 KiB is cut there. `read()` would give only the first interface's 48-byte header. A header's `len_cap` stays
+what usbmon kept even when the buffer took less, so `fitRecord` cuts it before the decoder sees it. The ioctls are in no
+public header: they are defined locally from the kernel's `drivers/usb/mon/mon_bin.c`, as libpcap does. Every 500 ms it
+reads `MON_IOCG_STATS` for `dropped`, which is what was lost since the last ask, not a total (the kernel counts from 0
+again), so `dropped_` adds it up for the lost-capture text, and asks `liveStateOf` whether the port still holds the same
+device (`UsbPortState::holds`): usbmon hears a bus, which outlives a device, and a device plugged in again has a new
+address that a running filter would never hear. Either ends the capture with a reason, and Reconnect by itself finds the
+device afresh. A device that cannot be opened ends it too, from the event loop, as a replayed file's end does.
+
+**A port to its device on Windows (`usbPcapFacts`, `usbPcapPortState`).** `usbpcap_lookup.cpp` only gathers; everything
+decided from it is in `usb_capture.cpp`, which needs no Windows, so its tests run on every system on made-up answers.
+The port's node comes from SetupAPI: the `PortName` of each device with the serial ports' interface, or of the Ports
+class when a vendor's driver has not registered that interface. `CM_Get_Parent` gives the chain up the device tree as
+instance IDs, and `usbChainOf` finds its way in it: the USB device is the first node of the `USB` enumerator with no
+`MI_xx`, the root hub the last of that enumerator, and an `MI_xx` below the device is the interface the port's function
+starts at. A `BTHENUM` or `BTH` node anywhere is a Bluetooth port, `NotUsb`, though its radio is often a USB device.
+
+The device's connection on its hub is `CM_DRP_ADDRESS`. The hub, opened by its `GUID_DEVINTERFACE_USB_HUB` interface,
+answers `IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX` with `DeviceAddress`, from what it knows. Its
+`IOCTL_USB_GET_DESCRIPTOR_FROM_NODE_CONNECTION` gives the configuration descriptor: the one thing that reaches the device,
+a standard request the hub makes. `usbReadEndpoints` walks the descriptor: a CDC control interface's data interface is the
+one its Union descriptor names, or without one the nearest of class `0a`, and alternate settings count as one interface.
+The class decides the kind, and the VID only among the bridges; a descriptor that is cut, or a function with no bulk
+endpoint each way, is taken as not read: every bulk endpoint is heard, the Listen line says so, and the kind goes by the
+VID (`usbKindByVid`). An `FTDIBUS` node anywhere in the chain is FTDI's own driver, and so FTDI, under another maker's VID
+too. `USBPcap`'s control devices `\\.\USBPcap1` to `32` are opened with no access, which needs no
+rights and works beside a running capture, and `IOCTL_USBPCAP_GET_HUB_SYMLINK` (0x0022200C, defined locally from the
+driver's `USBPcap.h`, which is no public header) names each one's root hub; `usbHubLinkIs` compares that with the root
+hub's instance ID. **The filter's number is the bus**, as USBPcap itself numbers buses.
+
+`usbPcapPortState` then says, in this order: no USB device, `NotUsb`, with `missing` when the port is not there at all; no
+`USBPcapCMD.exe`, `NoUsbPcap`; no filter on the
+root hub, no address, or `\Driver\USBPcap` missing from the device's `DEVPKEY_Device_Stack`, `NoFilter`; else `Listenable`.
+A system that does not give the stack is taken as having the filter. `UsbTarget::asksPermission` is set when the Studio is
+not elevated (`TokenElevation`, the test `USBPcapCMD` makes itself).
+
+**The live capture on Windows (`usbpcap_capture`).** `UsbPcapCapture` starts
+`USBPcapCMD.exe -d \\.\USBPcapN --devices <address> -s 65535 -b 33554432 -o -` as a `QProcess` and gives its standard
+output to `UsbPcapDecoder`, which keeps the target's endpoints. It is started, not linked, so USBPcap's licences do not
+touch the Studio's. The driver writes the pcap header when its buffer is set up, so the first bytes come as soon as the
+capture runs, with no traffic: that is `started()`, which says the capture runs and a prompt, if one came, was answered
+yes (`opensOnFirstBytes()`, on Windows only: usbmon's stream has no header). A capture that fails first has never
+opened, so the window takes it for a failed try: 2 s to the next, a Warning, and the same text each time, which the
+Log counts. Elevated the program writes the
+stream itself and flushes after each read of the driver. Below administrator it starts a worker, the same program elevated
+through `ShellExecuteEx` and `runas`, and passes on what that writes into a named pipe; either way nothing waits in a
+buffer. The buffer of `-b` is the driver's, 32 MiB; a full one drops packets and says so nowhere, so `dropped` is never
+sent and what is lost shows in the EVRe-level signs.
+
+**How a capture ends.** Read in `USBPcapCMD`'s `cmd.c` and `thread.c`, master and the 1.3.0.0 installer's alike, and tried
+on the pipe:
+
+| Who&nbsp;goes | What&nbsp;the&nbsp;worker&nbsp;sees |
+|---|---|
+| The&nbsp;program,&nbsp;with&nbsp;no&nbsp;job&nbsp;of&nbsp;ours | Its own job, with `KILL_ON_JOB_CLOSE`, ends with it, and takes the worker. Without that job nothing: the worker's dummy read of the pipe, meant to notice a break, is refused at once (error 5, the handle is write-only) and its event never comes, so it finds out at its next write (error 232), which on a silent device never comes |
+| The&nbsp;Studio,&nbsp;with&nbsp;no&nbsp;job&nbsp;of&nbsp;ours | Nothing: the program notices its broken standard output only at its next write, and lives on with its worker |
+
+So `UsbPcapCapture` runs the program in a job of its own, the way Wireshark runs its capture programs
+(`win32_create_process`): started suspended, assigned, resumed, so that nothing of it runs outside. `KILL_ON_JOB_CLOSE`
+makes the system end the job when its one handle closes, however the Studio goes, and `USBPcapCMD` looks for that flag
+and then leaves *dangling processes* to whoever made the job, making none of its own. `stop()` is `TerminateJobObject`,
+and a kernel job takes no account of a process's integrity. Windows gives the worker its parent's job, as with the job
+the program makes for itself, which is its usual way of running. Without a job of ours (one that could not be made)
+`stop()` is `terminate()`, 500 ms, then `kill()`, which ends the program: on Windows `terminate()` is a `WM_CLOSE`,
+and the program has no window and stops only on `q` at a console. That still ends the worker, and a crash then does not.
+
+A process that ends is a capture that ends; `usbPcapEndReason` makes the reason, what it said on its standard error
+first, for it says a failure there and still ends with code 0: a refused prompt is *Failed to create worker process!*. A
+worker's own words reach nobody, so its end before any bytes reads as a bus that may be held. A program that cannot start
+says so inside `QProcess::start`, and the reason waits for the event loop, as `start()` promises. Every 500 ms
+`UsbTarget::stillThere` asks the lookup without the descriptor (about 1 ms, and nothing reaches the device): USBPcap too
+hears a bus that outlives a device. What decides is `usbPcapStillThere`, not `holds`: a running capture ends on what was
+seen, the device's node gone from the tree or the device at another address or on another bus. A look that could not be
+made (a filter that did not open, a hub that did not answer) says nothing, and a healthy capture goes on.
+
+**Its standard input is no handle at all.** The program's main thread waits on it for a `q` at a console. A `QProcess`
+pipe, or `NUL`, reads as ready at once and is no console, so that thread would spin a whole core for as long as Listen
+runs. `UsbPcapCapture` clears `hStdInput` with `setCreateProcessArgumentsModifier`, and a program given no handle leaves it
+out of that wait. A stand-in that makes the program's own calls, in a `QProcess`, showed this: the pipe and `NUL` are
+ready, and its overlapped read of standard output is refused (error 5) and its writes all go through.
+
+*Tested by:* `evre_listen_test` (26.10).
+
+**The listening link (`listen_link`).** `evre::ListenLink` is a `Link` that owns a `UsbCapture` (its child) and never
+speaks. `open()` starts the capture and says `opened()` at once, before anything can be heard; a capture with
+`opensOnFirstBytes()` has opened at its `started()`, whether a prompt came first or not, and nothing runs a clock until
+then. The
+capture's end comes as `closed(why)`, with its plain reason, and `close()` stops it. The device's bytes go out as `received(bytes)`, the
+link's usual signal, so the master's parser, the frames nobody asked for, AUTO_SEND and the fast blocks run unchanged;
+the other program's bytes go out as `heardRequest(bytes)`. `send()` writes nothing: it counts (`sendAttempts()`) and
+says so once. `describe()` reads *COM13 (listening)*, `place()` *COM13 (bus 2, device 5)*. It is in `src/io`, not
+`src/evre`: the protocol module stays free of USB.
+
+**Listening in the engine.** `connectListen(port, pressed, known)` makes the link from the window's lookup `known`, with no
+capture for a target that asks unless `pressed` (the window never asks then: this is the last belt, a prompt must never
+come unattended), nor from a state a test forced with no file behind it, and goes through `attach()` like any other;
+`onOpened()` finds it is Listen's and sets `listening_` (cleared when the link goes). Then no login, no DEVICE_ID, no
+polls and no enables, and the rest of the bytes' way is:
+
+```
+    device's bytes ---> Link::received ---> master's parser ---> unsolicited ---> onUnsolicited
+                               |
+                               +----------> deviceParser_ (only what is no frame: the ?? line)
+
+    other program's
+    bytes -----------> heardRequest -------> heardParser_ -----> heard_ (a ->DEV Monitor line)
+```
+
+- `startListening()`: the keep-alive off (the one request the master sends by itself), a running API stopped and said
+  (`apiStopped(why)`), `autoSendOn_` set so that a heard AUTO_SEND frame is taken, every `FastRun` on the way a
+  stream without an enable is (`hearStreams`; no enable written, no rate read, `takenMs` stays -1 so `watchFast` has
+  nothing to wait for), the Dump's store emptied and the Monitor's first line.
+- **Heard requests** (`onHeardRequest`): `heardParser_` finds the frames, each gets a `->DEV` line, and a READ or a
+  WRITE_ACK is kept in `heard_` until its answer, at most `HEARD_REQUESTS_KEPT` = 64 and at most the link's Timeout;
+  one dropped is counted `unmatched`. A WRITE has no answer: it goes to the Dump's write card at once.
+- **Heard answers** (`onUnsolicited`): the master has no request of its own, so every frame comes here. A fast block
+  is taken first, as always. Then `takeHeardAnswer()` looks for the heard request with the slave, offset and count of
+  the frame and the function it belongs to, as `Master::findPending` matches: a WRITE_ACK the oldest, as that does, for
+  a pipelined write's bytes must end in the write card; a READ the newest, which steps over an answer the capture lost.
+  This comes before the AUTO_SEND
+  test: an answer to a read of the read-only block is no frame the device sent by itself, as on a polled link, where
+  the master takes the answer first. A `READ_RESP` sets the rows wholly inside what was read (`heardBlock`, a scan
+  cached by slave, offset and count) and goes to the Dump as a block; at DEVICE_ID with a count of at least 4 it also
+  emits `deviceInfo`, once for each thing it says. A `WRITE_ACK_RESP` goes to the write card. An `ERROR_RESP` to a read
+  sets the rows' error, never *unavailable* (the Studio did not ask); to a WRITE_ACK it goes to the write card, a
+  refused write saying nothing of reading the register. What answers nothing and is no AUTO_SEND frame gets
+  *(no request heard)* in the Monitor and is counted `unmatched`. `(not a pending request)` is not used.
+- **AUTO_SEND heard** (`heardFrameIsStream`, `endHeardStream`). `autoSendOn_` is true from the start so that a frame can
+  be taken, so it says nothing of the device. The read-only block with no request heard waits in `strayFrame_`: a
+  second of its shape with no read of that block between makes it a stream (`streamAddr_`, `streamCount_`) and both are
+  taken. Left alone past `HEARD_ROUND_MS`, or at a read of that block, it is an answer that lost its request
+  (`sayStrayFrame`); its place stays, so a stream slower than that wait starts at its next frame. `heardFramesComing()`
+  is what is in force: a frame in the last `HEARD_ROUND_MS`, stamped in `lastStreamFrameMs_`. A read of the block,
+  answered, ends the stream and its Dump card. `Stats::autoSend` follows the frames too: true while `autoSendHz` > 0.
+- **The heard round** (`takeHeardRead`, `closeRound`). A poll ticks once for all the plotted registers; another
+  program's reads come one by one. `roundRows_` holds the rows set since the last tick: an answer that would set one of
+  them again ends the round first (`tickRound`), and `roundTimer_` (`HEARD_ROUND_MS` = 250, from the round's first row)
+  closes a round left open by a slow program. The link's end closes the last one. The tick is at `roundTime_`, the
+  round's last answer, the moment `pollDone` would have, and `appendSamples` and `writeCsvRow` take `roundRows_`: only
+  the rows set get a point and a cell, a row no longer read and one just refused none, and the CSV's datetime follows
+  `t` (a null set, as a poll and every other link pass, is every row, and the time now). While AUTO_SEND's frames are
+  coming each of them is the tick instead, and takes the round's rows along; a fast block ticks nothing, as always. A
+  program that reads one register twice in a row makes short rounds: more points, never wrong ones.
+- **`Stats::heard`**: `requestsHz`, `answersHz` (answers matched to a request; both measured as `pollHz` is, which stays
+  0), `unmatched`, `notEvreBytes` (`Parser::skippedBytes` of both parsers; a chunk that held any gets one `??` line),
+  `dropped` (the capture's count, `capturesLost`), `sendAttempts`. They stay until the next listening, so what a
+  capture that ended heard can still be read. `master.tx` does not move.
+- **Nothing is sent, everywhere.** Each place that could send has its own guard on `listening_`, covered by a check
+  of its own (`listenNothingSent`, 26.2; `trySendingForTests` tries the private ones): `sendLogin`, `readDeviceInfo`,
+  `pollTick`, `startPoll`, `resumePolling` (the ticker never starts), `heartbeat`, `applyAutoSend`, `applyFast`,
+  `watchFast`, `retryOffline`, `readBack`, `sendFastOffs`, the AUTO_SEND off in `disconnectLink`, and the 0 of a stream
+  gone from the map in `setMap`. What the window asks is refused with a text: `write` and `read` (*listening: nothing
+  is sent*), `setAutoSend` and `setFastStream` (*listening*; the wish is left as it was), `apiStart` (*listening: the API
+  server is off*). The master is not changed: with the keep-alive off and nothing queued it has nothing to send, and
+  `ListenLink::send()` is the last belt.
+
+**Listening in the window.** `MainWindow::connectLink` reads `Sidebar::isListen()`: a port `listenRefusal` refuses gets
+the reason in the pill and nothing else, at a Connect; a try by itself goes on to the engine, where the link refuses it
+in the same words, since the device may be back at the next. `showListening(port, link)` holds what the window knows
+from Connect until Stop or the end: `RegisterModel::setListening` keeps writes off and gives a value never read its
+tooltip, `RegistersTab`, `MonitorTab` and `Sidebar::setListening` disable what would send (`listeningText()`, one text
+for all), and the offers of Auto send and the streams and the bus's presets say why. An empty port or a refusal at
+Connect ends all that too. The disabled controls are the
+first belt, the engine's guards the second, the link the last. **What the device is asked:** `listenState` makes the one
+lookup with the descriptor at a press, and the Listen line and the engine use that answer; a try by itself looks without
+it and goes on `listenTarget_` while the device is where the press found it; `Sidebar::showListenLine` looks without it
+while listening. A link that opens at once can open after Stop was
+pressed: `onOpened` leaves it to the engine's close. `Sidebar::showStats` shows the heard rates and keeps the pill's
+tooltip; `logLostCaptures` says the signs at most once a minute.
+
+*Tested by:* the GUI test's Listen steps (26.2), `evre_listen_test` (26.10).
 
 **`RegTable`**: 19.4.
 
@@ -4888,7 +5720,11 @@ thread of their caller's, with a cancel flag and a progress callback (every 4096
 **`RegisterModel` / `RegisterFilter`.**
 
 - `applyValue` stores a value at once. The view is told of changes at most every 50 ms.
-- A value that changed glows for 700 ms. A value older than the stale limit is grey. The limit is
+- A value that changes after holding still `GLOW_REST_MS` (2 s) glows for `GLOW_MS` (1.5 s), eased out
+  (`glowStrength`: (1 - k)^2), its direction (`GlowDirectionRole`, for `showsDirection` registers) beside it; the first
+  value since the link came up (`setLinkUp`) never glows. `GlowRole` gives the strength now; a 50 ms timer repaints the
+  glowing Value cells (that role only) while one glows. `setGlowOn` is the setting `registers/glow`; `shiftGlowClock`
+  moves the glow's clock on for the tests. A value older than the stale limit is grey. The limit is
   `max(2 × interval, interval + timeout)`, set by `MainWindow::updateStaleAfter`.
 - `setDefinitions(defs)` follows the `MapDocument` (on a bus: every device's registers): rows are matched by
   `RegDef::uid` and `RegDef::slave`; a register read the same way (device, address, type, size) keeps its value,
@@ -4934,26 +5770,31 @@ thread of their caller's, with a cancel flag and a progress callback (every 4096
 | Class | Responsibility | Main&nbsp;functions&nbsp;and&nbsp;signals | Tested by |
 |---|---|---|---|
 | `MainWindow` | puts the parts together; the only object that talks to the engine | `applyStartup`, `sync`, `connectLink` (the baud rate checked, the link's kind to the engine), `onClosed(why, detail)`, `markDeviceInfoLost` (the IDs read become *last seen*), `deviceInfoAtOpen` (tests), `onWriteRequested`, `loadMap`, `pushMap`, `pushPlotted`, `engineRead`, `engineWrite`, `logEvent`, `refreshStatus`; fast streams: `showFastStreams`, `updateFastOffer`, `onFastStreamSet`, `stopFastStreams`, `engineFastWatch` (tests: the engine's trigger watch on a stream) | GUI test |
-| `Sidebar` | holds the choices and shows the states; the window does the work | getters (`host`, `port`, `token`, `inFlight`, ...), `show...` functions; the serial link (3.2): `serialKindOf` (static: USB CDC or a UART by the USB IDs), `serialBaudLimited`, `addPort` (one port's label, cut to the box by `elidePortLabels`, whole in the tooltip and the list opened), `baud` with `BAUD_MIN` / `BAUD_MAX` and `focusBaud`, `showLinkError(why, detail)` (the reason whole, on two lines when it does not fit), `wholePieces` (static: the device line's pieces kept whole with no-break spaces); signals `connectClicked`, `slaveChanged`, `pollingChanged`, `timingChanged`, `inFlightChanged`, `apiServeChanged`, `apiWritesChanged`, ..., `suggestedInFlight` (the poll hint's In flight, never past `IoEngine::MAX_POLLS_UNDER_WAY` x blocks); Auto send (13.8): `autoSendOn`, `autoSendHz`, `setAutoSendHz`, `setAutoSendOn` (without the signal), `setAutoSendOffered(offered, why, shortWhy)` (shortWhy: the greyed rate list's reason), signal `autoSendChanged`; Fast streams (13.9): `setFastStreams` (a row a stream, the card hidden without one), `setFastOn` (without the signal), `setFastOffered(offered, why, shortWhy)`, `fastOn`, `fastCard`, `fastButton`, `fastRateText`, `fastLostText` (for the tests), signal `fastStreamToggled(stream, on)`; a channel's Plot tick (7.14): `setFastPlot` (without the signal), `fastPlot`, `clearFastPlots`, `setFastPlotsEnabled(enabled, why)`, `showFastValues`, `fastPlotBox`, `fastLogBox` / `fastNotLogged` (a stream's Log, 13.9), `streamRateText` (static: *1 MS/s*, a stream's header) / `fastValueText` / `fastRateTip` (for the tests), signal `fastPlotToggled(stream, channel, on)` | GUI test (Connect, Disconnect, Poll, Auto send, Fast streams) |
-| `RegistersTab` | the table and its tools; edits the map on the model | `setConnected`, `setShown`, `refreshStatus`; signals `writeRequested`, `readRequested`, `writesAllowedChanged`, `unplotAllRequested`, `mapEdited`, `statusMessage` | GUI test |
-| `ValueDelegate` | draws the value and the ⓘ mark; the editor keeps `base` | `createEditor`, `setEditorData` (once), `setModelData` (`WriteRole`) | GUI test (typed text kept, tooltips) |
-| `QuickWritePanel` | writes the selected RW register: typed, a named value, a field; only asks | `showRegister`, `setConnected`, `setBroadcastRule`; signals `writeRequested`, `broadcastRequested` | GUI test (value, bits, danger flag, link state) |
+| `Sidebar` | holds the choices and shows the states; the window does the work | getters (`host`, `port`, `token`, `inFlight`, ...), `show...` functions, `setListening`; the serial link (3.2): `serialKindOf` (static: USB CDC or a UART by the USB IDs), `serialBaudLimited`, `addPort` (one port's label, cut to the box by `elidePortLabels`, whole in the tooltip and the list opened), `baud` with `BAUD_MIN` / `BAUD_MAX` and `focusBaud`, `showLinkError(why, detail)` (the reason whole, on two lines when it does not fit), `wholePieces` (static: the device line's pieces kept whole with no-break spaces); signals `connectClicked`, `slaveChanged`, `pollingChanged`, `timingChanged`, `inFlightChanged`, `apiServeChanged`, `apiWritesChanged`, ..., `suggestedInFlight` (the poll hint's In flight, never past `IoEngine::MAX_POLLS_UNDER_WAY` x blocks); Auto send (13.8): `autoSendOn`, `autoSendHz`, `setAutoSendHz`, `setAutoSendOn` (without the signal), `setAutoSendOffered(offered, why, shortWhy)` (shortWhy: the greyed rate list's reason), `setAutoSendLimits(protocol)` (the list from the map's `auto_send`, true when it changed), `setAutoSendTaken(hz, uartBaud, why)` (the rate written: the measured note's yardstick, the UART's note), `shiftAutoSendClock` (tests), signal `autoSendChanged`; the pill's serial name `serialLinkText(port, baud, baudLimited)` (static: *COM13 · USB CDC* or *COM13 @ 115200*) and `showConnected(link, note)`; Fast streams (13.9): `setFastStreams` (a row a stream, the card hidden without one), `setFastOn` (without the signal), `setFastOffered(offered, why, shortWhy)`, `fastOn`, `fastCard`, `fastButton`, `fastRateText`, `fastLostText` (for the tests), signal `fastStreamToggled(stream, on)`; a channel's Plot tick (7.14): `setFastPlot` (without the signal), `fastPlot`, `clearFastPlots`, `setFastPlotsEnabled(enabled, why)`, `showFastValues`, `fastPlotBox`, `fastLogBox` / `fastNotLogged` (a stream's Log, 13.9), `streamRateText` (static: *1 MS/s*, a stream's header) / `fastValueText` / `fastRateTip` (for the tests), signal `fastPlotToggled(stream, channel, on)`; the fold (14.5): `foldButton`, `cardWidget`, `showCard(card)` (scrolled to it, lit `LIT_MS`), `linkStateName` / `linkStateText` / `pollRateText` (the thin bar's dot), signals `foldClicked`, `linkShown`, `cardsChanged` | GUI test (Connect, Disconnect, Poll, Auto send, Fast streams, the fold) |
+| `RegistersTab` | the table and its tools (the Glow box: `registers/glow`); edits the map on the model | `setConnected`, `setListening`, `setShown`, `refreshStatus`, `bulkTargets` (the rows selected that one value can go to, 6.6); signals `writeRequested`, `bulkWriteRequested`, `readRequested` (a row: read from its own device), `writesAllowedChanged`, `unplotAllRequested`, `mapEdited`, `statusMessage`; `clearSelection` (the Dump's empty room clears both tabs) | GUI test |
+| `BulkWriteDialog` | one value to several registers (6.6); only asks, the window writes | `evaluate` (static: a register's bytes for the text, or why not, and a limit's note), `shownText` (static: `blink (2)`), `text`, `entries`, `writable` | GUI test (bulk write step) |
+| `ValueDelegate` | draws the value, the glow (tint, bar, text, the direction's triangle in its kept slot) and the ⓘ mark; the editor keeps `base` | `createEditor`, `setEditorData` (once), `setModelData` (`WriteRole`), `keepColourWhenSelected` (static: a selected row's cell in its own colour, the Decoded column's too), `valueRect`, `arrowRect`, `barRect`, `glowText` (static, the tests too) | GUI test (typed text kept, tooltips, the glow, a selected stale value grey) |
+| `QuickWritePanel` | writes the selected RW register: typed, a named value, a field; or one value for several selected; only asks | `showRegister`, `showRegisters` (several: their rows, or the types that differ), `setConnected`, `setBroadcastRule`, `setFolded` / `folded` (`ui/quickWriteFolded`); signals `writeRequested`, `broadcastRequested`, `bulkWriteRequested` | GUI test (value, bits, danger flag, link state, bulk write, the fold) |
+| `SidebarDock` | the sidebar or its thin bar, and the slide between them (`SLIDE_MS`, the arriving button faded in over `FADE_MS`, none with `reducedMotion`) | `setFolded`, `toggle` (Ctrl+B), `openAt(card)`, `folded`, `sliding`, `rail`; signals `helpClicked`, `foldedChanged` | GUI test (the sidebar's fold) |
+| `SidebarRail` | the thin bar: the open button, the link's dot, an icon per card, Help and Language | `showLink(state, text, rate)`, `setCardShown`, `openButton`, `cardButton`, `helpButton`, `dot`; signals `openClicked`, `cardClicked`, `helpClicked` | GUI test (the sidebar's fold) |
+| `FoldButton` | a chevron drawn on a rounded square; rest, lit, pressed and focus looks | `setPoints` (start, end, down, up; mirrored right to left), `setOpacity`, `pointsLeft` | GUI test (both folds) |
 | `BusPanel` | the Devices on the link card; shows, the window does the work | `showBus`, `pickerDevices` (the devices with their state, for the pickers), `namesText`, `setBroadcastBlocked` (the kept broadcasts off, with the reason); signals `newBusClicked`, `openBusClicked`, `saveBusClicked`, `closeBusClicked`, `addDeviceClicked`, `editDeviceClicked`, `removeDeviceClicked`, `deviceSelected`, `presetChosen`, `newPresetClicked`, `removePresetClicked` | GUI test (bus step) |
 | `BusPresetDialog` | one broadcast preset; OK only when the value is one the register takes | `result` | GUI test (bus step) |
 | `BusDeviceDialog` | one device of a bus; OK only when `checkBus` finds nothing | `result` | map test (`checkBus`) |
 | `BitView` | the register drawn bit by bit, 16 bits a line (a number register only, 64 bits at most) | `setRegister`, `setValue`, `bitCell`, `fieldCell`; signal `writeField(lsb, width, value)` | GUI test |
 | `RegisterDialog` | one&nbsp;definition&nbsp;by&nbsp;hand | `result()` | screenshot extra `regdlg` |
-| `ChartTab` | chart controls, measurements, math lines, chart settings | the constructor's settings group (`chart`, or `recording`), `setRecording` / `showSpan` (a recording's chart), `showChartMenu` / `chartMenu` (the right-click), `showLaneMenu` / `laneMenu` / `editLaneRange` (a lane's Y range, its fold), `showLaneActions` (Fold all / Open all lanes), `showLineMenu` / `lineMenu` / `openAnalysis` (a line's histogram or spectrum), `triggerOnLine` (its chip's Trigger on this line), `triggerState` (the trigger row's state), `watchFreeMemory` / `effectiveRamMB` / `setTestFreeMemory` (the RAM against the free memory, 23.3), signal `fastTriggerChanged` (to the engine), `picture` / `copyPicture` / `savePicture` (by the CPU), `makeFileButton` (File ▾: the right-click's actions but the note; the Chart tab's in its actions row, a recording's window's beside Lines), `exportCsv` / `exporting` / `cancelExport` (on a thread; signal `exported`), fast lines (7.14): `setFastStreams` / `plotFastChannel` / `fastPlotted` / `fastLines` / `appendFast`, fast math lines (9.9): `fastMathKey` / `isFastMathKey`, `setFastFed` (whether a stream is fed, the window's at each frame; its lines and the fast math lines over it said stopped when not, 7.14), `mathLines` / `addMathLine` / `removeMathLine`, `fillFastMath` (a recording's), `fastMathNs` (tests), `addNoteAt` / `editNote` (their text asked; signal `notesChanged`), signal `openRecordingRequested`, `setRegisters`, `plotRegister`, `clearLines`, `frame`, `setShown`, `refreshStatus`, `ramNeedText` (static: the memory note's text, short, and its whole sentence for the tooltip), `arrangeRamNote` (the note on the first row or under it), `setRegisterLimit`, `fastLines` / `mathLinesShown` / `lineCount` / `lineCapText` (one cap of 64 lines for every kind, 4.8; signal `statusMessage`, a math line refused), `infoText` (the info line; with a width, what fits of it, whole parts dropped), `displayState` (the Display menu in words), `measureUpdates` / `measureFullUpdates` / `measureInfoChanges` / `measureFills` (tests: the measurements made, all of the table, the line over it written anew, the table filled from the threads), `measureTick` (the 250 ms timer's, 23.8), `writePerfLine` (`EVRE_PERF_LOG`, 26.8); signals `mathRegistersChanged`, `unplotAllRequested`, `logged` | GUI test |
-| `ChartView`&nbsp;/&nbsp;`ChartWidget` | the&nbsp;chart&nbsp;(chapter&nbsp;23) | fast lines (7.14, 23.11): `FIRST_FAST_KEY` / `fastKey` / `isFastKey`, `setFastStream` / `removeFastStream` / `setFastStore` (a recording's mapped store) / `clearFastStreams` / `appendFast` / `markFast` / `fastStore`, `fastGapAt` (a gap's tooltip), `lastBins` / `timeLabels` (tests: a line's bins and the time labels as last drawn); `setTrigger` / `stopTrigger` / `armTrigger` / `stopRun` / `runTrigger` / `triggerRunning` (Run and Stop) / `forceTrigger` (Force) / `triggerPhase` / `triggerCapturing` / `triggerRate` (the state, 7.13) / `nowEdges` (tests: the now edges as last drawn) / `setTriggerInstant` / `triggerInstant` / `triggerInstantLine` (Display, Trigger line: the dashed line down from T while held on a crossing; tests: the line as last drawn) / `setTriggerLevel` / `setTriggerEdge` / `triggerSettings` / `setTriggerSettings` / `triggerSettingsTexts` / `setTriggerSettingsTexts` / `setTriggerPosition` / `setTriggerHoldoff` / `holdoffSeconds` / `triggerStateText` / `triggerOn` / `triggerArmed` / `triggeredAt` / `triggerLevel` / `triggerEdge` / `triggerMode` / `triggerKey` / `triggerTag` / `triggerLineY` / `triggerLevelTag` / `triggerEdgeButton` / `triggerTagText` / `triggerPositionMark` / `triggerHolds` / `TriggerSettings` / `triggerPosition` / `triggerHoldoff` / `triggerMarkHovered` / `triggerEdgeHovered` / `triggerTagOpen` / `triggerHandleSolid` / `triggerLevelOffScale` / `triggerLevelBeyondLine` / `triggerTagHovered` / `levelText` (a level as set, 6 digits) / `midRange` (Find level, a line's first level) / `triggerPending` (tests: a crossing waiting for its view) / `fastColumnsBinned` (tests) (`TRIGGER_AT`, `TRIGGER_AT_MAX`, `MAX_HOLDOFF`, `STEADY_WINDOW`; 23.10; signals `triggered`, `triggerSettingsChanged`, `triggerPositionChanged`, `triggerRunChanged`), `fastCrossings` / `fastTriggerWatch` (a fast line's trigger, the engine's; signal `fastTriggerChanged`), `setFastStopped` / `lineStopped` / `lineResting` / `stoppedTip` / `triggerStoppedName` (a stream not fed: the corner's words, the greyed values, the lock's rest, 7.14), `polledColumnsBinned` (tests), `lineSamples` (a fast line's: `withoutGap`, the longest part without a gap; false: not all of the range), `chipAt` / `chipButtonRect` / `hoveredChip` (a chip's ▾ and the chip under the mouse; signal `lineMenuRequested`, a click or a right-click on a chip), `setLanes` / `lanes` / `laneCount` / `laneLabel` / `laneRect` / `laneAtY` / `laneLines` / `laneFolded` / `setLaneFolded` / `foldedLanes` / `setFoldedLanes` / `foldedText` / `laneScroll` / `setLaneScroll` / `laneContentHeight` / `laneScrollBarRect` / `laneScrollHandleRect` (`LANE_MIN_H`, `LANE_FOLDED_H`) / `laneFoldButtonRect` / `hoveredLane` / `laneMenuButtonRect` / `hoveredLaneMenu` / `foldedLaneCount` / `setAllLanesFolded` / `toolTipAt` / `laneBarHovered` / `laneSeparators` / `valueLabelRects` / `stateText` / `stateFullText` / `stateRect` / `laneHeights` / `setLaneHeights` / `resetLaneHeights` (the weights; a lane whose share is under `LANE_MIN_H` held there, the others sharing the rest, so they fill the plot) / `separatorAt` / `hoveredSeparator` / `laneYAuto` / `laneYLog` / `laneYLo` / `laneYHi` / `setLaneYAuto` / `setLaneYManual` / `setLaneYLog` / `laneScales` / `setLaneScales` / `laneYOfValue` (7.12; signals `laneMenuRequested`, `laneYChanged`, `laneFoldsChanged`, `laneHeightsChanged`), `notes` / `setNotes` / `addNote` / `setNoteText` / `removeNote` / `selectedNote` / `noteTag` (7.11; signals `notesChanged`, `noteEditRequested`), `menuRequested` (a right-click), `samples(t0, t1)` (the export's), `showSpan` / `setRecording` / `showLastValues` / `viewSpan` (a recording's chart), `timeAt`, `append`, `frame`, `setWindow`, `setMemory`, `setLive`, `stats` (with `std`, `p2p`, `total`), `range`, `setYLog` / `yLog`, `total` / `totalsSince` (since Clear), `valueLabels` / `yOfValue` (tests: the last frame's Y axis), `pointsPerLine`, `pointsKept`, `bytesNeeded`, `memoryFull`, `setRecordingOn` / `memoryStripText` / `memoryStripTextColor` / `memoryStripTip` (the strip's words for the RAM budget reached, 7.4), `releaseSome` (a frame's slice of what the fast stores' trims let go, `RELEASE_NS`, `RELEASE_SLICE`, 23.11) / `releaseLater` (tests: an array handed as a trim's), `memoryHandleRect` / `memoryHandleHovered` (`MEMORY_HANDLE_W`: the view's box on the strip, or its handle at a short window, 7.4), `bytesHeld` (tests: the arrays' memory), `setRamBudget` / `ramBudget` (MB; `DEFAULT_RAM_MB`, `MIN_RAM_MB`), `setDrawThreads` (tests: 1 = the GUI thread alone), `setDrawing` / `drawing` / `drawingName` / `drawsOnGpu` / `openingGpu` (who draws the plot; a card opened on a thread), `setHoverValues` / `hoverValues` (the crosshair's box), `refresh` (an update, not of the plot while the card shows it), `plotOnCard` / `gpuPicture` (tests: the card's layer shown, its last frame), `paints` (tests: the frames painted), `binnings` / `lineBuilds` / `setLineReuse` (tests: a held view's lines reused, 23.6), `measureAsync` / `measuring` / `measureKey` / `fullStatsOnWindowThread` (the measurements on the chart's threads, 23.8), `takePerfStats` (the timing aid, 26.8), `legendMeasures` (tests: the legend's chips measured), `FrameBudget` (the frame budget, tests), `stats(keys, cursorsOnly)` (several lines on threads; A and B alone while a cursor is dragged), `draggingCursor` (a cursor held by the mouse), `readoutRowsPerColumn` (static: the crosshair box's rows a column), `drawnTo` / `drawnRange` / `lastViewStart` / `lastViewEnd` (tests: a line's last point and own range in the last frame, the view it was drawn in), `fps` (the frames painted in the last second: 0 when none), `readoutBuilds` / `readoutSize` (tests: the crosshair's box made, its size), `spanBarText` / `spanBarRect` / `spanBarTextRect` (tests: the A-B bar as last painted, 7.7), the cursors on the grid (7.7): `cursorsOnGrid` / `cursorPlace` / `cursorPlaceText`; signals `drawingFailed`, `drawingChanged`, `windowChangedByUser`, `yChangedByUser`, `liveChanged`, `memoryChanged`, `cursorsChanged`; `chartAxisLabel` (a value axis label, its step's decimals) | GUI test (math line value and area, hold and live, memory grows; many lines: threads draw the same picture, a spike in an hour shows, the samples' budget, their arrays' memory within it, the memory needed and its note, the RAM box; bins kept from frame to frame, the GPU's frame the CPU's picture, a picture of the chart drawn by the CPU, the layer away after the window painted and back after two frames, the card opened on a thread, the frame budget's rate, the legend's chips measured once, the mouse painted by the next frame, the crosshair's box at most every 50 ms while the mouse moves, a dragged cursor measured at most every 100 ms, Cursors off clearing A and B, the lines measured on threads, the RAM lowered trimming in one go, the memory full on many lines trimming over a few frames, lines filling together growing at different moments, a dragged cursor's A and B alone until it is let go, the last line off (the layer away once the window has the CPU's whole frame), the mouse over the plot on a card, the crosshair's box made at the values' pace and its size steady, Hover values, the Display menu: Drawing, Normalise, Smooth, Hover values, its marks; the A-B bar: its text `durationText` of B − A, the text beside a tag when the span is narrow, a cursor off the view ending it at the plot's edge; fast lines: a spike at every zoom, records at their own times, the labels below a millisecond, a gap and its tooltip, the RAM shared, lanes, legend and crosshair) |
+| `ChartTab` | chart controls, measurements, math lines, chart settings | the constructor's settings group (`chart`, or `recording`), `setRecording` / `showSpan` (a recording's chart), `showChartMenu` / `chartMenu` (the right-click), `showLaneMenu` / `laneMenu` / `editLaneRange` (a lane's Y range, its fold), `showLaneActions` (Fold all / Open all lanes), `showLineMenu` / `lineMenu` / `openAnalysis` (a line's histogram or spectrum), `triggerOnLine` (its chip's Trigger on this line), `triggerState` (the trigger row's state), `watchFreeMemory` / `effectiveRamMB` / `setTestFreeMemory` (the RAM against the free memory, 23.3), signal `fastTriggerChanged` (to the engine), `picture` / `copyPicture` / `savePicture` (by the CPU), `makeFileButton` (File ▾: the right-click's actions but the note; the Chart tab's in its actions row, a recording's window's beside Lines), `exportCsv` / `exporting` / `cancelExport` (on a thread; signal `exported`), fast lines (7.14): `setFastStreams` / `plotFastChannel` / `fastPlotted` / `fastLines` / `appendFast`, fast math lines (9.9): `fastMathKey` / `isFastMathKey`, `setFastFed` (whether a stream is fed, the window's at each frame; its lines and the fast math lines over it said stopped when not, 7.14), `mathLines` / `addMathLine` / `removeMathLine`, `fillFastMath` (a recording's), `fastMathNs` (tests), `addNoteAt` / `editNote` (their text asked; signal `notesChanged`), signal `openRecordingRequested`, `setRegisters`, `plotRegister`, `clearLines`, `frame`, `setShown`, `refreshStatus`, `ramNeedText` (static: the memory note's text, short, and its whole sentence for the tooltip), `arrangeRamNote` (the note on the first row or under it), `setRegisterLimit`, `setPollInterval` (the totals' gap, 8.4), `fastLines` / `mathLinesShown` / `lineCount` / `lineCapText` (one cap of 64 lines for every kind, 4.8; signal `statusMessage`, a math line refused), `infoText` (the info line; with a width, what fits of it, whole parts dropped), `displayState` (the Display menu in words), `measureUpdates` / `measureFullUpdates` / `measureInfoChanges` / `measureFills` (tests: the measurements made, all of the table, the line over it written anew, the table filled from the threads), `measureTick` (the 250 ms timer's, 23.8), `writePerfLine` (`EVRE_PERF_LOG`, 26.8); signals `mathRegistersChanged`, `unplotAllRequested`, `logged` | GUI test |
+| `ChartView`&nbsp;/&nbsp;`ChartWidget` | the&nbsp;chart&nbsp;(chapter&nbsp;23) | fast lines (7.14, 23.11): `FIRST_FAST_KEY` / `fastKey` / `isFastKey`, `setFastStream` / `removeFastStream` / `setFastStore` (a recording's mapped store) / `clearFastStreams` / `appendFast` / `markFast` / `fastStore`, `fastGapAt` (a gap's tooltip), `lastBins` / `timeLabels` (tests: a line's bins and the time labels as last drawn); `setTrigger` / `stopTrigger` / `armTrigger` / `stopRun` / `runTrigger` / `triggerRunning` (Run and Stop) / `forceTrigger` (Force) / `triggerPhase` / `triggerCapturing` / `triggerRate` (the state, 7.13) / `nowEdges` (tests: the now edges as last drawn) / `setTriggerInstant` / `triggerInstant` / `triggerInstantLine` (Display, Trigger line: the dashed line down from T while held on a crossing; tests: the line as last drawn) / `setTriggerLevel` / `setTriggerEdge` / `triggerSettings` / `setTriggerSettings` / `triggerSettingsTexts` / `setTriggerSettingsTexts` / `setTriggerPosition` / `setTriggerHoldoff` / `holdoffSeconds` / `triggerStateText` / `triggerOn` / `triggerArmed` / `triggeredAt` / `triggerLevel` / `triggerEdge` / `triggerMode` / `triggerKey` / `triggerTag` / `triggerLineY` / `triggerLevelTag` / `triggerEdgeButton` / `triggerTagText` / `triggerPositionMark` / `triggerHolds` / `TriggerSettings` / `triggerPosition` / `triggerHoldoff` / `triggerMarkHovered` / `triggerEdgeHovered` / `triggerTagOpen` / `triggerHandleSolid` / `triggerLevelOffScale` / `triggerLevelBeyondLine` / `triggerTagHovered` / `levelText` (a level as set, 6 digits) / `midRange` (Find level, a line's first level) / `triggerPending` (tests: a crossing waiting for its view) / `fastColumnsBinned` (tests) (`TRIGGER_AT`, `TRIGGER_AT_MAX`, `MAX_HOLDOFF`, `STEADY_WINDOW`; 23.10; signals `triggered`, `triggerSettingsChanged`, `triggerPositionChanged`, `triggerRunChanged`), `fastCrossings` / `fastTriggerWatch` (a fast line's trigger, the engine's; signal `fastTriggerChanged`), `setFastStopped` / `lineStopped` / `lineResting` / `stoppedTip` / `triggerStoppedName` (a stream not fed: the corner's words, the greyed values, the lock's rest, 7.14), `polledColumnsBinned` (tests), `lineSamples` (a fast line's: `withoutGap`, the longest part without a gap; false: not all of the range), `chipAt` / `chipButtonRect` / `hoveredChip` (a chip's ▾ and the chip under the mouse; signal `lineMenuRequested`, a click or a right-click on a chip), `setLanes` / `lanes` / `laneCount` / `laneLabel` / `laneRect` / `laneAtY` / `laneLines` / `laneFolded` / `setLaneFolded` / `foldedLanes` / `setFoldedLanes` / `foldedText` / `laneScroll` / `setLaneScroll` / `laneContentHeight` / `laneScrollBarRect` / `laneScrollHandleRect` (`LANE_MIN_H`, `LANE_FOLDED_H`) / `laneFoldButtonRect` / `hoveredLane` / `laneMenuButtonRect` / `hoveredLaneMenu` / `foldedLaneCount` / `setAllLanesFolded` / `toolTipAt` / `laneBarHovered` / `laneSeparators` / `valueLabelRects` / `stateText` / `stateFullText` / `stateRect` / `laneHeights` / `setLaneHeights` / `resetLaneHeights` (the weights; a lane whose share is under `LANE_MIN_H` held there, the others sharing the rest, so they fill the plot) / `separatorAt` / `hoveredSeparator` / `laneYAuto` / `laneYLog` / `laneYLo` / `laneYHi` / `setLaneYAuto` / `setLaneYManual` / `setLaneYLog` / `laneScales` / `setLaneScales` / `laneYOfValue` (7.12; signals `laneMenuRequested`, `laneYChanged`, `laneFoldsChanged`, `laneHeightsChanged`), `notes` / `setNotes` / `addNote` / `setNoteText` / `removeNote` / `selectedNote` / `noteTag` (7.11; signals `notesChanged`, `noteEditRequested`), `menuRequested` (a right-click), `samples(t0, t1)` (the export's), `showSpan` / `setRecording` / `showLastValues` / `viewSpan` (a recording's chart), `timeAt`, `append`, `frame`, `setWindow`, `setMemory`, `panRefusal` (a drag on the plot with the Memory no longer than the Window: its tooltip, 7.3), `setLive`, `stats` (with `std`, `p2p`, `total`), `range`, `setYLog` / `yLog`, `total` / `totalsSince` / `setTotalGap` (since Clear; the gap not bridged, 8.4), `valueLabels` / `yOfValue` (tests: the last frame's Y axis), `pointsPerLine`, `pointsKept`, `bytesNeeded`, `memoryFull`, `setRecordingOn` / `memoryStripText` / `memoryStripTextColor` / `memoryStripTip` (the strip's words for the RAM budget reached, 7.4), `releaseSome` (a frame's slice of what the fast stores' trims let go, `RELEASE_NS`, `RELEASE_SLICE`, 23.11) / `releaseLater` (tests: an array handed as a trim's), `memoryHandleRect` / `memoryHandleHovered` (`MEMORY_HANDLE_W`: the view's box on the strip, or its handle at a short window, 7.4), `bytesHeld` (tests: the arrays' memory), `setRamBudget` / `ramBudget` (MB; `DEFAULT_RAM_MB`, `MIN_RAM_MB`), `setDrawThreads` (tests: 1 = the GUI thread alone) / `stripesDrawn` (tests: the stripes of the last CPU paint) / `setBarMerge` / `barRowsDrawn` (tests: a fast line's bars merged, the rows the last CPU paint filled, 23.11) / `setHiddenStroke` / `strokeSegmentsHidden` (tests: the stroke the bars hide left out, 23.11), `setDrawing` / `drawing` / `drawingName` / `drawsOnGpu` / `openingGpu` (who draws the plot; a card opened on a thread), `setHoverValues` / `hoverValues` (the crosshair's box), `refresh` (an update, not of the plot while the card shows it), `plotOnCard` / `gpuPicture` (tests: the card's layer shown, its last frame), `paints` (tests: the frames painted), `binnings` / `lineBuilds` / `setLineReuse` (tests: a held view's lines reused, 23.6), `measureAsync` / `measuring` / `measureKey` / `fullStatsOnWindowThread` (the measurements on the chart's threads, 23.8), `takePerfStats` (the timing aid, 26.8), `legendMeasures` (tests: the legend's chips measured), `FrameBudget` (the frame budget, tests), `stats(keys, cursorsOnly)` (several lines on threads; A and B alone while a cursor is dragged), `draggingCursor` (a cursor held by the mouse), `readoutRowsPerColumn` (static: the crosshair box's rows a column) / `readoutNumber` (static: a value in that box, a whole number without decimals), `drawnTo` / `drawnRange` / `lastViewStart` / `lastViewEnd` (tests: a line's last point and own range in the last frame, the view it was drawn in), `fps` (the frames painted in the last second: 0 when none), `readoutBuilds` / `readoutSize` (tests: the crosshair's box made, its size), `spanBarText` / `spanBarRect` / `spanBarTextRect` (tests: the A-B bar as last painted, 7.7), the cursors on the grid (7.7): `cursorsOnGrid` / `cursorPlace` / `cursorPlaceText`; signals `drawingFailed`, `drawingChanged`, `windowChangedByUser`, `yChangedByUser`, `liveChanged`, `memoryChanged`, `cursorsChanged`; `chartAxisLabel` (a value axis label, its step's decimals) | GUI test (math line value and area, hold and live, memory grows; many lines: threads draw the same picture, fast lines' bars in stripes by their rows after merging, a fast line's bars merged and its hidden stroke left out with the same picture, a spike in an hour shows, the samples' budget, their arrays' memory within it, the memory needed and its note, the RAM box; bins kept from frame to frame, the GPU's frame the CPU's picture, a picture of the chart drawn by the CPU, the layer away after the window painted and back after two frames, the card opened on a thread, the frame budget's rate, the legend's chips measured once, the mouse painted by the next frame, the crosshair's box at most every 50 ms while the mouse moves, a dragged cursor measured at most every 100 ms, Cursors off clearing A and B, the lines measured on threads, the RAM lowered trimming in one go, the memory full on many lines trimming over a few frames, lines filling together growing at different moments, a dragged cursor's A and B alone until it is let go, the last line off (the layer away once the window has the CPU's whole frame), the mouse over the plot on a card, the crosshair's box made at the values' pace and its size steady, Hover values, the Display menu: Drawing, Normalise, Smooth, Hover values, its marks; the A-B bar: its text `durationText` of B − A, the text beside a tag when the span is narrow, a cursor off the view ending it at the plot's edge; fast lines: a spike at every zoom, records at their own times, the labels below a millisecond, a gap and its tooltip, the RAM shared, lanes, legend and crosshair) |
+| `ChartData` | the&nbsp;chart's&nbsp;data&nbsp;(23.1) | shared with the phone's chart, no widget: `Series`, `Chunk`, `Bin`, `BinnedLine`, `Axes`, `Stats`; `addChunks`, `roomForOne`, `binSeries`, `binViewSeries` (the lines' generation and the counters as arguments), `binFast`, `binRange`, `rangeAtEdges`, `statsOf`, `statsOfFast`, `fastValueAt`, `valueAt`, `trapezoids`, `toPolyline`, `latestInView`, `number` (the legend's value and its text, `chartNumber`) | GUI test (every chart check), phone test (chart bins, legend) |
 | `GpuLines` | the chart's plot on a graphics card (23.7) | `adapters` (static), `open`, `name`, `present` (a `Frame`: background, `Layer`s of segments, `Sprite` pictures; into the window's layer at its pixels), `setShown` / `shown` (the layer over the window or not), `lastPicture` (read back: under the layer when it is shown; tests) | GUI test (the frame against the CPU's picture, the layer shown and taken away; skipped without an adapter) |
 | `MathLineDialog` | name, unit, formula; OK only when valid | `result()`, `setFastStreams` (their channels offered and read; one stream's: a fast math line, said, 9.9) | GUI test (with its completion) |
 | `AnalysisWindow` | a line's histogram or spectrum (8.6) | the constructor's `even` (a fast line's records: the spectrum not resampled), `kind`, `histogram` / `spectrum`, `summary`, `readoutAt` / `readout`, `setLogScale`, `plot`, `picture` / `copyPicture` / `savePicture`, `exportCsv` | GUI test |
 | `language`&nbsp;(namespace) | the&nbsp;window's&nbsp;language&nbsp;(14.4) | `codes`, `saved` / `save`, `resolve` (System to `en` or `ar`), `apply` (the translators, the direction, Western digits), `current` | GUI test |
 | `RecordingWindow` | a recording in a window of its own (12.6): its columns as lines (matched with the map), its notes; the streams' `.evrs` beside it, or one alone (12.7): `fastRecordings` | `open` / `choose` (static: estimate, the RAM question, read on a thread, the window), `recentFiles` / `remember` / `forget` / `fillRecentMenu` (a file not found greyed, `recentMissing`; `recentClear`), `windows` / `closeAll`, the Lines checklist (`LINES_SEARCH_FROM`; its widgets `recordingLinesList`, `recordingLinesAll`, `recordingLinesNone`, `recordingLinesSearch`, `recordingLine`, `linesGroup`), `chartTab`, `definitions`, `skipped`; signal `logged` | GUI test |
 | `FormulaCompleter` | the formula box's completion: the word at the cursor, ranked candidates | `rank`,&nbsp;`wordStart`,&nbsp;`shown`,&nbsp;`addStreams` | GUI test |
-| `MonitorTab` | frame&nbsp;log&nbsp;and&nbsp;single&nbsp;requests | `addFrames`, `showAnswer`, `showSent` (a WRITE without ack), `parseHexBytes` (what a WRITE takes), `setSlave`, `setDevices` (a bus: the devices by name); signals `logFramesToggled`, `readRequested`, `writeRequested` | GUI test (READ, the checks of what is typed, WRITE + ack, WRITE without ack, Enter, Clear) |
-| `DumpTab` | the&nbsp;Dump&nbsp;tab&nbsp;(37) | `setShown` (signal `dumpWanted`: the engine's `setDump`), `applyDumps`, `setStreamNotes`, `showManualRead`, `tick`, `setFollow`, `setConnected`, `setDevices` / `setSlave`, `showRegister`, `fillMenu`, `bannerText`; signals `registerPicked`, `writeRequested` | GUI test (the Dump steps) |
-| `DumpView` | the&nbsp;cards&nbsp;painted | `setBlocks`, `setRegisters`, `setColours`, `setColourMode`, `setHold`, `setConnected`, `setFields`, `select`, `scrollToRegister`, `copyText`, `notLiveReason`, `chipAlpha`, `chipFill`, `glowText`, `litText`, `payloadFill` and `unreadEdge` (static), `fieldName` (static), `fieldMeaning`, `fieldTip`, `fieldBytes`, `payloadText`, `labelFont`; for the tests `cardRect`, `stripeRect`, `stripRect`, `fieldRect`, `payloadRect`, `headRect`, `arrowRect`, `byteRect`, `unreadRect`, `unreadText`, `decodeRect`, `decodeLeft`, `registerAt`, `toolTipAt`, `tipPlace`, `requestText`, `replyText`, `chipColour`, `glow`, `byteColour`, `paintCount`; signals `registerPicked`, `menuRequested` | GUI test (the Dump steps) |
+| `MonitorTab` | frame&nbsp;log&nbsp;and&nbsp;single&nbsp;requests | `addFrames`, `showAnswer`, `showSent` (a WRITE without ack), `parseHexBytes` (what a WRITE takes), `setSlave`, `setDevices` (a bus: the devices by name), `setListening`; signals `logFramesToggled`, `readRequested`, `writeRequested` | GUI test (READ, the checks of what is typed, WRITE + ack, WRITE without ack, Enter, Clear) |
+| `DumpTab` | the&nbsp;Dump&nbsp;tab&nbsp;(37) | `setShown` (signal `dumpWanted`: the engine's `setDump`), `applyDumps`, `setStreamNotes`, `showManualRead`, `tick`, `setFollow`, `setConnected`, `setDevices` / `setSlave`, `showRegister`, `fillMenu`, `bannerText`; signals `registerPicked`, `selectionCleared`, `writeRequested` | GUI test (the Dump steps) |
+| `DumpView` | the&nbsp;cards&nbsp;painted | `setBlocks`, `setRegisters`, `setColours`, `setColourMode`, `setHold`, `setConnected`, `setFields`, `setGlowOn` (the Registers tab's Glow), `select`, `scrollToRegister`, `copyText`, `notLiveReason`, `chipAlpha`, `chipFill`, `glowText`, `litText`, `payloadFill` and `unreadEdge` (static), `fieldName` (static), `fieldMeaning`, `fieldTip`, `fieldBytes`, `payloadText`, `labelFont`; for the tests `cardRect`, `stripeRect`, `stripRect`, `fieldRect`, `payloadRect`, `headRect`, `arrowRect`, `byteRect`, `unreadRect`, `unreadText`, `decodeRect`, `decodeLeft`, `registerAt`, `toolTipAt`, `tipPlace`, `requestText`, `replyText`, `chipColour`, `glow`, `byteColour`, `paintCount`, `shiftGlowClock`; `clearSelection`; signals `registerPicked`, `selectionCleared`, `menuRequested` | GUI test (the Dump steps) |
 | `EventLog`&nbsp;/&nbsp;`Notice` | log tab and daily file; one-line pop-up in the tab bar's row | `add`, `setShown`; signals `unseenChanged`, `popUp`; `Notice::post`, `place` (right of the tabs, left of them in right-to-left; again when the tab bar moves or resizes, `eventFilter`, and on a direction or language change, `changeEvent`); signals `showLogClicked`, `noRoom` | GUI test (pop-up covers nothing, Show in Log, right-to-left) |
 | `FrameClock` | ticks&nbsp;per&nbsp;display&nbsp;refresh | `start`,&nbsp;`stop`;&nbsp;signal&nbsp;`tick` | runs in every test |
 | `HelpDialog` | the&nbsp;help&nbsp;pages | `showTopic` | GUI test (every page with its text, the command line page's options); screenshot extra `help` |
@@ -4978,7 +5819,7 @@ stays sharp at any scaling; the temp folder when the cache folder cannot be writ
 it fails the build's tests:
 
 - **Contrast.** Every text colour (text, muted, accent, good, warn, bad) is 4.5:1 or more on the window, the panels
-  and the cards. White text sits on `accentFill` / `badFill` (the primary and danger buttons, a checked segment,
+  and the cards, and Listen's pill text (`listen`, the accent's blue moved to 4.5:1 on its own tint). White text sits on `accentFill` / `badFill` (the primary and danger buttons, a checked segment,
   the chart's cursor tags), not on `accent` / `bad` (3.2 and 3.0 in the dark look). The edge of an input box or a
   check box (`control`) is 3:1 or more; card and table edges stay subtle (they only group). The light look's tints
   behind coloured text are lighter (alpha 24, not 40) so that text keeps 4.5:1 on them.
@@ -5013,13 +5854,45 @@ Such a button is made with `setButtonMenu(button, menu)` (`ui_helpers`), never w
 the `menuButton` property, which gives the button room for the chevron (`padding-right: 30px`). A GUI check fails
 for any button with a menu that was not made so.
 
+### 22.7 Module `phone`
+
+The phone's interface (25.6), in Qt Quick: the screens are QML (`src/phone/qml`), the classes below are C++ registered
+by `qt_add_qml_module` (`QML_ELEMENT`, `QML_SINGLETON`) as the module `EVRe.Phone`. The shared classes (the engine,
+the models, the theme's colours, the language) get no QML macros: QML reaches them through these.
+
+| Class | Responsibility | Main&nbsp;functions&nbsp;and&nbsp;signals | Tested&nbsp;by |
+|---|---|---|---|
+| `PhoneHelp` | singleton: the Help screen's topics and pages (`help_topics.cpp`): *Using the phone app*, then the desktop's that apply on a phone; right to left in Arabic | `titles`; `page(index, dark)` | phone test (Help) |
+| `PhoneTheme` | singleton: the colours of `Theme::colorsFor(dark)` and `dark`, saved in `ui/dark`; Material follows it in `Main.qml` | `dark`, `bg`, `surface`, `surface2`, `border`, `text`, `muted`, `accent`, `accentFill`, `badFill`, `control`, `good`, `warn`, `bad`, `grid`, `series`, and the phone's soft tones `accentSoft`, `goodSoft`, `warnSoft`, `badSoft` (the state's colour over the surface at 14 % dark, 8 % light: behind chips, the pill, the chosen tab, the warning); signal `changed` | phone test (theme) |
+| `PhoneLanguage` | singleton: the drawer's language choice, saved in `ui/language`, applied at the next start; Restart now (the app opened again: on Android `EvreService.restart`, elsewhere a new process) | `codes`, `choice`, `pending`; `restart`, `setRestartForTests`; signal `changed` | phone test (language, Restart now) |
+| `PhoneSession` | singleton: the phone's part of `MainWindow` (Q-6), the desktop untouched: owns the `IoEngine` on its thread, the map and its `RegisterModel`; the link's states (`Off`, `Waiting`, `Connecting`, `Connected`, `Reconnecting`, `Closed`) with their words; Reconnect by itself, stopped by a refused token, a device that wants one or a refused USB permission; polling, Allow writes, recording into `recordingsFolder()`; DEVICE_ID read again after no answer; the values copied once a frame (`sync`), writes as `MainWindow::onWriteRequested`, Plot with the lines' limit; the chart's feed: a line per plotted register in the theme's next series colour, each poll's samples (`takeSamples`) once a frame on the engine's clock, a disconnect keeping the lines; fast lines: a channel plotted switches its stream on, the blocks (`takeFastBlocks`) into a `fast::Store` per stream, kept for the chart's memory; the Monitor's frames (`takeFrames`) while its screen shows and they are not paused (`IoEngine::setMonitor`); the system (`SystemBridge`): the foreground service while a link is wanted, the screen kept on while connected, a screen's orientation, a buzz when the link comes up and when a write is taken, the app's motion off with Android's animations removed; a poll's samples timed at its request (`IoEngine::setSampleAtRequest`), the chart's polled lines broken at a lost link and after a stale gap; the link's health as the desktop's status bar from the engine's counters, troubled while timeouts, error answers or bad frames rose in the last `QUIET_MS` | `state`, `pillText`, `healthText`, `linkTroubled`, `troubleText`, `linkText`, `linkDetail`, `connectText`, `connected`, `deviceId`, `deviceText`, `mapName`, `mapNames`, `tcp`, `polling`, `intervalMs`, `pollHz`, `writesEnabled`, `recording`, `recordText`, `ports`, `log`, `registerList`; `connectUsb`, `connectTcp`, `disconnectLink`, `loadMap`, `refreshPorts`, `startRecord`, `stopRecord`, `editText`, `choices`, `limitsText`, `writeQuestion`, `write`, `setPlot`, `chart`, `fastChannels`, `setFastPlot`, `unplotLine`, `fastLineId`, `frames`, `monitorShown`, `monitoring`; `keepScreenOn`, `serviceText`, `screenKeptOn`, `orientation`, `motion`; `attachWindow`, `sync`; signals `message(level, text)`, `writeAnswered(row, ok, text)`, `readBack(row, text)` (the first value read after a write, at the table time of its answer or later), `notice(text)`; `setUsbBridgeForTests`, `setSystemBridgeForTests` | phone test (connect to USB gone, DEVICE_ID again, the Registers checks, the chart's lines, fast lines, service, orientation, Monitor) |
+| `PortList` | list model: the USB devices plugged in, from `UsbBridge::devices()`; a device with the map's USB IDs named by the map; changed only when the devices are | roles `name`, `product`, `vid`, `pid`, `mapped`, `label`; `indexOf` | phone test (USB ports) |
+| `LogModel` | list model: the phone's Log, the newest 2000 lines | roles `level`, `time`, `text`; `count`, `infoCount`, `warningCount`, `errorCount`, `clear`, `copy(levels)`, `text(levels)` | phone test (Log screen, Log levels) |
+| `RowFilter` | a `QSortFilterProxyModel` for QML: only the rows whose role `roleName` is one of `shown`, the choice kept under `settingsKey` | `roleName`, `shown`, `settingsKey`, `count`; `setValueShown`, `valueShown` | phone test (Log levels, Monitor kinds) |
+| `RegisterList` | list model over `RegisterModel`: a row per register, each group's together in the order of its first register; the search (`RegisterFilter`); `dataChanged` forwarded row by row with the roles that changed, the glow's own repaints only when a glow begins; stale looked at every 250 ms | roles `name`, `group`, `addr`, `value`, `unit`, `decoded`, `glow`, `direction`, `writable`, `plotted`, `error`, `stale`, `plottable`, `danger`, `source`, `numeric`; `search`, `count`, `total`, `glowMs`; `entry`, `copy`, `rowOf`; `sample`, `trend`, `trendSize` (the sheet's trend, `TREND_POINTS` a register) | phone test (Registers) |
+| `P9Registers` | the proof P-9's list model: the example map's registers, every value a step along a sine 20 times a second | roles `name`, `address`, `value`, `unit`; `ticks` | phone test (P-9) |
+| `P9Meter` | the proof P-9's frames: `QQuickWindow::frameSwapped` timed on the render thread, a line a second (`EVRE_P9`); with another tag and a "shown" test, the Registers screen's and the chart demo's speed line (`EVRE_PERF`) | `tag`; signal `logged(line)` | phone test (P-9, perf, chart demo) |
+| `ChartItem` | the Chart screen's plot, a `QQuickItem`: lines fed from C++, binned in `updatePolish` by `ChartData` as the desktop's view is, drawn as triangles, one `QSGGeometryNode` per line (clipped to the plot), one for the grid and one for the plot's edge (25.6); a line hidden or shown, Y Auto or a manual range, the legend's model | `windowSeconds`, `live`, `yAuto`, `yLow`, `yHigh`, `colours`, `gridColor`, `frameColor`, `plotRect`, `lineCount`, `timeTicks`, `valueTicks`, `legend`; `cursorsOn`, `cursorA`, `cursorB`, `cursorAX`, `cursorBX`, `cursorAText`, `cursorBText`, `cursorSpanText`, `readouts`, `topPad`, `measuring`, `measureRows`, `measureOverCursors`, `measureSeconds`, `epochMs`, `clockText`; `addLine`, `addThemedLine` (a fast line with its store), `removeLine`, `removeAll`, `appendSamples`, `setGapSeconds`, `breakLines` (a polled line's gaps, as a fast line's), `clear`, `setLineShown`, `setYRange`, `placeCursors`, `moveCursor`, `clearCursors`, `cursorStats`, `setClock`, `zoomTime`, `panPixels`; signals `framed`, `cursorsChanged`, `cursorsMoved` | phone test (chart, legend, Y, fast lines, cursors) |
+| `ChartTicks` | list model: an axis's labels, a changed one told by `dataChanged` | roles `at`, `label` | phone test (chart, Arabic) |
+| `FrameLog` | list model: the Monitor's frames as the engine writes them (`IoEngine::takeFrames`), the newest 5000; a pile the engine dropped said in a line of its own; nothing added while paused; each frame's side and function (`evre::fnName` of its third byte) with its kind (`read`, `write`, `answer`, `error`); a frame spelled out field by field (`evre::Parser`, the Dump's words), the registers its offset covers named by the session | roles `time`, `direction`, `bytes`, `note`, `side`, `type`, `kind`; `count`, `sentCount`, `receivedCount`, `paused`, `clear`, `decode(bytes, direction)`, `copyText`, `setNamer`; `added`, `line` (tests) | phone test (Monitor, Monitor kinds, frame sheet) |
+| `CursorReadouts` | list model: the cursors' readouts, a row per shown line: its values at A and B, B - A, and min, max and mean over A..B (`ChartData::statsOf`, `statsOfFast`), written by `ChartData::number` with the unit | roles `lineId`, `name`, `colour`, `atA`, `atB`, `delta`, `min`, `max`, `mean` | phone test (cursors) |
+| `MeasureRows` | list model: the Measure sheet's table, a row per shown line: min, max, mean, RMS, std dev and peak-peak over the view or over A..B (`ChartData::statsOf`, `statsOfFast`), written by `ChartData::number` with the unit, taken every 250 ms while the sheet is open | roles `lineId`, `name`, `colour`, `min`, `max`, `mean`, `rms`, `std`, `p2p` | phone test (Measure) |
+| `ChartLines` | list model: the legend, a row per line, its latest value in view (`ChartData::latestInView`, written by `ChartData::number` with the unit) at most four times a second | roles `lineId`, `name`, `unit`, `colour`, `value`, `shown`, `fast` | phone test (legend) |
+| `ChartDemo` | the chart's test feed: 8 lines of a synthetic signal at 1,000 Hz, live in a 1 min window | `chart`, `running`, `colours`; `signal` | phone test (chart demo) |
+
 ## 23. The chart renderer
 
 `ChartView` (`src/ui/chart_widget.*`) is a raster widget. It paints every pixel at every display frame, so it sets
 `Qt::WA_OpaquePaintEvent`. `ChartWidget` wraps it for the Chart tab. Chapter 7 describes the chart as a user sees
-it.
+it. Its data, the structures of 23.1 and the functions that bin and measure them, are `ChartData`
+(`src/ui/chart_data.*`, in `evre_engine`, no widget), which the phone's chart bins with too (`ChartItem`, 25.6):
+`ChartView` derives from it privately and keeps the names by `using`.
 
 ### 23.1 Data structures
+
+All but `series_` are `ChartData`'s (`chart_data.h`), moved there from `ChartView` as they were. The functions on them
+that read the view take it as arguments: `binViewSeries` the lines' generation (`seriesGeneration_`, which its kept
+bins must be of) and the counters of the columns binned, `binFast` and `binSeries` the fast lines' counter.
 
 | Structure | Holds |
 |---|---|
@@ -5029,6 +5902,7 @@ it.
 | `Bin` | one pixel column: its column number, sample count, first and last time, first, last, min and max value; `gap`: a fast line's records were lost (or it started again) just before it |
 | `BinnedLine` | one line's bins for a span, and the min and max of what lies inside the span |
 | `Axes` | a time span and a value range mapped onto a rectangle: the plot, or the memory strip |
+| `Stats` | one line's measurements over a span: at A and B, min, max, mean, RMS, std, p2p, the area (23.8) |
 
 A chunk's index in its level is simply `sample index / its size`. This holds only if the memory always drops whole
 chunks of the largest level, 4096 samples (23.3). `addChunks` makes them as the samples come: the smallest from 8
@@ -5037,7 +5911,14 @@ samples, each larger one from the 8 chunks below it, so a sample costs about one
 ### 23.2 Binning on absolute time
 
 For each frame, each line is reduced to one bin per pixel column (`binSeries`). A sample's column is
-`floor(t / columnSeconds)`, where `columnSeconds = window / plot width in logical pixels`. Columns are counted from
+`floor(t / columnSeconds)`, where `columnSeconds = window / columns`. With **Fine detail** on (the default,
+`setFineDetail`), `columns` is the plot's width in device pixels (the width in logical pixels times the screen's
+scale), on the screen and in a picture of the chart (Copy picture, Save picture) alike: a column per logical pixel
+drew a noisy line as steps 2.25 device pixels wide at 225 % scaling, its detail lost in them, and a copied picture
+showed it as bars with 1-pixel joins. Off, `columns` is the width in logical pixels: the binning, the card's
+segments and the CPU's strokes cost per column, and 2.25 times the columns made the lines two to three times as
+slow to build (the GUI test prepares it off, so its speed checks measure what they were set for). The time labels
+follow the width in logical pixels. Columns are counted from
 time zero, not from the left edge of the view. A sample therefore stays in the same column while the view scrolls,
 and a column's min and max do not change from frame to frame. Binning relative to the edge would make the line
 shimmer.
@@ -5054,8 +5935,10 @@ The bins start one sample before the view and end one sample after it, so the li
     a column, not four;
   - a column whose swing is taller than the line is wide becomes a **bar**, a plain fill the line's width from the
     min to the max (`fillBands`, antialiased: a half-pixel edge comes out the same on a stripe), and the polyline goes through its first and last value only. A
-    line that is mostly bars is joined by a single stroke (the bars give it its width): a fast, noisy line costs a
-    fill per column instead of five antialiased strokes over its whole swing;
+    line that is bars in nine columns of ten or more is joined by a single stroke (the bars give it its width): a
+    fast, noisy line costs a fill per column instead of five antialiased strokes over its whole swing. A line of bars
+    in fewer columns keeps the full stroke: with the single stroke from half of them on, a slow sine at two or three
+    samples a column came out as dashes, wide bars and hairlines (`hairlineLines` counts the lines joined thin);
   - a level run is one segment: while the line stays at the same height, its end moves on instead of a point being
     added. A register that does not change costs two points.
 
@@ -5292,8 +6175,14 @@ The following choices keep a frame cheap on a high-DPI screen:
   waking one: with a few lines the GUI thread does it all, as before. The lines are binned and turned into
   polylines one line per job; a stripe (below) is a job of its own on each thread. With more than
   20 000 points (`POINTS_PER_STRIPE`) the plot is cut into vertical stripes, one per thread, on whole device
-  pixels. Each stripe is drawn into an image of its own, every line's part in it, 8 device pixels past its edges
-  (an image's own edge pixels are antialiased a little differently), and the stripes go side by side.
+  pixels. The bars count by the rows they fill too, a stripe for each 150 000 (`BAR_ROWS_PER_STRIPE`): a fill
+  costs a call per row, hardly its pixels (a bar is 3 device pixels wide at 225 %). A fast line's rows are counted
+  after merging (23.11, Drawing): its bars the whole plot high in every column were 0.93 million rows at 225 % (a
+  1080 x 470 chart) and merge into about a thousand, one thread's work with no stripe images to clear, compose or
+  wait for; bars that share few rows (a zoomed-in fast sine) still take stripes. Crisp bars are snapped to whole
+  device pixels, so a stripe fills the same pixels as one painter (a GUI check).
+  Each stripe is drawn into an image of its own, every line's part in it, 8 device pixels past its edges (an
+  image's own edge pixels are antialiased a little differently), and the stripes go side by side.
   `prepareTile` maps the widget's coordinates into the image by the painter's own device transform and a shift by
   whole pixels only, so a line takes exactly the pixels it would drawn directly: a widget need not start on a
   whole device pixel (at 225 % a widget at x = 13 starts at 29.25). A GUI check compares 60 lines drawn so with
@@ -5442,7 +6331,8 @@ about 45 fps, the window's own copy of the plot to the screen being the rest. Th
   12 V line with 1 mV of ripple squared whole loses the ripple to the rounding of 144 V²), and the peak to peak,
   max − min, in the same pass;
 - the total since Clear (`Stats::total`, `total(key)`): not over the range. `append` sums each line's trapezoids as
-  the samples come (`Series::total`, `totalT`, `totalV`), a gap over `TOTAL_GAP` (1 s) not bridged, so the memory's
+  the samples come (`Series::total`, `totalT`, `totalV`), a gap over `TOTAL_GAP` (1 s, or two poll intervals:
+  `setTotalGap`, the window's `ChartTab::setPollInterval`) not bridged, so the memory's
   trims take nothing from it. `clearData` resets them, and `clearSeries` (another map); a line removed leaves its
   total in `keptTotals_`, taken back when a line of the same key, name and unit comes again. `totalsSince()` is the
   time of the first sample after the reset.
@@ -5841,6 +6731,23 @@ record and a time for each. `fast::Store` (`src/model/fast_store.*`) keeps them 
   a break are left out. A fast line is mostly bars (a column of a noisy signal covers its whole range): `fillBands`
   draws its bars snapped to whole device pixels with `fillRect` and no antialiasing (`crisp`), the same pixels on a
   stripe and on the window, under a millisecond a line where antialiased bars took 4.5.
+- **Merged bars.** With an opaque colour, `crispBars` hands the snapped bars (`DeviceBar`, in x order) to
+  `mergeBars`: a run of bars that touch or overlap in x and share rows becomes one rect over the rows they all share,
+  and each bar's rows above and below that its own rects (those get one more such pass: a noisy band's edges). The
+  union of pixels is the same, so the picture is the same (worst channel difference 0, a GUI check), with far
+  fewer rows to fill: a run grows only while it saves at least as many rows as before (m bars sharing h rows save
+  (m - 1) h). Bars the whole plot high in every column become one rect and a few leftovers; a noisy band about a
+  third of its rows. A colour seen through is not merged (the overlaps would show). The stripes are counted from
+  these rows (23.6).
+- **The hidden stroke.** A thin polyline over its own bars is mostly inside them: `leaveOutHidden` leaves out each
+  segment whose pixels all lie inside one bar, or inside the rows two touching bars share. An antialiased cosmetic
+  segment touches the two pixels nearest its line across it (shifted by half its slope at a cap), and reaches 1.5
+  device pixels past its ends along it (the cap and the ends' partial pixels); drawn in the line's colour over the
+  same colour it changes nothing. The polyline is broken there (`breaks`, as at a gap), and each piece keeps a stub
+  of 2 device pixels of the segment beside the break, so its new end and cap lie inside the bar too. A run shorter
+  than 384 device pixels stays (a piece costs a stroke's call). With bars the whole plot high at 225 % that is the
+  whole stroke, half of the lines' time on one thread. A GUI check compares the picture with the stroke drawn
+  whole: at most 1 in a channel, only where both are the line's colour.
 - **Mapped** (a recording, 12.7). `appendMapped` leaves a block's records in the mapped file and keeps a span per
   block (`spans_`) and, per 256 records, the span of its first (`spanOfChunk_`): `recordAt` takes a step or two from
   there. Only the summaries and the lists are made; the store holds the file (`keep`), is not trimmed, and Clear
@@ -5875,7 +6782,7 @@ record and a time for each. `fast::Store` (`src/model/fast_store.*`) keeps them 
 
 ## 24. Extending the Studio
 
-Each change touches code, tests, the help pages (`src/ui/help_dialog.cpp`) and this document. The lists below say
+Each change touches code, tests, the help pages (`src/ui/help_topics.cpp`) and this document. The lists below say
 where.
 
 ### 24.1 An API command
@@ -5916,6 +6823,11 @@ where.
    before it closes the link.
 6. Tests: at least a GUI test path if a fake device can serve it.
 7. Documentation: the "Connecting" help page, chapter 3, and Part III.
+
+**A link that only hears (Listen, 22.3).** `open`, `close`, `isOpen` and `describe` as above; `send()` writes nothing
+and counts. What it hears from the device goes out as `received`, so the master and everything behind it run as
+they are; what it hears the other program say goes out by a signal of its own. A new send site in the engine gets its
+guard on `listening_` and a check in `listenNothingSent`: the engine's `SendPath` lists them.
 
 ### 24.4 A tab
 
@@ -5973,9 +6885,9 @@ where.
 |---|---|
 | CMake | 3.21 or later |
 | C++&nbsp;compiler | C++17. Tested with GCC (MinGW on Windows, GCC on Linux). Clang and MSVC are not tested; MSVC in particular defines `M_PI` and `M_E`, which `src/model/expr.cpp` uses, only with `_USE_MATH_DEFINES`, so it may need that define. MSVC keeps its own warning defaults. |
-| Qt&nbsp;6 | 6.5 or later, components Widgets, Network, SerialPort, Test, and LinguistTools (Qt Tools: `lupdate`, `lrelease`) for the translations |
+| Qt&nbsp;6 | 6.5 or later, components Widgets, Network, SerialPort, Test, and LinguistTools (Qt Tools: `lupdate`, `lrelease`) for the translations; with `EVRE_PHONE` also Quick and QuickControls2 (Qt Declarative) |
 | Generator | Ninja (recommended) or any CMake generator |
-| Windows&nbsp;only | the system libraries `winmm` (1 ms timer resolution) and `dwmapi` (`DwmFlush`), linked by the build |
+| Windows&nbsp;only | the system libraries `winmm` (1 ms timer resolution), `dwmapi` (`DwmFlush`), `d3d11`, `dxgi`, `d3dcompiler` and `dcomp` (the chart on a graphics card), `setupapi` and `cfgmgr32` (Listen: a COM port's USB device), linked by the build |
 
 GCC and Clang build with `-Wall -Wextra`. The code builds without warnings with the Qt 6.8 MinGW toolchain on
 Windows and with Qt 6.10 and GCC on Linux.
@@ -6034,39 +6946,450 @@ its own.
 
 | Target | Kind | Built&nbsp;from | Notes |
 |---|---|---|---|
-| `evre_protocol` | static&nbsp;library | `src/evre/*` (with `registers.h`), `src/model/device_map.*` and `src/model/bus_file.*` | Qt Core, Network, SerialPort only; the core, the probe and the fast fake device link it |
-| `evre_studio_core` | static&nbsp;library | every other file under `src/` except `main.cpp` | links `evre_protocol`; the program and the GUI test link it; a new source file is one more line here (or in `evre_protocol`) |
+| `evre_protocol` | static&nbsp;library | `src/evre/*` (with `registers.h`); in `src/model/`: `device_map`, `map_file`, `map_check`, `json_doc`, `map_export`, `bus_file`, `fast_recording`, `fast_store`; in `src/io/`: `fast_stream`, `usb_capture`, `listen_link`, `usbpcap_capture`; `usbmon_capture` on Linux, `usbpcap_lookup` on Windows | Qt Core, Network, SerialPort only (on Windows also `setupapi`, `cfgmgr32`); the core, `evre`, `evre-sim`, the probe, the fast fake device and the tests without a window link it |
+| `evre_engine` | static&nbsp;library | in `src/model/`: `expr`, `math_lines`, `recording_file`, `analysis`, `register_model`, `map_document`; `src/io/engine`, `reg_table.h`; `src/api/api_server`; in `src/ui/`: `value_pace`, `theme_colors`, `language`, `chart_data` | Qt Gui, no Widgets; links `evre_protocol`; the translations' `.qm` at `:/i18n`; both interfaces are built on it |
+| `evre_studio_core` | static&nbsp;library | every other file under `src/` except `main.cpp` and `src/phone/` | links `evre_engine` and Qt Widgets; the program and the GUI test link it; a new source file is one more line here (or in `evre_engine` or `evre_protocol`). Not built on Android |
 | `evre_maps` | custom&nbsp;target | `maps/` | copies `maps/` beside the programs at every build, so an edited map is there even when nothing was linked again |
-| `EVReStudio` | executable | `src/main.cpp`&nbsp;+&nbsp;core | depends on `evre_maps` |
-| `evre_gui_test` | executable | `tests/gui_test.cpp` + core + Qt Test | depends on `evre_maps`: it opens the maps beside it |
+| `evre_captures` | custom&nbsp;target | `tests/captures/` | copies the USB captures beside the programs at every build (`captures/`) |
+| `EVReStudio` | executable | `src/main.cpp`&nbsp;+&nbsp;core | depends on `evre_maps`. Not built on Android, nor are the other desktop programs below |
+| `evre_phone_qml` | static&nbsp;library | `src/phone/` but `main_phone.cpp`, `src/phone/qml/` | with `EVRE_PHONE`: the QML module `EVRe.Phone` (its plugin `evre_phone_qmlplugin`), links `evre_engine`, Qt Quick and QuickControls2 |
+| `EVReStudioPhone` | executable | `src/phone/main_phone.cpp`&nbsp;+&nbsp;`evre_phone_qml` | with `EVRE_PHONE` (always on Android): the phone's interface (25.6). On Android an APK (target `apk`): package `com.teknile.evrestudio`, Android 9 (API 28) and newer, target API 34, arm64-v8a, the version code from the version (1.5.0: 10500), `android/` as the package's source (the manifest and the Java USB layer), `maps/` in the APK's assets (`assets:/maps`) |
+| `evre_phone_test` | executable | `tests/phone_test.cpp`&nbsp;+&nbsp;`evre_phone_qml`&nbsp;+&nbsp;Qt&nbsp;Test | with `EVRE_PHONE`, not on Android; depends on `evre_maps` (26.11) |
+| `evre_gui_test` | executable | `tests/gui_test.cpp` + core + Qt Test | depends on `evre_maps` and `evre_captures`: it opens the maps and replays the captures beside it |
 | `evre_probe` | executable | `tests/evre_probe.cpp` + `evre_protocol` | Qt Core, Network, SerialPort only |
 | `evre` | executable | `cli/evre.cpp`&nbsp;+&nbsp;`evre_protocol` | the command-line tool (chapter 34) |
 | `evre-sim` | executable | `cli/evre_sim.cpp`&nbsp;+&nbsp;`evre_protocol` | the simulator (chapter 35) |
 | `evre_map_test` | executable | `tests/map_test.cpp` + `evre_protocol` + Qt Test | depends on `evre_maps` |
+| `evre_fast_test` | executable | `tests/fast_test.cpp` + `evre_protocol` + Qt Test | Fast EVRe without a window (26.9) |
+| `evre_listen_test` | executable | `tests/listen_test.cpp` + `evre_protocol` + Qt Test | depends on `evre_maps` and `evre_captures` (26.10) |
 | `evre_fake_fast` | executable | `tests/fake_device_fast.cpp` + `evre_protocol` | depends on `evre_maps`: without a map argument it opens the example map beside it |
 
-The project defines no options of its own. The usual CMake variables apply: `CMAKE_BUILD_TYPE`, `CMAKE_PREFIX_PATH`
-(where Qt is) and the generator. The version comes from `project(EVReStudio VERSION 1.1.0)`. It reaches the code as
+The project's one option is `EVRE_PHONE` (off; always on for Android): the phone's program and its test (25.6).
+With it off, nothing more is asked of Qt and the desktop builds as before. The usual CMake variables apply: `CMAKE_BUILD_TYPE`, `CMAKE_PREFIX_PATH`
+(where Qt is) and the generator. The version comes from `project(EVReStudio VERSION 1.6.0)`. It reaches the code as
 `EVRE_STUDIO_VERSION`, is shown in the sidebar's footer, and is printed by `--version`. AUTOMOC is on.
 
 The Studio's icon is the teknile mark (`packaging/icons/evre-studio.svg`, made from the logo's mark on its dark rounded
 square; the PNGs of 16 to 256 px and `evre-studio.ico` are drawn from it). The PNGs are in the core's resources at
-`:/icons` (`studioIcon()`, every window's); on Windows `packaging/windows/evre_studio.rc.in` becomes the executable's
-icon and version (`configure_file`, `enable_language(RC)`).
+`:/icons` (`studioIcon()`, every window's); on Windows `packaging/windows/evre_studio.rc.in` becomes the icon and
+version block of `EVReStudio.exe`, `evre.exe` and `evre-sim.exe` (`evre_version_info()` in CMake: `configure_file` once
+per program with its name and description, `enable_language(RC)`), and the installer sets its own (`VersionInfo*`
+in `evre_studio.iss`): code signing asks every signed file for its product and version.
 
 ### 25.5 Installers and releases
 
 `.github/workflows/release.yml` makes the files a release offers. It runs on a tag `vX.Y.Z`, on a pull request that
-touches it or `packaging/`, and by hand (`workflow_dispatch`); never on other pushes.
+touches it, `packaging/` or `android/`, and by hand (`workflow_dispatch`); never on other pushes.
 
 | Job | What it does |
 |---|---|
 | `version` | The version from `project(VERSION)`. On a tag: stops with a message unless the tag is that version and `EVRe/CHANGELOG.md` has a section `## X.Y.Z`. |
 | `windows` | Qt 6.8.3 MinGW (as `ci.yml`): `EVReStudio`, `evre`, `evre-sim` built; `windeployqt` with the compiler runtime and the translations, `qtbase_ar.qm` too; the installer (`packaging/windows/evre_studio.iss`, Inno Setup 6: per user, no administrator, Start menu, optional desktop icon, uninstaller) and the portable zip of the same folder. |
 | `linux` | On Ubuntu 22.04 (an older glibc: it runs on more systems): the AppImage with `linuxdeploy` and its Qt plugin (`packaging/linux/evre-studio.desktop`, the icons), started under xvfb with `EVRE_SHOT` to check it pictures its window; `evre` and `evre-sim` with their Qt libraries in a tarball, `evre validate` run from it. |
+| `android` | The phone's program as `EVReStudio-<version>-arm64.apk` (Qt 6.8.3 for Android, NDK r26b, as `ci.yml`'s `android` job), aligned and signed: with the release key when the repository has it (the secrets `ANDROID_KEYSTORE_B64`, the keystore in base64, `ANDROID_KEYSTORE_PASSWORD`, and `ANDROID_KEY_ALIAS`, `evre` when unset), else with a key made for the run, which the release's text then says. Updates must carry the same key: the owner keeps the keystore outside the repository and backs it up. |
 | `release` | On a tag only: a GitHub release with the files and the changelog's section as its text, and a note that the installer is not code-signed. |
 
 On a pull request the files are the run's artifacts, nothing is published. Making a release: `EVRe/CONTRIBUTING.md`.
+
+### 25.6 The phone's interface (Android)
+
+On a phone the Studio has an interface of its own, `EVReStudioPhone`, in Qt Quick: drawn by the GPU's scene graph, where
+the desktop's widgets are painted by the CPU (a widget window on the phone could not flick a list at 60 frames a
+second). The engine, the models, the theme's colours and the language are the desktop's (`evre_engine`, 25.4); the
+desktop keeps its Qt Widgets and does not change. The screens are QML in `src/phone/qml`, their C++ in `src/phone`
+(22.7).
+
+The window (`Main.qml`, Material style, set in `main_phone.cpp` before the QML loads):
+
+```
++--------------------------------------------+
+| menu  Registers  ( o Connected . 10 Hz v ) |   header (48 dp): menu, the screen's name, the link's pill
++--------------------------------------------+
+|                                            |
+|         the screen (a StackLayout)         |   Registers, Chart, Monitor, Log
+|                                            |
++--------------------------------------------+
+|   [icon]     icon       icon       icon    |   the tab bar: a drawn icon over each name (beside it in
+| Registers    Chart     Monitor     Log     |   landscape); the chosen tab's icon on a rounded square
++--------------------------------------------+
+
+across: a rail at the start edge (the right in Arabic), no header and no tab bar:
++------+---------------------------------------------------------------+
+| menu |                                                               |
+| [ic] |                                                               |
+| Regs |                the screen, the whole height                   |
+| [ic] |                                                               |
+| Chart|                                                               |
+|  ... |                                                               |
+| o    |                                                               |
+| 10 Hz|   the link's state at the rail's foot: a tap opens the drawer |
++------+---------------------------------------------------------------+
+```
+
+- **Across** (landscape) the header and the bottom tab bar give way to a **navigation rail** 80 dp wide at the
+  window's start edge (the right in Arabic; `Main.qml`'s `railShown`): the menu button at its top, the four tabs (an
+  icon over each name, 60 dp high, the chosen one's icon on a rounded square in the accent), and at its foot the link's state
+  (its dot in the state's colour on the state's soft tone, then the poll rate, *10 Hz*, while connected and polling,
+  else the pill's word; a tap opens the drawer). The screens get the whole height: at 760 x 384 (the owner's phone
+  beside its navigation buttons) the Registers showed seven rows, where the header, the search and the tab bar left
+  four; five since the groups' headers are 48 dp fold buttons (part D), and more with a group folded.
+
+- **The menu button** opens the Connect drawer from the start edge (the left; the right in Arabic); the screen behind
+  it (and behind a register's sheet) darkens, in both themes (a black scrim at half: Material's grey wash lightened the
+  dark one). At its bottom: the
+  **Dark theme** switch (`ui/dark`, the desktop's key, saved at once; Material's theme, accent and background follow
+  `PhoneTheme`) and the **Language** list (System, English, العربية; `ui/language`, applied when the app is opened
+  again, which a note under the list says, with **Restart now** under it as on the desktop: the app closed and opened
+  again in the language chosen. On Android the launcher's activity is started as a new task and the process ends
+  (`EvreService.restart`), on a desktop the program starts again and this one quits; `PhoneLanguage::restart`). The
+  drawer opens at its top each time, Connect in sight (across without its title, so Connect fits in 384 dp),
+  wherever it was left (a register's sheet that asks for writes
+  opens it at **Allow writes**). A list's popup (the USB device, the baud rate, the map, the language) reads in the
+  drawer's direction: from the right in Arabic.
+- **Right to left.** In Arabic the header, the tab bar, the screens and the drawer are mirrored
+  (`LayoutMirroring`, the direction from the translation as on the desktop). The texts are the desktop's file's:
+  `qsTr()` in QML, the `.qml` files read by the same `update_translations`.
+- **Shapes** (the design pass, part D; the owner: no circles). Everything that was a pill or a circle is a square with
+  rounded corners, as the desktop's buttons: 8 dp corners (6 dp for what is 24 dp high or less: the tags *on the
+  chart* and *not refreshed*), a dot a small rounded square (a quarter of its side). So the legend's chips and *+N*,
+  the chosen buttons (Live, Hold, Cursors, Measure), the filter chips, Plot and Copy, the link's pill and the rail's
+  link, the search field, USB / TCP, Record, Help, Connect, the tab bar's chosen tab, the lines' and the link's dots,
+  the cursors' A and B handles (a rounded square with the letter, 48 dp to the touch), the trend's newest value and
+  the Log's level icons. Material's own controls get small corners from the window (`Material.roundedScale:
+  SmallScale`, and on each Button, which sets its own). Kept round: a Switch's track and thumb (Material's), the busy
+  indicator, a drawn icon's strokes (a line's round ends) and the magnifier's lens. An enum's list has no radio's
+  circle: the chosen value's row is tinted with a drawn tick at its end, as a phone's own one-of-many lists (a rounded
+  square would read as a check box).
+- **A press** shows in the item's own shape: a flat tint over its rounded rectangle, in at once when the finger
+  comes down and fading out when it lifts (`PressTint.qml`), never a circle growing from the finger, a long press
+  included. A register's row had Material's ripple unclipped (`clipRadius: 0` and no clip): held, its circle grew over
+  three rows, a group's header and the gaps. Material's controls (Button, ToolButton, ItemDelegate, MenuItem,
+  ComboBox, SpinBox) keep their Ripple without its wave: before a press reaches the window's items, every Ripple there
+  is told it is never pressed (`phone_app.cpp`'s `NoRippleWave`, its binding to the control's pressed let go), so what
+  stays is its flat tint while the control is down; a Switch's halo around its thumb goes (the thumb's move says the
+  tap). The ToolButtons (the menu, the close crosses, the sheet's back) draw the tint themselves on a 40 dp rounded
+  square.
+- **Connect** (the drawer, part B.1), top to bottom, in sections under headers in the accent: *Link* (USB or TCP as
+  a segmented choice, the fields, **Connect** as the primary button, in the danger's fill once it disconnects, the
+  link's state by a dot in its colour, Reconnect by itself), *Device* (the map, the device's ID, Allow writes),
+  *Polling*, *Recording*, and *Display* at the bottom (the theme, the language). A switch's name is a 48 dp target
+  too:
+
+  | Part | What it does |
+  |---|---|
+  | **USB**&nbsp;/&nbsp;**TCP** | the link's kind. USB: the devices plugged in (a board through a USB OTG adapter), a device with the map's USB IDs named by the map, the list kept up to date every 2 s while the drawer is open; the baud rate (a USB CDC board ignores it). TCP: the host, the port and the token (never saved) |
+  | **Map** | the maps that come with the app (`example_device.json` first) or **Open…** (Android's picker); the number of registers under it. The last one opens at the next start |
+  | **Connect** | Connect, then *Cancel* while it connects, *Stop reconnecting* while a try waits, *Disconnect* once connected. Under it what the link is or why it is down; connected, the link's health as the desktop's status bar, live (twice a second): *Latency 0.8 ms · TX 271 · RX 271 · Timeouts 0 · Errors 0 · Bad frames 0*, the engine's own counters (`evre::Master::Stats`), its parts wrapped whole with a dot only between two on one line (never at a line's start or end); while timeouts, error answers or bad frames rise (any in the last 5 s, `PhoneSession::QUIET_MS`) the state and the pill turn amber and a line with the warning's mark says why (*The link is struggling: Timeouts +6 in the last 5 s*), gone again after 5 s with none; then the device's ID (*Device ID 0x1001 · protocol rev 1*; *last seen: ...* once the link is down; a warning when the map is for another device). A device ID read that gets no answer (a board still booting when the link comes back) is tried again three times, a second apart, *reading the device ID…* meanwhile; a refusal (permission denied) is the token's and is not tried again |
+  | **Reconnect&nbsp;by&nbsp;itself** | after a lost link a try 0.5 s later, after a failed try every 2 s, as on the desktop. A USB board that comes back under another name (reset, plugged in again: Android numbers it anew) is found by the USB IDs it had at Connect, and Android asks its permission again. A refused token, a device that wants a token, and a USB permission refused stop the tries: the same try would be refused again (the permission asked again every 2 s) |
+  | **Polling** | on or off, and its interval in ms (0: as fast as the device answers): by its − and + or typed, a typed number taken once the typing rests (0.6 s; a phone's keyboard gives no Enter to a number box); the polls a second measured under it while connected |
+  | **Allow&nbsp;writes** | off at every start, as on the desktop |
+  | **Record** | a CSV of the registers ticked Log, one row a poll, into the app's own folder (A-8): `recordings` in Android's folder for the app (`Android/data/com.teknile.evrestudio/files`, reached by a file manager and by a PC over USB), on a desktop in the app's data folder. The file's name is the time (`evre_20261113_140312.csv`); *Stop recording* closes it and says how many rows it holds |
+
+  Waiting for Android's permission dialog, the drawer says *Waiting for permission…* and names the device. The settings
+  are the phone's own keys (`phone/...`, 14.3), so the phone program run on a desktop leaves the desktop's link alone.
+- **The header** is 48 dp high upright (the touch targets' height; it was 56), the screen's name at 18 px: the room
+  goes to the screens. Across there is none: the rail has the menu, the tabs and the link's state.
+- **The header's pill** says the link's state in a word and a dot in its colour: grey *Not connected*, amber
+  *Connecting…*, *Waiting for permission…* and *Reconnecting…*, green *Connected*, red *Not connected* when the link
+  went down with a reason (the drawer says it); amber too while connected but timeouts, error answers or bad frames
+  rise (the drawer's line says why; green again after 5 s quiet). Connected and polling, it has the polls a second beside the word, as
+  the desktop's status bar has them (*Connected · 48 Hz*: whole numbers, a tenth under 2 Hz, *0.5 Hz*). The word is in the text
+  colour on the state's soft tone (`PhoneTheme`'s `goodSoft`, `warnSoft`, `badSoft`: the state's colour laid over the
+  surface at 14 % in the dark theme, 8 % in the light), so it reads in both. A chevron drawn at its end says it opens
+  something: a tap on the pill (48 dp high) opens the drawer.
+- **The Log** (its tab) lists what happened, newest last, as the desktop's Log: each line its level's icon in the
+  level's colour (information an *i* in a filled rounded square, in the accent; a warning a triangle with "!", amber;
+  an error a cross in a filled rounded square, red: the marks and the triangle tell a level without its colour too),
+  its time in the fixed-pitch
+  family (`PhoneTheme.monoFamily`), then its text, in the text colour, amber or red. Above the lines a filter chip per
+  level with its count (*Info 12*, *Warnings 1*, *Errors 0*; the desktop's Log has *Show info*): a tap shows or hides
+  that level's lines, the chip struck through while off, the choice kept (`phone/logLevels`). **Copy** puts the lines
+  shown on the clipboard, each with its level as the desktop's log file writes it (*14:03:12  WARN   ...*), **Clear**
+  empties it; the newest 2000 lines are kept. The chips and Copy and Clear share one row when they fit (always
+  across, upright in English); when not (upright in Arabic) the three chips keep a row of their own and Copy and
+  Clear sit on the next at its end: the filters together, the actions together. Every level off, it says *No line of the levels chosen* with **Show all
+  levels**. Empty, it shows the Log's icon, *Nothing logged yet*, what comes there, and
+  (not connected) **Open the Connect drawer**: a link is what fills it. The Chart with no line and the Registers with
+  no map or no match have the same empty state (`EmptyState.qml`): the screen's icon, a short title, a line, one
+  button.
+- **The menu button** is three bars drawn by the window, not a character: a phone's font may have no "☰" (a Samsung
+  phone showed an empty box). No screen uses a symbol character a font may lack; the "⋯", the arrows, the chevrons
+  (a row's, the pill's), the tabs' icons, the magnifier, the clear cross, Copy's two sheets and the warning's "!" are
+  drawn too (`PhoneIcon.qml`: rectangles on a grid of 24, strokes 2 wide). Every row, every button in the sheet and in
+  the header is at least 48 dp (Material's target).
+- **The Registers screen** (part B.2; rows since the design pass, part A) shows every register of the map as a row
+  of the desktop's table, in sections by group (each group's registers together, in the order of the group's first
+  register in the map): about twice as many on a screen as the cards before (12 against 5 at 412 x 915 with the
+  example map):
+
+  ```
+  +--------------------------------------------+
+  | ( search  Search: name, unit, address   x ) |   the search field: magnifier, clear cross
+  +--------------------------------------------+
+  | Power & supply                             |   the group, over its rows (it scrolls with them)
+  | SUPPLY_V  0xD004             12.034 V    > |   name, address; the value lined up, its unit; chevron
+  | SUPPLY_I  0xD008              0.512 A    > |
+  | Settings                                   |
+  | LED_MODE  0xD085              blink      > |
+  | ( o on the chart )  MODE=blink             |   a second line only with more to say
+  |               registers: 16                |   how many show, at the list's foot
+  +--------------------------------------------+
+  ```
+
+  | Part | What it does |
+  |---|---|
+  | **Search** | the desktop's search: the name, description, group, unit or address (*0xd08*). A rounded field, the magnifier drawn at its start, a cross drawn at its end while it holds a text (a tap empties it); *registers: 1 of 16* at the list's foot. A search that finds nothing says *No match* with **Clear the search** |
+  | **A&nbsp;group** | its name in the accent on the window's background, over its rows; it scrolls with them (a header kept at the top lay over the rows passing under it and cut their values on a phone, so none is kept). The rows are on the surface, so each group reads as a panel of its own. (Part D, the owner's wish) the header folds the group: the whole header, 48 dp, is the target, a drawn chevron at its end (down while open, pointing to the end when folded: right, left in Arabic), the press a flat tint; a tap folds its rows away with a short fold of their height (none with Android's animations removed), in two steps: folding, the rows fade out and then their room closes; opening, their room opens and then they fade in, so no row is ever seen squeezed or cut through its letters and the header stays where it was, *Sensors · 2* saying what it holds; a tap opens it. The folds are kept per map (`phone/foldedGroups/<the map's device>`, `PhoneSession::foldedGroups`) and come back at the next start; a folded group's registers are polled as any. While a search is typed the headers are headers alone and the matches show in every group; cleared, the folds are back |
+  | **A&nbsp;row** | 52 dp (at least 48; across one line 42 high, the second line's words between the address and the value: a full-width target, so five rows and their groups' headers show at 760 x 384, the search 40 high), a thin line under it: the name, its address beside it small and muted; the value at the end in tabular digits, right-aligned in a slot of its own so the values of the rows above and below line up digit under digit, its unit after it in a slot of its own; a chevron at the end. A second, smaller line only when there is more to say: *not refreshed*, *on the chart*, the decoded text (an enum's name, the bit fields) or the error. In Arabic the row mirrors (the name at the right, the value at the left by the chevron, the values lined up at their left edge, each unit right after its value), the value and its unit stay left to right. A press tints the row's rectangle at once (no ripple's circle); a tap opens the register's sheet. In landscape the rows keep a phone's width (640) in the middle |
+  | **The&nbsp;glow** | a value that changes after holding still 2 s glows as on the desktop: the row tinted toward the accent and a bar at its start edge, with an arrow up or down before a plain number, fading over 1.5 s |
+  | **Stale,&nbsp;error** | a value not refreshed for a while (polling off, the link down) greys and its second line says *not refreshed* in amber; a register the device refused, or a read that failed, shows its value and why in red, a red bar at its start edge |
+  | **Not&nbsp;connected** | a slim strip over the list (56 dp): *Not connected*, *The values show once the link is up.*, and **Connect…**, which opens the drawer. With no map the screen says *No registers* with **Open the Connect drawer** |
+
+  **A register's sheet** rises from the screen's foot when its row is tapped (`RegisterSheet.qml`; across in two
+  columns side by side, the register, its value and trend at the start, Plot, Copy and the write at the end, so all of it
+  fits 384 dp: in one column Write and its field were cut at the foot; the close cross at the sheet's top end corner then; it scrolls, with a bar that stays, when it holds more), its top corners
+  rounded, a drag handle on it and a close cross: the register's name, its address and group; its value large (34 px,
+  tabular digits) with its unit, left to right in every language; *not refreshed* and *on the chart* when so, beside
+  the value (under it only when the value is too long to leave them room), so Plot adds no line; the
+  decoded text, or the error in red; a small line of its last values (`RegisterList::trend`: the last 120 values read,
+  a ring per plottable plain number: an enum's, a bit field's or a hex value's line would say nothing; about 12 s at 10 values a second) with their lowest and highest at its end and the
+  span it covers (*last 12 s*); then **Plot** (*Take off the chart* once plotted) and **Copy** (*FAN_SPEED = 42 %* on
+  the clipboard), what they did said under them (*SUPPLY_V on the chart*, or why not: *At most 64 registers on the
+  chart at 1000 samples a second: take one off first*) on a line kept for it while empty. Plot is as wide as *Take off
+  the chart* from the start: a tap on Plot or Copy leaves the sheet's height, its close cross and both buttons where
+  they were. The rows' former "⋯" menu is gone: the sheet holds everything
+  it had, a tap away.
+
+  A writable register's sheet then has the desktop's quick write, under a line and *Write* with the map's limits
+  (*The map's limits: from 0 to 100 %*): a field that starts with the value now, its unit after it and **Write**
+  beside it; **Enter** on the keyboard writes too. A number typed with digits brings up the number pad
+  (`ImhFormattedNumbersOnly`; a register shown in hex or binary keeps the letters' keyboard); an enum shows its values
+  as a list, one chosen, each row 48 dp, **Write** under it. A number may be typed as a phone's keypad gives it: a
+  decimal comma (*1,5*) and Arabic digits (*١٢*) are read as 1.5 and 12; hex and binary (*0x1A*, *0b101*) as typed. A
+  value past the map's limits, or a danger register's write, is asked first in a warning box (amber edge, a drawn
+  "!", *Check before writing*, then *FAN_SPEED = 150 is above the maximum 100 % the map gives it. ... Write it
+  anyway?*): **Write anyway** or **Cancel**. The rules are the desktop's (6.4 step 3): a closed set and reserved bits
+  are asked about too, a register with `"past_limits": "clamp"` is not. Then the answer, by a dot on its soft tone: *FAN_SPEED written* in green
+  and, once the device's value is read back (the engine reads it after the write: the first value read at the table time of the answer or later, `PhoneSession::readBack`; a poll from before the write is not taken for it), *Read back: 42 %*; or the
+  refusal's text in red (*write refused: NOWHERE = 1 (01 at 0xD0F0): offset out of range*). With no link, or Allow
+  writes off, the sheet says so and offers the drawer; with the link up the drawer opens at **Allow writes** (across
+  it was a long scroll down), its row lit for a moment.
+
+  **The soft keyboard** never covers what is typed. The manifest asks Android to make the window smaller over the
+  keyboard (`windowSoftInputMode="adjustResize"`: left unset, Qt 6.8 chose `adjustPan` for a field one line high, and
+  on a Samsung phone the pan left the sheet's field under the keyboard); the sheet then sits at the smaller window's
+  foot. Where Android still draws the app under the keyboard, `Main.qml` reads the keyboard's rectangle
+  (`Qt.inputMethod.keyboardRectangle`, in device pixels on Android, divided by the screen's ratio) and the sheet and
+  the drawer keep that part empty and scroll the field typed in (the sheet: its field and Write) above it. A back while
+  the keyboard is up only hides it and takes the focus off the field (Qt hands that back to the app: from the search
+  field it quit the app). A tap on a row takes the focus from the search field to the list, so a closed sheet does
+  not give it back to the field (whose keyboard came up again over the list after a Plot). The values are copied from the engine once a frame of the window, at the desktop's pace
+  (*Show values*, `ui/valueRate`, 10 a second by default).
+- **The Chart** (part B.3a): the lines drawn by the phone's graphics card (`ChartItem`: for each line one node of
+  triangles, a quad over each pixel column from its min to its max and the line through the first and last values
+  as quads 1.5 dp wide; nothing painted by the processor), binned by the desktop chart's own code (`ChartData`,
+  23.1), so a live view bins only the samples since the frame before. A grid at 1, 2, 5 steps; the value labels
+  left of the plot, the times under it as clock times, as the desktop's (*17:50:50*; *17:50:50.25* at a step under a
+  second: the chart's clock's zero in wall-clock time, `ChartItem::epochMs`, taken when the clock is set), `Text` over
+  the plot. Their step is the desktop's (1-2-5 under a second, then 1, 2, 5, 10, 15, 30 s, 1, 2, 5 min ...), the
+  smallest that leaves each label its width and 16 dp to the next and 90 dp between two lines, so a narrower plot has
+  fewer and no two labels touch. **Live** follows now,
+  **Hold** keeps the view; the window's button shows its length with a drawn chevron (*1 min*, a pinch's *27.3 s*) and
+  opens its menu, **10&nbsp;s**, **1&nbsp;min** or **5&nbsp;min** (the desktop's *View* box). A pinch zooms the time, a drag looks
+  back and holds, a double tap goes live again; upright, a line under the buttons says so until a finger has used the
+  plot once, then its row goes to the plot for good (`phone/chartHintSeen`; Help says it too). The plot is not
+  mirrored in Arabic: time runs left to right.
+
+  **Across** (the Chart turns the phone to landscape) the chart has the whole window (`Main.qml`'s `chartFull`): the
+  rail goes (`Main.qml`'s `railShown`), and one 48 dp row holds the controls over the plot. The chart's area is
+  then about 88 % of the height: the owner's phone (2340 x 1080 px at 450 dpi) leaves about 760 x 384 dp beside its
+  navigation buttons, and the plot had 40 % of it (the header, the tab bar, two rows of controls, the legend on a row
+  of its own). At the row's start the **bars button** (four corners drawn pointing in, a dot on it in the link's
+  colour: green connected, amber on the way, red lost, grey none) brings the rail back; it then
+  shows four corners pointing out, and a tap hides them again. Android's back in the whole window brings them back
+  too; another tab chosen forgets that, so the Chart is the whole window again when it is chosen again. A long press on
+  the button says what it does. The buttons are as narrow as their text (Material's are 64 dp wide at least) and
+  48 dp high; the window and Y are one button each (as the desktop's combo boxes). Every button
+  stays shown whole and 48 dp to the touch; the gesture line goes. Upright, the header and the tab bar stay.
+
+  **The legend is over the plot** (part C), as the desktop's, upright and across: a row 34 dp high at the top of the
+  chart's area (the plot starts under it: `ChartItem::topPad`), across the chart's width. In part B it shared the
+  controls' row across and was cut mid-word at 760 dp (*TEMPERAT*), and upright the second chip was cut at the
+  screen's edge. Now only whole chips are drawn: the first ones that fit, then a **+N** chip (N the lines not shown,
+  48 dp to the touch) that opens the **Lines** sheet; nothing is ever cut. A chip's value has, from the start, the room of
+  the widest text the legend writes (five figures and a sign, *-12345*, *-0.123*, in figures of one width, with the
+  unit; part D: it grew with the values, and on the owner's phone four chips became three and *+1* as a value grew),
+  and keeps any wider one it has needed: the chips shown change only with the lines or the width. The chart's area keeps about 88 % of the
+  height at 760 x 384 in English and Arabic (the plot itself 72 %, the legend's row over it).
+
+  The lines (part B.3b) are the registers plotted from their sheets (a tap on a row, **Plot**): each a line in the theme's next series
+  colour (as the desktop gives them), named with its unit, fed with every poll's samples once a frame
+  (`PhoneSession::sync`, the engine's `takeSamples` on its clock, as `MainWindow::sync`). A disconnect keeps the lines
+  and their samples, as on the desktop; another map takes them all off.
+
+  **A lost link is a gap.** A polled line breaks where the link was lost (`ChartItem::breakLines`, called by the
+  session when the link goes down, a quick reconnect too: the samples taken before it go on the chart first) and
+  where no sample came for as long as a value takes to go stale (`setGapSeconds`: two poll intervals, never less than
+  one interval and an answer's 500 ms; 0.6 s at 100 ms): the bin that starts with the first sample after it begins a
+  new piece, and nothing is drawn across the gap, as over a fast line's lost records (the owner's phone drew a flat
+  step and a jump across a port forward that went and came back). A poll's samples are timed when its request went
+  out (`IoEngine::setSampleAtRequest`, the phone's: the answer's time less the request's latency), not when its last
+  answer came: through a port forward after a reconnect the answers came in bunches, each bunch at one time, and a
+  slope was drawn as stairs. The desktop's chart keeps its answers' times and breaks only a fast line's gaps.
+
+  | Part | What it does |
+  |---|---|
+  | **Legend** | a compact chip per line over the plot's top (drawn 28 dp high, 48 dp to the touch): its colour's dot, its name and its latest value in view with its unit (as the desktop's legend writes it, four times a second), and at its end a drawn "▾" set apart by a thin line, as a split button; left to right in Arabic too. Whole chips only: those that do not fit give their place to **+N**. A tap on a chip hides its line (the dot a ring, the name struck through and muted; a hidden line is not in the Y range) or shows it again. Its "▾" (48 x 48 dp, highlighted pressed): **Hide** / **Show**, **Take off the chart** (the register's Plot off) |
+  | **+N** | the lines the legend has no room for (across with the **Measure** sheet open, the room is the plot beside the sheet: no chip lies under its edge): a tap slides up the **Lines** sheet, every line with its colour, name and value, a switch that shows or hides it and its "▾" menu (the chip's); back or the cross closes it |
+  | **Measure** | (part C) the desktop's measurements, in a sheet: per shown line **Min**, **Max**, **Mean**, **RMS**, **Std dev** and **Peak-peak** (the desktop's column names) over the view, or over A to B once both cursors are placed: the title says which and how long (*Measure: the view (10 s)*, *Measure: A to B (5 s)*). The numbers are the desktop's (`ChartData::statsOf`, `statsOfFast` for a fast line: time-weighted, an uneven poll does not tilt them), written as the legend writes a value, with the unit; an em dash where a line has none (a fast line's mean, RMS and std dev over summaries). Taken while the sheet is open, now and every 250 ms (`ChartItem::MEASURE_MS`): a live view changes them at most four times a second. Not modal: the chart stays live and its cursors can be dragged beside it. Upright it slides up from the screen's foot (half the height at most), across it comes in at the end (the right; the left in Arabic) and the plot stays beside it. The names' column stays; the six columns scroll sideways under it when they do not fit (upright at 384 dp), with a scroll bar that stays and a fade over the edge with more; in Arabic the first column is at the right. Each column is as wide as its widest text and only grows while the sheet is open, so the numbers do not jump. The button shows chosen while it is open; a tap again, the cross or back closes it; upright it is pulled down too. Across, a sideways drag on it scrolls the columns and nothing else (the chart beside it stays live): the cross closes it there |
+  | **Y** | the button shows the range with a drawn chevron: *Y auto* spans the values in view (it grows at once and shrinks gently, a twentieth of the span's margin each side, as the desktop's Auto), *Y 0 to 10* a range typed. It opens a small sheet near the top (the keyboard comes from the foot; it slides down): **Min** and **Max** with **Apply** hold the axis between them (a max under the min is refused), **Auto** spans the values again |
+  | **Clear** | every line's samples go; the lines stay |
+  | **Fast&nbsp;lines** | with a map that has streams (Fast EVRe, 23.11): their channels (*ADC.I_LOAD (A)*), each on the chart or not. The first channel of a stream on the chart switches the stream on, the last one off switches it off; the blocks go into the stream's store, kept 5 min, and the line is binned by the desktop's `binFast` |
+  | **No&nbsp;line** | on a panel over the plot: the chart's icon, *No lines yet*, *Tap a register on the Registers screen, then Plot.* (and, with streams, *Or choose a stream's channel under Fast lines.*), with **Go to Registers** |
+  | **Cursors** | (part B.4) puts A and B where the lines have samples in view, at a quarter and three quarters of the span every shown line has samples in (of the span any has when they share none, of the view when there are none), and holds the view so the readouts stay: a view whose data starts late no longer puts A before the first sample; a second tap takes them off. Each cursor is a line over the plot with a handle, a rounded square with its letter, 48 dp to the touch (A's at the plot's top, B's at its foot): a drag moves it along the time, inside the plot; the view does not move. The readouts sit beside the plot in landscape and under it in portrait (at most 40 % of the height); when they do not fit they scroll, with a scroll bar that stays shown and a fade over the edge that has more, so no row is left cut through its letters: A's and B's times and B - A, then per shown line, in two rows, its values at A and B and B - A, and under them **min**, **max** and **mean** over A..B (each row wraps on its own only when it cannot fit; the panel beside the plot is 320 dp wide), as the desktop's measurements (`statsOf`; `statsOfFast` for a fast line, whose mean needs its records: an em dash over summaries), written as the legend writes a value; where a line has no value, an em dash (an en dash beside *B - A* read as one more minus); a line with no sample at A, at B or between them (the cursors left where Clear took its samples away) reads *No samples between A and B*, one muted line, not six dashes. The labels are translated; the numbers, units and A, B stay as they are. Each label and its value are one piece, apart from the next pair: A, B and B - A read left to right in Arabic too (*B 5.11 V*), a translated word at the language's start, and in Arabic the pairs run from the right |
+
+  ```
+  +--------------------------------------------+
+  | Live  Hold | 1 min v | Y auto v            |   Live / Hold, the window, Y (each a menu or sheet)
+  | Cursors  Measure  Clear  Fast lines        |   the cursors, Measure, Clear, a stream's lines
+  | Pinch: zoom the time . Drag: look back ... |   what a finger does, until one is used
+  | (* SUPPLY_V 13.9 V|v) (* TEMP 25.1 C|v) +4 |   the legend: whole chips, "v" a menu, +N
+  |  2.5 +---------------------------------+   |
+  |      |  the lines (GPU), the grid      |   |   the value labels left of the plot
+  |  1.5 +---------------------------------+   |
+  |      17:50:50  17:50:52  17:50:54          |   clock times under it
+  +--------------------------------------------+
+
+  across, the whole window: the bars button and the buttons, the legend over the plot:
+  +------------------------------------------------------------------------+
+  | [><] Live Hold | 1 min v | Y auto v | Cursors Measure Clear            |
+  | (* SUPPLY_V 13.9 V|v) (* TEMPERATURE 25.1 C|v) (* SUPPLY_I ..|v) +3    |
+  |  2.5 +-------------------------------------------------------------+   |
+  |      |  the lines (GPU), the grid                                  |   |
+  |  1.5 +-------------------------------------------------------------+   |
+  |      17:50:50        17:50:52        17:50:54        17:50:56          |
+  +------------------------------------------------------------------------+
+  ```
+  The cursors' readouts say A's and B's times as clock times too (*17:50:52.25*).
+- **The Monitor** (part B.4) shows the frames on the link as the desktop's Monitor tab writes them, newest last: each
+  frame's time, its direction (*TX*, *RX*: the protocol's words) and its function's name as a label in its kind's
+  colour on its soft tone (a read asked, *READ*, in the accent; a write, *WRITE* or *WRITE_ACK*, amber; an answer,
+  *READ_RESP* or *WRITE_ACK_RESP*, green; *ERROR_RESP* red: `FrameLog`'s `type` and `kind`, from the frame's third
+  byte by the engine's `fnName`) over its bytes in a fixed-pitch font (`PhoneTheme.monoFamily`: Droid Sans Mono, Cutive Mono, ... by the files' own names,
+  else the platform's fixed font; Android's *monospace* is an alias Qt does not find, and a Samsung phone drew the
+  bytes in Roboto, out of line), a note the engine adds (a fast stream's name) beside them; left to right in Arabic
+  too. **TX** and **RX** are filter chips with their counts (sent and received; *->DEV* and *DEV->* count with them
+  while listening; room for six digits in figures of one width, so the chips stay still as the counts grow): a tap
+  shows or hides those frames, kept in `phone/monitorSides`; both off, it says so. The engine
+  writes the frames only while the screen shows and **Pause** is off (at fast polling they are a lot of text); Pause
+  holds what is there (*paused*, whole or not at all where the chips leave too little room, and **Resume** lit), **Clear** empties it; the newest 5000 are kept, and a pile the engine
+  could not hand over in time is said in a line of its own (*… 300 frames not shown*). The list follows the newest
+  frame while it is at its end. Not connected, it says so with **Connect…** (the drawer).
+
+  **A frame's sheet.** A tap on a frame (a chevron at its end says it opens) slides up its sheet (`FrameSheet.qml`):
+  its function in its kind's colour, the direction and the time, then the frame field by field as the desktop's Dump
+  spells it, in the wire's order: START, SLAVE, FUNCTION, OFFSET, COUNT, DATA, CRC, END (the protocol's words), each
+  its bytes, what they mean (the slave, the function's name, the address with the map's registers it covers,
+  *0xD000 · UPTIME, SUPPLY_V*, the count, *payload*, *none* or the error's code and name, the CRC *OK* once checked) and
+  under it the Dump's words for that field (its tooltip on the desktop). The engine's own parser reads it
+  (`FrameLog::decode`: `evre::Parser`, `fnName`, `errorName`; no protocol code of its own), so a frame it would drop
+  is not spelled out (*Not one whole EVRe frame*). The rows read left to right in Arabic too; **Copy the bytes**, and
+  back or the cross closes it.
+
+  ```
+  +--------------------------------------------+
+  | ( TX 120 ) ( RX 118 )        Pause   Clear |   the filter chips with their counts
+  +--------------------------------------------+
+  | 14:03:12.345  TX  [READ]                 > |   time, direction, the function (and a note)
+  | 7B 01 AA 00 D0 16 00 FC A5 7D              |   the bytes, monospaced, wrapped
+  | 14:03:12.351  RX  [READ_RESP]            > |   a tap: the frame field by field
+  | 7B 01 AB 00 D0 16 00 10 27 00 00 ...       |
+  +--------------------------------------------+
+  ```
+
+**Background, Help, orientation, back** (part B.5):
+
+- **With the screen off** the link and a recording go on: while a link is wanted the app runs Android's foreground
+  service of type `connectedDevice` (`EvreService.java`, A.4 and A-6) with a notification that says the link's state
+  and, while recording, its time (*Connected: 127.0.0.1:1210 · recording 00:12:34*, once a second). It goes with
+  Disconnect. Android 13 and newer ask once, at the first link, whether the app may show notifications; without it the
+  service still runs. The manifest declares the service, `FOREGROUND_SERVICE_CONNECTED_DEVICE` and, as that type's
+  prerequisite for a TCP link on Android 14, `CHANGE_NETWORK_STATE`.
+- **The screen stays on** while connected (A-5): the drawer's *Keep the screen on while connected*
+  (`android/keepScreenOn`, on by default).
+- **Motion and a buzz.** A tab's screen comes in with a short fade and a slide from the side of the tab chosen
+  (220 ms); the sheets slide (a register's and a frame's up from the foot, the drawer from its edge, the Y sheet down
+  from the top, the Help in from the end edge); the menus grow in as Material's. With Android's *Remove animations*
+  (Accessibility; or the animator scale 0 in Developer options) none of it moves: `PhoneSession.motion` reads the
+  animator scale (`Settings.Global.ANIMATOR_DURATION_SCALE`) at the start and each time the app comes back, and every
+  transition is off while it is 0. A short buzz (the view's haptic feedback, `CONFIRM`; no VIBRATE permission, and
+  none when the phone's touch feedback is off) says the link came up and that the device took a write.
+- **Each tab its orientation** (A-16): the Chart and the Monitor landscape, either way up; the Registers and the Log
+  follow the way the phone is held (Android's *unspecified*), so going back from the Chart no longer turns the phone
+  upright (they asked for portrait, and a tap on Registers while holding the phone across flipped it). Android turns
+  the app when the tab changes. The proof P-9 turns with the phone.
+- **Help**, at the drawer's foot: the Help's topics that apply on a phone, in the app's language
+  (`ui/help_topics.cpp`, shared with the desktop's dialog: split 5). First the phone's own, *Using the phone app*:
+  connecting (the drawer, USB's permission, TCP's host, port and token), the Registers (search, the rows, a row's
+  sheet, its quick write, the limits), the Chart (Live and Hold, the windows, pinch, drag, double tap, the cursors and
+  their readouts, Y auto), the Monitor and the Log, recording and the background (the notification, the screen off,
+  keeping it on) and the back gesture. Then the desktop's topics, but not the five of what the phone has none of (Q-9):
+  the Map editor, the API, the Dump, the command line and Keys & mouse. The desktop's dialog keeps its 14 topics; a
+  topic's `onPhone` (`help_topics.cpp`) says whether the phone lists it, `help::phoneTopicCount`, `phoneTitle` and
+  `phonePage` give the phone's list. A tap on a topic opens its page, the header's back chevron goes back to the list.
+  In Arabic every paragraph runs right to left, the code blocks left to right, as on the desktop.
+- **Android's back** (the gesture or the button) closes what is open, the topmost first: a Help page goes back to the
+  list, then the Help closes, then a register's sheet, a frame's sheet, the Chart's Lines and Measure sheets, then the drawer (also one still sliding in); the
+  Chart across on the whole window gets its header and tab bar back. With nothing open,
+  while a link is wanted or a recording runs, the app goes to the background as with Home
+  (`PhoneSession::backToBackground`, `Activity.moveTaskToBack`): finishing the activity ended the process, and the
+  link, the service and the recording with it. With no link Android has the back and closes the app. `Main.qml`'s
+  `back()` gets it before anything else (`phone_app.cpp`).
+
+**Building.** On a desktop: `-DEVRE_PHONE=ON`; `EVReStudioPhone` then opens as a 412 x 915 window, for checks and
+trying. For Android (Qt 6.8 for Android arm64-v8a, the desktop Qt of the same version as the host, the SDK, NDK r26b,
+JDK 17):
+
+```sh
+cmake -S . -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE=<Qt>/<ver>/android_arm64_v8a/lib/cmake/Qt6/qt.toolchain.cmake   -DQT_HOST_PATH=<Qt>/<ver>/<host> \
+  -DANDROID_SDK_ROOT=<sdk> -DANDROID_NDK_ROOT=<sdk>/ndk/26.1.10909125 -DANDROID_PLATFORM=android-28
+cmake --build build-android --target apk
+```
+
+The APK is `build-android/android-build/build/outputs/apk/release/android-build-release-unsigned.apk`: Android installs
+it once aligned (`zipalign -p -f 4`) and signed (`apksigner sign`). The manifest no longer holds the activity in
+landscape: it turns with the phone.
+
+**The proof P-9.** Started with `EVRE_P9=1`, or on the phone with the intent's extra `p9`, the window shows only a list
+of the example map's registers whose values change 20 times a second, and writes a line a second, "fps 60.0, longest
+16.9 ms, over 20 ms: 0", to logcat under the tag `EVRE_P9` (on a desktop: to its output). A bar runs at the top so the
+window draws every frame and the line times frames, not pauses.
+
+```sh
+adb shell am start -S -n com.teknile.evrestudio/org.qtproject.qt.android.bindings.QtActivity --ez p9 true
+adb logcat -s EVRE_P9
+```
+
+**The speed line.** Started with `EVRE_PERF=1`, or on the phone with the intent's extra `perf`, the app writes the
+same line a second to logcat under the tag `EVRE_PERF` while the Registers screen shows (none on another screen, or
+with the drawer or a register's sheet open), and a thin bar runs at the screen's top so every frame is drawn. Flick the
+whole map while polling at full rate: the target is 60 fps, no frame over 20 ms.
+
+```sh
+adb shell am start -S -n com.teknile.evrestudio/org.qtproject.qt.android.bindings.QtActivity --ez perf true
+adb logcat -s EVRE_PERF
+```
+
+**The chart's test feed.** Started with `EVRE_CHARTDEMO=1`, or on the phone with the intent's extra `chartdemo`, the
+window opens on the Chart screen with 8 lines of a synthetic signal at 1,000 samples a second each (a sine, a noisy
+sine, a square, a triangle, a sawtooth, noise, a chirp, a ripple) in a 1 min window, and writes the speed line
+under `EVRE_PERF` while the Chart screen shows. The target is P-6's, on the GPU now: 60 fps, no frame over 20 ms.
+
+```sh
+adb shell am start -S -n com.teknile.evrestudio/org.qtproject.qt.android.bindings.QtActivity --ez chartdemo true
+adb logcat -s EVRE_PERF
+```
 
 ## 26. Tests
 
@@ -6086,8 +7409,11 @@ On a pull request the files are the run's artifacts, nothing is published. Makin
 | `tests/schema_test.py` | the maps against the JSON Schema; `past_limits`, `closed` and `reserved_zero`; a stream's keys and refusals; MAP_FORMAT.md's register and stream keys and 16.3 against the schema (26.7) | the `jsonschema` package (SKIP without it) | no |
 | `evre_fast_test` | Fast EVRe without a window (26.9): the block's rules, a fuzz, the clock's fit, the fake devices' source | nothing | no |
 | `tests/fast_lib_test.py` | the device's helper `lib/fast` (26.9) | the build folder (`evre_fast_test`); `g++` and the library (`--lib`, `EVRE_LIB`, or `../lib`), SKIP without | only its own temporary folder |
+| `evre_listen_test` | Listen without a window (26.10): the two capture formats, FTDI's status bytes, the filters, a stream cut anywhere, a file replayed, the link | `tests/captures/`, copied beside it, and `maps/` | no |
+| `tests/make_captures.py` | not a test: writes `tests/captures/` (26.10) | Python&nbsp;3,&nbsp;standard&nbsp;library | only that folder |
 | `tests/device_table_test.py` | the device table export (32.6) compiled with the EVRe library and run; the refusals | the build folder (`evre`); `g++` and the library (`--lib`, `EVRE_LIB`, or `../lib` in the EVRe repository) for the compile part, SKIP without | only its own temporary folder |
 | `tests/guard_table_test.py` | the EVRe Guard table export (32.7) compiled with the library and EVRe Guard, driven at every limit's edges, a closed set and reserved bits; the typed constants; `keep_limits` and the Guard agreeing; a struct tied to the C header; the export errors; `--check`; `--to table` against `tests/golden/example_device_table.h`; the device table for library 1.1 (32.8) driven with the same vectors, an entry moved off its member failing the build, against `tests/golden/example_device_table_11.h`; the build matrix (`--skip` names a cross-compiler that is not there) | the build folder (`evre`); `g++` and the library with `guard/` for the compile part, SKIP without | only its own temporary folder |
+| `evre_phone_test` | the phone's window (26.11): sizes, tabs, drawer, theme, language, Arabic, texts, P-9 | a build with `EVRE_PHONE`; a display (xvfb with `QSG_RHI_BACKEND=opengl` on Linux) | only its own settings |
 
 **The rule: the GUI test and the API test write only to a fake device.** They write registers of the device bank
 and set a register marked danger. Never point them at a real device. `evre_probe` is the only test program meant for
@@ -6157,6 +7483,34 @@ The steps run in order. Each leaves the window and the device as the next step e
 7. no question when nothing changed
 8. the danger confirmation; it too opens with the focus on Cancel, and Space and Enter cancel
 9. an out-of-range value refused, with a pop-up
+    - one value to several registers (6.6), with MSG_CNT, FAN_SPEED and LED_MODE selected: the detail line's sentence;
+      the right-click menu's *Write to 3 selected registers…* (STATUS selected too: left out, the count kept, named
+      in its tooltip and the dialog), the dialog's value box, a value typed there written to all three; the entry
+      disabled for different types (*f32, u8*), Allow writes off and not connected, each with its reason; F2 + Enter
+      with the three selected: the dialog lists what each holds and gets (`blink (2)`), opens with the focus on
+      Cancel, its default, so Space and Enter cancel; Write: the device holds the value in all three, the table
+      shows it, one summary line with the values replaced, *3 registers written*; `blink`: two refused,
+      *Write 1 of 3*; `200`: FAN_SPEED's note, *Write 3 anyway*; at the window's minimum width no column cut;
+      another client's write while the dialog is open: one *Value changed while editing* naming FAN_SPEED alone,
+      Cancel writes none, Write anyway all; a ⚠ register among them (MSG_CNT marked for the check): marked, one
+      sentence, no *Confirm write* after it; a register the device refuses (added at 0xD0F0 for the check): the
+      others written, one Warning, one pop-up, *2 of 3 registers written*; one row selected: a single write, no
+      dialog
+    - the quick-write panel on the three (5.1): *Write 3 selected registers (u8)*, the box on the value they share,
+      the list of the three with their values, the names list, Default and Bits hidden; another client's write to
+      FAN_SPEED: its row follows, the box empties to *(several values)*, and shows the value again once they agree;
+      the names list shown when all three have LED_MODE's names (given to them for the check); FAN_SPEED and SETPOINT:
+      *2 selected: different types (f32, u8)*, the box and Write disabled; `5` typed stays while a value changes,
+      Enter opens the dialog, *Write 3* writes all three
+    - the right-click menu with the three selected: *Plot 3 registers*, *Read 3 registers now*, *Copy 3 values*,
+      *Remove 3 registers…*, *Show FAN_SPEED in dump*, *Edit FAN_SPEED's definition…* and *Plot a field of CONFIG*;
+      Plot charts the three, *Remove 3 from chart* takes them off, with one charted Plot charts the other two; Read
+      asks for each; Copy gives `NAME<TAB>value` lines in the table's order; Remove (three byte arrays added for the
+      check) asks first, Cancel keeps them, Remove removes the three; a right-click on SETPOINT outside the selection
+      selects it alone, the entries as for one register (with `EVRE_TEST_SHOT`:
+      `<prefix>_bulk_<plain|limit|refused|danger|menu|menu_off|menu3|panel_same|panel_several>_<en|ar>_<light|dark>.png`)
+    - a disabled menu entry, in both themes: its text in the muted colour, not the others' (the ink painted), and no
+      highlight with the mouse over it
 10. the pop-up covers no tab, page or sidebar, on every tab, at 1200×720 and 1600×950
 11. "Show in Log" ends the pop-up, even after a resize; in right-to-left (Arabic, `noticeRightToLeft`) the pop-up
     sits left of the tabs, at 1200×720, 1600×950 and the window's size, and right of them again in left to right,
@@ -6211,6 +7565,25 @@ Four more steps cover several devices on one link (3.9, 3.10), auto send (13.8) 
   device killed and started again: after the reconnect bit 3 and prescaler 79 are set again by themselves; the
   device's CONFIG cleared by another client: the Log says *the device stopped auto send (reset?)* once, the box
   unticks, it stays off. The window then connects back to the Python fake device.
+- **The device's Auto send limits** (`autoSendLimits`, after Auto send). The rates `evre::autoSendRatesFor` leaves
+  (8000 / 8000 and none given: all 16; a 1 ms tick: 1000, 500, 250, 200, 100, 50, 40; tick 3000 the same; tick 125
+  none; 1000 / 8000: the 13 up to 1000); the checker's four errors and its warning from maps made for them, none for
+  the example map, 8000 / 8000 or 1000 / 1000; the Map settings' Protocol page (the two boxes loaded and saved by
+  OK, *Rates offered* following them, *none: ...* in the warn colour at tick 125, *none: a value is out of range (40 to
+  8000)* at a top rate of 20 Hz or a tick of 30 Hz). A copy of the example map with
+  `auto_send` 1000 / 1000 in a temporary folder: the list holds its 7 rates, the example map 16, a new sidebar 16;
+  4000 Hz saved shows 1000 Hz with *1000 Hz: the saved 4000 Hz is over the map's top rate* under
+  the row, `poll/autoSendHz` still 4000 (the example map shows 4000 Hz again), the 1000 Hz shown picked: saved, the
+  note gone. `autoSendPrescalerFor(7, 115200, 32)`: 160 Hz with the 16 rates, 100 Hz with a 1 ms tick's. The UART's
+  note (*100 Hz: the UART at 115200 baud caps the 1000 Hz asked*, muted, the Log's sentence its tooltip), gone with
+  Auto send off. The note two lines tall with a text, with none and with 24 words; the map's and the UART's notes whole
+  at the sidebar's width, the 24 words cut with "…" at the end of the second line, whole in the tooltip. The measured note fed `Stats` with the
+  clock moved on by `Sidebar::shiftAutoSendClock`: 700 of 1000 for 2 s says *only 700/s of 1000 Hz: the device,
+  ...* in the warn colour, nothing in the first 3 s nor after 1 s, 950 takes it away, Auto send off clears it. End to
+  end, `evre_fake_fast --tick-hz 1000` on port 1236: the example map at 4000 Hz gets *only 1000/s of 4000 Hz:*
+  within 9 s; the map's limits edited to 1000 / 1000 while on: the list at 1000 Hz and CONFIG with
+  prescaler 7, undone: 4000 Hz and prescaler 1; the limited map loaded with the box left on: 1000 Hz and prescaler 7
+  again; at 1000 Hz no note after 5 s. The step ends on a copy of the example map kept to the end of the run.
 - **The serial link** (`serialKind`, after Auto send). No real port: the ports opened do not exist. The kind by the
   USB IDs (`Sidebar::serialKindOf`: none, FTDI and MCP2221 a UART; another Microchip ID and ST's VCP USB CDC; Linux's
   `ttyUSB` a UART, `ttyACM` USB CDC; the debug probes and an Arduino's 16U2 a UART, a Pico's and a Leonardo's own USB
@@ -6229,11 +7602,37 @@ Four more steps cover several devices on one link (3.9, 3.10), auto send (13.8) 
   cut again in a narrower box and one left-to-right piece right to left; the lists opened right to left (a port's
   label one left-to-right piece, the Link row's sentences not); the Baud box (11 rates to 12000000, its
   tooltip and placeholder, letters and a digit past 20000000 refused, 3000000 taken, emptied: no open, the pill's
-  text, the focus; a saved `abc` restored as 115200). It ends connected to the Python fake device over TCP.
+  text, the focus; a saved `abc` restored as 115200; in Arabic aligned left, the placeholder drawn at the left, the
+  list's rates aligned left, a rate typed and added with Enter too, one drawn at the left of its row; the list opened
+  in both looks, its selected rate 4.5:1 on its row, read from the drawn row). It ends connected to the Python fake
+  device over TCP.
+- **The pill's height** (`pillKeepsHeight`, after the serial link). A sidebar as tall as the window's, in English
+  and in Arabic: the device line on one line (*Device ID not read yet*), two (an ID, *the map is for 0x1002*) and
+  three (*last seen: ...* wrapped, then the map's line), and for each the pill Disconnected, Connecting, Connected
+  (*COM13 @ 115200*), with a reason on two lines and Reconnecting: the pill as tall as its size hint (wrapped: its
+  height for its width) and its least height as much, the device line as tall as its lines need, the pill over
+  neither the device line nor Connect, the three-line text taking three lines. With `EVRE_TEST_SHOT`:
+  `<prefix>_pill_card_<en|ar>_<light|dark>.png`, the card with the three-line device line.
+- **USB CDC's look** (`serialUsbCdcLook`, after the serial link). `Sidebar::serialLinkText`: *COM13 · USB CDC* and
+  *COM13 @ 115200*, each one left-to-right piece. The Baud row with two ports added (ST's VCP and one without USB
+  IDs): on Auto for the CDC port and with USB CDC chosen, the label and the box `ignored`, *USB CDC: the baud rate is
+  not used* shown, one tooltip on the three, the box enabled, editable and as wide as Link's; on Auto for the other port and
+  with UART chosen, as before. The number as painted (the line edit grabbed, its strongest pixel's grey step from the
+  box's background): no further than the muted colour's on USB CDC, clearly further while typed in (a focus-in sent to
+  it) and on a UART. A sidebar of its own in English and in Arabic with ST's port: the Link box's text field as wide
+  as *Auto: USB CDC* (the card shown first on a port without USB IDs, then ST's port chosen), the note whole (on two
+  lines when it does not fit on one) between the Baud box and the Link box; its text *USB CDC: the baud rate is not used* (in Arabic its translation);
+  closer under the Baud box than over the Link box, with the row gap of a UART (the line gone whole there) before
+  Link, and at the Baud box's left edge (in Arabic its right edge, the text drawn at the right), measured from the
+  widgets' geometries. The pill's long reason waits for the layouts above it (a few event passes) before it is measured. The Arabic of *Auto send %1/s*,
+  the note's *%1/s* and Show values' *%1 / s*: each rate between U+2066 and U+2069.
 - **A bus** (`busDevices`, before the login steps). It starts `evre_fake_fast` beside the test on port 1226 as two
   devices of this map (slaves 1 and 2) and writes two bus files in a temporary folder. With the first (D1, D2): the
   table holds both devices' registers named `D1_` and `D2_` and shows the selected one; selecting D2 shows its
-  values; a write to `D2_` reaches slave 2 only; the JSON API reads `D1_` and `D2_` by name and the pass-through
+  values; a write to `D2_` reaches slave 2 only; with All devices shown, `D1_` and `D2_MOTOR_SPEED` selected: the
+  quick-write panel writes to both (no To all devices), the bulk dialog has a Device column (D1, D2), both ⚠ and the
+  danger sentence once, Cancel writes nothing, Write writes each to its own device (with `EVRE_TEST_SHOT`:
+  `<prefix>_bulk_bus_<en|ar>_<light|dark>.png`); the JSON API reads `D1_` and `D2_` by name and the pass-through
   answers frames to slaves 1 and 2 each from its device; the JSON `broadcast` is refused without Allow API writes,
   then reaches both and reads each back; the Map editor names the devices of its map and shows D2's live values; the
   Registers tab's All devices shows both devices' registers; the three device pickers show D2 alike (its dot,
@@ -6296,6 +7695,101 @@ Four more steps cover several devices on one link (3.9, 3.10), auto send (13.8) 
   started: the engine watches what the window asks (the same channel and arm, asked on its thread with
   `MainWindow::engineFastWatch`) and, after an Arm, the view holds again; the line removed while armed, the engine watches
   nothing; no crash. The tick off takes the line off.
+- **Listen, the scenes** (`listenScenes`, after the fast steps). What another program said, replayed from
+  `tests/captures/` (26.10) into the real window: `setListenFileForTests` gives the engine the file and the target a
+  lookup would find, `UsbTarget::stateForTests` the port's state, and Listen is chosen on the card. No fake device is needed and no test port is
+  used; the window's link to the fake device is put back at the end. A scene replayed at once is one turn of the
+  engine's loop, so no timer cuts a round short; a scene at its stamps shows what takes time.
+    - `cdc_poll`, at once, every view from one replay: the Monitor's first line, the marks in place of TX and RX with
+      each request `->DEV` before its answer `DEV->`, every frame heard; *(no request heard)* on the answer nobody
+      asked for, the only one counted unmatched; the `??` line with its count; the table's values, a register never
+      read and a long array read in part left alone, the read a write was followed by showing it; the `ERROR_RESP` on
+      the rows and not *unavailable*; 20 points on the chart and 20 CSV rows for the 20 rounds, the ramp in order; the
+      Dump's cards as the program reads, and the write card; `master.tx` unmoved and no send attempt
+    - the same at its stamps: the rates measured while listening, no polls a second; the late answer, 700 ms after its
+      request with a 500 ms Timeout: no answer to it, both counted unmatched
+    - Stop in the middle of a paced replay: nothing more is heard
+    - `cdc_quiet` at its stamps, a capture that stays open: the device line *not heard yet*, then marked *(heard)*
+    - a port with no capture: refused with a plain reason
+    - `ftdi_poll`: every register as in `cdc_poll`, bytes for bytes; `composite`: only our endpoints
+    - `cdc_autosend`: the frames fill the rows and each is a tick (100 points), the Dump's AUTO_SEND card, the write
+      card with the WRITE_ACK of CONFIG; none is taken for an answer that lost its request
+    - the capture's end closes the link with its reason, and Reconnect by itself listens again
+    - `cdc_fast` on the fast example map: 900 records on the fast line, 100 lost for the 2 missing blocks; the Monitor
+      names the stream, nothing is sent
+    - the next link is an ordinary one: the fake device polled, the device line not marked
+- **Listen, frames told to the link** (`listenHeardFrames`). An engine of the test's own, on its thread, the capture
+  held open by `cdc_quiet`, frames emitted through the link's own signals: the round left open closed by the timer
+  while the capture goes on; DEVICE_ID read again says nothing new, a changed STATUS does; an exchange with another
+  slave changes no row; two reads alike and their two answers leave nothing over; a refused WRITE_ACK in the write card
+  and no read error on the row; a request past the Timeout, and those past the most kept, dropped and counted; bytes
+  that are no frame counted both ways, a frame cut across two chunks not; the captures lost; the link gone, the
+  counts kept.
+- **Listen, rounds** (`listenRounds`). An engine of the test's own, frames told to the link, each case from the start of
+  a listening. The capture opens on a request-less answer at `0xD000`, then 20 rounds: 20 points, 20 CSV rows, one
+  *(no request heard)*; a lone such frame: no row, no point, its note without a next frame; AUTO_SEND slower than a
+  round; real AUTO_SEND and then that block polled, points and rows again and the frames card gone; another block read
+  beside the frames, its rows going with a frame, and its rounds ticking once the frames have stopped; `Stats::autoSend`
+  while frames come and after; a register read once (one point, its cell empty after) and one refused; a round's time
+  and the CSV's datetime; two WRITE_ACKs alike, the write card on the later bytes.
+- **Listen going wrong** (`listenGoesWrong`, in the scenes' step). The real window. A capture that fails before its first
+  byte: a try every 2 s, not twice a second, one Warning line, no *connected* or *connection lost* line, a pop-up at most.
+  What the device is asked (`descriptorLookupsForTests`): once for a press, nothing for the Listen line while listening,
+  nothing for a try by itself, once for a device at a new address. The port gone and no try possible: Listen's state ends.
+- **Listen, asking** (`listenAsking`). A capture that asks for permission: a press starts it once and the pill says
+  Windows is asking; nothing runs out and nothing reaches the link while the prompt is open; it opens at the stream's
+  first bytes. A capture lost: the pill says Listen must be pressed again, and the line under the port box follows it.
+  A try by itself and Connect at the program's start start nothing; the prompt refused: a plain reason, no retry;
+  Cancel while it is open stops the capture.
+- **Listen, nothing sent** (`listenNothingSent`). An engine of the test's own with a token, a stream with an enable,
+  Poll on and an API running. The API is stopped when listening starts. Then every way out is tried directly, each its
+  own check, `ListenLink::sendAttempts()` and `master.tx` read after each: 700 ms for the keep-alive and the polls (the
+  ticker not started), the login, DEVICE_ID, a poll's tick, Poll as fast as possible, the heartbeat, AUTO_SEND's CONFIG,
+  a stream's enable, its silence read, an offline device's retry, a read back; `write` (with and without an
+  acknowledge), `read`, `setAutoSend`, `setFastStream` and `apiStart` refused with their texts; a map without the
+  stream, a map loaded while listening; no `TX` line; Disconnect with AUTO_SEND's off and a stream's 0 due; and the
+  link's own `send()`, counted and dropped. (`trySendingForTests` sets up what each path needs to send.)
+- **Listen, the card** (`listenCard`). A sidebar of its own, no link: a refusal on two lines holding the pill's height and
+  giving it back; the third segment and its tooltip; chosen, Baud and
+  Link hidden and the Listen line under the port box, Connect reads Listen, In flight muted with its tooltip; Serial /
+  USB gives all of it back; `link/listen` saved and restored. The Listen line's texts, each state forced by
+  `UsbTarget::stateForTests`: USB CDC with its bus and device, a bridge by name, not a USB port, USBPcap (its second
+  line, whole and held by the label's least height, and the button: `QDesktopServices::setUrlHandler` catches the
+  page), usbmon (the button: the clipboard, said in the status bar, a word joiner keeping the path whole), no capture,
+  endpoints not read (the second line, whole) and no port at all.
+  The pill in both themes, read off the card's pixels: its own tint, not the connected green, the text at 4.5:1 on it;
+  never cut, and the button reads Stop. From numbers given to `showStats`: the tooltip with nothing lost and with the signs
+  of a lost capture, *heard 120 req/s* in the Polling card, *heard 100/s* on the Auto send row, *heard 10.0 k samples/s*
+  and the lost count on a stream's row, and all of it gone when Listen is off.
+- **Listen, the window** (`listenWindow`). The real window, a capture that stays open (`cdc_quiet`), Serve API on with a
+  client in: the pill, its tooltip and Stop; the API stopped, the box unticked, said in the Log as stopped and on the card
+  past the next stats, the client hung up on and no new one let in; the table's `—` with its tooltip. Each control disabled with its tooltip: Poll, the interval,
+  Serve API, the API card's other boxes, Allow writes (and the model taking none, no cell editable), Quick write, the Monitor's row, Send no longer
+  a filled button, Auto send and its rate, the Dump's Write…, Read now and the bulk write in the table's menu; Log frames,
+  Record CSV and Reconnect by itself not. Then each is **tried**, by hand where it can be and by the signal it would
+  send, past the disabled control: `heard.sendAttempts` stays 0 and `master.tx` does not move. The status bar's *heard
+  N req/s* on `cdc_poll` at its stamps, and TX's tooltip, which says it stands still. Stop: Disconnected, the button Listen, every control and tooltip back, writes
+  still off. Stop right after Listen: Disconnected stays. A port that is not USB: refused in the pill and the Log, not
+  tried again, nothing disabled. On a bus its presets disabled. On the fast example map a stream's Start, disabled, then tried. Reconnect by itself:
+  three tries in a row, nothing sent, the controls off between them. The next link is an ordinary one.
+- **Listen, Arabic** (`listenArabic`). The segment, Stop, the pill and why a control is disabled in the glossary's words,
+  every Listen line translated and whole, each segment's text in its button; every Monitor line left to right; the
+  device line *not heard yet* at once when Listen is chosen; the window's minimum width at most 1280 px with Listen
+  chosen.
+- **Chart only, the Android proof's switch** (`androidChartOnly`). Without `EVRE_CHART_ONLY` the window is as it was.
+  A window made with `EVRE_CHART_ONLY=1` (on Android the start intent's extra `chartOnly`, main.cpp) at 915 x 412, a
+  phone in landscape: the sidebar folded to its thin bar, the status bar hidden, the Chart tab the only tab and kept
+  current when another is asked for, the window's least size within 915 x 412, the rows of controls over the chart in
+  a strip that scrolls sideways and the plot nearly the window's width and at least 180 px high. A throwaway of the
+  proof (A.0), which the narrow mode replaces. The sidebar opened from its bar (it has the only Connect) still fits
+  beside the chart.
+- **The Android USB link** (`androidUsbLink`). `AndroidUsbLink` driven by a fake `UsbBridge` whose words come from a
+  thread of their own, as Java's do: open asks the bridge for the device and its baud rate, and opens when the bridge
+  says so; a request written as it is (nothing before the open) and an answer in two pieces received in order; the
+  device unplugged closes the link with *... is gone: unplugged or reset?* and nothing more is sent; Android's dialog
+  up gives `waiting()`, refused closes with *permission refused for <device>*; a link deleted while opening closes the
+  bridge and the words queued for it are dropped; the sidebar's pill *Waiting for permission…* with the device in its
+  tooltip and Cancel.
 - **Fast speed** (`fastSpeed`, after the fast streams step). `evre_fake_fast` with `--fast-rate 1000000` on port
   1240: both channels plotted over a 10 s window, the Chart tab shown, the stream on for 20 s. About 20 million
   records taken, none lost, no bad block, none left unshown (the rate's tooltip), the rate 0.95 to 1.04 M samples/s;
@@ -6413,6 +7907,58 @@ Phase-two steps, before the Map editor's: the recording format and a recording w
   (nothing), Cancel opens nothing; the recent list holds the last 8; **Open** beside Record CSV; a note added while
   recording is written beside the recording at once and shown when it is opened. With `EVRE_TEST_SHOT` set it saves
   `<prefix>_recording.png`.
+- **The glow after the owner's review** (`registersGlow`; the glow's clock moved on by `shiftGlowClock`, so the 2 s
+  rest and the 1.5 s fade are checked without waiting): the Glow box in the tab's bar, on by default, a pointing hand
+  and the rule in its tooltip; a value that changes at every poll never glows; a change after 2 s of rest glows (the
+  tint, a 3 px accent bar at the left, the text in the readable accent), eased out, still there just before 1.5 s and
+  gone at 1.5 s; a rise draws a triangle pointing up, a fall one pointing down, about the digits' height; the number's
+  right end the same with and without the triangle, the triangle right of it and centred on the digits; an enum's
+  value glows without a triangle; the glowing text on the tint 4.5:1 on a plain and an alternate row in both themes;
+  right to left the bar on the cell's right edge; the first value read after connecting does not glow; the Dump's
+  bytes keep the rest rule each (a change 1.5 s after the last does not glow, one after 2 s does); the box off, nothing
+  glows in the table or the Dump, saved as `registers/glow`.
+- **The row kept in view** (`currentRowKept`): every list and table of the window has the watcher; the
+  Registers table made shorter under a row selected at its bottom keeps that row in view; a current row
+  scrolled away by hand stays away (the view does not jump).
+- **The sidebar's fold** (`sidebarFold`, 14.5; the slide's checks with less motion forced off, `forceReducedMotion`):
+  the fold button 32 px at the end of the title's row, centred on the title and clear of its text, its chevron toward
+  the window's edge, a pointing hand, its tooltip, lit under the mouse; a click folds it, sliding to the 40 px bar with
+  no fold button shown while it slides and the bar's open button faded in after, saved at once; the bar's items one
+  under the other inside it, each with a tooltip, a pointing hand and lit under the mouse, Fast streams only with its
+  card; the dot in the pill's colour, its tooltip the pill's text and the poll rate; folded, the link stays up and the
+  table follows another client's write; the bar's Help opens the Help, the sidebar left folded; the API icon opens the
+  sidebar at the API card, lit, the light gone after a moment; Ctrl+B folds and opens; the open button takes Space,
+  the focus then on the fold button; less motion asked: folded and opened at once; a dock starts as saved; the
+  window's minimum width the same with it open (at most 1280 px), less folded; in Arabic the sidebar at the right,
+  the button at the window's edge with the title beside it, the bar at the right edge, its chevron mirrored, the window
+  at most 1280 px. With `EVRE_TEST_SHOT`: `<prefix>_sidebar_<open|folded>_<en|ar>_<light|dark>.png`.
+- **The quick-write panel's fold** (`quickWriteFold`, 5.1): the mark before the title, as tall as its line and centred
+  on it, pointing down, a pointing hand, its tooltip, lit under the mouse; a click folds the panel to the title's line,
+  the table taller with the row selected in view, saved; another register selected keeps it folded; a click opens it,
+  the table shorter and the row still in view; a new panel starts as saved; in Arabic the mark right of the title, its
+  folded chevron mirrored. With `EVRE_TEST_SHOT`: `<prefix>_quickwrite_<open|folded>_<en|ar>_<light|dark>.png`.
+- **Fixes of 1.4.1, part A** (`registersFixes`, `mapEditorFixes`, `dumpTipFollows`, `recordingFixes`, `startupFixes`,
+  and checks in `eventLog`, `noticeRightToLeft`, `bulkWrite` and `fastStreams`): a changed value's cell glows (after a
+  rest) and the glow is gone 1.5 s later; a selected row's stale value stays grey; F2 on a row's name edits its value;
+  not connected, no editor opens; a bit in no field says its number; the named values list follows the device with its focus, a
+  name picked is logged as its number; *1 register*, *1 device* and their plurals; the saved path never breaks after
+  *C:*; the tooltips of Record CSV, Clear cursors, Mean, RMS and Latency; Decoded as wide as its text, a width
+  dragged wider kept; New and Open ask first with changes not saved; Ctrl+Y and Ctrl+Shift+Z redo; a key typed into a
+  group cell starts it anew; the Hex box of value names at once; the Bit fields page follows + Field, a rename and
+  − Field; a byte's tooltip in the Dump follows the byte; Show info off hides the info lines already there; the Log in
+  Arabic opens at its lines' start and the notice's count is whole; the bulk refusal named in the status bar; the
+  `.evrs` line's path in native separators; the Lines list of 14 lines stays open; a math line naming a missing
+  column says so; a CSV of titles only reads *no samples*; an integer in the crosshair's box reads `2`; `--map` keeps
+  `map/file`; a bad map's message comes over the window.
+- **Fixes of 1.4.1, part B** (`chartYRangeTyped`, `chartInfoLine`, `chartPanRefused`, `mathLinesKept`,
+  `measureSinceFollows`, `chartTotalsSlowPolls`, `chartTriggerLevelFits`, `commandLineHelp`, and checks in
+  `chartBinsAndGpu`, `formulaCompletion`, `analysisWindows` and `fastStreams`): the Y boxes show the range made of
+  the typing; the info line keeps its count at the narrowest window; a drag with nothing to pan to says why; the
+  Drawing list names each card once; Tab takes a suggested name; one math line changed keeps the others' samples;
+  the totals' time over a held view follows the clock; totals since Clear bridge two slow poll intervals; *1 bin*,
+  *1 sample* and *takes 1 value*; the trigger's level box holds six digits; the fast card waits for its first block
+  and says ppm once; `--help` and `--version` as text. Part C: a fast channel's tooltip in the Dump breaks at its
+  ` · ` first (in `dumpFastCard`).
 - **A recent recording not found** (`recentMissing`): of two recent recordings one is deleted; the sidebar's **Open**
   lists it greyed, *gone.csv (not found)*, its tooltip saying so, a pointing hand and a highlight under the mouse (the
   theme's rule), the other as before, and **Clear the list** last after a line; the chart's **Recent recordings**
@@ -6651,7 +8197,7 @@ last at hh:mm:ss* in the row, the same a second later, and *Normal · waiting* i
 waits holds at the newest sample (*triggered*, its T there, the button hidden), and while Single waits too (Single
 complete, the button Arm and primary), one width throughout; Run in the warn colour while stopped (at least 30
 pixels of `warn` in the button, light and dark), none while running.
-The marks outside the data (`chartTriggerMarksOutside`, the owner's test of the marks): with the trigger on the plot
+The marks outside the data (`chartTriggerMarksOutside`): with the trigger on the plot
 is 26 px lower at its top, 21 px narrower at its left and 55 to 100 px narrower at its right (80), and gets all back when
 it is off; the level's tab *0.4 A ↑* right of the plot, never over it, at the line's height; over it a pointing hand, the tab lit and its
 tooltip *TAB 0.4 A, rising* then *Drag: the trigger level · Click the arrow: ...*; dragged from its lower part the
@@ -6741,6 +8287,19 @@ made up for the check:
   2 GB (as much as the machine fills in 20 s; about 1.8 GB in 4 s here), then RAM 256 MB: at the next block the store
   is at its new share; over 60 blocks, each with its `frame()` and a paint, no append, frame or paint over 20 ms. It
   prints the times (here: the longest append 4.6 ms, frame 10.8 ms, paint 10.8 ms).
+- **Fast lines' bars on threads** (`chartFastBarsOnThreads`): two zoomed-in fast sines (about 4.4 columns a
+  period: neighbouring bars share few rows), 2400 x 1400 device pixels on any screen, over 300 000 rows after
+  merging: one stripe on one thread, at least two with the drawing threads, the two pictures the same (where the two
+  lines cross, blending on a stripe may round up to 200 pixels by more than 3). It prints the rows, the stripes and
+  the threads.
+- **A fast line's bars merged** (`chartFastBarsMerged`): the RAM checks' chart (1080 x 470, a bar the whole plot
+  high in every column) and a noisy line, each with `setBarMerge(false)` and on: the pictures equal (worst channel
+  difference 0), the rows filled down to under a twentieth (the noisy line: under two thirds). A second check: the
+  RAM checks' chart on one stripe with the bars merged, on more unmerged (more than 300 000 rows, where the PC has a
+  thread to draw on). It prints the rows and the stripes.
+- **The hidden stroke** (`chartFastStrokeHidden`): bars the whole plot high on 2400 x 1400 device pixels, with
+  `setHiddenStroke` on and off: more than 100 segments left out, none with it off, and the two pictures at most 1
+  apart in a channel, only where both are the line's colour. It prints the segments and the pixels that differ.
 - **The free memory** (`chartRamFree`): `effectiveRamMB` (held and free less the reserve, the floor, the RAM set at
   most) and the note *only 2.1 GB free: keeps about 40 s*; then a Chart tab of its own, a fast line filled to its
   share of 512 MB and a free memory given that leaves the chart 256 MB: the store down to it at the next block, no
@@ -6846,11 +8405,45 @@ The Dump tab's steps (chapter 37), after the Monitor's, against the fake device 
   names English and their meanings Arabic (*الحمولة* under the pill *22 بايتًا ↓*, *سليم*, *لا شيء*), the arrows
   turned with the reading (*← طلب*, *→ رد*) and the reply's at the right of its Arabic word; the window with the Dump shown and
   Fields on at most 1280 px wide in English and Arabic.
+- **Latin pieces in Arabic** (`arabicLatinPieces`): with the window right to left, a piece of data in Latin letters
+  stays one left-to-right piece (between U+2066 and U+2069): the RAM list's sizes (*512 MB*, not *MB 512*; a size
+  typed with them still read), the lane list's units (*°C*, a folded lane's too), a bulk write's Note (*فوق الحد
+  الأعلى 100 %*, from the translation), the recent recordings' file names and folders (the date in
+  *rec_2026-11-07_14-03-12.csv* in place), a file not found too; the Dump's line over a fast block's strip and a bus
+  device's read right to left from *READ_RESP* and the device's name (the translation leads with U+200F); English
+  unchanged in each. With `EVRE_TEST_SHOT`: `<prefix>_c5_<chart|ram_list|lane_list|tag_tip|bulk_note|recent>_<en|ar>.png`.
+- **Not JSON** (`jsonErrorsOurs`): a bus file and a recording's notes that are not JSON say where and why in the words
+  of a map's errors (*line 3, column 19: unexpected character ']'*, 16.10), in Arabic from the translation, not Qt's
+  own text; a text only Qt refuses says Qt's place (*line 2, column 1: not valid JSON*).
 
 The auto send, bus and fast streams steps check the Dump too: the 0xD000 card is AUTO_SEND's (*← AUTO_SEND 100 /s*,
 no request strip, the device's READ_RESP strip, the polled read gone); on a bus the Device list starts on D2 with
 D2's cards only, each request naming it, and D1 chosen shows D1's; a running stream is a note without hex, its blocks
 never in the store. The Help step checks the Dump's page and the first page's line for it.
+
+Clearing a selection (4.11), a check per view, each after the step of its view; each clicks an item, then empty room
+(nothing selected), the item again (selected as before), then Escape (nothing selected):
+
+- **The Registers tab** (`clearRegistersSelection`, after `dumpMouse`): the search left with FAN_SPEED's row; after
+  the click below it and after Escape no row selected or current, the detail line's *Select a register*, the
+  quick-write panel hidden, the Dump lighting none.
+- **The Dump** (`clearDumpSelection`): FAN_SPEED current in the Registers tab and lit in the Dump; a click under the
+  first card's last row (no register there) and Escape on the cards leave none selected in either tab, the detail
+  line and the panel as above; a click on SUPPLY_V's chip selects it in both. With `EVRE_TEST_SHOT` set it saves
+  `<prefix>_clear_dump_<light|dark>.png` and `<prefix>_clear_registers_<light|dark>.png`, both tabs with nothing
+  selected.
+- **The Map editor** (`clearMapEditorSelection`, after `mapEditor`): the table (the form's note *No register
+  selected* instead of the form, and back); the checks list, with a name used twice for it (undone after); CONFIG's
+  bit fields: the table, and on the strip a field's cell picks it, the bit numbers over it pick none (*Pick a field to
+  name its values*); LED_MODE's value names.
+- **The chart** (`clearChartSelection`, after `chartNotes`): a note added, Escape and a click on the plot away from
+  its tag leave none chosen, the note kept and Delete then removing nothing; the measurement table; a recording's
+  window opened from a small CSV, its note and its measurement table the same.
+- **The Monitor and the Log** (`clearTextSelection`, after `monitorRequests`): all their text selected, Escape and a
+  click in the text clear it.
+- **A dialog** (`clearDialogSelection`, after `mapStreamsPage`): the Map settings of the example fast map, the groups'
+  notes, the streams (none selected: the stream's form empty and greyed; the stream clicked: its form again) and the
+  channels clear on a click on empty room; Escape on the streams' list closes the dialog, the list keeping its row.
 
 The last check counts Qt's warnings about objects used across threads. It installs a message handler at start and
 looks for messages that contain one of these phrases:
@@ -6865,8 +8458,10 @@ looks for messages that contain one of these phrases:
 The window lives in a block of its own and is destroyed before this check, so warnings raised while the window and
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
-Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 772 checks. The
-exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing.
+Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1136 checks; with
+the phone test's 143 (26.11), 1279. The
+exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
+looks for the fake device on another port than 1210 (a second run on the same PC).
 
 `EVRE_TEST_SHOT=<prefix>` makes the test save two pictures of the window at the quick-write step:
 `<prefix>_fields.png` (CONFIG with its fields) and `<prefix>_bits.png` (with Bits ticked), and one of a chart on the
@@ -6887,8 +8482,14 @@ and AUTO_SEND's card (`auto_send`); a fast stream's card (37.7) on known blocks,
 and the window with the running stream's card (`<prefix>_fastcard_live_en_<light|dark>.png`); the Connection card
 in English and Arabic, both themes: with a long port label cut, the pill *COM10 is gone: unplugged or reset?* and
 the device line as last seen (`<prefix>_serial_card_<en|ar>_<light|dark>.png`), with the port list opened over it
-(`<prefix>_serial_list_...`), with the Link row's list opened (`<prefix>_serial_link_...`), and with the Baud box emptied and the pill Connect gives then
-(`<prefix>_serial_baud_...`).
+(`<prefix>_serial_list_...`), with the Link row's list opened (`<prefix>_serial_link_...`), with the Baud box's rates
+opened (`<prefix>_serial_rates_...`), and with the Baud box emptied and the pill Connect gives then
+(`<prefix>_serial_baud_...`); and Listen in English and Arabic, both themes, from a window of its own: the Connection
+card in each state of the Listen line (`<prefix>_listen_card_<cdc|bridge|notusb|usbpcap|usbmon|nocapture|noendpoints>_<en|ar>_<light|dark>.png`),
+a port refused (`_listen_card_refused_...`), listening with the pill and the device line heard (`_listen_card_on_...`), the
+sidebar (`_listen_side_...`), and in the middle of `cdc_poll` the Registers tab (`_listen_registers_...`), the window
+(`_listen_window_...`) and the Monitor with its marks and its row off, from the first line and at the end
+(`_listen_monitor_...`, `_listen_monitor_end_...`).
 
 `EVRE_DOCS_SHOT=<prefix>` makes the test take the pictures of README.md and STUDIO.md in a last step
 (`docsPictures`), after every check, adding none. It pictures real signals only: the example map on the fake device
@@ -7000,9 +8601,12 @@ slave address, map and memory on the same port. It differs from the Python devic
   1 ms timer; 0 stops it; so does a host silent for 2 s (its host watchdog, which then sets the enable back to 0)
   and the connection's end. A stream's `rate_reg` holds the rate it runs at. The test aids (`FastSource::Options`):
   `--fast-lose N` (every N-th block is not sent: its records keep their numbers, the next block says LOST),
-  `--fast-ppm P` (the sample clock P parts in a million fast; negative, slow), `--fast-first K` (the first block
+  `--fast-ppm P` (the sample clock P parts in a million fast; negative, slow; the correction shown follows it at
+  10 ppm a second, 13.9), `--fast-first K` (the first block
   starts at record K: just below 2^32 walks a host across the wrap), `--fast-rate R` (R records a second in place of
-  the map's rate; the rate register says so). `maps/example_fast.json` is the map it serves in the fast tests;
+  the map's rate; the rate register says so). For Auto send, `--tick-hz N` plays a device whose frames are timed by
+  a tick of N Hz, not a timer (a main loop on a 1 ms tick: 1000): a rate asked for is rounded to N / n and is at most
+  N (4000 Hz asked gives 1000, 727 Hz gives 1000, 100 Hz gives 100); the default, 8000, is today's exact device. `maps/example_fast.json` is the map it serves in the fast tests;
   `tests/fake_device.py` serves no stream. A device more than a second behind (a stall) drops what it could not
   send, and its next block says LOST.
 - With a map that has no `device_id`, it reports DEVICE_ID 0, where the Python device reports `0x0001`.
@@ -7096,7 +8700,8 @@ settings but takes no picture and does not quit.
   no channel, a `bytes` channel, a rate of 0, an `enable` or `rate_reg` that names nothing, an `enable` a host cannot
   write, a name used twice, no name)
 
-`tests/schema_test.py` checks the schema itself (draft 2020-12), every map in `maps/` (or the files named), and that
+`tests/schema_test.py` checks the schema itself (draft 2020-12) and its `$id` (the file's place on the repository's
+main branch), every map in `maps/` (or the files named), and that
 a broken map is refused; a stream that is valid, and the refusals the schema can say (the window outside the device
 bank, too small, a rate of 0, no channel, a `bytes` channel, a key missing); and that MAP_FORMAT.md's stream and
 channel tables list exactly the schema's keys. It needs the `jsonschema` package and says SKIP without it.
@@ -7175,6 +8780,326 @@ from slave 0; `evre_fast_lost()` (the numbers go on, the next block says LOST); 
 start again. Then: no heap (`nm -u`: the helper calls only `GetCrc16`), its stack at most 64 bytes a call
 (`-fstack-usage`), its frames through `evre_fast_test`, and PROTOCOL.md's example block (after
 `<!-- fast-example -->`) equal byte for byte to the one the helper builds. Without `g++` or the library it says SKIP.
+
+### 26.10 Listen without a window
+
+```sh
+./build/evre_listen_test
+python3 tests/make_captures.py                  # only after changing a scene: writes tests/captures/
+```
+
+No driver, no USB device and nothing recorded from one: `tests/make_captures.py` makes the captures byte by byte,
+with `evre.frame.build` and the example maps, and with no clock and no random number the same script writes the
+same files. They are committed in `tests/captures/`, 1 to 25 KB each, and copied beside the programs at every build.
+Each scene is written twice: `<scene>.pcap` as USBPcap writes it, and `<scene>.usbmon`, the records of `/dev/usbmonN`
+one after another (the container is ours, the bytes are what the live source hands its decoder). The device is
+address 5 on bus 2.
+
+| Scene | Endpoints | What it holds |
+|---|---|---|
+| `cdc_poll` | IN&nbsp;`0x81`,&nbsp;OUT&nbsp;`0x01` | a program reads DEVICE_ID, then both blocks at 10 Hz for 2 s, SUPPLY_V a ramp; a `WRITE_ACK` and its answer, a `WRITE`, an `ERROR_RESP`, a late answer, an answer with no request, 12 bytes of text, a frame split across two transfers, two frames in one; around them `SET_LINE_CODING`, interrupt notifications and a second device's bulk traffic |
+| `cdc_autosend` | IN&nbsp;`0x81`,&nbsp;OUT&nbsp;`0x01` | CONFIG written on, AUTO_SEND frames at 100 Hz for 1 s |
+| `cdc_fast` | IN&nbsp;`0x81`,&nbsp;OUT&nbsp;`0x01` | a stream's enable written (`example_fast.json`), 20 blocks in PROTOCOL.md's layout, 2 of them missing |
+| `ftdi_poll` | IN&nbsp;`0x81`,&nbsp;OUT&nbsp;`0x02` | `cdc_poll` behind an FTDI bridge, VID `0403`: 64-byte IN packets each with 2 status bytes, status-only polls |
+| `composite` | IN&nbsp;`0x83`,&nbsp;OUT&nbsp;`0x03` | two CDC functions on one device, the other's endpoints (`0x81`, `0x01`) carrying frames that must not be heard |
+| `cdc_quiet` | IN&nbsp;`0x81`,&nbsp;OUT&nbsp;`0x01` | DEVICE_ID and a block read, then an hour of nothing: at its stamps a capture that stays open, a round left unfinished |
+
+`evre_listen_test` (QtTest, no window, 81 tests) checks `src/io/usb_capture.*`, `src/io/usbpcap_capture.*` and
+`src/io/listen_link.*`:
+
+- **both formats (`scenes`):** every scene gives the same events from its `.pcap` and its `.usbmon`, only the
+  target's endpoints, in time order
+- **a stream cut anywhere:** one byte at a time, in chunks of sizes around the headers' and in random ones, the same
+  events as all at once (`cutAnywhere`); stopped at every byte of a file, the whole records are heard and nothing
+  else, no error, and what waits is less than a record (`truncated`)
+- **the scenes' content:** the frames the parser finds in `cdc_poll`, by kind and count, the ramp, the split and the
+  two in one (`pollScene`); `cdc_autosend`'s rate (`autoSendScene`); `cdc_fast`'s blocks through `fast::FastStream`,
+  the two missing blocks' records lost (`fastScene`)
+- **FTDI:** `ftdi_poll` gives `cdc_poll`'s bytes in the same transfers, and read as a plain CDC device it does not
+  (`ftdiScene`); 64 and 512-byte packets, the 64-byte rule when the size is not known, one full packet, a transfer
+  ending on status bytes, a status poll, OUT left alone (`ftdiPackets`)
+- **the filters:** the second device is another target's (`deviceFilter`); the other function's endpoints are not
+  ours, and an empty endpoint list hears both but no interrupt endpoint (`endpointFilter`)
+- **a transfer's two halves (`transferRules`):** OUT from the submission, IN from the completion, a failed IN, an
+  interrupt and a control transfer not heard, in both formats
+- **edges (`recordEdges`, `notAStream`, `fuzz`):** a longer driver header, the snap length, usbmon's "no data", a
+  packet too short skipped; another link type, another byte order, a length no record can have refused; 2000 rounds
+  of random bytes and of files with bytes changed without a crash
+- **a file replayed (`FileCapture`):** nothing before the event loop, the same bytes, `ended` once (`replayAtOnce`);
+  never ahead of its stamps (`replayPaced`); nothing after `stop()`, and a new start from the top (`replayStop`); a
+  missing file, another suffix, a file that is no capture and a cut one (`replayRefused`)
+- **the link (`ListenLink`):** opened before anything is heard, the device's bytes as `received`, the other program's as
+  `heardRequest`, the capture's end as `closed` with its reason (`linkBothWays`); `close()` stops the capture, no reason
+  given (`linkClosed`); no capture: refused in plain words, and `send()` counted, said once (`linkWithoutCapture`); the
+  captures the system lost (`linkLostCaptures`)
+- **a port with no capture (`linkRefused`, `linkPressNeeded`, `linkPortMissing`):** each state's reason, in the window's
+  words, what a target that asks says with no press, and a port that is not there
+- **a port to its device (`sysfs...`, on every system):** `FakeSysfs` lays out a `/sys` and a `/dev` in a `QTemporaryDir`:
+  real links and colons where the system has them, on Windows a table for the links and `_` for the colon. A USB CDC
+  port by its name and by `/dev/ttyACM0`, the interrupt endpoint left out (`sysfsCdc`); four bridges, the tty a level
+  deeper, the kind by VID and FTDI's 64 and 512-byte packets (`sysfsBridge`); `ttyACM` is USB CDC whatever the VID says
+  (`sysfsCdcByDriver`); three CDC functions on one device, each with its own endpoints, past interface 9 where the
+  file's hexadecimal differs from the name's decimal (`sysfsComposite`); the data interface before its control one
+  (`sysfsDataBefore`); a motherboard's tty and a tty with no device (`sysfsNotUsb`); a missing path, an empty one
+  (`sysfsMissing`); no bulk endpoint, no data interface (`sysfsNoBulk`); the bus's file missing, another bus's, and on
+  Unix one that cannot be read (`sysfsNoUsbmon`); the same device, plugged in again on another address, the tty gone
+  (`sysfsHolds`)
+- **the descriptors on Linux (`sysfsUnion`, `sysfsConfigurations`, `sysfsCdcVendorClass`):** two CDC functions in order,
+  nested, crossed and data-first, each port its own endpoints; the active configuration and not the first, the file cut or
+  without it the neighbours' guess; `ttyACM` stays USB CDC on a vendor's class
+- **an FTDI chip under another VID (`sysfsFtdiByDriver`, `pcapStateFtdiBus`):** by the `driver` link on Linux, by an `FTDIBUS`
+  node on Windows, and the same VID with neither is no FTDI
+- **the system's answer (`systemAnswer`):** a forced state wins, `NoCapture` too, and `liveStateOf` is under it
+- **the live source (`liveCapture`, Linux):** without hardware, a bus nobody has: nothing inside `start()`, nothing after
+  `stop()`, the reason from the event loop and once. On Windows it is only made, never started: the real `USBPcapCMD`
+  below administrator would raise a UAC prompt. What only a real device can show (the ioctls, the records, `dropped`, an
+  unplug) needs a Linux machine and a device: no test here covers it
+- **Windows's lookup on the PC it runs on (`windowsLookup`, Windows):** a port that is not there is no USB port, and gone;
+  every real port gets an answer, without being opened
+- **a configuration descriptor (`descriptor...`, on every system):** a device of one function, no `MI_xx`
+  (`descriptorCdc`); two CDC functions, `MI_xx` picks one (`descriptorComposite`); Union wins, the nearest only without it
+  (`descriptorUnion`); endpoints on an alternate setting (`descriptorAlternate`); FT232R, the second port of an FT2232H with
+  its 512 bytes, CP210x, and a CDC chip of a bridge's maker (`descriptorBridge`); HID, nothing, no such interface, no data
+  interface, bulk one way (`descriptorNoBulk`); cut at every byte (`descriptorCut`); lengths that cannot be
+  (`descriptorBroken`). Each refusal leaves the target as it was
+- **a port's place (`interfaceOfInstance`, `chainWalk`, `hubLink`):** `MI_xx` in hexadecimal and either case; CDC, a
+  composite's function, FTDI's own bus with and without a function, behind two hubs; a Bluetooth port on a USB radio, a
+  motherboard's port, a virtual pair, a root hub alone; USBPcap's name for a hub against an instance ID
+- **USBPcapCMD (`pcapArguments`, `pcapEndReason`, `pcapProgramBeside`):** the arguments, never `-A`; each reason, what it
+  said first; the program beside the registry's uninstaller
+- **the facts to a state (`pcapState...`, `pcapHolds`, `pcapStillThere`):** a port that is not there and one with no USB under it
+  (`pcapStateMissing`); the target whole, the bus by the filter's number, a number
+  missing after a dock went; the descriptor not read or cut, the kind by the VID; each refusal and which wins when
+  several hold; a stack not given; the address that decides `holds`, the light lookup holding; a running capture that
+  ends on a node gone or a device elsewhere and never on a filter or a hub that did not answer
+- **the capture on a stand-in (`pcapCapture...`, on every system):** the test program started again in place of
+  `USBPcapCMD`, taking no notice of `terminate()` as the real one does, so **no test starts the real one**. The events of
+  `cdc_poll.pcap` through a real pipe, none inside `start()`, the arguments it got, `stop()` leaving no process
+  (`pcapCaptureHears`); a process that ends, what it wrote first still heard, its reason once
+  (`pcapCaptureEnds`); no such program (`pcapCaptureNoProgram`); no pcap stream (`pcapCaptureBroken`); a device gone
+  while it runs and as it ends (`pcapCaptureGone`); a stop from a slot (`pcapCaptureStoppedFromASlot`); a second start
+  (`pcapCaptureStartsAgain`); opened at the first bytes after 1.5 s of silence, nothing running out, and the same
+  elevated (`pcapCaptureAsks`, `pcapCaptureElevatedOpensOnFirstBytes`); dying before them, never opened
+  (`pcapCaptureDiesFirst`); the prompt refused, a worker that said nothing (`pcapCaptureRefused`); Stop while asking (`pcapCaptureStopWhileAsking`). What only a real device can show (the
+  elevated worker, the stream, an unplug, a bridge) needs a Windows machine and a device: no test here covers it
+- **nothing left behind (`pcapCaptureLeavesNothing`, Windows):** a stand-in with a detached process of its own, no child
+  of the capture, as the worker is not: both gone after a Stop, after the capture is destroyed, and with the "Studio" killed
+  outright, which runs none of our code. It fails on all three without the job
+- **a record longer than the buffer (`fitRecord`):** `len_cap` cut, the next record found where the cut one ends, one
+  that fits left alone
+- **`Parser::skippedBytes`:** every way a byte leaves the stream without a frame, a frame's own bytes not, a half frame
+  not (`parserSkips`)
+
+The engine's side is in the GUI test's Listen steps (26.2).
+
+### 26.11 The phone test
+
+```sh
+cmake -S . -B build -G Ninja -DEVRE_PHONE=ON && cmake --build build
+python3 tests/fake_device.py --port 1210 --map maps/example_device.json &
+QSG_RHI_BACKEND=opengl xvfb-run -a ./build/evre_phone_test     # Linux; on Windows ./build/evre_phone_test
+```
+
+`evre_phone_test` loads `Main.qml` as the program does (`phone::loadMain`), in a window of 412 x 915 (a phone's
+portrait) and of 915 x 412, taps it with `QTest::touchEvent`, and reads colours from `QQuickWindow::grabWindow()`, an
+area scaled by the picture's `devicePixelRatio()` (the owner's Windows runs at 225 %). The link's checks run over TCP
+against the fake device on port 1210 (26.4), against two stand-ins of the test's own on threads of their own (a proxy
+to the fake device that drops the link, and a device that refuses every request and closes the link, as `gui_test`'s
+`RefusingDevice`), and over USB through a fake `UsbBridge` (`PhoneSession::setUsbBridgeForTests`) that speaks for
+Android and the board from a thread of its own, as Java's reader does. A port where nothing listens (1209) gives the
+refused connection. The Registers screen's checks run against the fake device too; a copy of the example map with one
+more register, `NOWHERE` at 0xD0F0 where the device has nothing, gives a refused read and a refused write; a third
+stand-in (a proxy that leaves the first DEVICE_ID request of a link unanswered) gives the board still booting, and a
+fourth (a proxy that drops the link, then hands the device's answers over in bunches every 450 ms, as a port forward
+did after a reconnect) gives the lost link's gap and the samples' times, with a copy of the example map that holds
+UPTIME alone (`EVRE_FAKE_PORT`: the fake device on another port, for a second run on the same
+PC). The chart's own checks feed its lines from the test (a sine sampled at 1 kHz, the chart on its own clock); the
+lines of plotted registers come from the fake device, the fast lines from `evre_fake_fast` with
+`maps/example_fast.json`, started by the check on port 1213 (`EVRE_FAKE_FAST_PORT`: another one; 1221 to 1320 are
+often taken on Windows). `EVRE_PHONE_ONLY=<text>` runs only the checks whose function's name holds it. It runs
+under its own application name (`EVReStudioPhoneTest`), and each run keeps its settings and recordings in a folder
+of its own, a temporary one removed at the end (`phone::useOwnFolder`: an ini file there in place of the registry's
+key, the recordings under it), so two runs at once (two builds, two agents) share nothing: before, one run's theme
+switch turned the other's pictures light. The phone program does the same with `EVRE_SETTINGS_DIR=<folder>` (for a
+run started by a test aid). Two runs at once take their own ports too: `EVRE_FAKE_PORT` and
+`EVRE_FAKE_FAST_PORT`. On
+Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `libgl1-mesa-dri`), not with
+`QT_QUICK_BACKEND=software`: that one would not draw the chart's own nodes. On Windows Direct3D 11 draws it.
+
+| Check | What it proves |
+|---|---|
+| loads | `Main.qml` at both sizes without a QML warning: the header, the tab bar, four screens, the drawer |
+| tabs | a tap on each tab shows its screen alone and names it in the header |
+| drawer | closed at the start; the menu button opens it from the left; a tap beside it closes it |
+| scrim | behind the open drawer the screen is darker than the background, in the dark theme and the light |
+| theme | the drawer's switch turns dark to light and back: the window's background and the header in the picture, `ui/dark` saved |
+| language | the drawer's list saves `ui/language`, the note says it comes at the next start, nothing changes before |
+| Arabic | the header and the tab bar mirrored (the menu button at the right, Registers the right-most tab), the drawer from the right, every text shown translated |
+| texts | every `Text` inside its parent and not cut, at both sizes, in English and Arabic, on each screen and in the drawer |
+| P-9 | with `p9` the proof's list alone, its rows the example map's registers, values changing 20 times a second, a line a second for logcat |
+| chart&nbsp;bins | a fed sine's bins equal the desktop chart's binning (`binViewSeries`, as `ChartView::binView`) of the same samples, view and width |
+| chart&nbsp;drawn | the sine in its colour across the plot's columns, and not one pixel of it outside the plot (the picture's dpr) |
+| pinch | two fingers spread to twice their distance halve the window (60 s to about 30), the view still live; the window's button says the new length, its menu marks none |
+| drag&nbsp;and&nbsp;double&nbsp;tap | a drag to the right looks back by its pixels' time and holds (Hold marked); a double tap goes live |
+| chart&nbsp;theme | the grid and the plot's background in the theme's colours, dark and light |
+| chart&nbsp;in&nbsp;Arabic | the controls mirrored, the plot and the legend not: the value labels left of it, the times rising left to right, each under its grid line, the chips left to right |
+| chart&nbsp;demo | with `chartdemo` the Chart screen, 8 lines live in a 1 min window, a line a second under `EVRE_PERF` |
+| plotted&nbsp;lines | SUPPLY_V and SUPPLY_I plotted (the session's `setPlot`) and polled: two lines in the theme's first two series colours, named with their units; the session's samples binned as the desktop bins them |
+| disconnect&nbsp;keeps | the link closed: the lines and their samples stay |
+| legend | a chip per line; SUPPLY_V's shows its latest value in view with its unit (`ChartData::number`) |
+| hide | a tap on a chip hides its line (no pixel of its colour in the plot, the chip's dot a ring); a second tap draws it again |
+| unplot | the chip's "..." (three drawn dots), Take off the chart: the register's Plot off, its line and chip gone, the other kept, a notice |
+| clear | Clear: no samples, bins or pixels of the line; the line and its chip stay |
+| Y&nbsp;range | Auto spans the values in view (the button *Y auto*); the Y button opens the sheet, Min 0 and Max 10 hold the axis, the line's rows where those values put them, the button *Y 0 to 10*; a max under the min refused; the sheet's Auto spans them again |
+| fast&nbsp;lines | `maps/example_fast.json` against `evre_fake_fast`: Fast lines lists ADC.I_LOAD (A) and ADC.V_BUS (V); one chosen switches the stream on, its bins equal `binFast`'s, drawn in its colour inside the plot |
+| empty&nbsp;chart | no line: the plot shows the chart's icon, *No lines yet* and how to plot one; Go to Registers shows the Registers screen |
+| chart&nbsp;themes | a line in the theme's first series colour, its chip on the surface with its name in the text colour, dark and light |
+| cursors | the Cursors button puts A at a quarter and B at three quarters of the samples in view and holds it; A drawn there, the handles 48 dp, A's over B's; the readouts shown; a second tap takes them off |
+| cursor&nbsp;drag | a drag of A's handle by 120 px moves A by the view's seconds of 120 px; B and the view stay |
+| readouts | each line's values at A and B, B - A, min, max and mean equal `statsOf` over A..B, written as the legend writes a value; the times and B - A |
+| late&nbsp;data | two lines starting at 6 s and 7 s of a 0 to 10 s view: A and B at 7.75 s and 9.25 s, every readout of both lines a value |
+| no&nbsp;samples | the same lines, A and B at 1 s and 3 s: both read *No samples between A and B* and show no pairs; B at 6.5 s: the line from 6 s shows its pairs, the one from 7 s still the note |
+| readout&nbsp;rows | two lines, upright and across, English and Arabic: A, B and B - A on one row, min, max and mean on the row under it |
+| readouts&nbsp;scroll | six lines, landscape and portrait: the content holds every row, the scroll bar stays shown, a fade at the edge with more; a finger scrolls the last row fully into view |
+| readout&nbsp;pairs | English and Arabic: A, B and B - A label first, left to right; *min*'s label at the language's start; the pairs from the start edge, 10 dp and more apart; no value an em dash |
+| Monitor&nbsp;frames | the fake device's frames arrive while the screen shows (time, TX or RX, hex bytes); Pause holds them (none in 1.2 s, the engine writes none), Resume goes on, Clear empties, another screen stops them |
+| Monitor&nbsp;empty | not connected: it says so, and Connect… opens the drawer |
+| Monitor&nbsp;font | the bytes, the time and the direction in a fixed-pitch family (`QFontInfo`), *1111* as wide as *WWWW* |
+| infinite&nbsp;values | a fast line's float channel with +inf, -inf and NaN among its values: the frame is made (the ticks' loop ends), Y stays finite, the value labels there |
+| fast&nbsp;lines&nbsp;limit | the registers' limit leaves room for the fast lines on the chart, as on the desktop: 64, 62 with two, 63 with one |
+| view&nbsp;buttons | a tap on the chosen Live, 1 min (in the window's menu) or Hold keeps it chosen (no toggles) |
+| chart&nbsp;across | at 760 x 384 (the owner's phone beside its navigation buttons), 832 x 384, 755 x 354 and 915 x 412, English and Arabic, two lines: no header nor tab bar; the chart's area at least 75 % of the window's height (88 % at 760 x 384); every button shown whole inside the window, 48 x 48 dp or more, none over another or the legend; the legend beside them with room for a chip, its first value in it; no text cut; the gesture line hidden across; upright the header, the tab bar and the gesture line shown, no bars button |
+| whole&nbsp;window | across, the bars button (four corners in, its tooltip, the link's dot grey with no link): a tap brings the rail back (the plot narrower, the icon four corners out), a second hides them; a back brings them back; the Chart chosen again is the whole window |
+| legend&nbsp;over&nbsp;plot | (part C) at 760 x 384 and 384 x 832, English and Arabic, two and six lines: the legend's row inside the chart's area, under the controls and over the plot's top; every chip shown whole inside it; *+N* shown with N the lines not shown (none for two lines across); each chip's "▾" 48 x 48; no text cut; the chart's area 75 % of the height across or more |
+| interval&nbsp;typed | connected, the drawer open: *4* then *40* typed into the interval's field, its focus kept: still 100 ms 300 ms later (not 4 on the way), 40 once the typing rests, no other button; *4x* leaves 40 |
+| legend&nbsp;beside&nbsp;sheet | at 760 x 384 with six lines, English and Arabic, the Measure sheet open at the window's end (right, left in Arabic): every chip shown and the *+N* beside it, none under its edge; at least one chip, *+N* the others |
+| Lines&nbsp;sheet | six lines across: *+N* opens the sheet, every line in order with the legend's value; a line's switch hides it and shows it again; its "▾" opens the chip's menu; back closes it |
+| Measure | two fed lines upright, held: the sheet not modal, *Measure: the view (10 s)*, each line's min, max, mean, RMS, std dev and peak-peak equal to `statsOf` over the view as the legend writes a value; with the cursors at 2 s and 7 s *Measure: A to B (5 s)* and `statsOf` over A..B; the cross closes it and the measuring stops |
+| Measure&nbsp;live | a register polled from the fake device: the sheet's rows taken at most four times a second for 2 s, the mean changing; none after it closes |
+| Measure&nbsp;columns | at 384 x 832, English and Arabic: the six columns wider than their view, a scroll bar shown; scrolled to the other end the last column whole and the names where they were (at the left; the right in Arabic), no text cut; across at 760 x 384 the sheet at the end (the right; the left in Arabic), at most 65 % of the width, the plot beside it; a finger dragged across the columns scrolls them, the sheet stays open and the chart live |
+| link&nbsp;health | connected, the drawer's line under the state reads as the desktop's status bar, *Latency ... ms · TX n · RX n · Timeouts 0 · Errors 0 · Bad frames 0*, TX growing; its six parts wrapped whole, a dot shown only between two on one line; the pill green, no warning line; gone once disconnected |
+| link&nbsp;trouble | through a stand-in that keeps the requests from the device for a while: the pill amber (its dot too), the drawer's state amber and its line *The link is struggling: Timeouts +n in the last 5 s*; after the requests pass again green within the quiet period, the line gone, still connected |
+| clock&nbsp;times | at 760 x 384, 384 x 832 and 320 x 640, at 10 s, 1 min and 5 min: every time label a clock time (HH:mm:ss) of its grid line, no two closer than 8 dp, never more at 320 dp than at 760; cursor A's readout the clock time to the hundredths |
+| menus&nbsp;inside | English and Arabic, dark and light: a chip's "⋯" menu inside the window less 8 dp, under the button; an edge in the control colour, 3:1 to the page, in the picture |
+| cursors&nbsp;and&nbsp;Monitor&nbsp;texts | at 412 px in English and Arabic, dark and light: every Text inside its parent and not cut, every text translated, the frames left to right in the text colour on the background |
+| Log&nbsp;screen | the session's lines (the map loaded, one that did not), an error in red, the count; Clear empties it |
+| connect | TCP chosen in the drawer, the host and port typed, Connect: connected, the drawer's text, the pill *Connected* with a green dot, the Log, the host saved |
+| DEVICE_ID | the drawer shows *Device ID 0x1001 · protocol rev ...*, no warning; the Log the same |
+| polling&nbsp;and&nbsp;writes | 50 ms polls 12 to 24 times a second, 200 ms 3.5 to 6.5 (the measured rate wanders around 20 and 5), off none; both saved; Allow writes turns the registers' writes on and off |
+| recording | Record writes a CSV into `recordingsFolder()`, Stop closes it whole: every row as many columns as the head, the last ended by its newline, the drawer's count the file's |
+| disconnect | Disconnect: the drawer and the pill *Not connected*, the Log *disconnected*, the ID kept as *last seen: ...* |
+| refused&nbsp;connection | nothing listens: the drawer says why, the pill red, the Log *not connected: ...*, no try by itself |
+| reconnect | the proxy drops the link: the pill *Reconnecting…*, the drawer *closed by ...*; connected again by itself |
+| lost&nbsp;link&nbsp;gap | UPTIME plotted through the bunching proxy, the link dropped and back: the first sample after the drop begins a new piece (its bin a gap), none of the line's colour in the picture between the samples around it, the line drawn elsewhere |
+| times&nbsp;after&nbsp;reconnect | after the reconnect, the answers bunched every 450 ms: each sample within 45 ms of the slope its times give (least squares), no stair's riser (two samples within 5 ms whose values lie 30 ms or more apart) |
+| wrong&nbsp;token | the refusing device: one try in 3 s, the drawer *token refused: type the right token, then Connect* |
+| login&nbsp;required | `evre_fake_fast --login-required` and no token: the registers show *login required*, none *not available*, the Log says it once with the way out, the link stays |
+| USB&nbsp;ports | the bridge's devices listed, the map's own named by its USB IDs; one unplugged leaves the list while the drawer is open |
+| USB&nbsp;permission | Connect opens through the bridge; Android's dialog up: *Waiting for permission…*, the device named, Cancel |
+| USB&nbsp;refused | *permission refused for <device>*, and no new try by itself |
+| USB&nbsp;gone | connected, unplugged: *<device> is gone: unplugged or reset?*, the Log, opened again by itself |
+| DEVICE_ID&nbsp;again | the first DEVICE_ID request unanswered: *reading the device ID…*, then read again by itself within 4 s, one link, no failure in the Log |
+| Registers | a row per register of the map, each group's together in sections, the first header and address; not connected, a strip says so |
+| values | connected: SUPPLY_V's row shows the table's value with its unit, and moves |
+| write | a tap on FAN_SPEED's row opens its sheet (the field with the value now, the limits); Write: *FAN_SPEED written* in green, then *Read back: 42 %*, the value read back in the row and the sheet, the Log |
+| write&nbsp;past&nbsp;the&nbsp;limits | 150 asks first (`writeProblem`'s words), nothing written; Cancel says *Not written*; Write anyway writes it |
+| the&nbsp;Guard's&nbsp;keys | a map with FAN_SPEED clamping and LED_MODE closed: 150 for the first is not asked about, 200 for the second is, a listed value not |
+| refused&nbsp;write | `NOWHERE`: *not available* in red and why; a write answers *write refused: ...* in red, the Log the same |
+| write&nbsp;blocked | no link, or Allow writes off: the sheet says so, no field and no Write; its button opens the drawer; across with the link up at Allow writes (scrolled, the switch whole in view), its row lit |
+| glow | a write after a rest: the bar and the tint in the picture, gone after 1.5 s |
+| stale | Polling off: the value greys and the row says *not refreshed*; polling again, fresh |
+| search | *fan* keeps one row, *0xd08* four, *zzz* none with its note; Clear shows all |
+| Plot | a row's sheet: Plot marks the register plotted (*on the chart* in the sheet and the row, the button *Take off the chart*), the sheet as high as before and both buttons where they were; with a limit of one line the next is refused in the sheet with the desktop's words |
+| Copy | *SUPPLY_I = ... A* on the clipboard, and a notice |
+| symbols | the menu button's bars, a row's chevron and the pill's drawn; no Text holds a symbol a phone's font may lack |
+| Registers&nbsp;texts | at 412 px, connected, in English and Arabic, the rows and a register's sheet asking first: every Text inside its parent and not cut |
+| Registers&nbsp;in&nbsp;Arabic | every text translated but the map's names and values; the row mirrored (the name at the right, the value and the chevron at the left), the value and its unit left to right |
+| Registers&nbsp;themes | the rows on the theme's surface, the sections' headers on its background, dark and light |
+| perf | with `perf` a line a second (`EVRE_PERF`) while the Registers screen shows, a bar running; none on the Log screen |
+| keyboard | a keyboard stood for (`Main.qml`'s `testKeyboardHeight`: a desktop has none), at both sizes: the sheet's field and Write and the drawer's token field above it; the window made smaller for it (as `adjustResize` does): the sheet's field and Write inside it |
+| search's&nbsp;clear | the magnifier drawn; the cross drawn (two strokes, no text), 48 dp, shown only while the field holds a text; a tap empties it and shows every register |
+| not&nbsp;connected | a slim strip over the list (72 dp at most) says so; its Connect button (48 dp) opens the drawer |
+| tab&nbsp;icons | each tab's icon drawn (rectangles, no glyph) and in the picture, over its name (in the tab bar upright, the rail across); the chosen tab's in the accent, the others muted |
+| touch&nbsp;targets | the menu, the pill, a register's row, search's clear, the sheet's Write, Close, Plot, Copy, Write anyway, Cancel, an enum's choice, the tabs: each at least 48 x 48 dp |
+| enum | LED_MODE's sheet lists its 3 values to choose from, no field; a tap chooses one (its row's tick the only one shown, no radio's circle), Write writes it |
+| Arabic&nbsp;start | every text with room to spare at the right (the start edge), the map's Latin names too, on the Registers screen, in the sheet, the drawer and the Log; the values and units left to right |
+| contrast | every muted text in the picture at least 4.5:1 against what is drawn under it (the commonest colour of its box), dark and light; with a popup open, its own texts |
+| USB&nbsp;/&nbsp;TCP&nbsp;text | the drawer's chosen half: its text white on the accent's fill in the picture, at least 4.5:1, dark and light; the other half's in the text colour |
+| isolation | the run's settings in an ini file of a folder of its own (a temporary one), its recordings beside it |
+| service | through a stand-in for Android (`setSystemBridgeForTests`): the service up while a link is wanted with the link's state, the recording's time in it once a second, back to the link's state when it stops, gone after Disconnect; the screen kept on while connected, let go with the setting off (saved) |
+| orientation | each tab asks for its own: the Chart and the Monitor landscape, the Registers and the Log any (as the phone is held: going back from the Chart does not turn it upright) |
+| Help | the drawer's Help: every topic of the phone's list, each page in English and in Arabic with the topic's title; back goes to the list; the list's texts inside their rows |
+| Help's&nbsp;list | *Using the phone app* first, then the desktop's topics but the Map editor, the API, the Dump, the command line and Keys & mouse (10); the desktop's dialog keeps its 14 in its order, the phone's page in none of them; the phone's page in Arabic with the English's tags and markers |
+| back | Android's back closes a Help page to its list, the Help, the drawer, a register's sheet, each waited for by its state (`opened`, `visible`), not a time; with nothing open it is not taken (Android leaves the app) |
+| back&nbsp;in&nbsp;a&nbsp;slide | a back while the drawer or the Help is still sliding in (not yet `opened`) closes it, not left to Android |
+| back&nbsp;at&nbsp;the&nbsp;root | nothing open: connected, and again recording, the back moves the app to the background (the system's stand-in asked once each) and is taken; disconnected it is left to Android |
+| back&nbsp;and&nbsp;keyboard | the keyboard (stood for) up over the search field: a back only takes the focus off the field, the link kept, nothing moved; the next back is the root's |
+| sheet&nbsp;focus | the search field focused, a tap on a row, Plot in its sheet, the sheet closed: the list has the focus, not the field |
+| USB&nbsp;back | the board reset comes back under another name: the retry opens it by its USB IDs, connected again, the new name saved and in the Log |
+| device&nbsp;line | a device that never answers DEVICE_ID, then Disconnect: the drawer says *Device ID not read yet*, the cancelled read no error in the Log |
+| typed&nbsp;numbers | a register's sheet: *1,5* writes 1.5, Arabic digits (*١٢*, *۴۵*) 12 and 45, *0x1A* as typed (26) |
+| rows | (the design pass, part A) at 412 x 915 connected, at least 8 rows fully in view (9 before the groups' headers became 48 dp fold buttons) (the cards: 5), each 48 dp or more with a thin line under it; a second line only with decoded text; the values right-aligned in tabular digits, their right edges lined up |
+| sheet | a tap on SUPPLY_V's row opens its sheet: name, address and group, the value with its unit, its trend with its lowest and highest, Plot and Copy, no write part (read-only); FAN_SPEED's field asks for the number pad with Write beside it, CONFIG's (hex) not, its fields shown |
+| quick&nbsp;write | Enter in FAN_SPEED's field writes as Write does: the answer, then *Read back: 44 %* |
+| trend | 300 values keep the last 120 (`TREND_POINTS`), their lowest, highest and span; a value from an earlier time starts it again; a bytes register keeps none |
+| pill | *Not connected* with its chevron, a tap opens the drawer; connected and polling *Connected · 10 Hz* (the measured rate), polling off *Connected* |
+| header | 48 dp high upright, the title at 18 px, the screens right under it; across no header, the screens from the window's top |
+| empty&nbsp;Log | its icon, *Nothing logged yet*, and **Open the Connect drawer** opens the drawer |
+| empty&nbsp;search | *No match* with **Clear the search**, which shows every register again |
+| headers&nbsp;over&nbsp;rows | the list scrolled down a step at a time, connected: no group header lies over a row in view (a header kept at the top cut a row's value on a phone) |
+| Log&nbsp;levels | (part B) a line of each level: its icon (info, warn, error) and text in the level's colours, the time in the fixed-pitch family beside the text; the chips' counts; Info off hides its lines (struck through, kept, back in a new window); Copy the lines shown with WARN and ERROR; every level off says so, Show all levels |
+| Log&nbsp;bar | English and Arabic, upright and across: the three level chips on one row; Copy and Clear beside them when they fit (always across), else on the row under them at its end |
+| gesture&nbsp;line | upright: shown at first; a drag on the plot takes it away (the plot taller by its row), still away in a new window; a double tap alone takes it away too |
+| Monitor&nbsp;kinds | READ labelled in the accent, READ_RESP in green; the bytes wrap before the chevron; the TX and RX chips' counts the model's; TX off leaves the RX frames alone and is kept; both off says so; a six-digit count leaves the TX chip as wide and the RX chip where they were |
+| frame&nbsp;sheet | a tap on a READ_RESP opens its sheet: START to END in order, FUNCTION READ_RESP, OFFSET with a register's name, CRC OK, the Dump's words under each; back closes it; an ERROR_RESP's *ERROR 4 offset out of range*, a READ's *0xD000 · UPTIME* and computed CRC, a wrong CRC not spelled out |
+| motion | a tab's screen fades and slides in (under way 40 ms after, done after), the register sheet slides up; with the animator scale 0 (a stand-in for Android) `motion` off, both there at once |
+| haptics | through the stand-in: one buzz when the link comes up, one when the device takes a write, none for a write not sent (writes off) |
+| rail | at 760 x 384, English and Arabic, connected: the rail at the start edge (the right in Arabic) with the menu, the four tabs and the link's state, each 48 dp or more; no header nor tab bar; the screens beside it from the top; the Registers 5 rows or more whole (7 before the headers became 48 dp fold buttons), one line each (42 dp; STATUS's decoded text on it); the rail's Log and menu work |
+| sheet&nbsp;across | at 760 x 384, English and Arabic: FAN_SPEED's sheet in two columns side by side, nothing to scroll, its name, value, trend, Plot, Copy, limits, field, Write and close cross in view; no text cut |
+| Arabic&nbsp;runs | in Arabic a number and its unit one isolated left-to-right run: the sheet's limits keep *100 %*, the trend's span, the pill's rate upright and the rail's across |
+| shapes | (part D) upright (384 x 832) and across (760 x 384), on every screen (the Registers connected and not, a register's sheet and an enum's, the Chart with six lines and the cursors, the Lines and Measure sheets, a chip's menu, the window's menu, the Monitor, a frame's sheet, the Log, the drawer's top and foot, the language list, the Help): no Rectangle drawn with a corner's radius half its smaller side or more, but a Switch's parts, the busy indicator, an icon's strokes and lens; the window's `Material.roundedScale` SmallScale |
+| a&nbsp;press | a finger held 1 s on a register's row, a group's header, a Button, a ToolButton, a tab, a filter chip, a Switch, USB / TCP, a ComboBox, a sheet's Plot and a menu's item: no Ripple pressed (no wave), no Switch's halo, not a pixel changed outside the item; the row's tint at its far corner 60 ms in (a circle from the finger would not be there yet) and gone 600 ms after the release |
+| drawer&nbsp;names | across and upright, English and Arabic: no switch's name cut (*Keep the screen on while connected* on two lines across), each row 48 dp or more, the switch in the middle of its name's lines |
+| Restart&nbsp;now | another language chosen: **Restart now** under the note (48 dp), a tap restarts (a stand-in: `PhoneLanguage::setRestartForTests`); gone when the language is chosen back |
+| drawer&nbsp;at&nbsp;its&nbsp;top | left scrolled to its foot, the drawer opens again at its top with Connect in sight; `openAtWrites` still opens it at Allow writes |
+| popups&nbsp;in&nbsp;Arabic | the baud rate's, the map's and the language's lists and the window's and a chip's menus: each item's text nearer the right edge in Arabic, the left in English |
+| paused | the Monitor paused: *paused* drawn whole or not at all (upright the chips leave too little: it read *paus…*), Resume lit; across whole |
+| Lines&nbsp;names | the Lines sheet's names by their dots at the start edge: at the right in Arabic (a Latin name sat at the left of its room, in the row's middle) |
+| drawer&nbsp;across | at 760 x 384, TCP and USB, English and Arabic: the drawer opens with Connect in sight (no title over its sections there; upright the title stays) |
+| chips&nbsp;still | across and upright, four lines, one value alternating between *0 V* and *-12345 V*: the chips shown, their places and widths stay the same (each value's room the widest the legend writes, from the start) |
+| folded&nbsp;fits | every group folded, in the window and in a new one opened with the folds kept, upright and across: the list still, its content the five headers and the foot, its scroll indicator not active and sized by that content |
+| group&nbsp;folds | upright and across, English and Arabic: a group's header 48 dp with its chevron (down open; folded next, back in Arabic); a tap folds it (the first row watched every few ms through the fold and through the opening: never shown while cut, its height part way with its content not faded out, and moving; then its rows gone, *· 3* beside its name, the header where it was) and opens it; two folds kept for the map in a new window, the folded registers still polled; a search finds a folded group's register, the fold back when it is cleared |
+| threads | no Qt warning about objects used across threads (the render thread's) |
+
+It ends with "N passed, 0 failed" (143 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+*CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
+ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
+`QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;
+the test counts the window's frames through a queued connection now (`SwapCounter`), so a call still on its way is
+dropped with the counter.
+
+`EVRE_PHONE_SHOT=<prefix>` saves the window's pictures for the eye (not checks), in both languages and themes:
+`portrait`, `drawer`, `help` (its topics), `helppage` (the phone's own topic; `helppage2` a screen down, `helppage_end`
+its end), `connected`, `drawerkb` (the token field over a keyboard stood for, drawn grey), `log`,
+`registers`, `search`, `sheet` (a write answered and read back), `question` (asked first), `keyboard` (the sheet over a keyboard),
+`enum`; at 915 x 412 `land_registers`, `land_sheet`, `land_drawer`, `land_log` and `landscape`; and the chart's test
+feed 12 s in, `chartdemo` (landscape) and `chartdemo_portrait`; and the Chart screen at both sizes,
+`chart_<case>_<portrait|landscape>`: `empty`, `two` (SUPPLY_V and TEMPERATURE plotted, live), `hidden` (TEMPERATURE
+hidden), `manual` (Y 0 to 30), `ysheet`, `chipmenu`, `six` (four more registers: whole chips and *+N*),
+`sixend` (the Lines sheet) and `regsheet` (SUPPLY_V's sheet, plotted, its trend); then `cursors` (two registers, the cursors on), `cursors6`
+(six, the readouts scrolling), `cursors6end` (scrolled to their end), `monitor` and `paused` at both sizes; and part
+B's, at the owner's phone across (760 x 384): `registers760` (the rail, one-line rows), `sheet760` (FAN_SPEED's sheet
+in two columns), `chart760_two` (the whole window), `chart760_bars` (the bars back),
+`chart760_window` (the window's menu), `chart760_ysheet`, `chart760_six`, `chart760_cursors`, `chart760_gap` (a lost
+link through the bunching proxy: the break, then the slope after the reconnect), `monitor760`, `monitor760_rx` (TX off)
+and `frame760` (a READ_RESP's sheet); upright `chart_portrait`, `log_levels`, `log_filtered` (Info off) and
+`frame_portrait` (a READ's sheet); and part D's, `d11_<name>_<upright|across>` at the owner's phone upright (384 x
+832) and across (760 x 384): `registers`, `hold` (a finger held 1 s on a row), `folds` (Protocol and System folded), `drawer`, `display` (another language
+chosen: the note and Restart now), `language` (its list open), `connected`, `sheet`, `enum`, `chart` (three lines, the
+cursors on), `lines`, `measure`, `chipmenu`, `monitor`, `frame`, `log` and `help` (the same code at the commit before
+gives the pictures before). With `EVRE_PHONE_ONLY=shots` it saves them without running the checks
+(`EVRE_PHONE_ONLY=partb`, `partc` or `partd`: that part's alone); with another text only
+the checks whose function's name holds it (and only the pictures of the chart, or of the cursors and the Monitor).
 
 ## 27. Design decisions and pitfalls
 
@@ -7267,6 +9192,8 @@ start again. Then: no heap (`nm -u`: the helper calls only `GetCrc16`), its stac
 | JSON&nbsp;lines | the API port 1220: one JSON object per line each way |
 | stream | an API client's periodic samples of named registers |
 | unsolicited | a frame that answers no pending request |
+| Listen | a link that hears what another program says to a USB device and sends nothing (3.11) |
+| heard&nbsp;round | the other program's reads taken as one poll: one chart point and one CSV row (3.11) |
 
 ## 29. Open items
 
@@ -7278,7 +9205,6 @@ start again. Then: no heap (`nm -u`: the helper calls only `GetCrc16`), its stac
 | Login&nbsp;on&nbsp;serial&nbsp;links | only TCP connections send the token; a device that wants a login on a serial port cannot get one |
 | API&nbsp;ports&nbsp;only&nbsp;in&nbsp;the&nbsp;settings | `api/evrePort` and `api/jsonPort` have no field in the window and no command-line option |
 | Unit&nbsp;tests | the map files and the exports have their own test (`evre_map_test`); `Expr`, value coding and the frame parser are still tested only through the GUI and API tests |
-| Translations | user text goes through `tr()`, but no translation files are built or shipped |
 | Packaging | no CMake install target; the installers are made by the release workflow (25.5), and they are not code-signed |
 | macOS | the code has the macOS path (condition-variable ticker, timer frame clock) but has not been built or run there |
 
@@ -7350,6 +9276,7 @@ empty and says *(several)*, and what is typed or picked there goes to all of the
 | Copy | Ctrl+C | the selected registers as JSON on the clipboard (a list as in the map file; also plain text) |
 | Paste | Ctrl+V | registers from the clipboard: from this map, another one, or JSON typed in a text editor. Where their addresses are free they keep them; otherwise they move as a block, the gaps between them kept, to the first place after the selection they all fit |
 | **Delete** | Del | the selected registers out of the map |
+| Select&nbsp;none | Esc | no register selected, as a click below the rows: the form shows *No register selected*; the checks, the bit fields and the value names clear the same way (4.11) |
 
 On the Registers tab, **+ Register** and *Edit definition…* open the Map editor with the new or the chosen register
 selected, and *Remove* is an undoable step too.
@@ -7431,6 +9358,8 @@ register (a finding on the map itself opens the Map settings). With nothing foun
 | special values on a byte array; *write-1-to-clear* on a float | error |
 | min&nbsp;above&nbsp;max | error |
 | slave&nbsp;0&nbsp;(the&nbsp;broadcast&nbsp;address) | error |
+| `auto_send`: *max_hz* or *tick_hz* out of 40 to 8000, *max_hz* above *tick_hz* (*a device sends at most one frame a tick*), a tick that leaves no rate (*no offered rate has a period of whole ticks at tick_hz 125 ...*) | error |
+| `auto_send`: a *max_hz* under 4000 that is not one of the rates (*... is not a rate the Studio offers; the top rate offered is 500 Hz*) | warning |
 | registers&nbsp;that&nbsp;share&nbsp;bytes | warning |
 | fields that share bits, a field without a name | warning |
 | value names on a float, names on a register never read | warning |
@@ -7450,7 +9379,7 @@ The checks never stop a save: a map under construction may be incomplete.
 | Page | Boxes |
 |---|---|
 | Device | device name, description, device ID (checked when connecting, 3.7), slave address, USB vendor and product ID (mark its port, 3.2), login: the token register and its size (3.6) |
-| Protocol | transport (serial, tcp, usb, or several), baud rate, TCP port, answer timeout, notes; the byte order is always little endian |
+| Protocol | transport (serial, tcp, usb, or several), baud rate, TCP port, answer timeout, **Auto send top rate** and **Auto send tick** (`protocol.auto_send`, 13.8: 40 to 8000 Hz, *not given (the tick)* and *not given (8000)* at 0) with **Rates offered** under them, the rates the two leave as they are typed (*1000, 500, 250, 200, 100, 50, 40 Hz*, or *none: no offered rate has a period of whole ticks* in the warn colour, *none: a value is out of range (40 to 8000)* when 1 to 39 is typed), notes; the byte order is always little endian |
 | Notes | notes on the whole map, and a note per group |
 | Streams | the map's fast streams (Fast EVRe, 13.9, 16.13): the list on the left (**+&nbsp;Stream**, **Remove**), the selected one's name, its window (**Address** and **Size**), its rate in samples a second, its **Enable** and **Rate register** (the map's registers offered, any name typed), its description, and its channels in a table: name, type (`u8` … `i32`, `f32`), unit, scale, offset, decimals, description (**+&nbsp;Channel**, **Remove&nbsp;channel**) |
 
@@ -7476,8 +9405,9 @@ The Studio itself connects as the sidebar says.
 
 **Save** keeps the file as it was written wherever nothing changed (16.9): a map written by hand, by a script or
 by another tool keeps its layout, its key order, its blank lines and the keys the Studio does not know. Only the
-registers and settings you changed are written again, each in the layout it had. Keep maps under version control:
-the diffs stay small.
+registers and settings you changed are written again, each in the layout it had; so are the fast streams: a stream
+changed is written again (its keys and channels not changed as they were), the others are copied as they were. Keep
+maps under version control: the diffs stay small.
 
 ## 31. Value names and bit fields
 
@@ -7513,7 +9443,8 @@ write may always set them, whatever min and max say.
 The **Bit fields** page draws the register's bits as the Registers tab does, with the live value in the fields:
 
 - **Drag across bit cells** to make a field of those bits.
-- **Click a field** to pick it: its row in the list, and its value names below.
+- **Click a field** to pick it: its row in the list, and its value names below. A click on the strip's empty room
+  (its bit numbers, a bit no field has), a click below the list's rows, or **Esc** in the list picks none (4.11).
 - The list: name, bits (`7:4`, or one bit `3`), access and description, edited in place. Access is *—* (as the
   register), `ro`, `rw` or `w1c`.
 - **+ Field** makes a one-bit field on the lowest free bit; **− Field** removes the picked one.
@@ -7592,7 +9523,9 @@ The header is guarded, and the tests compile it with `gcc -Wall -Wextra -Werror`
 
 ### 32.3 Python module
 
-A module for host scripts: `DEVICE`, `DEVICE_ID`, `SLAVE`, `LOGIN`, one constant per register address, and
+A module for host scripts: `DEVICE`, `DEVICE_ID` (the map's device ID), `SLAVE`, `LOGIN`, one constant per register
+address (a register named as one of the module's own names gets `REG_` before it, with a comment: the protocol's
+DEVICE_ID register is `REG_DEVICE_ID = 0xa000`), and
 `REGISTERS`, a dict of every register's definition (address, type, size, access, group, unit, description, write,
 persist, danger, plot (only when `False`), scale, offset, min, max, default, `enum`, `special`, `fields` with `lsb`,
 `width` and `values`), and `STREAMS`, a dict of the fast streams (address, size, rate, `record_size`, enable,
@@ -7620,7 +9553,9 @@ step. A sheet that cannot be read names the line: *line 4: bad address "0xG0"*.
 ### 32.5 The JSON Schema
 
 `docs/evre-map-1.schema.json` describes the format for tools: editors that complete and check JSON, CI jobs that
-validate maps, other programs that read them. It allows the keys the Studio does not know (tools keep them) and
+validate maps, other programs that read them. Its `$id` is where it can be fetched, the file on the repository's main
+branch (`https://raw.githubusercontent.com/turjman/teknile/main/EVRe/studio/docs/evre-map-1.schema.json`), and the
+downloads hold it beside the README. It allows the keys the Studio does not know (tools keep them) and
 `null` in the optional keys (an overlay removes a key with it). `tests/schema_test.py` checks the maps against it
 (26.7).
 
@@ -7784,7 +9719,9 @@ register is refused; a register marked danger and a value past the map's `min` o
 is acknowledged and read back (a write-only register is not read back).
 
 **Exit codes:** 0 done; 1 the device or the map said no (an error answer, a refusal, a timeout, a wrong token, a
-device ID that is not the map's, a map with an error for `validate`); 2 the command line or a file is wrong.
+device ID that is not the map's, a map with an error for `validate` and `export`); 2 the command line or a file is
+wrong. `export` writes nothing from a map that `validate` refuses (a min above its max, a name used twice): it lists
+the errors and ends with 1; warnings do not stop it.
 
 Examples:
 
@@ -7843,7 +9780,9 @@ ADC: 30235 records in 290 blocks, 0 lost, 0 bad, 0 of a newer kind, 3.0 s; 10000
 ```
 
 (`--json`: one object with `records`, `blocks`, `lost`, `bad_blocks`, `newer_blocks`, `starts`, `seconds`, `rate`,
-`ppm`, `stopped`.) When no block came in 2 s, or the link closed, it stops and the exit code is 1; a stream the map
+`ppm`, `stopped`.) The rate and the ppm are the clock's fit at the end (13.9), which follows a device's true rate by
+at most 10 ppm a second: a short run shows less of a fast or slow clock than there is (`evre-sim --fast-ppm 1000`:
+about 70 ppm after 8 s, 330 after a minute). When no block came in 2 s, or the link closed, it stops and the exit code is 1; a stream the map
 does not have, or one with an error in the map's checks, is 2. `evre info` lists the map's streams (*fast stream
 ADC: window 0xDC00, 1024 bytes, 10000 records/s, 254 records a block; I_LOAD [A] i16, V_BUS [V] i16; enable
 ADC_STREAM*; with `--json` a `streams` list), and `evre validate` checks them.
@@ -7882,7 +9821,7 @@ The device does what its map says:
 
 | The&nbsp;map&nbsp;says | The simulator |
 |---|---|
-| `device_id` | DEVICE_ID; STATUS reports protocol revision 1. The protocol's bank (`0xA000`…) is never moved or reset, even when the map lists its registers |
+| `device_id` | DEVICE_ID; STATUS reads `0x0001`: protocol revision 1 and no optional capability (no auto send, so the Studio's Auto send is not offered, 13.8). The protocol's bank (`0xA000`…) is never moved or reset, even when the map lists its registers |
 | `default` | the register's value at the start (else 0) |
 | a&nbsp;read-only&nbsp;number | moves: a float as a slow sine wave, an integer as a slow wave, inside `min` … `max` when given; a `u32` in `ms` counts milliseconds. Registers with value names, fields or a default stay put |
 | `"access": "wo"` | takes writes, refuses reads (ERROR_RESP 3) |
@@ -7939,7 +9878,8 @@ broken down into the protocol's fields (START, SLAVE, FUNCTION, OFFSET, COUNT, D
 grid with every register of the map as a coloured **chip** (the rows' addresses at its left, the columns' offsets
 `00` to `0F` over it, so a byte's address is read, not counted), and the registers' values beside the grid. It is a fourth
 way of looking at the device: the Registers tab shows the values, the Chart shows them over time, the Monitor shows
-the frames as text, and the Dump shows the bytes and what each one is.
+the frames as text, and the Dump shows the bytes and what each one is. While listening (3.11) a card is a block the
+other program reads: its request as heard and the device's reply.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/pictures/dump-tab-dark.png">
@@ -8027,10 +9967,13 @@ check box (on by default, kept in `dump/fields`) folds them: off, each frame is 
 00 FC A5 7D`, START, CRC and END muted, a reply's payload the pill) and hovering a byte shows its field's name and tooltip. One choice for the
 whole tab, so the cards stay alike.
 
-A byte whose value changed glows a moment: its text is written in the accent's hue, fading back to its plain
-colour over the Registers tab's `GLOW_MS` (700 ms), so the dump and the table pulse together. Not a ring round the
-cell: on a live device most bytes of a float change at every poll, and rings would read as bordered bytes. Such a byte
-glows all the time, so its colour keeps 4.5:1 on every chip's tint (`DumpView::glowText`; the accent itself is 2.0
+A byte whose value changed after holding still glows a moment: its text is written in the accent's hue, fading back
+to its plain colour over the Registers tab's `GLOW_MS` (1.5 s), so the dump and the table pulse together. The table's
+rest rule holds per byte: a byte glows only when its previous change was `GLOW_REST_MS` (2 s) or more ago, a read's
+first answer since the link came up never glows, and the Registers tab's **Glow** box (`registers/glow`, 4.3) turns
+it off here too. Not a ring round the
+cell: on a live device most bytes of a float change at every poll, and rings would read as bordered bytes. A byte
+that changes now and then may glow often, so its colour keeps 4.5:1 on every chip's tint (`DumpView::glowText`; the accent itself is 2.0
 to 4.0:1 there): in the light theme the accent made deeper (`#1E4FBC`, navy beside black text), in the dark theme a
 light cyan (`#78ECFF`). The dark theme's accent made lighter until it kept 4.5:1 was almost white (`#CADCFF` beside
 the text's `#E6E9EF`) and no glow could be seen; the cyan is as bright and differs from the text by its hue.
@@ -8079,9 +10022,10 @@ no edge), so register and gap still read apart. The choice is kept in `dump/colo
 | Mouse&nbsp;on&nbsp;a&nbsp;chip | A pointing hand; the register lit in its own colour: its chips filled clearly stronger (46 % dark, its bytes white; 50 % light) and outlined in it, its decode line filled with its tint, its dot larger and its name bold. Nothing else changes: the other chips, in this card and the others, keep their tint (greying them out made the whole tab dim). The tooltip, two lines: `SUPPLY_V · byte 3 of 4 · 0xD006` and `0x40 (64) · raw FA 7E 40 41 · 12.031 V` (a gap byte `not mapped · 0xD012` and `0x83 (131)`; a cell no read covers `0xD000` and `not read: no register here`); on a card not live, the reason follows. It sits under the chip's row and ends 8 px before the decode list, so it never covers a decode line, and goes when the mouse leaves the chip. The byte's column offset over the grid and its row's address at its left are lit too, a crosshair that finds the byte from both edges: their text bold on the lit chip's fill (a gap byte's or a cell no read covers on the grey's), in that card only. |
 | Mouse&nbsp;on&nbsp;a&nbsp;decode&nbsp;line | The same register lit, with the hand; the tooltip is the whole line, under it. |
 | Mouse&nbsp;on&nbsp;a&nbsp;field | Its name, meaning and the protocol's words for it (the table in 37.1), under its column. |
-| Mouse&nbsp;on&nbsp;a&nbsp;channel | On a fast card, a channel's chip, value or head: the channel lit in every row shown (its chips stronger and outlined, its values bold, its head's name bold and its dot larger), the hand; the tooltip `I_LOAD · record 1191260 · bytes 0-1 of the record` and `raw 6A 09 · 2410 × 0.0005 = 1.2050 A` under the row, ending before the next channel's column (37.7). |
+| Mouse&nbsp;on&nbsp;a&nbsp;channel | On a fast card, a channel's chip, value or head: the channel lit in every row shown (its chips stronger and outlined, its values bold, its head's name bold and its dot larger), the hand; the tooltip `I_LOAD · record 1191260 · bytes 0-1 of the record` and `raw 6A 09 · 2410 × 0.0005 = 1.2050 A` under the row, ending before the next channel's column (37.7): where it must wrap, it breaks at its ` · ` first, so a part such as *bytes 0-1 of the record* stays on one line. |
 | **Show&nbsp;all&nbsp;▾** | On a fast card: every record of the block, the button then **Show fewer ▴** (37.7). A hand and a highlight under the mouse, a tooltip. |
 | Click | Selects the register here (its chips lit as on the mouse and framed in the accent, its decode line filled with its tint and bold) and makes it the Registers tab's current row, without leaving the Dump. The Registers tab's own current row is selected here too. Selected (the accent) and hovered (the register's colour) can show at once. |
+| Click&nbsp;on&nbsp;empty&nbsp;room | Anywhere but a register's chip or decode line (a fast card's channels and records and its Show all excepted): no register selected, here and in the Registers tab, which then has no current row (its detail line and quick-write panel show nothing selected, 4.11). After **Show in dump** this is how the register stops being lit. |
 | Double-click | Goes to the Registers tab on the register. |
 | Right-click,&nbsp;or&nbsp;**Copy&nbsp;▾** | The menu of the register under the mouse (Copy ▾: the selected one) and of its card (or the first card in view). Nothing is reachable only by the right-click. |
 
@@ -8092,9 +10036,11 @@ The keys, once the cards have the focus (the Tab key reaches them after the tool
 | Up,&nbsp;Left | The register before, across the cards (the first key without a selection picks the first register); the Registers tab follows, as with a click, and the register is scrolled into view. |
 | Down,&nbsp;Right | The next register. |
 | Enter | The Registers tab on the selected register. |
+| Esc | No register selected, here and in the Registers tab, as a click on empty room. |
 | Menu,&nbsp;Shift&nbsp;+&nbsp;F10 | The menu of the selected register, at its chip. |
 
-The menu, always the same nine items; one that cannot be used now is greyed with the reason in its tooltip (on a fast
+The menu, always the same eight items, a separator between the register's three and the five copies; one that cannot
+be used now is greyed with the reason in its tooltip (on a fast
 card the register's items say *A fast block has records, not registers*):
 
 | Item | What it does |
@@ -8113,11 +10059,12 @@ bus, its chips selected and scrolled into view (when the tab was hidden, at the 
 
 ### 37.5 Other reads
 
-- **A manual READ.** A READ sent from the Monitor (10.1) shows as a card at the top, titled *Manual read 0xD080 · 8
+- **A manual READ.** A READ sent from the Monitor (10.1) shows as a card at the top, the first card (above the last
+  write's), titled *Manual read 0xD080 · 8
   bytes*, with both strips, the map's chips and decode on it and the amber stripe (read once). It stays until the next
   one; the Monitor's answer line ends with *(shown in the Dump)*.
 - **The last write.** A write from the Registers tab's editor (Allow writes on) or from the Monitor shows as a card
-  at the top, titled *Write SETPOINT @ 0xD080 · 4 bytes* (the register it starts at, when one does): the request is
+  at the top, under a manual read's when there is one, titled *Write SETPOINT @ 0xD080 · 4 bytes* (the register it starts at, when one does): the request is
   the WRITE_ACK (or WRITE) strip with *DATA payload* under the pill *4 bytes ↓*, the grid holds the written bytes as
   the register's chip and its decode line (the value written), and the reply is the WRITE_ACK_RESP strip (*DATA
   none*: the answer carries no status, *CRC OK*) or the device's ERROR_RESP. A WRITE is never answered: its reply label says *none: WRITE is not
@@ -8166,7 +10113,10 @@ the tab and follows the window's direction.
   *Show values* says: at every frame the tab ticks every frame and the fast cards still change ten times a second;
   at two a second the polls' cards move twice a second and the fast cards ten times. Two pacers of ten a second on one
   clock would be a frame apart and give twenty half-updates a second, hence one. The glow's own 50 ms fading (37.1)
-  repaints only while a byte glows. Hidden, the tab is not ticked.
+  repaints only while a byte glows. Hidden, the tab is not ticked. Two ticks the window's thread takes in one event
+  pass share one repaint (Qt merges `update()` requests until its paint request is delivered), which draws the newer
+  tick's bytes; `DumpView::tick` counts the ticks a paint settles, so the checks count a merged tick as painted and
+  fail a tick left unpainted, or more than a tenth of the ticks merged (a view stalled mid-window would merge many).
 - **The fast blocks' store.** In `takeBlock` (the engine's thread), while the tab is shown, the engine keeps each
   stream's newest block as a `FastDump` (the frame's data, shared with the frame and never written; its first record
   in 64 bits, count, flags, spare, the records lost before it, the stream's records lost so far and the start that

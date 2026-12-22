@@ -1,4 +1,5 @@
-# Build EVRe Studio and its tools, and run the tests, on Linux and Windows.
+# Build EVRe Studio and its tools, and run the tests, on Linux and Windows (the phone's program and its test too, with
+# EVRE_PHONE); the Android APK (the phone's program) is built only.
 # Every test that writes does it to a fake device or a simulator the job starts itself.
 name: ci
 
@@ -33,7 +34,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake ninja-build libgl1-mesa-dev libegl1 libxkbcommon-x11-0 \
             libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
-            libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libfontconfig1 fonts-dejavu-core xvfb xauth
+            libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libfontconfig1 fonts-dejavu-core xvfb xauth libgl1-mesa-dri
           pip install jsonschema
       - name: The compilers of the library's build matrix
         run: |
@@ -43,12 +44,14 @@ jobs:
         run: python3 tests/run_lib_tests.py
       - name: Build
         run: |
-          cmake -S studio -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
+          cmake -S studio -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DEVRE_PHONE=ON
           cmake --build build
       - name: Map files and exports
         run: ./build/evre_map_test
       - name: Fast EVRe without a window
         run: ./build/evre_fast_test
+      - name: Listen's capture decoders without a window
+        run: ./build/evre_listen_test
       - name: Fast EVRe's device helper, compiled with lib/EVRe.cpp
         run: python3 studio/tests/fast_lib_test.py build
       - name: JSON Schema
@@ -63,13 +66,24 @@ jobs:
         run: python3 studio/tests/guard_table_test.py build
       - name: Python package
         run: EVRE_BUILD=build python3 -m unittest discover -s studio/python/tests
+      # its fake device ended with the step: the phone test's step starts its own on the same port (left running, it
+      # made that one's start fail with "Address already in use" in every run's log)
       - name: GUI test (against the fake device, on a virtual screen)
         run: |
           python3 studio/tests/fake_device.py --port 1210 --map studio/maps/example_device.json &
+          FAKE=$!
           sleep 2
-          cd build && QT_QPA_PLATFORM=xcb xvfb-run -a -s '-screen 0 1920x1200x24' ./evre_gui_test example_device.json
+          (cd build && QT_QPA_PLATFORM=xcb xvfb-run -a -s '-screen 0 1920x1200x24' ./evre_gui_test example_device.json)
+          kill $FAKE
       - name: Login of the fake devices
         run: python3 studio/tests/fake_login_test.py build
+      # Qt Quick through OpenGL on Mesa's llvmpipe, not the software adaptation: that one would not draw the chart's
+      # own geometry nodes (STUDIO.md 26.11). The link's checks connect to the fake device started here
+      - name: Phone test (Qt Quick, on a virtual screen, against the fake device)
+        run: |
+          python3 studio/tests/fake_device.py --port 1210 --map studio/maps/example_device.json &
+          sleep 2
+          cd build && QT_QPA_PLATFORM=xcb QSG_RHI_BACKEND=opengl xvfb-run -a -s '-screen 0 1920x1200x24' ./evre_phone_test
 
   windows:
     runs-on: windows-2022
@@ -88,7 +102,7 @@ jobs:
         shell: bash
         run: |
           export PATH="$IQTA_TOOLS/mingw1310_64/bin:$IQTA_TOOLS/Ninja:$PATH"
-          cmake -S studio -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -S studio -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEVRE_PHONE=ON
           cmake --build build
       - name: The library's suite (1.1 and EVRe Guard)
         shell: bash
@@ -102,9 +116,78 @@ jobs:
           export PATH="$IQTA_TOOLS/mingw1310_64/bin:$QT_ROOT_DIR/bin:$PATH"
           ./build/evre_map_test
           ./build/evre_fast_test
+          ./build/evre_listen_test
           python studio/tests/fast_lib_test.py build
           python studio/tests/cli_test.py build
           python studio/tests/sim_test.py build
           python studio/tests/device_table_test.py build
           python studio/tests/guard_table_test.py build --skip m32,arm-none-eabi-g++,avr-g++
           EVRE_BUILD=build python -m unittest discover -s studio/python/tests
+      # the phone's window drawn by Direct3D 11 (WARP on a runner without a graphics card); the link's checks connect
+      # to the fake device
+      - name: Phone test (Qt Quick, against the fake device)
+        shell: bash
+        run: |
+          export PATH="$IQTA_TOOLS/mingw1310_64/bin:$QT_ROOT_DIR/bin:$PATH"
+          python studio/tests/fake_device.py --port 1210 --map studio/maps/example_device.json &
+          sleep 2
+          ./build/evre_phone_test
+
+  # The Android app (EVReStudioPhone, EVRe/studio/android, STUDIO.md 25.6): the APK is built, nothing runs (no
+  # emulator); its window's checks run in the Linux and Windows jobs' phone test, the USB link's in the GUI test with a
+  # fake USB bridge
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      # Qt for Android needs the desktop Qt of the same version for its tools (QT_HOST_PATH)
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          aqtversion: "==3.3.*"
+          cache: true
+      - name: Keep the host Qt's path
+        run: echo "QT_HOST_DIR=$QT_ROOT_DIR" >> "$GITHUB_ENV"
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          host: all_os # Qt 6.7 and newer keep the Android kits under all_os
+          target: android
+          arch: android_arm64_v8a
+          modules: qtserialport
+          aqtversion: "==3.3.*"
+          cache: true
+      - name: NDK r26b, Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" > /dev/null
+      - name: Build the APK
+        run: |
+          export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/26.1.10909125"
+          cmake -S studio -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$QT_ROOT_DIR/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$QT_HOST_DIR" \
+            -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" -DQT_ANDROID_ABIS=arm64-v8a
+          cmake --build build-android --target apk
+      # Android installs nothing unsigned: the proof's APK is signed with a key made for this run (a phone that has an
+      # earlier run's APK uninstalls it first); the release's own key comes with the releases (plan A.5)
+      - name: Sign the APK with a throwaway key
+        run: |
+          BT="$ANDROID_SDK_ROOT/build-tools/$(ls "$ANDROID_SDK_ROOT/build-tools" | sort -V | tail -1)"
+          keytool -genkeypair -keystore throwaway.keystore -storepass android -alias proof -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=EVRe Studio proof"
+          "$BT/zipalign" -p -f 4 build-android/android-build/build/outputs/apk/release/*-unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks throwaway.keystore --ks-pass pass:android --key-pass pass:android --out EVReStudio-arm64.apk aligned.apk
+          "$BT/apksigner" verify EVReStudio-arm64.apk
+          ls -l EVReStudio-arm64.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EVReStudio-android-arm64
+          path: EVRe/EVReStudio-arm64.apk
+          if-no-files-found: error

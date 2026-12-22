@@ -18,6 +18,7 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 
+#include "evre/registers.h"
 #include "model/map_document.h"
 #include "ui/theme.h"
 #include "ui/ui_helpers.h"
@@ -140,6 +141,23 @@ QWidget *MapSettingsDialog::buildProtocol() {
 	tcpPort_ = numberBox(65535, tr("not given"));
 	timeout_ = numberBox(600000, tr("not given"));
 	timeout_->setSuffix(QStringLiteral(" ms"));
+	/* "auto_send": the rates the device really makes, so the Auto send list offers no rate that would never come */
+	autoSendMax_ = numberBox(evre::AUTO_SEND_BASE_HZ, tr("not given (the tick)"));
+	autoSendMax_->setObjectName(QStringLiteral("autoSendMax"));
+	autoSendMax_->setSuffix(QStringLiteral(" Hz"));
+	autoSendMax_->setToolTip(tr("The highest Auto send rate the device delivers, 40 to 8000 Hz. Not given: its tick's "
+			"rate."));
+	autoSendTick_ = numberBox(evre::AUTO_SEND_BASE_HZ, tr("not given (8000)"));
+	autoSendTick_->setObjectName(QStringLiteral("autoSendTick"));
+	autoSendTick_->setSuffix(QStringLiteral(" Hz"));
+	autoSendTick_->setToolTip(tr("The device's timing for Auto send, 40 to 8000 Hz: a frame period is a whole number of "
+			"its ticks. 8000 for a timer (every rate exact), 1000 for a main loop on a 1 ms tick."));
+	autoSendRates_ = new QLabel;
+	autoSendRates_->setObjectName(QStringLiteral("autoSendRates"));
+	autoSendRates_->setWordWrap(true);
+	autoSendRates_->setToolTip(tr("The rates the sidebar's Auto send list offers for this map"));
+	for (QSpinBox *box : { autoSendMax_, autoSendTick_ })
+		connect(box, &QSpinBox::valueChanged, this, &MapSettingsDialog::showAutoSendRates);
 	protocolNotes_ = new QPlainTextEdit;
 	protocolNotes_->setPlaceholderText(tr("Anything else the implementer of a host needs: framing on this link, "
 			"how often it may be polled, what happens on a lost link …"));
@@ -149,11 +167,32 @@ QWidget *MapSettingsDialog::buildProtocol() {
 	form->addRow(tr("Baud rate"), baud_);
 	form->addRow(tr("TCP port"), tcpPort_);
 	form->addRow(tr("Answer timeout"), timeout_);
+	form->addRow(tr("Auto send top rate"), autoSendMax_);
+	form->addRow(tr("Auto send tick"), autoSendTick_);
+	form->addRow(tr("Rates offered"), autoSendRates_);
 	form->addRow(tr("Byte order"), mutedLabel(tr("little endian (EVRe)")));
 	form->addRow(tr("Notes"), protocolNotes_);
 	auto *page = new QWidget;
 	page->setLayout(form);
+	showAutoSendRates();
 	return page;
+}
+
+/* the list the two boxes give, as they are typed: none is an error the checker names too */
+void MapSettingsDialog::showAutoSendRates() {
+	const std::vector<int> rates = evre::autoSendRatesFor(autoSendMax_->value(), autoSendTick_->value());
+	QStringList numbers;
+	for (const int hz : rates) numbers << QString::number(hz);
+	/* a box holds 0 to 8000, so 1 to 39 can be typed: then no rate is left for that reason, not for the ticks */
+	const auto outOfRange = [](int hz) { return hz > 0 && hz < evre::AUTO_SEND_MIN_HZ; };
+	const bool range = outOfRange(autoSendMax_->value()) || outOfRange(autoSendTick_->value());
+	if (!rates.empty()) autoSendRates_->setText(tr("%1 Hz").arg(numbers.join(QStringLiteral(", "))));
+	else if (range) autoSendRates_->setText(tr("none: a value is out of range (40 to 8000)"));
+	else autoSendRates_->setText(tr("none: no offered rate has a period of whole ticks"));
+	if (autoSendRates_->property("warn").toBool() != rates.empty()) {
+		autoSendRates_->setProperty("warn", rates.empty());
+		repolish(autoSendRates_);
+	}
 }
 
 QWidget *MapSettingsDialog::buildNotes() {
@@ -165,6 +204,8 @@ QWidget *MapSettingsDialog::buildNotes() {
 	groupNotes_->horizontalHeader()->setStretchLastSection(true);
 	groupNotes_->verticalHeader()->hide();
 	groupNotes_->setColumnWidth(0, 160);
+	clearSelectionOnEmpty(groupNotes_, false); /* a dialog: Escape closes it */
+	keepCurrentInView(groupNotes_);
 	auto *page = new QWidget;
 	auto *layout = new QVBoxLayout(page);
 	layout->addWidget(mutedLabel(tr("The map")));
@@ -208,6 +249,8 @@ QWidget *MapSettingsDialog::buildStreams() {
 	streamList_ = new QListWidget;
 	streamList_->setObjectName(QStringLiteral("fastStreamList"));
 	streamList_->setMaximumWidth(150);
+	clearSelectionOnEmpty(streamList_, false); /* none selected: the form empty and greyed (showStream(-1)) */
+	keepCurrentInView(streamList_);
 	auto *add = smallButton(tr("+ Stream"), tr("A new fast stream: its window, rate and channels to fill in"),
 			QStringLiteral("addStream"));
 	removeStream_ = smallButton(tr("Remove"), tr("Remove the selected stream from the map"), QStringLiteral("removeStream"));
@@ -273,6 +316,8 @@ QWidget *MapSettingsDialog::buildStreams() {
 			tr("Description") });
 	channels_->horizontalHeader()->setStretchLastSection(true);
 	channels_->verticalHeader()->hide();
+	clearSelectionOnEmpty(channels_, false);
+	keepCurrentInView(channels_);
 	/* the other columns as wide as their header or a short value, Description the rest: the table fits its page
 	 * (a last header cut behind a scroll bar read as "Descripti") */
 	for (const auto &[column, width] : { std::pair{ ChName, 84 }, { ChType, 76 }, { ChUnit, 48 }, { ChScale, 64 },
@@ -492,6 +537,8 @@ void MapSettingsDialog::load(const DeviceMap &map) {
 	baud_->setValue(map.protocol.baud);
 	tcpPort_->setValue(map.protocol.tcpPort);
 	timeout_->setValue(map.protocol.timeoutMs);
+	autoSendMax_->setValue(map.protocol.autoSendMaxHz);
+	autoSendTick_->setValue(map.protocol.autoSendTickHz);
 	protocolNotes_->setPlainText(map.protocol.notes);
 	notes_->setPlainText(map.notes);
 	/* the map's groups, and groups with notes that no register has any more */
@@ -533,6 +580,8 @@ bool MapSettingsDialog::store(DeviceMap &map, QString &why) const {
 	map.protocol.baud = baud_->value();
 	map.protocol.tcpPort = tcpPort_->value();
 	map.protocol.timeoutMs = timeout_->value();
+	map.protocol.autoSendMaxHz = autoSendMax_->value();
+	map.protocol.autoSendTickHz = autoSendTick_->value();
 	map.protocol.notes = protocolNotes_->toPlainText().trimmed();
 	map.notes = notes_->toPlainText().trimmed();
 	map.streams = streams_;

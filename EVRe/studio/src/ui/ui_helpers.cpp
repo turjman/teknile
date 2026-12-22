@@ -2,28 +2,45 @@
 /* The shared helpers of the window: see ui_helpers.h. */
 #include "ui/ui_helpers.h"
 
+#include <QAbstractItemView>
 #include <QColor>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFileInfo>
 #include <QFont>
+#include <QFontDatabase>
 #include <QFontMetrics>
 #include <QFrame>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPersistentModelIndex>
 #include <QPixmap>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QResizeEvent>
+#include <QScreen>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QStyledItemDelegate>
+#include <QTextCursor>
+#include <QTextDocument>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <memory>
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -65,6 +82,8 @@ QString ltrPiece(const QString &text) {
 	return QChar(0x2066) + text + QChar(0x2069);
 }
 
+QString listeningText() { return QCoreApplication::translate("Listen", "Listening: the Studio sends nothing"); }
+
 namespace {
 
 class LtrCells : public QStyledItemDelegate {
@@ -105,7 +124,16 @@ QString coloredSpan(const QString &html, const QColor &color) {
 	return QStringLiteral("<span style='color:%1'>%2</span>").arg(color.name(), html);
 }
 
-QString mapsFolder() { return QCoreApplication::applicationDirPath() + QStringLiteral("/maps"); }
+/* on Android the maps travel in the APK's assets (CMakeLists.txt), which QDir and QFile read as they are */
+bool chartOnly() { return qEnvironmentVariableIntValue("EVRE_CHART_ONLY") == 1; }
+
+QString mapsFolder() {
+#ifdef Q_OS_ANDROID
+	return QStringLiteral("assets:/maps");
+#else
+	return QCoreApplication::applicationDirPath() + QStringLiteral("/maps");
+#endif
+}
 
 QWidget *card(const QString &title, QLayout *content) {
 	auto *frame = new QFrame;
@@ -157,6 +185,100 @@ void noWindowAnimation(QWidget *dialog) {
 #endif
 }
 
+namespace {
+int g_forcedMotion = -1; /* forceReducedMotion's answer; -1: the system's */
+}
+
+bool reducedMotion() {
+	if (g_forcedMotion >= 0) return g_forcedMotion == 1;
+#ifdef Q_OS_WIN
+	BOOL animations = TRUE;
+	if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animations, 0)) return !animations;
+#endif
+	return false;
+}
+
+void forceReducedMotion(int reduced) { g_forcedMotion = reduced < 0 ? -1 : reduced ? 1 : 0; }
+
+namespace {
+
+/* clearSelectionOnEmpty's and clearSelectionOnEscape's watcher: on the view (its keys) and on its viewport (the mouse) */
+class SelectionClearer : public QObject {
+public:
+	SelectionClearer(QAbstractScrollArea *view, bool escape) : QObject(view), view_(view), escape_(escape) {}
+
+	bool eventFilter(QObject *watched, QEvent *event) override {
+		auto *items = qobject_cast<QAbstractItemView *>(view_);
+		if (event->type() == QEvent::MouseButtonPress && items && watched == view_->viewport()) {
+			/* a plain click: Ctrl and Shift keep adding to the selection, as Qt does */
+			const auto *mouse = static_cast<QMouseEvent *>(event);
+			if (mouse->button() == Qt::LeftButton && !(mouse->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier))
+					&& !items->indexAt(mouse->position().toPoint()).isValid() && items->selectionModel())
+				items->selectionModel()->clear(); /* the selection and the current row: currentChanged follows */
+			return false; /* Qt's own press goes on (a drag from there still selects rows) */
+		}
+		if (event->type() != QEvent::KeyPress || !escape_ || watched != view_) return false;
+		const auto *key = static_cast<QKeyEvent *>(event);
+		if (key->key() != Qt::Key_Escape || key->modifiers() != Qt::NoModifier) return false;
+		if (items) {
+			QItemSelectionModel *selection = items->selectionModel();
+			if (!selection || (!selection->hasSelection() && !selection->currentIndex().isValid())) return false;
+			selection->clear();
+			return true;
+		}
+		auto *text = qobject_cast<QPlainTextEdit *>(view_);
+		if (!text || !text->textCursor().hasSelection()) return false; /* nothing to clear: Escape goes on */
+		QTextCursor cursor = text->textCursor();
+		cursor.clearSelection();
+		text->setTextCursor(cursor);
+		return true;
+	}
+
+private:
+	QAbstractScrollArea *view_;
+	bool escape_;
+};
+
+/* keepCurrentInView's watcher, on the viewport: it gets shorter with the current row in view, the row stays in view */
+class CurrentRowKeeper : public QObject {
+public:
+	explicit CurrentRowKeeper(QAbstractItemView *view) : QObject(view), view_(view) {
+		setObjectName(QStringLiteral("currentRowKeeper"));
+	}
+
+	bool eventFilter(QObject *watched, QEvent *event) override {
+		if (event->type() != QEvent::Resize || watched != view_->viewport()) return false;
+		const auto *resize = static_cast<QResizeEvent *>(event);
+		const QModelIndex current = view_->currentIndex();
+		if (!current.isValid() || resize->size().height() >= resize->oldSize().height()) return false;
+		const QRect cell = view_->visualRect(current);
+		if (cell.isEmpty() || cell.bottom() < 0 || cell.top() >= resize->oldSize().height()) return false; /* away: left */
+		/* once the resize is done (the scroll bar's range follows it), up or down only */
+		QTimer::singleShot(0, view_, [view = view_, row = QPersistentModelIndex(current)] {
+			if (!row.isValid() || row != view->currentIndex()) return;
+			const int across = view->horizontalScrollBar()->value();
+			view->scrollTo(row, QAbstractItemView::EnsureVisible);
+			view->horizontalScrollBar()->setValue(across);
+		});
+		return false;
+	}
+
+private:
+	QAbstractItemView *view_;
+};
+
+} // namespace
+
+void clearSelectionOnEmpty(QAbstractItemView *view, bool escape) {
+	auto *clearer = new SelectionClearer(view, escape);
+	view->installEventFilter(clearer);
+	view->viewport()->installEventFilter(clearer);
+}
+
+void clearSelectionOnEscape(QPlainTextEdit *view) { view->installEventFilter(new SelectionClearer(view, true)); }
+
+void keepCurrentInView(QAbstractItemView *view) { view->viewport()->installEventFilter(new CurrentRowKeeper(view)); }
+
 void repolish(QWidget *widget) {
 	widget->style()->unpolish(widget);
 	widget->style()->polish(widget);
@@ -182,6 +304,66 @@ QFont monospaceFont() {
 	mono.setStyleHint(QFont::Monospace);
 	mono.setPointSize(9);
 	return mono;
+}
+
+namespace {
+
+/* the program's whole path (its first line: "Usage: C:/.../EVReStudio.exe [options]") cut to its name */
+QString withProgramName(QString text) {
+	const QStringList arguments = QCoreApplication::arguments();
+	if (!arguments.isEmpty() && !arguments.first().isEmpty())
+		text.replace(arguments.first(), QFileInfo(arguments.first()).completeBaseName());
+	return text;
+}
+
+} // namespace
+
+QDialog *commandLineWindow(const QString &text) {
+	auto *dialog = new QDialog;
+	dialog->setWindowTitle(QStringLiteral("EVRe Studio"));
+	auto *view = new QPlainTextEdit(withProgramName(text));
+	view->setObjectName(QStringLiteral("commandLineText"));
+	view->setReadOnly(true);
+	view->setLineWrapMode(QPlainTextEdit::NoWrap);
+	view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+	view->setFrameShape(QFrame::NoFrame);
+	const QFontMetrics metrics(view->font());
+	int widest = 0;
+	const QStringList lines = view->toPlainText().split(QLatin1Char('\n'));
+	for (const QString &line : lines) widest = std::max(widest, metrics.horizontalAdvance(line));
+	const QRect screen = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->availableGeometry()
+			: QRect(0, 0, 1280, 800);
+	const int margin = 2 * int(view->document()->documentMargin()) + view->verticalScrollBar()->sizeHint().width() + 8;
+	view->setMinimumSize(std::min(widest + margin, screen.width() * 9 / 10),
+			std::min(int(lines.size() + 1) * metrics.lineSpacing() + margin, screen.height() * 7 / 10));
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok);
+	QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+	auto *layout = new QVBoxLayout(dialog);
+	layout->addWidget(view);
+	layout->addWidget(buttons);
+	return dialog;
+}
+
+void showCommandLineText(const QString &text, bool error) {
+	const QByteArray bytes = withProgramName(text).toLocal8Bit();
+	FILE *out = error ? stderr : stdout;
+#ifdef Q_OS_WIN
+	/* output sent to a file or a pipe goes there; else the console of the program that started this one, if any */
+	const HANDLE handle = GetStdHandle(error ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
+	const bool sent = handle && handle != INVALID_HANDLE_VALUE && GetFileType(handle) != FILE_TYPE_UNKNOWN;
+	if (!sent) {
+		if (!AttachConsole(ATTACH_PARENT_PROCESS)) {
+			std::unique_ptr<QDialog> window(commandLineWindow(text));
+			window->exec();
+			return;
+		}
+		out = std::freopen("CONOUT$", "w", out);
+		if (!out) return;
+		std::fputs("\n", out); /* the prompt came back before this was written: start on a line of its own */
+	}
+#endif
+	std::fwrite(bytes.constData(), 1, size_t(bytes.size()), out);
+	std::fflush(out);
 }
 
 QIcon mediaIcon(MediaIcon kind, const QColor &color, int size) {

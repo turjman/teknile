@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The look: Fusion style, a dark (default) and a light palette, one accent
  * colour, rounded cards. Widgets opt in by object name or property (see theme.cpp):
- *   #sidebar, #sideScroll, #card, #cardTitle, #appTitle, #appSub, #muted (and the Chart tab's #chartInfo, #measureInfo),
+ *   #sidebar, #sideScroll, #card (and [lit="true"]: the card a thin bar's icon opened, a moment), #cardTitle,
+ *   #appTitle, #appSub, #muted (and the Chart tab's #chartInfo, #measureInfo),
  *   QListWidget #helpTopics (the Help's list: a card), QScrollArea #formScroll (a form that scrolls: no frame),
  *   QLabel #editorEmpty (the Map editor's note when no register is selected),
  *   QLabel [chip="true"] (a small framed tag: the Map editor's address, type, access),
@@ -39,6 +40,7 @@ struct ThemeColors {
 	QColor muted;             /* secondary text, disabled things */
 	QColor accent;            /* selection, focus, checked, links */
 	QColor accentFill;        /* behind white text: the primary button, a checked segment */
+	QColor listen;            /* Listen's pill, as text on its own tint: the accent's blue, 4.5:1 there (the accent is 4.0) */
 	QColor badFill;           /* behind white text: the danger button (Disconnect) */
 	QColor control;           /* the edge of an input box or a check box (3:1 to what is around it) */
 	QColor good, warn, bad;   /* states: ok, busy or a warning, an error (as text: 4.5:1) */
@@ -47,6 +49,8 @@ struct ThemeColors {
 };
 
 namespace Theme {
+/* the colours of a look, without applying it (theme_colors.cpp: the phone's interface reads them too) */
+ThemeColors colorsFor(bool dark);
 void apply(QApplication &app, bool dark); /* style, palette, font, style sheet, no popup animations; again to switch */
 const ThemeColors &colors();              /* of the theme applied last */
 bool isDark();

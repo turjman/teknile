@@ -55,7 +55,8 @@ the `evre-sim` simulator and the `evre` Python package.
 
 ## Tests
 
-Every change comes with its tests, and all of them pass on Linux and Windows (`.github/workflows/ci.yml` runs them):
+Every change comes with its tests, and all of them pass on Linux and Windows. `.github/workflows/ci.yml` runs them, apart
+from the API test, which you run yourself; on Linux only: the GUI test, the JSON Schema and the fake devices' login.
 
 | Test | Run |
 |---|---|
@@ -65,12 +66,16 @@ Every change comes with its tests, and all of them pass on Linux and Windows (`.
 | `protocolConfigure` | `tests/configure_test.cpp`: `protocolInit` with a device's own `protocolConfigure`, run by `run_lib_tests.py` on Linux; on MinGW, where an override of a weak function is not reliable, only compiled |
 | map&nbsp;files,&nbsp;exports | `build/evre_map_test` |
 | JSON&nbsp;Schema | `python studio/tests/schema_test.py` (needs `jsonschema`) |
+| Fast&nbsp;EVRe | `build/evre_fast_test` |
+| `lib/fast` | `python studio/tests/fast_lib_test.py build` (needs `g++`; finds `lib/`) |
+| Listen | `build/evre_listen_test` |
 | command&nbsp;line | `python studio/tests/cli_test.py build` |
 | simulator | `python studio/tests/sim_test.py build` |
 | device&nbsp;table&nbsp;with&nbsp;the&nbsp;library | `python studio/tests/device_table_test.py build` (needs `g++`; finds `lib/`) |
 | EVRe&nbsp;Guard&nbsp;table | `python studio/tests/guard_table_test.py build [--skip m32,arm-none-eabi-g++,avr-g++]` (needs `g++`; finds `lib/` and `lib/guard`) |
 | Python&nbsp;package | `EVRE_BUILD=build python -m unittest discover -s studio/python/tests` |
 | the&nbsp;window | `python studio/tests/fake_device.py &` then `build/evre_gui_test` |
+| the&nbsp;fake&nbsp;devices'&nbsp;login | `python studio/tests/fake_login_test.py build` |
 | the&nbsp;API | the Studio with `--api` against the fake device, then `python studio/tests/api_test.py readonly`; the fast streams: `python studio/tests/api_test.py fast build` (it starts its own) |
 
 The GUI and API tests write registers, a danger register included: run them only against the fake device or
@@ -78,7 +83,7 @@ The GUI and API tests write registers, a danger register included: run them only
 
 ## Documentation
 
-A change to what the Studio does updates `studio/docs/STUDIO.md` and the help pages (`studio/src/ui/help_dialog.cpp`);
+A change to what the Studio does updates `studio/docs/STUDIO.md` and the help pages (`studio/src/ui/help_topics.cpp`);
 a change to a map key updates MAP_FORMAT.md and the schema too. A change to the library updates PROTOCOL.md where a
 reader looks for it (the frame, the order of the checks, the errors, the Device API, the checklist, and "Migrating
 from 1.0" for anything an existing device or host must know). `CHANGELOG.md` gets a line.
@@ -93,7 +98,12 @@ Only the owner tags. A tag builds and publishes everything (`.github/workflows/r
 3. Merge both into `main`, then tag that commit and push the tag: `git tag vX.Y.Z` and `git push origin vX.Y.Z`.
 
 The workflow stops with a message when the tag is not the CMake version or the changelog has no such section. A pull
-request that touches the workflow or `studio/packaging/` builds the same files as artifacts, to try them first.
+request that touches the workflow, `studio/packaging/` or `studio/android/` builds the same files as artifacts, to try
+them first. The phone's APK is signed with the release key when the repository's secrets hold it
+(`ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`; STUDIO.md 25.5), else with a key made for
+the run, and the release's text says so: make the key once (`keytool -genkeypair -keystore evre-release.keystore
+-alias evre -keyalg RSA -keysize 2048 -validity 10000`), keep it outside the repository with a backup, and put it into
+the secrets.
 
 ## License
 

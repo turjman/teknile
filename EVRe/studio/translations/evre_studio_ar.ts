@@ -60,10 +60,6 @@
         <translation>لا عينات</translation>
     </message>
     <message>
-        <source>%1 samples · %2 bins of %3%4 (Freedman–Diaconis)</source>
-        <translation>العينات: %1 · الفئات: %2 بعرض ⁦%3%4⁩ (فريدمان–دياكونيس)</translation>
-    </message>
-    <message>
         <source>%1 samples: too few for a spectrum</source>
         <translation>العينات: %1، أقل من أن تكفي للطيف</translation>
     </message>
@@ -73,7 +69,7 @@
     </message>
     <message>
         <source>%1 … %2%3: %4 samples (%5 %)</source>
-        <translation>%1 … %2%3: العينات %4 (⁦%5 %⁩)</translation>
+        <translation>⁦%1 … %2%3⁩: العينات %4 (⁦%5 %⁩)</translation>
     </message>
     <message>
         <source>%1 Hz: %2%3</source>
@@ -82,6 +78,51 @@
     <message>
         <source>%1 samples at %2 Hz, evenly spaced · %3 segments of %4, Hann, 50 % overlap · %5 Hz apart · peak %6 Hz: %7%8</source>
         <translation>العينات: %1 بمعدل ⁦%2 Hz⁩، متساوية التباعد · المقاطع: %3 بطول %4، نافذة هان، تداخل ⁦50 %⁩ · التباعد ⁦%5 Hz⁩ · القمة ⁦%6 Hz⁩: ⁦%7%8⁩</translation>
+    </message>
+    <message>
+        <source>1 sample</source>
+        <translation>عينة واحدة</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n samples</source>
+        <translation>
+            <numerusform>لا عينات</numerusform>
+            <numerusform>عينة واحدة</numerusform>
+            <numerusform>عينتان</numerusform>
+            <numerusform>%n عينات</numerusform>
+            <numerusform>%n عينةً</numerusform>
+            <numerusform>%n عينة</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source> · 1 bin of %1%2 (Freedman–Diaconis)</source>
+        <translation> · فئة واحدة بعرض ⁦%1%2⁩ (فريدمان–دياكونيس)</translation>
+    </message>
+    <message numerus="yes">
+        <source> · %n bins of %1%2 (Freedman–Diaconis)</source>
+        <translation>
+            <numerusform> · لا فئات بعرض ⁦%1%2⁩ (فريدمان–دياكونيس)</numerusform>
+            <numerusform> · فئة واحدة بعرض ⁦%1%2⁩ (فريدمان–دياكونيس)</numerusform>
+            <numerusform> · فئتان بعرض ⁦%1%2⁩ (فريدمان–دياكونيس)</numerusform>
+            <numerusform> · %n فئات بعرض ⁦%1%2⁩ (فريدمان–دياكونيس)</numerusform>
+            <numerusform> · %n فئةً بعرض ⁦%1%2⁩ (فريدمان–دياكونيس)</numerusform>
+            <numerusform> · %n فئة بعرض ⁦%1%2⁩ (فريدمان–دياكونيس)</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>AndroidUsbLink</name>
+    <message>
+        <source>USB is not available here</source>
+        <translation>USB غير متاح هنا</translation>
+    </message>
+    <message>
+        <source>permission refused for %1</source>
+        <translation>رُفض الإذن لـ ⁦%1⁩</translation>
+    </message>
+    <message>
+        <source>%1 could not be opened</source>
+        <translation>تعذّر فتح ⁦%1⁩</translation>
     </message>
 </context>
 <context>
@@ -166,6 +207,10 @@
         <source>fast stream %1 is on, but no record has come yet</source>
         <translation>التدفق السريع %1 مشغّل، لكن لم يصل أي سجلّ بعد</translation>
     </message>
+    <message>
+        <source>not a JSON object</source>
+        <translation>ليس كائن JSON</translation>
+    </message>
 </context>
 <context>
     <name>BitView</name>
@@ -180,10 +225,6 @@
     <message>
         <source>bit %1: drag across bits to make a field of them</source>
         <translation>البت %1: اسحب عبر البتات لتجعل منها حقلًا</translation>
-    </message>
-    <message>
-        <source>in no field</source>
-        <translation>ليس في أي حقل</translation>
     </message>
     <message>
         <source>bit %1: click to flip&lt;br&gt;</source>
@@ -208,6 +249,104 @@
     <message>
         <source>&lt;br&gt;&lt;i&gt;click: choose a value&lt;/i&gt;</source>
         <translation>&lt;br&gt;&lt;i&gt;انقر: اختر قيمة&lt;/i&gt;</translation>
+    </message>
+    <message>
+        <source>bit %1: click to flip&lt;br&gt;in no field</source>
+        <translation>البت %1: انقر لقلبه&lt;br&gt;ليس في أي حقل</translation>
+    </message>
+</context>
+<context>
+    <name>BulkWriteDialog</name>
+    <message numerus="yes">
+        <source>Write to %n registers</source>
+        <translation>
+            <numerusform>الكتابة في %n مسجّلات</numerusform>
+            <numerusform>الكتابة في مسجّل واحد</numerusform>
+            <numerusform>الكتابة في مسجّلين</numerusform>
+            <numerusform>الكتابة في %n مسجّلات</numerusform>
+            <numerusform>الكتابة في %n مسجّلًا</numerusform>
+            <numerusform>الكتابة في %n مسجّل</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>القيمة</translation>
+    </message>
+    <message>
+        <source>one value for all: 12, 0x1F, 0b101, or a name</source>
+        <translation>قيمة واحدة للجميع: 12 أو 0x1F أو 0b101 أو اسم</translation>
+    </message>
+    <message>
+        <source>Register</source>
+        <translation>المسجّل</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>العنوان</translation>
+    </message>
+    <message>
+        <source>Device</source>
+        <translation>الجهاز</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>الحالية</translation>
+    </message>
+    <message>
+        <source>New</source>
+        <translation>الجديدة</translation>
+    </message>
+    <message>
+        <source>Note</source>
+        <translation>ملاحظة</translation>
+    </message>
+    <message>
+        <source>Write</source>
+        <translation>كتابة</translation>
+    </message>
+    <message>
+        <source>refused: %1</source>
+        <translation>مرفوض: %1</translation>
+    </message>
+    <message>
+        <source>Write %1 of %2 anyway</source>
+        <translation>الكتابة على أي حال (%1 من %2)</translation>
+    </message>
+    <message>
+        <source>Write %1 of %2</source>
+        <translation>كتابة %1 من %2</translation>
+    </message>
+    <message>
+        <source>Write %1 anyway</source>
+        <translation>الكتابة على أي حال (%1)</translation>
+    </message>
+    <message>
+        <source>Write %1</source>
+        <translation>كتابة %1</translation>
+    </message>
+    <message>
+        <source>%1 is read-only: left out.</source>
+        <translation>%1 للقراءة فقط: مستبعد.</translation>
+    </message>
+    <message>
+        <source>%1 are read-only: left out.</source>
+        <translation>%1 للقراءة فقط: مستبعدة.</translation>
+    </message>
+    <message>
+        <source>None of them takes this value.</source>
+        <translation>لا يقبل أيٌّ منها هذه القيمة.</translation>
+    </message>
+    <message>
+        <source>⚠ %1 moves, powers or changes something on the device.</source>
+        <translation>⚠ %1 يحرّك شيئًا على الجهاز أو يشغّله أو يغيّره.</translation>
+    </message>
+    <message>
+        <source>⚠ %1 move, power or change something on the device.</source>
+        <translation>⚠ %1 تحرّك شيئًا على الجهاز أو تشغّله أو تغيّره.</translation>
+    </message>
+    <message>
+        <source>There is no undo: the Log keeps the values replaced.</source>
+        <translation>لا تراجع: السجل يحتفظ بالقيم المستبدلة.</translation>
     </message>
 </context>
 <context>
@@ -335,35 +474,13 @@
         <source>not saved</source>
         <translation>غير محفوظ</translation>
     </message>
-    <message numerus="yes">
-        <source>%n device(s) · %1 · modified</source>
-        <translation>
-            <numerusform>%n أجهزة · %1 · معدّل</numerusform>
-            <numerusform>جهاز %n · %1 · معدّل</numerusform>
-            <numerusform>جهازان (%n) · %1 · معدّل</numerusform>
-            <numerusform>%n أجهزة · %1 · معدّل</numerusform>
-            <numerusform>%n جهازًا · %1 · معدّل</numerusform>
-            <numerusform>%n جهاز · %1 · معدّل</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n device(s) · %1</source>
-        <translation>
-            <numerusform>لا أجهزة · %1</numerusform>
-            <numerusform>جهاز واحد · %1</numerusform>
-            <numerusform>جهازان (%n) · %1</numerusform>
-            <numerusform>%n أجهزة · %1</numerusform>
-            <numerusform>%n جهازًا · %1</numerusform>
-            <numerusform>%n جهاز · %1</numerusform>
-        </translation>
-    </message>
     <message>
         <source>%1 · slave %2 · offline · not polled · %3</source>
-        <translation>%1 · التابع %2 · غير متصل · لا يُستطلع · %3</translation>
+        <translation>%1 · التابع %2 · غير مستجيب · لا يُستطلع · %3</translation>
     </message>
     <message>
         <source>%1 · slave %2 · offline · %3</source>
-        <translation>%1 · التابع %2 · غير متصل · %3</translation>
+        <translation>%1 · التابع %2 · غير مستجيب · %3</translation>
     </message>
     <message>
         <source>%1 · slave %2 · not polled · %3</source>
@@ -403,7 +520,7 @@ Double-click to edit</source>
     </message>
     <message>
         <source>offline: no answer</source>
-        <translation>غير متصل: لا جواب</translation>
+        <translation>غير مستجيب: لا جواب</translation>
     </message>
     <message>
         <source>answers</source>
@@ -418,6 +535,36 @@ Double-click to edit</source>
             <numerusform>%1 و%n غيرها</numerusform>
             <numerusform>%1 و%n غيره</numerusform>
             <numerusform>%1 و%n غيره</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 device · %1 · modified</source>
+        <translation>جهاز واحد · %1 · معدّل</translation>
+    </message>
+    <message>
+        <source>1 device · %1</source>
+        <translation>جهاز واحد · %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n devices · %1 · modified</source>
+        <translation>
+            <numerusform>لا أجهزة · %1 · معدّل</numerusform>
+            <numerusform>جهاز واحد · %1 · معدّل</numerusform>
+            <numerusform>جهازان (%n) · %1 · معدّل</numerusform>
+            <numerusform>%n أجهزة · %1 · معدّل</numerusform>
+            <numerusform>%n جهازًا · %1 · معدّل</numerusform>
+            <numerusform>%n جهاز · %1 · معدّل</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n devices · %1</source>
+        <translation>
+            <numerusform>لا أجهزة · %1</numerusform>
+            <numerusform>جهاز واحد · %1</numerusform>
+            <numerusform>جهازان (%n) · %1</numerusform>
+            <numerusform>%n أجهزة · %1</numerusform>
+            <numerusform>%n جهازًا · %1</numerusform>
+            <numerusform>%n جهاز · %1</numerusform>
         </translation>
     </message>
 </context>
@@ -462,6 +609,213 @@ Double-click to edit</source>
     <message>
         <source>%1 does not take %2: %3</source>
         <translation>%1 لا يقبل %2: %3</translation>
+    </message>
+</context>
+<context>
+    <name>ChartScreen</name>
+    <message>
+        <source>Live</source>
+        <translation>مباشر</translation>
+    </message>
+    <message>
+        <source>Hold</source>
+        <translation>تثبيت</translation>
+    </message>
+    <message>
+        <source>Pinch: zoom the time · Drag: look back · Double tap: live</source>
+        <translation>القرص: تكبير الزمن · السحب: الرجوع إلى الأقدم · النقر المزدوج: مباشر</translation>
+    </message>
+    <message>
+        <source>Y auto</source>
+        <translation>مدى Y تلقائي</translation>
+    </message>
+    <message>
+        <source>Y %1 to %2</source>
+        <translation>مدى Y من ⁦%1⁩ إلى ⁦%2⁩</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>مسح</translation>
+    </message>
+    <message>
+        <source>Fast lines</source>
+        <translation>الخطوط السريعة</translation>
+    </message>
+    <message>
+        <source>Hide %1</source>
+        <translation>إخفاء %1</translation>
+    </message>
+    <message>
+        <source>Show %1</source>
+        <translation>إظهار %1</translation>
+    </message>
+    <message>
+        <source>More: Hide, Take off the chart</source>
+        <translation>المزيد: إخفاء، إزالة من المخطط</translation>
+    </message>
+    <message>
+        <source>Go to Registers</source>
+        <translation>الانتقال إلى المسجّلات</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>إخفاء</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>إظهار</translation>
+    </message>
+    <message>
+        <source>Take off the chart</source>
+        <translation>إزالة من المخطط</translation>
+    </message>
+    <message>
+        <source>%1 off the chart</source>
+        <translation>أُزيل ⁦%1⁩ من المخطط</translation>
+    </message>
+    <message>
+        <source>Type a number in both fields.</source>
+        <translation>يُكتب رقم في الحقلين كليهما.</translation>
+    </message>
+    <message>
+        <source>Max must be above min.</source>
+        <translation>يجب أن يكون الأعلى أكبر من الأدنى.</translation>
+    </message>
+    <message>
+        <source>Y range</source>
+        <translation>مدى Y</translation>
+    </message>
+    <message>
+        <source>Min</source>
+        <translation>الأدنى</translation>
+    </message>
+    <message>
+        <source>Max</source>
+        <translation>الأعلى</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>إلغاء</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>تطبيق</translation>
+    </message>
+    <message>
+        <source>Cursors</source>
+        <translation>المؤشران</translation>
+    </message>
+    <message>
+        <source>min</source>
+        <translation>أدنى</translation>
+    </message>
+    <message>
+        <source>max</source>
+        <translation>أعلى</translation>
+    </message>
+    <message>
+        <source>mean</source>
+        <translation>متوسط</translation>
+    </message>
+    <message>
+        <source>No samples between A and B</source>
+        <translation>لا عينات بين A و B</translation>
+    </message>
+    <message>
+        <source>No lines yet</source>
+        <translation>لا خطوط بعد</translation>
+    </message>
+    <message>
+        <source>Tap a register on the Registers screen, then Plot. Or choose a stream&apos;s channel under Fast lines.</source>
+        <translation>يُرسم المسجّل من صفحته: لمسة عليه في شاشة المسجّلات، ثم «رسم». أو تُختار قناة تدفق من الخطوط السريعة.</translation>
+    </message>
+    <message>
+        <source>Tap a register on the Registers screen, then Plot.</source>
+        <translation>يُرسم المسجّل من صفحته: لمسة عليه في شاشة المسجّلات، ثم «رسم».</translation>
+    </message>
+    <message>
+        <source>Show the tabs</source>
+        <translation>إظهار الألسنة</translation>
+    </message>
+    <message>
+        <source>Hide the tabs</source>
+        <translation>إخفاء الألسنة</translation>
+    </message>
+    <message>
+        <source>Show the tabs and the link</source>
+        <translation>إظهار الألسنة وحالة الوصلة</translation>
+    </message>
+    <message>
+        <source>Hide the tabs: the chart on the whole screen</source>
+        <translation>إخفاء الألسنة: المخطط على الشاشة كلها</translation>
+    </message>
+    <message>
+        <source>Window: %1</source>
+        <translation>النافذة: %1</translation>
+    </message>
+    <message>
+        <source>Auto follows the values in view. Or type a range: the value axis stays between these.</source>
+        <translation>التلقائي يتبع القيم المعروضة. أو اكتب مدى: يبقى محور القيم بين هذين الحدّين.</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>تلقائي</translation>
+    </message>
+    <message>
+        <source>Measure</source>
+        <translation>القياسات</translation>
+    </message>
+    <message>
+        <source>All lines: %1 more</source>
+        <translation>كل الخطوط: %1 أخرى</translation>
+    </message>
+    <message>
+        <source>All the lines, with their values</source>
+        <translation>كل الخطوط بقيمها</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>إغلاق</translation>
+    </message>
+    <message>
+        <source>Lines: %1</source>
+        <translation>الخطوط: %1</translation>
+    </message>
+    <message>
+        <source>Measure: A to B (%1)</source>
+        <translation>القياسات: من A إلى B ‏(%1)</translation>
+    </message>
+    <message>
+        <source>Measure: the view (%1)</source>
+        <translation>القياسات: المعروض (%1)</translation>
+    </message>
+    <message>
+        <source>Between the cursors: drag A or B to change the range.</source>
+        <translation>بين المؤشرين: اسحب A أو B لتغيير المدى.</translation>
+    </message>
+    <message>
+        <source>Over the time in view. Place the cursors to measure between them.</source>
+        <translation>على الزمن المعروض. ضع المؤشرين للقياس بينهما.</translation>
+    </message>
+    <message>
+        <source>Mean</source>
+        <translation>المتوسط</translation>
+    </message>
+    <message>
+        <source>RMS</source>
+        <translation>RMS</translation>
+    </message>
+    <message>
+        <source>Std dev</source>
+        <translation>الانحراف المعياري</translation>
+    </message>
+    <message>
+        <source>Peak-peak</source>
+        <translation>قمة–قمة</translation>
+    </message>
+    <message>
+        <source>Line</source>
+        <translation>الخط</translation>
     </message>
 </context>
 <context>
@@ -809,10 +1163,6 @@ Off: the crosshair&apos;s line and its dots only (the box covers the cursors&apo
     <message>
         <source>on</source>
         <translation>مفعّل</translation>
-    </message>
-    <message>
-        <source>Normalise %1 · Lanes %2 · Smooth %3 · Trigger %4 · Hover values %5 · drawn by the %6</source>
-        <translation>التطبيع %1 · المسارات %2 · التنعيم %3 · القدح %4 · قيم التحويم %5 · يرسم %6</translation>
     </message>
     <message>
         <source>Display: how the lines are drawn. Now: %1.
@@ -1380,6 +1730,32 @@ A note: right-click the chart where it goes, Add note here.</source>
         <source>%1 is not on the chart: plot it again, or choose another line</source>
         <translation>%1 ليس على المخطط: ارسمه مجددًا، أو اختر خطًا آخر</translation>
     </message>
+    <message>
+        <source>Remove cursors A and B: the measurements cover the view again</source>
+        <translation>إزالة المؤشرين A وB: تعود القياسات لتغطي العرض</translation>
+    </message>
+    <message>
+        <source>The mean over the range, time-weighted: each value counts for as long as it held</source>
+        <translation>المتوسط على المدى، موزونًا بالزمن: تُحسب كل قيمة بقدر المدة التي دامت فيها</translation>
+    </message>
+    <message>
+        <source>The root mean square over the range, time-weighted as the mean: √(mean of value²)</source>
+        <translation>جذر متوسط المربعات على المدى، موزونًا بالزمن كالمتوسط: √(متوسط القيمة²)</translation>
+    </message>
+    <message>
+        <source>Fine detail</source>
+        <translation>تفاصيل دقيقة</translation>
+    </message>
+    <message>
+        <source>On a scaled screen (125 % and up), a line is drawn to the screen&apos;s own pixels: a fast or noisy line shows every swing, on the screen and in Copy picture and Save picture alike.
+It costs more drawing time: turn it off when a busy chart (many lines, fast streams) runs slow. At 100 % it changes nothing.</source>
+        <translation>على شاشة مكبّرة (من ⁦125 %⁩ فأكثر) يُرسم الخط على بكسلات الشاشة نفسها: يُظهر الخط السريع أو المشوّش كل تأرجح فيه، على الشاشة وفي «نسخ الصورة» و«حفظ الصورة» على السواء.
+يكلّف وقت رسم أكثر: عطّله حين يبطؤ مخطط مزدحم (خطوط كثيرة، تدفقات سريعة). عند ⁦100 %⁩ لا يغيّر شيئًا.</translation>
+    </message>
+    <message>
+        <source>Normalise %1 · Lanes %2 · Smooth %3 · Trigger %4 · Hover values %5 · Fine detail %6 · drawn by the %7</source>
+        <translation>التطبيع %1 · المسارات %2 · التنعيم %3 · القدح %4 · قيم التحويم %5 · التفاصيل الدقيقة %6 · يرسم %7</translation>
+    </message>
 </context>
 <context>
     <name>ChartView</name>
@@ -1674,11 +2050,11 @@ A note: right-click the chart where it goes, Add note here.</source>
     </message>
     <message>
         <source>This lane&apos;s Y scale is logarithmic, manual: %1 · Click: back to Auto</source>
-        <translation>مقياس Y لهذا المسار لوغاريتمي، يدوي: %1 · النقر: العودة إلى تلقائي</translation>
+        <translation>مقياس Y لهذا المسار لوغاريتمي، يدوي: ⁦%1⁩ · النقر: العودة إلى تلقائي</translation>
     </message>
     <message>
         <source>This lane&apos;s Y range is manual: %1 · Click: back to Auto</source>
-        <translation>مدى Y لهذا المسار يدوي: %1 · النقر: العودة إلى تلقائي</translation>
+        <translation>مدى Y لهذا المسار يدوي: ⁦%1⁩ · النقر: العودة إلى تلقائي</translation>
     </message>
     <message>
         <source>Click: its Y range in the toolbar</source>
@@ -1750,6 +2126,149 @@ A note: right-click the chart where it goes, Add note here.</source>
     <message>
         <source>cursors: click / drag, Shift snaps</source>
         <translation>المؤشران: انقر / اسحب، وShift للتثبيت على الشبكة</translation>
+    </message>
+    <message>
+        <source>Nothing to drag to: the Memory is no longer than the Window, so the view holds all that is kept. A longer Memory keeps more to look back on.</source>
+        <translation>لا شيء للسحب إليه: الذاكرة ليست أطول من النافذة، فالعرض يحمل كل ما يُحفظ. والذاكرة الأطول تحفظ المزيد للرجوع إليه.</translation>
+    </message>
+</context>
+<context>
+    <name>ConnectDrawer</name>
+    <message>
+        <source>Connect</source>
+        <translation>اتصال</translation>
+    </message>
+    <message>
+        <source>Dark theme</source>
+        <translation>سمة داكنة</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>اللغة</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>النظام</translation>
+    </message>
+    <message>
+        <source>The language changes when the app is opened again.</source>
+        <translation>تتغيّر اللغة عند فتح التطبيق مرة أخرى.</translation>
+    </message>
+    <message>
+        <source>Restart now</source>
+        <translation>إعادة التشغيل الآن</translation>
+    </message>
+    <message>
+        <source>Open map</source>
+        <translation>فتح خريطة</translation>
+    </message>
+    <message>
+        <source>Maps (*.json)</source>
+        <translation>الخرائط (*.json)</translation>
+    </message>
+    <message>
+        <source>USB</source>
+        <translation>USB</translation>
+    </message>
+    <message>
+        <source>TCP</source>
+        <translation>TCP</translation>
+    </message>
+    <message>
+        <source>USB device</source>
+        <translation>جهاز USB</translation>
+    </message>
+    <message>
+        <source>No USB device found: plug the board in (through a USB OTG adapter).</source>
+        <translation>لم يُعثر على جهاز USB: صِل اللوحة (عبر محوّل USB OTG).</translation>
+    </message>
+    <message>
+        <source>Baud rate</source>
+        <translation>معدّل البود</translation>
+    </message>
+    <message>
+        <source>A USB CDC board ignores the baud rate.</source>
+        <translation>لوحة USB CDC تتجاهل معدّل البود.</translation>
+    </message>
+    <message>
+        <source>Host</source>
+        <translation>المضيف</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>المنفذ</translation>
+    </message>
+    <message>
+        <source>Token (not stored)</source>
+        <translation>رمز الدخول (لا يُحفظ)</translation>
+    </message>
+    <message>
+        <source>Map</source>
+        <translation>الخريطة</translation>
+    </message>
+    <message>
+        <source>Open…</source>
+        <translation>فتح…</translation>
+    </message>
+    <message>
+        <source>Reconnect by itself</source>
+        <translation>إعادة الاتصال تلقائيًا</translation>
+    </message>
+    <message>
+        <source>Polling</source>
+        <translation>الاستطلاع</translation>
+    </message>
+    <message>
+        <source>Interval (ms)</source>
+        <translation>الفاصل (ms)</translation>
+    </message>
+    <message>
+        <source>0 ms: as fast as the device answers</source>
+        <translation>⁦0 ms⁩: بأسرع ما يجيب الجهاز</translation>
+    </message>
+    <message>
+        <source>Allow writes</source>
+        <translation>السماح بالكتابة</translation>
+    </message>
+    <message>
+        <source>Stop recording</source>
+        <translation>إيقاف التسجيل</translation>
+    </message>
+    <message>
+        <source>Record</source>
+        <translation>تسجيل</translation>
+    </message>
+    <message>
+        <source>A CSV of the logged registers, in the app&apos;s folder.</source>
+        <translation>ملف CSV للمسجّلات المسجَّلة، في مجلد التطبيق.</translation>
+    </message>
+    <message>
+        <source>Link</source>
+        <translation>الوصلة</translation>
+    </message>
+    <message>
+        <source>Device</source>
+        <translation>الجهاز</translation>
+    </message>
+    <message>
+        <source>Poll the registers</source>
+        <translation>استطلاع المسجّلات</translation>
+    </message>
+    <message>
+        <source>Recording</source>
+        <translation>التسجيل</translation>
+    </message>
+    <message>
+        <source>Display</source>
+        <translation>العرض</translation>
+    </message>
+    <message>
+        <source>Keep the screen on while connected</source>
+        <translation>إبقاء الشاشة مضاءة أثناء الاتصال</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>مساعدة</translation>
     </message>
 </context>
 <context>
@@ -1908,7 +2427,11 @@ A note: right-click the chart where it goes, Add note here.</source>
     </message>
     <message>
         <source>A read has registers: Copy decoded</source>
-        <translation>القراءة تحوي مسجّلات: نسخ فك الترميز</translation>
+        <translation>القراءة تحوي مسجّلات: نسخ القيم المفكوكة</translation>
+    </message>
+    <message>
+        <source>Not connected: connect to the device first</source>
+        <translation>غير متصل: اتصل بالجهاز أولًا</translation>
     </message>
 </context>
 <context>
@@ -1919,7 +2442,7 @@ A note: right-click the chart where it goes, Add note here.</source>
     </message>
     <message>
         <source>%1, slave %2</source>
-        <translation>%1، التابع %2</translation>
+        <translation>‏⁦%1⁩، التابع %2</translation>
     </message>
     <message>
         <source>← AUTO_SEND</source>
@@ -2010,7 +2533,7 @@ A note: right-click the chart where it goes, Add note here.</source>
     </message>
     <message>
         <source>raw %1</source>
-        <translation>الخام %1</translation>
+        <translation>الخام ⁦%1⁩</translation>
     </message>
     <message>
         <source>all</source>
@@ -2356,7 +2879,7 @@ A note: right-click the chart where it goes, Add note here.</source>
     </message>
     <message>
         <source>READ_RESP, unasked: a block of %1</source>
-        <translation>READ_RESP غير مطلوب: كتلة من %1</translation>
+        <translation>‏READ_RESP غير مطلوب: كتلة من ⁦%1⁩</translation>
     </message>
     <message>
         <source>%1 · record %2 · bytes %3-%4 of the record</source>
@@ -2481,6 +3004,28 @@ A note: right-click the chart where it goes, Add note here.</source>
     </message>
 </context>
 <context>
+    <name>FileCapture</name>
+    <message>
+        <source>the capture ended</source>
+        <translation>انتهى الالتقاط</translation>
+    </message>
+    <message>
+        <source>%1 is not a .pcap or .usbmon capture</source>
+        <translation>⁦%1⁩ ليس التقاطًا بصيغة ⁦.pcap⁩ أو ⁦.usbmon⁩</translation>
+    </message>
+    <message>
+        <source>%1 cannot be read: %2</source>
+        <translation>تعذّرت قراءة ⁦%1⁩: %2</translation>
+    </message>
+</context>
+<context>
+    <name>FilterChip</name>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+</context>
+<context>
     <name>FormulaCompleter</name>
     <message>
         <source>constant</source>
@@ -2489,6 +3034,58 @@ A note: right-click the chart where it goes, Add note here.</source>
     <message>
         <source>fast, every record of %1</source>
         <translation>سريع، كل سجلّ من %1</translation>
+    </message>
+</context>
+<context>
+    <name>FrameLog</name>
+    <message>
+        <source>… %1 frames not shown (too many to show)</source>
+        <translation>… %1 إطار لم يُعرض (أكثر من أن يُعرض)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Data: the %n bytes written</source>
+        <translation>
+            <numerusform>البيانات: %n بايت مكتوب</numerusform>
+            <numerusform>البيانات: بايت واحد مكتوب</numerusform>
+            <numerusform>البيانات: بايتان مكتوبان</numerusform>
+            <numerusform>البيانات: %n بايتات مكتوبة</numerusform>
+            <numerusform>البيانات: %n بايتًا مكتوبًا</numerusform>
+            <numerusform>البيانات: %n بايت مكتوب</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Data: the %n bytes read (the payload)</source>
+        <translation>
+            <numerusform>البيانات: %n بايت مقروء (الحمولة)</numerusform>
+            <numerusform>البيانات: بايت واحد مقروء (الحمولة)</numerusform>
+            <numerusform>البيانات: بايتان مقروءان (الحمولة)</numerusform>
+            <numerusform>البيانات: %n بايتات مقروءة (الحمولة)</numerusform>
+            <numerusform>البيانات: %n بايتًا مقروءًا (الحمولة)</numerusform>
+            <numerusform>البيانات: %n بايت مقروء (الحمولة)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>CRC-16/X-25 over every byte before it, low byte first: %1; checked when the frame came (a frame whose CRC fails is dropped)</source>
+        <translation>⁦CRC-16/X-25⁩ على كل بايت قبله، البايت الأدنى أولًا: ⁦%1⁩؛ فُحص حين وصل الإطار (الإطار الذي يفشل فحص CRC فيه يُسقط)</translation>
+    </message>
+</context>
+<context>
+    <name>FrameSheet</name>
+    <message>
+        <source>Close</source>
+        <translation>إغلاق</translation>
+    </message>
+    <message>
+        <source>Not one whole EVRe frame: its bytes as they came.</source>
+        <translation>ليس إطار EVRe كاملًا: بايتاته كما وصلت.</translation>
+    </message>
+    <message>
+        <source>Copy the bytes</source>
+        <translation>نسخ البايتات</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>نُسخت</translation>
     </message>
 </context>
 <context>
@@ -2508,108 +3105,6 @@ A note: right-click the chart where it goes, Add note here.</source>
     <message>
         <source>Registers &amp; writes</source>
         <translation>المسجّلات والكتابات</translation>
-    </message>
-    <message>
-        <source>
-&lt;h2&gt;Registers &amp;amp; writes&lt;/h2&gt;
-&lt;p&gt;One row per register: address, name, &lt;b&gt;value&lt;/b&gt; (bold), unit, &lt;b&gt;decoded&lt;/b&gt; bit fields or enum name,
-type and access. Search box and group filter at the top. Hover a row for its description, raw bytes,
-the decoded fields one per line, and its age.&lt;/p&gt;
-&lt;p&gt;A value with bit fields or an enum name has an &lt;b&gt;ⓘ&lt;/b&gt; beside it: hover the ⓘ to see them decoded, one per line
-(the rest of the value shows its usual tooltip). The &lt;b&gt;Decoded&lt;/b&gt; column is off by default (most registers have
-none); right-click the table or its header → &lt;b&gt;Decoded column&lt;/b&gt; to show it.&lt;/p&gt;
-&lt;p&gt;Nothing is cut off: the columns fit their longest text (a scroll bar if the window is narrower), and the
-&lt;b&gt;selected register&lt;/b&gt; is shown in full under the table (value, raw bytes, every decoded field,
-description). Right-click → &lt;b&gt;Fit columns&lt;/b&gt; shrinks them back after a long value.&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;A value that just changed &lt;b&gt;glows&lt;/b&gt; for a moment.&lt;/li&gt;
-&lt;li&gt;A value &lt;b&gt;grey&lt;/b&gt; is not refreshed: older than two poll intervals, or one interval plus the timeout
-when that is longer, plus the time between two updates of &lt;b&gt;Show values&lt;/b&gt; (polling off, link lost).&lt;/li&gt;
-&lt;li&gt;&lt;i&gt;error&lt;/i&gt; / &lt;i&gt;not available&lt;/i&gt; in red: the read failed / the device does not have that address.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;Writing&lt;/h3&gt;
-&lt;ol&gt;
-&lt;li&gt;Tick &lt;b&gt;Allow writes&lt;/b&gt; (off at every start).&lt;/li&gt;
-&lt;li&gt;Double-click an &lt;b&gt;rw&lt;/b&gt; value, type, &lt;b&gt;Enter&lt;/b&gt;. Numbers, &lt;code&gt;0x1F&lt;/code&gt;, &lt;code&gt;0b101&lt;/code&gt;, or an enum
-name.&lt;/li&gt;
-&lt;/ol&gt;
-&lt;h3&gt;Quick write&lt;/h3&gt;
-&lt;p&gt;Select an &lt;b&gt;rw&lt;/b&gt; register: under the table, &lt;b&gt;Write NAME&lt;/b&gt; has&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;a value box: type, &lt;b&gt;Enter&lt;/b&gt; or &lt;b&gt;Write&lt;/b&gt;;&lt;/li&gt;
-&lt;li&gt;for an enum register, a list of its values: pick one and it is written;&lt;/li&gt;
-&lt;li&gt;for a register with bit fields, its &lt;b&gt;bits drawn as in a datasheet&lt;/b&gt;: a cell per bit (click to flip that
-bit only), each flag by its name (click to flip it), and each wider field with its value (click for its named
-values, or &lt;i&gt;Value…&lt;/i&gt;);&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Bits&lt;/b&gt;: the same bit view for an integer register without fields, the highest bit first.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;On a bus, &lt;b&gt;To all devices&lt;/b&gt; sends the value typed to every device in one broadcast frame, where the
-broadcast rule allows it (see &lt;b&gt;Connecting&lt;/b&gt;), after a confirmation, and reads each one back; the Log says which
-devices took it. It is offered once a value is typed.&lt;/p&gt;
-&lt;p&gt;A bit or field is written read-modify-write from the value the device holds, so the other bits are kept.
-Every quick write goes the same way as a table edit: &lt;b&gt;Allow writes&lt;/b&gt; must be on, ⚠ registers ask first.&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;Registers marked &lt;b&gt;rw ⚠&lt;/b&gt; move, power or change something: every write asks first.&lt;/li&gt;
-&lt;li&gt;The table never shows what you typed, only what the device reports: the register is read back at once
-(a clamped value reads clamped), and every poll re-reads it.&lt;/li&gt;
-&lt;li&gt;If the device, or another client, changed the value while you were editing, you are asked before
-yours overwrites it.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;Right-click a row: &lt;b&gt;Plot&lt;/b&gt; (or &lt;b&gt;Remove from chart&lt;/b&gt;), &lt;b&gt;Plot a field&lt;/b&gt; (a register with bit fields: one
-field as a line of its own), &lt;b&gt;Read now&lt;/b&gt;, &lt;b&gt;Copy value&lt;/b&gt;, &lt;b&gt;Edit definition…&lt;/b&gt;, &lt;b&gt;Remove&lt;/b&gt;. Anywhere in
-the table: &lt;b&gt;Plot all shown&lt;/b&gt;, &lt;b&gt;Remove shown from the chart&lt;/b&gt;, &lt;b&gt;Remove all from the chart&lt;/b&gt;, &lt;b&gt;Fit
-columns&lt;/b&gt;, &lt;b&gt;Decoded column&lt;/b&gt;, &lt;b&gt;Log all&lt;/b&gt; / &lt;b&gt;Log none&lt;/b&gt;, &lt;b&gt;Add register…&lt;/b&gt;.&lt;/p&gt;
-</source>
-        <translation>
-&lt;h2&gt;المسجّلات والكتابات&lt;/h2&gt;
-&lt;p&gt;صف لكل مسجّل: العنوان، الاسم، &lt;b&gt;القيمة&lt;/b&gt; (عريضة)، الوحدة، حقول البتات &lt;b&gt;فك الترميزة&lt;/b&gt; أو اسم القيمة،
-النوع والوصول. مربع البحث ومرشّح المجموعات في الأعلى. مرّر الفأرة فوق صف لترى وصفه، وبايتاته الخام،
-والحقول فك الترميزة واحدًا في كل سطر، وعمره.&lt;/p&gt;
-&lt;p&gt;القيمة ذات حقول البتات أو اسم القيمة بجانبها &lt;b&gt;ⓘ&lt;/b&gt;: مرّر الفأرة فوق ⓘ لتراها مفكوكة، واحدًا في كل سطر
-(وبقية القيمة تعرض تلميحها المعتاد). عمود &lt;b&gt;فك الترميز&lt;/b&gt; معطّل افتراضيًا (معظم المسجّلات
-بلا شيء)؛ انقر بالزر الأيمن على الجدول أو ترويسته ← &lt;b&gt;عمود فك الترميز&lt;/b&gt; لإظهاره.&lt;/p&gt;
-&lt;p&gt;لا شيء يُقصّ: تتسع الأعمدة لأطول نص فيها (شريط تمرير إن كانت النافذة أضيق)، و
-&lt;b&gt;المسجّل المحدّد&lt;/b&gt; يُعرض كاملًا تحت الجدول (القيمة، البايتات الخام، كل حقل مفكوك،
-الوصف). النقر بالزر الأيمن ← &lt;b&gt;ملاءمة الأعمدة&lt;/b&gt; يقلّصها من جديد بعد قيمة طويلة.&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;القيمة التي تغيّرت للتو &lt;b&gt;تتوهج&lt;/b&gt; لحظة.&lt;/li&gt;
-&lt;li&gt;القيمة &lt;b&gt;الرمادية&lt;/b&gt; غير محدّثة: أقدم من فاصلي استطلاع، أو فاصل واحد زائد المهلة
-حين يكون ذلك أطول، زائد الزمن بين تحديثين في &lt;b&gt;عرض القيم&lt;/b&gt; (الاستطلاع معطّل، الوصلة مفقودة).&lt;/li&gt;
-&lt;li&gt;&lt;i&gt;خطأ&lt;/i&gt; / &lt;i&gt;غير متاح&lt;/i&gt; بالأحمر: فشلت القراءة / الجهاز لا يملك ذلك العنوان.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;الكتابة&lt;/h3&gt;
-&lt;ol&gt;
-&lt;li&gt;فعّل &lt;b&gt;السماح بالكتابة&lt;/b&gt; (معطّل عند كل تشغيل).&lt;/li&gt;
-&lt;li&gt;انقر نقرًا مزدوجًا على قيمة &lt;b&gt;rw&lt;/b&gt;، واكتب، ثم &lt;b&gt;Enter&lt;/b&gt;. أعداد، &lt;code&gt;0x1F&lt;/code&gt;، &lt;code&gt;0b101&lt;/code&gt;، أو اسم
-قيمة.&lt;/li&gt;
-&lt;/ol&gt;
-&lt;h3&gt;الكتابة السريعة&lt;/h3&gt;
-&lt;p&gt;حدّد مسجّلًا &lt;b&gt;rw&lt;/b&gt;: تحت الجدول، في &lt;b&gt;كتابة NAME&lt;/b&gt;&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;مربع قيمة: اكتب، ثم &lt;b&gt;Enter&lt;/b&gt; أو &lt;b&gt;كتابة&lt;/b&gt;؛&lt;/li&gt;
-&lt;li&gt;لمسجّل له أسماء قيم، قائمة بقيمه: اختر واحدة فتُكتب؛&lt;/li&gt;
-&lt;li&gt;لمسجّل له حقول بتات، &lt;b&gt;بتاته مرسومة كما في ورقة البيانات&lt;/b&gt;: خلية لكل بت (انقر لقلب ذلك
-البت وحده)، وكل علم باسمه (انقر لقلبه)، وكل حقل أعرض بقيمته (انقر لقيمه
-المسمّاة، أو &lt;i&gt;القيمة…&lt;/i&gt;)؛&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;البتات&lt;/b&gt;: عرض البتات نفسه لمسجّل صحيح بلا حقول، البت الأعلى أولًا.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;على الناقل، يرسل &lt;b&gt;إلى كل الأجهزة&lt;/b&gt; القيمة المكتوبة إلى كل جهاز في إطار بث واحد، حيث
-تسمح قاعدة البث بذلك (انظر &lt;b&gt;الاتصال&lt;/b&gt;)، بعد تأكيد، ويقرأ كل واحد للتحقق؛ ويقول السجل أي
-الأجهزة قبلتها. يُعرض حين تُكتب قيمة.&lt;/p&gt;
-&lt;p&gt;البت أو الحقل يُكتب قراءةً-تعديلًا-كتابةً من القيمة التي يحملها الجهاز، فتُحفظ البتات الأخرى.
-كل كتابة سريعة تسلك طريق تحرير الجدول نفسه: يجب أن يكون &lt;b&gt;السماح بالكتابة&lt;/b&gt; مفعّلًا، ومسجّلات ⚠ تسأل أولًا.&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;المسجّلات المعلّمة &lt;b&gt;rw ⚠&lt;/b&gt; تحرّك شيئًا أو تشغّله أو تغيّره: كل كتابة تسأل أولًا.&lt;/li&gt;
-&lt;li&gt;لا يعرض الجدول أبدًا ما كتبته، بل ما يبلّغ عنه الجهاز فقط: يُقرأ المسجّل للتحقق فورًا
-(القيمة المقصوصة تُقرأ مقصوصة)، وكل استطلاع يعيد قراءته.&lt;/li&gt;
-&lt;li&gt;إن غيّر الجهاز، أو عميل آخر، القيمة وأنت تحرّرها، تُسأل قبل أن
-تكتب قيمتك فوقها.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;انقر بالزر الأيمن على صف: &lt;b&gt;رسم&lt;/b&gt; (أو &lt;b&gt;إزالة من المخطط&lt;/b&gt;)، &lt;b&gt;رسم حقل&lt;/b&gt; (مسجّل له حقول بتات: حقل
-واحد خطًا خاصًا)، &lt;b&gt;قراءة الآن&lt;/b&gt;، &lt;b&gt;نسخ القيمة&lt;/b&gt;، &lt;b&gt;تحرير التعريف…&lt;/b&gt;، &lt;b&gt;إزالة&lt;/b&gt;. وفي أي مكان من
-الجدول: &lt;b&gt;رسم كل المعروض&lt;/b&gt;، &lt;b&gt;أزل المعروض من المخطط&lt;/b&gt;، &lt;b&gt;أزل الكل من المخطط&lt;/b&gt;، &lt;b&gt;ملاءمة
-الأعمدة&lt;/b&gt;، &lt;b&gt;عمود فك الترميز&lt;/b&gt;، &lt;b&gt;تسجيل الكل&lt;/b&gt; / &lt;b&gt;إلغاء تسجيل الكل&lt;/b&gt;، &lt;b&gt;إضافة مسجّل…&lt;/b&gt;.&lt;/p&gt;
-</translation>
     </message>
     <message>
         <source>Chart &amp; recording</source>
@@ -2649,6 +3144,10 @@ to say it arrived; READ it to see.&lt;/p&gt;
 0&lt;/i&gt; on a bus, is a broadcast: a WRITE only, as the broadcast rule allows (see &lt;b&gt;Connecting&lt;/b&gt;), which every device
 takes and none answers. A device chosen again gets back the function chosen before.&lt;/p&gt;
 &lt;p&gt;A READ&apos;s answer also shows at the top of the &lt;b&gt;Dump&lt;/b&gt; tab, decoded by the map.&lt;/p&gt;
+&lt;p&gt;While &lt;b&gt;Listen&lt;/b&gt; is on (see &lt;b&gt;Connecting&lt;/b&gt;) the request row is disabled and each line says who sent it, in place
+of &lt;code&gt;TX&lt;/code&gt; and &lt;code&gt;RX&lt;/code&gt;: &lt;code&gt;-&amp;gt;DEV&lt;/code&gt; the other program&apos;s request, &lt;code&gt;DEV-&amp;gt;&lt;/code&gt; the
+device&apos;s answer, &lt;code&gt;??&lt;/code&gt; bytes that are no EVRe frame. &lt;i&gt;(no request heard)&lt;/i&gt;: an answer the capture heard no
+request for.&lt;/p&gt;
 </source>
         <translation>
 &lt;h2&gt;المراقبة&lt;/h2&gt;
@@ -2663,6 +3162,9 @@ ack&lt;/b&gt; / &lt;b&gt;WRITE (بلا ack)&lt;/b&gt; لـ&lt;b&gt;بايتات�
 0&lt;/i&gt; على الناقل، بث: WRITE فقط، كما تسمح قاعدة البث (انظر &lt;b&gt;الاتصال&lt;/b&gt;)، يأخذه كل جهاز
 ولا أحد يجيب. والجهاز الذي يُختار من جديد يستعيد الوظيفة المختارة قبل.&lt;/p&gt;
 &lt;p&gt;يظهر جواب قراءة READ أيضًا في أعلى لسان &lt;b&gt;عرض الذاكرة&lt;/b&gt;، مفكوكًا بالخريطة.&lt;/p&gt;
+&lt;p&gt;أثناء &lt;b&gt;الاستماع&lt;/b&gt; (انظر &lt;b&gt;الاتصال&lt;/b&gt;) يتعطّل صف الطلب ويقول كل سطر من أرسله، بدل &lt;code&gt;TX&lt;/code&gt; و&lt;code&gt;RX&lt;/code&gt;:
+&lt;code&gt;-&amp;gt;DEV&lt;/code&gt; طلب البرنامج الآخر، &lt;code&gt;DEV-&amp;gt;&lt;/code&gt; رد الجهاز، &lt;code&gt;??&lt;/code&gt; بايتات ليست إطار ⁦EVRe⁩.
+&lt;i&gt;(لم يُسمع طلب)&lt;/i&gt;: رد لم يسمع الالتقاط طلبًا له.&lt;/p&gt;
 </translation>
     </message>
     <message>
@@ -2680,82 +3182,6 @@ ack&lt;/b&gt; / &lt;b&gt;WRITE (بلا ack)&lt;/b&gt; لـ&lt;b&gt;بايتات�
     <message>
         <source>EVRe Studio — Help</source>
         <translation>EVRe Studio — المساعدة</translation>
-    </message>
-    <message>
-        <source>
-&lt;h2&gt;Getting started&lt;/h2&gt;
-&lt;p&gt;EVRe Studio talks to any device that speaks &lt;b&gt;EVRe&lt;/b&gt;, over &lt;b&gt;TCP&lt;/b&gt; or a &lt;b&gt;serial / USB&lt;/b&gt; port: one
-device, or several on one link. It shows every register of the device&apos;s &lt;b&gt;map&lt;/b&gt; live, charts them, records them
-to CSV, writes them, and lets other programs reach the device through it (&lt;i&gt;API&lt;/i&gt;).&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;&lt;b&gt;Connection&lt;/b&gt; (left): choose TCP or Serial / USB, fill in the address or pick the port, &lt;b&gt;Connect&lt;/b&gt;.
-The pill turns green and the device ID appears under it (&lt;i&gt;not read yet&lt;/i&gt; until it is).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Registers&lt;/b&gt; tab: the values update at the poll rate (&lt;i&gt;Polling &amp;amp; recording&lt;/i&gt;).&lt;/li&gt;
-&lt;li&gt;Tick &lt;b&gt;Plot&lt;/b&gt; on registers and open the &lt;b&gt;Chart&lt;/b&gt; tab.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;● Record CSV&lt;/b&gt; writes every register ticked &lt;b&gt;Log&lt;/b&gt;, once per poll.&lt;/li&gt;
-&lt;/ol&gt;
-&lt;p&gt;The last map you opened loads by itself (the first time: the first one in &lt;code&gt;maps/&lt;/code&gt;; a map given on the
-command line is for that run only). For another device, &lt;b&gt;Device map → Open…&lt;/b&gt;, or build one: &lt;b&gt;New&lt;/b&gt;, then
-&lt;b&gt;+ Register&lt;/b&gt;.&lt;/p&gt;
-&lt;h3&gt;What else is there&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Registers&lt;/b&gt;: search, groups (tick several), &lt;b&gt;Plot shown&lt;/b&gt; (Plot on every register shown, as many as the
-chart holds at the poll rate: &lt;i&gt;Chart &amp;amp; recording&lt;/i&gt;); select a register to see it in full and to &lt;b&gt;write&lt;/b&gt;
-it quickly under the table (a value, its enum list, its bits drawn as in a datasheet).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Chart&lt;/b&gt;: like an oscilloscope: memory depth apart from the view, &lt;b&gt;Hold&lt;/b&gt; / &lt;b&gt;Live&lt;/b&gt;, &lt;b&gt;Measure&lt;/b&gt;
-(min, max, mean, RMS, the area under a line: W → Wh), &lt;b&gt;Cursors&lt;/b&gt; A and B, &lt;b&gt;ƒ Math&lt;/b&gt; lines (SUPPLY_V *
-SUPPLY_I), and &lt;b&gt;Display&lt;/b&gt;: how the lines are drawn, by a graphics card when the computer has one.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Dump&lt;/b&gt;: the device&apos;s bytes as the reads bring them, each register a coloured chip, decoded beside.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Monitor&lt;/b&gt;: every frame sent and received, raw reads and writes.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Map editor&lt;/b&gt;: make a map from nothing or change one, check it, and export it (a specification, a C header,
-a Python module).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Log&lt;/b&gt;: what happened (connects, writes and their results, errors), also saved to a file; warnings and errors
-pop up beside the tabs for a few seconds.&lt;/li&gt;
-&lt;li&gt;Several devices on one link (RS-485, a gateway): &lt;b&gt;Connecting&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;Slower polls than asked? &lt;b&gt;Polling &amp;amp; speed&lt;/b&gt; explains reads, latency and &lt;b&gt;In flight&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;At the bottom of the sidebar: &lt;b&gt;Help&lt;/b&gt; (F1), the switch to the &lt;b&gt;light&lt;/b&gt; or &lt;b&gt;dark&lt;/b&gt; theme, and the
-&lt;b&gt;Language&lt;/b&gt; (System, English, العربية), applied at the next start.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Keyboard&lt;/b&gt;: Tab and Shift+Tab move between the controls, and a ring shows where you are (a click shows
-none). Every key and mouse action: &lt;b&gt;Keys &amp;amp; mouse&lt;/b&gt;.&lt;/li&gt;
-&lt;/ul&gt;
-</source>
-        <translation>
-&lt;h2&gt;البدء&lt;/h2&gt;
-&lt;p&gt;يتحدث EVRe Studio مع أي جهاز يتكلم &lt;b&gt;EVRe&lt;/b&gt;، عبر &lt;b&gt;TCP&lt;/b&gt; أو منفذ &lt;b&gt;تسلسلي / USB&lt;/b&gt;: جهاز واحد، أو عدة
-أجهزة على وصلة واحدة. يعرض كل مسجّل في &lt;b&gt;خريطة&lt;/b&gt; الجهاز حيًّا، ويرسمها، ويسجّلها في CSV، ويكتبها، ويتيح
-لبرامج أخرى الوصول إلى الجهاز من خلاله (&lt;i&gt;API&lt;/i&gt;).&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;&lt;b&gt;الاتصال&lt;/b&gt; (على الجانب): اختر TCP أو تسلسلي / USB، واملأ العنوان أو اختر المنفذ، ثم &lt;b&gt;اتصال&lt;/b&gt;.
-تخضرّ الشارة ويظهر معرّف الجهاز تحتها (&lt;i&gt;لم يُقرأ بعد&lt;/i&gt; حتى يُقرأ).&lt;/li&gt;
-&lt;li&gt;لسان &lt;b&gt;المسجّلات&lt;/b&gt;: تتحدث القيم بمعدّل الاستطلاع (&lt;i&gt;الاستطلاع والتسجيل&lt;/i&gt;).&lt;/li&gt;
-&lt;li&gt;فعّل &lt;b&gt;رسم&lt;/b&gt; على مسجّلات وافتح لسان &lt;b&gt;المخطط&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;● تسجيل CSV&lt;/b&gt; يكتب كل مسجّل مفعّل عليه &lt;b&gt;تسجيل&lt;/b&gt;، مرة لكل استطلاع.&lt;/li&gt;
-&lt;/ol&gt;
-&lt;p&gt;آخر خريطة فتحتها تُحمَّل وحدها (في المرة الأولى: أول خريطة في &lt;code&gt;maps/&lt;/code&gt;؛ والخريطة المعطاة في سطر
-الأوامر لذلك التشغيل فقط). لجهاز آخر: &lt;b&gt;خريطة الجهاز ← فتح…&lt;/b&gt;، أو ابنِ واحدة: &lt;b&gt;جديد&lt;/b&gt;، ثم
-&lt;b&gt;+ مسجّل&lt;/b&gt;.&lt;/p&gt;
-&lt;h3&gt;ماذا هناك أيضًا&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;المسجّلات&lt;/b&gt;: البحث، والمجموعات (فعّل عدة)، و&lt;b&gt;رسم المعروض&lt;/b&gt; («رسم» على كل مسجّل معروض، بقدر ما يحمل
-المخطط بمعدّل الاستطلاع: &lt;i&gt;المخطط والتسجيل&lt;/i&gt;)؛ حدّد مسجّلًا لتراه كاملًا ولـ&lt;b&gt;تكتبه&lt;/b&gt;
-سريعًا تحت الجدول (قيمة، قائمة أسمائها، بتاتها مرسومة كما في ورقة البيانات).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;المخطط&lt;/b&gt;: مثل راسم الإشارة: عمق الذاكرة منفصل عن العرض، &lt;b&gt;تثبيت&lt;/b&gt; / &lt;b&gt;مباشر&lt;/b&gt;، &lt;b&gt;القياسات&lt;/b&gt;
-(الأدنى، الأعلى، المتوسط، RMS، المساحة تحت الخط: W → Wh)، &lt;b&gt;المؤشران&lt;/b&gt; A وB، خطوط &lt;b&gt;ƒ الرياضيات&lt;/b&gt; (SUPPLY_V *
-SUPPLY_I)، و&lt;b&gt;العرض&lt;/b&gt;: كيف تُرسم الخطوط، ببطاقة رسوميات حين يكون في الحاسوب واحدة.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;عرض الذاكرة&lt;/b&gt;: بايتات الجهاز كما تأتي بها القراءات، كل مسجّل شارة ملوّنة، مفكوكةً بجانبها.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;المراقبة&lt;/b&gt;: كل إطار مُرسل ومستقبَل، وقراءات وكتابات خام.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;محرر الخريطة&lt;/b&gt;: اصنع خريطة من لا شيء أو غيّر واحدة، وافحصها، وصدّرها (مواصفة، ترويسة C،
-وحدة Python).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;السجل&lt;/b&gt;: ما حدث (الاتصالات، الكتابات ونتائجها، الأخطاء)، ويُحفظ أيضًا في ملف؛ وتظهر التحذيرات والأخطاء
-بجانب الألسنة بضع ثوانٍ.&lt;/li&gt;
-&lt;li&gt;عدة أجهزة على وصلة واحدة (RS-485، بوابة): &lt;b&gt;الاتصال&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;استطلاعات أبطأ مما طلبت؟ &lt;b&gt;الاستطلاع والسرعة&lt;/b&gt; يشرح القراءات وزمن الاستجابة و&lt;b&gt;قيد الإرسال&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;في أسفل الشريط الجانبي: &lt;b&gt;مساعدة&lt;/b&gt; (F1)، والتبديل إلى السمة &lt;b&gt;الفاتحة&lt;/b&gt; أو &lt;b&gt;الداكنة&lt;/b&gt;، و&lt;b&gt;اللغة&lt;/b&gt;
-(النظام، English، العربية)، وتسري عند التشغيل التالي.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;لوحة المفاتيح&lt;/b&gt;: Tab وShift+Tab تنتقلان بين عناصر التحكم، وتُظهر حلقةٌ أين أنت (النقر لا يُظهر
-شيئًا). كل مفتاح وحركة فأرة: &lt;b&gt;المفاتيح والفأرة&lt;/b&gt;.&lt;/li&gt;
-&lt;/ul&gt;
-</translation>
     </message>
     <message>
         <source>Fast streams</source>
@@ -2967,13 +3393,467 @@ the ⚠ switch.&lt;/li&gt;
     </message>
     <message>
         <source>
+&lt;h2&gt;Fast streams&lt;/h2&gt;
+&lt;p&gt;A device that takes samples on its own clock (a current at 100 000 samples a second, say) can send them in
+numbered &lt;b&gt;blocks&lt;/b&gt;, with no request and no answer time: &lt;b&gt;Fast EVRe&lt;/b&gt;, a layer above the protocol. Each block
+says the number of its first sample, so every sample lost on the way is counted, never filled in.&lt;/p&gt;
+&lt;p&gt;The map describes the streams, in &lt;code&gt;&quot;streams&quot;&lt;/code&gt;: where the blocks come from (a window of the device bank),
+how fast, the register that switches the stream, and what one sample holds (its channels):&lt;/p&gt;
+%CODE%&quot;streams&quot;: [
+  { &quot;name&quot;: &quot;ADC&quot;, &quot;addr&quot;: &quot;0xDC00&quot;, &quot;size&quot;: 1024, &quot;rate&quot;: 10000,
+    &quot;rate_reg&quot;: &quot;ADC_RATE&quot;, &quot;enable&quot;: &quot;ADC_STREAM&quot;,
+    &quot;channels&quot;: [ { &quot;name&quot;: &quot;I_LOAD&quot;, &quot;type&quot;: &quot;i16&quot;, &quot;unit&quot;: &quot;A&quot;, &quot;scale&quot;: 0.0005 },
+                  { &quot;name&quot;: &quot;V_BUS&quot;, &quot;type&quot;: &quot;i16&quot;, &quot;unit&quot;: &quot;V&quot;, &quot;scale&quot;: 0.001 } ] } ]&lt;/pre&gt;
+&lt;p&gt;In the Map editor they are on &lt;b&gt;Map settings…&lt;/b&gt;, the &lt;b&gt;Streams&lt;/b&gt; page: each stream&apos;s window, rate and
+channels, the map&apos;s checks under them. &lt;code&gt;evre check --writes&lt;/code&gt; switches each on for 2 s and checks its START,
+its numbers and its rate; Python reads one live with &lt;code&gt;dev.stream(&apos;ADC&apos;)&lt;/code&gt;.&lt;/p&gt;
+&lt;p&gt;A map with streams shows the &lt;b&gt;Fast streams&lt;/b&gt; card in the sidebar, a row for each:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Each stream&apos;s row is headed by one line: its name, then what it is, &lt;i&gt;· 2 channels · 1 MS/s&lt;/i&gt; (the rate
+measured while it runs; while off the rate set, &lt;i&gt;10 kS/s set&lt;/i&gt;), and its &lt;b&gt;Log&lt;/b&gt; tick. &lt;b&gt;▶ Start stream&lt;/b&gt; writes 1 to the stream&apos;s enable register (after
+reading its rate register, if the map names one); the button turns red, &lt;b&gt;■ Stop stream&lt;/b&gt;, which writes 0. A
+stream without an enable register is only
+listened to. Not remembered: every stream is off at every start.&lt;/li&gt;
+&lt;li&gt;Under it: the samples a second as the Studio&apos;s clock measures them, with the correction in parts in a million
+(&lt;i&gt;10.0 k samples/s (+32 ppm)&lt;/i&gt;), and the samples lost (&lt;i&gt;lost 1 024&lt;/i&gt;, in amber).&lt;/li&gt;
+&lt;li&gt;CONFIG is read every 100 ms while a stream runs, even with Poll off, so the device&apos;s host watchdog stays fed.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Disconnect&lt;/b&gt; (and closing the Studio) switches every stream off on the device first. After a lost link it
+is switched on again by itself.&lt;/li&gt;
+&lt;li&gt;No block within 2 s: switched off again, and the Log says so. A device that stops a stream by itself (a reset)
+is told once in the Log.&lt;/li&gt;
+&lt;li&gt;One device only: on a bus the card is greyed (a device sending by itself would collide with the others).&lt;/li&gt;
+&lt;li&gt;The Monitor names a block &lt;i&gt;READ_RESP (fast stream ADC)&lt;/i&gt;; the &lt;b&gt;Dump&lt;/b&gt; tab shows the newest block.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Under the stream, each channel has a &lt;b&gt;Plot&lt;/b&gt; tick and its newest value. Ticked, the channel is a line on the
+chart, &lt;i&gt;ADC.I_LOAD&lt;/i&gt;, like a register&apos;s: its legend chip, its lane, the crosshair, the cursors. Every sample
+keeps its own time: a view of an hour shows the lowest and highest sample of each pixel column, so a spike of one
+sample in millions is never hidden, and zoomed in (down to 10 µs: the wheel, or type &lt;code&gt;50 us&lt;/code&gt; in Window)
+each sample is a point of its own. Where samples were lost the line breaks; the mouse over the gap says how many.
+The samples are kept as they came, a few bytes each, within the chart&apos;s RAM, where a fast line counts as one line.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;A stopped stream&lt;/b&gt; keeps its samples on the chart (zoom, measure, export), but nothing of it looks live: the
+chart&apos;s top right says &lt;i&gt;ADC stopped · last record 14:03:12.345&lt;/i&gt;, its lines&apos; values in the legend are greyed
+(their tooltip says when it stopped), and a live view goes on with the clock, so its lines move out to the left; a
+short window&apos;s lock rests, and your trigger on it waits, &lt;i&gt;Normal · waiting (ADC stopped)&lt;/i&gt;. &lt;b&gt;▶ Start
+stream&lt;/b&gt; takes all of it away at once.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Long memory&lt;/b&gt;: &lt;b&gt;Older samples&lt;/b&gt;, beside RAM on the Chart tab (with fast streams only). &lt;i&gt;summaries&lt;/i&gt;
+(the default): past what its share of the RAM holds, a fast line keeps its older samples only as the lowest and
+highest of each 256 (1/128 of the room), the newest whole, so the Memory is kept far longer: 100 min of two channels
+at a million samples a second in 512 MB, with samples for the newest 79 s. Zoomed out that part draws as before;
+zoomed in, each summary is a bar from its lowest to its highest, the chart&apos;s top right says &lt;i&gt;summaries: samples for
+the newest 79 s&lt;/i&gt;, and the memory strip shades that part. There &lt;b&gt;Measure&lt;/b&gt; gives min, max and peak-peak, and —
+for the mean, RMS, std dev and area (the tooltip says why); the histogram and spectrum take the samples kept whole;
+the trigger watches the samples as they come, never the summaries. &lt;i&gt;kept&lt;/i&gt;: every sample whole, the oldest go
+when the RAM is full. A recording keeps every sample either way.&lt;/p&gt;
+&lt;p&gt;A fast line is measured as any line: its row in &lt;b&gt;Measure&lt;/b&gt; (nothing across a gap; a cursor in a gap reads —),
+its total since Clear, its histogram and spectrum (the spectrum takes the samples as they are, over the longest part
+without a gap), the trigger and Export to CSV (a row per sample).&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Fast math lines&lt;/b&gt;: a formula over the channels of one stream, &lt;code&gt;ADC.I_LOAD * ADC.V_BUS&lt;/code&gt; in W, is
+computed for every sample of that stream at its own time (&lt;b&gt;ƒ Math → New math line…&lt;/b&gt;; the dialog says &lt;i&gt;computed
+for every record of stream ADC&lt;/i&gt;). A register in it is held at its last polled value. It is drawn, measured,
+triggered and exported as a fast line, and one of the chart&apos;s lines. Channels of two streams are refused: two
+streams, two clocks.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Recorded&lt;/b&gt;: while &lt;b&gt;Record CSV&lt;/b&gt; runs, each stream that sends and has its &lt;b&gt;Log&lt;/b&gt; ticked (beside its
+name, on by default; a whole stream or none: each block carries all its channels) is written beside the CSV as it came,
+&lt;code&gt;run.csv&lt;/code&gt; and &lt;code&gt;run.ADC.evrs&lt;/code&gt;. &lt;b&gt;Open recording&lt;/b&gt; opens the CSV with them on one time axis, or a
+&lt;code&gt;.evrs&lt;/code&gt; alone; the file is mapped, not read into memory, so a recording larger than the RAM opens, and one
+cut off opens up to its last whole piece. The CSV&apos;s rows and a stream&apos;s samples end a few milliseconds apart
+(each is written as it comes): a fast line ends where its samples end, and the line above the recording&apos;s chart says
+so. Python reads one with &lt;code&gt;evre.read_recording&lt;/code&gt;.
+&lt;code&gt;evre record&lt;/code&gt; (the command-line tool) writes a stream&apos;s blocks to a &lt;code&gt;.evrs&lt;/code&gt; file as they came.
+Not to be mixed up with &lt;b&gt;Auto send&lt;/b&gt; (the read-only block at a timer&apos;s rate, the &lt;i&gt;Polling &amp;amp; speed&lt;/i&gt;
+page) or the API&apos;s &lt;code&gt;stream&lt;/code&gt; command (values at a period for an API client).&lt;/p&gt;
+</source>
+        <translation>
+&lt;h2&gt;التدفقات السريعة&lt;/h2&gt;
+&lt;p&gt;الجهاز الذي يأخذ العينات على ساعته الخاصة (تيار بمعدل 100 000 عينة في الثانية مثلًا) يستطيع إرسالها في
+&lt;b&gt;كتل&lt;/b&gt; مرقّمة، بلا طلب ولا زمن انتظار للرد: &lt;b&gt;Fast EVRe&lt;/b&gt;، طبقة فوق البروتوكول. كل كتلة تذكر رقم أول عينة
+فيها، فكل عينة تُفقد في الطريق تُعدّ، ولا تُملأ أبدًا.&lt;/p&gt;
+&lt;p&gt;الخريطة تصف التدفقات في &lt;code&gt;&quot;streams&quot;&lt;/code&gt;: من أين تأتي الكتل (نافذة في بنك الجهاز)، وبأي سرعة، والمسجّل الذي
+يشغّل التدفق، وما تحمله العينة الواحدة (قنواتها):&lt;/p&gt;
+%CODE%&quot;streams&quot;: [
+  { &quot;name&quot;: &quot;ADC&quot;, &quot;addr&quot;: &quot;0xDC00&quot;, &quot;size&quot;: 1024, &quot;rate&quot;: 10000,
+    &quot;rate_reg&quot;: &quot;ADC_RATE&quot;, &quot;enable&quot;: &quot;ADC_STREAM&quot;,
+    &quot;channels&quot;: [ { &quot;name&quot;: &quot;I_LOAD&quot;, &quot;type&quot;: &quot;i16&quot;, &quot;unit&quot;: &quot;A&quot;, &quot;scale&quot;: 0.0005 },
+                  { &quot;name&quot;: &quot;V_BUS&quot;, &quot;type&quot;: &quot;i16&quot;, &quot;unit&quot;: &quot;V&quot;, &quot;scale&quot;: 0.001 } ] } ]&lt;/pre&gt;
+&lt;p&gt;في محرر الخريطة تجدها في &lt;b&gt;إعدادات الخريطة…&lt;/b&gt;، صفحة &lt;b&gt;التدفقات&lt;/b&gt;: نافذة كل تدفق ومعدّله وقنواته، وفحوص
+الخريطة تحتها. &lt;code&gt;evre check --writes&lt;/code&gt; يشغّل كلًّا منها ثانيتين ويفحص START وأرقامه ومعدّله؛ وتقرؤه بايثون مباشرةً
+بـ &lt;code&gt;dev.stream(&apos;ADC&apos;)&lt;/code&gt;.&lt;/p&gt;
+&lt;p&gt;الخريطة التي فيها تدفقات تُظهر بطاقة &lt;b&gt;التدفقات السريعة&lt;/b&gt; في الشريط الجانبي، بصف لكل تدفق:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;كل صف تدفق يتصدّره سطر واحد: اسمه، ثم ما هو، &lt;i&gt;· قناتان · ⁦1 MS/s⁩&lt;/i&gt; (المعدّل المقيس أثناء عمله؛ وفي الإيقاف المعدّل المضبوط، &lt;i&gt;⁦10 kS/s⁩ مضبوط&lt;/i&gt;)، ومربع
+&lt;b&gt;تسجيل&lt;/b&gt; الخاص به. &lt;b&gt;▶ بدء التدفق&lt;/b&gt; يكتب 1 في مسجّل تشغيل التدفق (بعد قراءة مسجّل معدّله إن سمّته الخريطة)؛ ويصير الزر أحمر،
+&lt;b&gt;■ إيقاف التدفق&lt;/b&gt;، الذي يكتب 0. التدفق الذي لا مسجّل تشغيل له يُستمع إليه فقط. لا يُتذكَّر: كل تدفق معطّل عند كل
+تشغيل.&lt;/li&gt;
+&lt;li&gt;تحته: العينات في الثانية كما تقيسها ساعة البرنامج، مع التصحيح بالأجزاء من المليون
+(&lt;i&gt;10.0 k عينة/ث (‎+⁦32 ppm⁩)&lt;/i&gt;)، والعينات المفقودة (&lt;i&gt;مفقودة 1 024&lt;/i&gt;، بالكهرماني).&lt;/li&gt;
+&lt;li&gt;يُقرأ CONFIG كل ⁦100 ms⁩ ما دام تدفق يعمل، حتى مع إيقاف الاستطلاع، فيبقى مراقب المضيف في الجهاز مطمئنًا.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;قطع الاتصال&lt;/b&gt; (وإغلاق البرنامج) يوقف كل تدفق على الجهاز أولًا. وبعد فقد الوصلة يُشغَّل من جديد من تلقاء
+نفسه.&lt;/li&gt;
+&lt;li&gt;لا كتلة خلال ⁦2 s⁩: يُوقف من جديد، والسجل يذكر ذلك. الجهاز الذي يوقف تدفقًا من تلقاء نفسه (إعادة تشغيل) يُذكر
+مرة واحدة في السجل.&lt;/li&gt;
+&lt;li&gt;جهاز واحد فقط: على ناقل تكون البطاقة رمادية (الجهاز الذي يرسل من تلقاء نفسه سيتصادم مع الآخرين).&lt;/li&gt;
+&lt;li&gt;المراقبة تسمّي الكتلة &lt;i&gt;READ_RESP (fast stream ADC)&lt;/i&gt;؛ ولسان &lt;b&gt;عرض الذاكرة&lt;/b&gt; يعرض أحدث كتلة.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;تحت التدفق، لكل قناة مربع &lt;b&gt;رسم&lt;/b&gt; وأحدث قيمة لها. إذا فُعّل صارت القناة خطًا على المخطط،
+&lt;i&gt;ADC.I_LOAD&lt;/i&gt;، كخط المسجّل: له شريحته في المفتاح، ومساره، والتقاطع، والمؤشران. كل عينة تحتفظ بزمنها
+الخاص: عرض ساعة يُظهر أدنى عينة وأعلاها في كل عمود من البكسلات، فلا تختفي أبدًا قمة من عينة واحدة بين
+الملايين، ومع التكبير (حتى ⁦10 µs⁩: بعجلة الفأرة، أو اكتب &lt;code&gt;⁦50 us⁩&lt;/code&gt; في النافذة) تصير كل عينة نقطة
+مستقلة. حيث فُقدت عينات ينقطع الخط؛ والفأرة فوق الفجوة تقول كم فُقد. تُحفظ العينات كما وصلت، ببضعة بايتات
+لكل منها، ضمن ذاكرة RAM للمخطط، حيث يُعدّ الخط السريع خطًا واحدًا.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;التدفق المتوقف&lt;/b&gt; يُبقي عيناته على المخطط (التكبير والقياس والتصدير)، لكن لا يبدو منه شيء حيًّا: يقول أعلى يمين المخطط &lt;i&gt;ADC متوقف · آخر سجلّ 14:03:12.345&lt;/i&gt;، وتُرسم قيم خطوطه في المفتاح رمادية (يقول تلميحها متى توقف)، ويمضي العرض الحي مع الساعة فتخرج خطوطه إلى اليسار؛ ويستريح قفل النافذة القصيرة، وينتظر القدح الذي وضعته عليه: &lt;i&gt;عادي · بانتظار عبور (ADC متوقف)&lt;/i&gt;. و&lt;b&gt;▶ بدء التدفق&lt;/b&gt; يزيل ذلك كله دفعة واحدة.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;ذاكرة طويلة&lt;/b&gt;: &lt;b&gt;العينات الأقدم&lt;/b&gt;، بجانب RAM في تبويب المخطط (مع التدفقات السريعة فقط). &lt;i&gt;ملخصات&lt;/i&gt; (الافتراضي): بعد ما تتسع له حصته من RAM، لا يحفظ الخط السريع من عيناته الأقدم إلا أدنى قيمة وأعلاها لكل 256 منها (1/128 من المساحة)، والأحدث كاملة، فتُحفظ الذاكرة أطول بكثير: ⁦100 min⁩ لقناتين بمليون عينة في الثانية في ⁦512 MB⁩، مع عينات لآخر ⁦79 s⁩. عند التصغير يُرسم ذلك الجزء كما كان؛ وعند التكبير يصبح كل ملخص عمودًا من أدناه إلى أعلاه، ويقول أعلى يمين المخطط &lt;i&gt;ملخصات: عينات لآخر ⁦79 s⁩&lt;/i&gt;، ويظلّل شريط الذاكرة ذلك الجزء. هناك تعطي &lt;b&gt;القياسات&lt;/b&gt; الأدنى والأعلى وقمة–قمة، و— للمتوسط وRMS والانحراف المعياري والمساحة (يقول التلميح السبب)؛ ويأخذ المدرّج التكراري والطيف العينات المحفوظة كاملة؛ ويراقب القدح العينات كما تصل، لا الملخصات أبدًا. &lt;i&gt;محفوظة&lt;/i&gt;: كل عينة كاملة، وتذهب الأقدم حين تمتلئ RAM. ويحفظ التسجيل كل عينة في الحالتين.&lt;/p&gt;
+&lt;p&gt;الخط السريع يُقاس كأي خط: له صفه في &lt;b&gt;القياسات&lt;/b&gt; (لا شيء عبر فجوة؛ والمؤشر في فجوة يقرأ —)،
+ومجموعه منذ المسح، ومدرّجه التكراري وطيفه (الطيف يأخذ العينات كما هي، على أطول جزء بلا فجوة)، والقدح والتصدير
+إلى CSV (صف لكل عينة).&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;الخطوط الرياضية السريعة&lt;/b&gt;: صيغة على قنوات تدفق واحد، &lt;code&gt;ADC.I_LOAD * ADC.V_BUS&lt;/code&gt; بـ W، تُحسب لكل
+عينة من ذلك التدفق في وقتها (&lt;b&gt;ƒ الرياضيات ← خط رياضي جديد…&lt;/b&gt;؛ والنافذة تقول &lt;i&gt;تُحسب لكل سجلّ من التدفق
+ADC&lt;/i&gt;). والمسجّل فيها يُثبَّت عند آخر قيمة استُطلعت. تُرسم وتُقاس ويُقدح عليها وتُصدَّر كخط سريع، وهي أحد خطوط
+المخطط. وقنوات تدفقين تُرفض: تدفقان، وساعتان.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;التسجيل&lt;/b&gt;: ما دام &lt;b&gt;تسجيل CSV&lt;/b&gt; يعمل، يُكتب كل تدفق يرسل ومربع &lt;b&gt;تسجيل&lt;/b&gt; فيه مفعّل (بجانب اسمه، مفعّل افتراضيًا؛ تدفق كامل أو لا شيء: كل كتلة
+تحمل كل قنواته) بجانب ملف CSV كما وصل،
+&lt;code&gt;run.csv&lt;/code&gt; و&lt;code&gt;run.ADC.evrs&lt;/code&gt;. &lt;b&gt;فتح تسجيل&lt;/b&gt; يفتح ملف CSV معها على محور زمن واحد، أو
+ملف &lt;code&gt;.evrs&lt;/code&gt; وحده؛ الملف يُربط بالذاكرة ولا يُقرأ إليها، فيُفتح تسجيل أكبر من ذاكرة RAM، والملف المقطوع
+يُفتح حتى آخر قطعة كاملة فيه. وصفوف CSV وعينات التدفق تنتهي بفارق بضعة أجزاء من الألف من الثانية (كلٌّ يُكتب
+حين يصل): الخط السريع ينتهي حيث تنتهي عيناته، والسطر فوق مخطط التسجيل يذكر ذلك. وتقرؤه بايثون بـ &lt;code&gt;evre.read_recording&lt;/code&gt;.
+&lt;code&gt;evre record&lt;/code&gt; (أداة سطر الأوامر) تكتب كتل التدفق في ملف &lt;code&gt;.evrs&lt;/code&gt; كما وصلت.
+لا يُخلط بينه وبين &lt;b&gt;الإرسال التلقائي&lt;/b&gt; (الكتلة للقراءة فقط بمعدل مؤقّت، صفحة &lt;i&gt;الاستطلاع والسرعة&lt;/i&gt;)
+ولا أمر &lt;code&gt;stream&lt;/code&gt; في API (قيم كل فترة لعميل API).&lt;/p&gt;
+</translation>
+    </message>
+    <message>
+        <source>
+&lt;h2&gt;Dump&lt;/h2&gt;
+&lt;p&gt;The &lt;b&gt;Dump&lt;/b&gt; tab shows the device&apos;s bytes as the reads bring them: one &lt;b&gt;card&lt;/b&gt; per block the polling reads,
+in address order. Each card has the request the Studio sent (&lt;i&gt;→ REQUEST  READ 22 bytes @ 0xD000&lt;/i&gt;) and the reply
+(&lt;i&gt;← REPLY  12 ms ago&lt;/i&gt;), each broken down into the frame&apos;s fields: every byte of it named, START, SLAVE,
+FUNCTION, OFFSET, COUNT, DATA, CRC and END, with its meaning under it (&lt;i&gt;FUNCTION READ_RESP&lt;/i&gt;, &lt;i&gt;OFFSET 0xD000&lt;/i&gt;,
+&lt;i&gt;DATA payload&lt;/i&gt; under a grey &lt;i&gt;22 bytes ↓&lt;/i&gt;, &lt;i&gt;CRC OK&lt;/i&gt;: the reply&apos;s CRC was checked). The mouse on a field says
+what the protocol makes of it. Under them, the payload as a grid of 16 bytes a row, one line high, with the row&apos;s
+address at its left and each column&apos;s offset over it (00 to 0F): a byte&apos;s address is its row&apos;s plus its column&apos;s.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Every register of the map is a &lt;b&gt;chip&lt;/b&gt;: its bytes tinted in its colour, a plotted one in its chart colour.
+Beside the grid, one line per register: its dot, its name and its value as the Registers tab shows it. A byte inside
+the block that no register maps is plain grey hex. Bytes no read covers (before the block in its row, or a block with
+no reply yet) are empty cells in a &lt;b&gt;dashed frame&lt;/b&gt;, with &lt;i&gt;4 bytes not read&lt;/i&gt; or &lt;i&gt;no reply yet&lt;/i&gt; in it when
+it fits (never an invented 00).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Fields&lt;/b&gt; (on by default): off, each frame is one line of bytes, and a byte&apos;s tooltip names its field.&lt;/li&gt;
+&lt;li&gt;A byte whose value changed is written in blue a moment (a light cyan in the dark theme), as a value in the Registers tab glows; not
+while the mouse is on a chip.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Follow&lt;/b&gt; shows each block&apos;s newest reply at the pace of &lt;i&gt;Show values&lt;/i&gt;; &lt;b&gt;Hold&lt;/b&gt; keeps the bytes shown.
+&lt;b&gt;Colour&lt;/b&gt;: &lt;b&gt;All registers&lt;/b&gt;, or &lt;b&gt;Plotted&lt;/b&gt; (only the plotted ones in colour, the others grey).&lt;/li&gt;
+&lt;li&gt;A card whose bytes are not live has an &lt;b&gt;amber&lt;/b&gt; stripe at its left edge, and its reply&apos;s label and tooltip say
+why: held, stale (not refreshed for longer than the Registers tab&apos;s stale limit), a failed read (the device&apos;s error
+answer shown, the last good bytes stay), the link closed, a manual read or a write. Held, or with the link closed, a
+banner
+over the cards says it once.&lt;/li&gt;
+&lt;li&gt;The mouse on a chip lights the register in its own colour, its chips filled stronger and outlined and its decode
+line filled, the rest as it was, lights the byte&apos;s column offset and its row&apos;s address, and says the byte: its
+register, which byte of it, its address, its value; the tooltip sits under the row, never over the values. A
+&lt;b&gt;click&lt;/b&gt; selects the register here and in the Registers tab (lit the same way, framed in blue); a
+&lt;b&gt;double-click&lt;/b&gt; goes there. The Registers tab&apos;s
+current row is selected here too, and its right-click menu has &lt;b&gt;Show in dump&lt;/b&gt;. With the cards in focus the
+&lt;b&gt;arrow keys&lt;/b&gt; move the selection, &lt;b&gt;Enter&lt;/b&gt; goes to the Registers tab, the &lt;b&gt;Menu&lt;/b&gt; key opens the menu. A
+click on empty room (no chip, no decode line), or &lt;b&gt;Esc&lt;/b&gt;, selects none, here and in the Registers tab.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Right-click&lt;/b&gt;, or the &lt;b&gt;Copy ▾&lt;/b&gt; button: Show in Registers, Plot / Unplot, Write… (with &lt;i&gt;Allow
+writes&lt;/i&gt;), and Copy: the register&apos;s bytes, the block as hex rows or as a C array, or its decoded values.&lt;/li&gt;
+&lt;li&gt;A &lt;b&gt;READ&lt;/b&gt; sent from the Monitor shows as a card at the top, until the next one; so does the last &lt;b&gt;write&lt;/b&gt;
+(from the Registers tab or the Monitor): its WRITE_ACK and the device&apos;s WRITE_ACK_RESP over the bytes written, or a
+WRITE, which is never answered. Auto send&apos;s frame shows as &lt;i&gt;← AUTO_SEND&lt;/i&gt; with its rate. On a bus the
+&lt;b&gt;Device&lt;/b&gt; list shows one device&apos;s cards at a time.&lt;/li&gt;
+&lt;li&gt;A running &lt;b&gt;fast stream&lt;/b&gt; has a card of its own: its newest block, at most ten times a second whatever
+&lt;i&gt;Show values&lt;/i&gt; says. The frame&apos;s fields, the block&apos;s header (FIRST, COUNT, FLAGS, SPARE), then the first three
+records and the last, each channel&apos;s bytes a chip and its value beside it, and &lt;b&gt;Show all ▾&lt;/b&gt; for the whole
+block. Records lost or a stopped stream in amber; &lt;b&gt;Hold&lt;/b&gt; keeps the block shown. The mouse on a channel lights
+it in every row. Copy gives the block as hex or a C array, or the records as CSV.&lt;/li&gt;
+&lt;li&gt;The tab keeps nothing while another tab is shown: its cards come again with the next replies (the last write is
+kept).&lt;/li&gt;
+&lt;/ul&gt;
+</source>
+        <translation>
+&lt;h2&gt;عرض الذاكرة&lt;/h2&gt;
+&lt;p&gt;يعرض لسان &lt;b&gt;عرض الذاكرة&lt;/b&gt; بايتات الجهاز كما تأتي بها القراءات: &lt;b&gt;بطاقة&lt;/b&gt; لكل كتلة يقرؤها الاستطلاع،
+بترتيب العناوين. في كل بطاقة الطلب الذي أرسله الاستوديو (&lt;i&gt;← طلب  قراءة 22 بايتًا عند 0xD000&lt;/i&gt;) والرد
+(&lt;i&gt;→ رد  منذ 12 ms&lt;/i&gt;)، وكلاهما مفصّل إلى حقول الإطار: كل بايت منه مسمّى، START وSLAVE وFUNCTION وOFFSET وCOUNT
+وDATA وCRC وEND، ومعناه تحته (&lt;i&gt;FUNCTION READ_RESP&lt;/i&gt;، &lt;i&gt;OFFSET 0xD000&lt;/i&gt;، &lt;i&gt;DATA الحمولة&lt;/i&gt; تحت &lt;i&gt;22 بايتًا ↓&lt;/i&gt;
+الرمادية، &lt;i&gt;CRC سليم&lt;/i&gt;: فُحص CRC الرد). والفأرة على حقل تقول ما يعنيه في البروتوكول. وتحتها الحمولة شبكةً من 16 بايتًا في كل صف، بارتفاع سطر
+واحد، وعنوان الصف على يساره وإزاحة كل عمود فوقه (من 00 إلى 0F): عنوان البايت هو عنوان صفّه زائد إزاحة عموده.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;كل مسجّل في الخريطة &lt;b&gt;شارة&lt;/b&gt;: بايتاته ملوّنة بلونه، والمسجّل المرسوم بلونه في المخطط. وبجانب الشبكة سطر لكل
+مسجّل: نقطته واسمه وقيمته كما يعرضها لسان المسجّلات. والبايت داخل الكتلة الذي لا يعرّفه أي مسجّل ست عشري رمادي
+عادي. والبايتات التي لا تغطيها قراءة (قبل الكتلة في صفها، أو كتلة لا رد لها بعد) خلايا فارغة في &lt;b&gt;إطار
+متقطع&lt;/b&gt;، فيه &lt;i&gt;4 بايتات غير مقروءة&lt;/i&gt; أو &lt;i&gt;لا رد بعد&lt;/i&gt; حين يتسع لذلك (لا 00 مختلَق أبدًا).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;الحقول&lt;/b&gt; (مفعّلة افتراضيًا): عند إيقافها يصير كل إطار سطرًا واحدًا من البايتات، ويسمّي تلميح البايت حقله.&lt;/li&gt;
+&lt;li&gt;البايت الذي تغيّرت قيمته يُكتب بالأزرق لحظة (بسماوي فاتح في السمة الداكنة)، كما تتوهّج القيمة في لسان المسجّلات، إلا حين تكون الفأرة على شارة.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;متابعة&lt;/b&gt; تعرض أحدث رد لكل كتلة بوتيرة &lt;i&gt;عرض القيم&lt;/i&gt;؛ و&lt;b&gt;تثبيت&lt;/b&gt; يُبقي البايتات المعروضة.
+&lt;b&gt;اللون&lt;/b&gt;: &lt;b&gt;كل المسجّلات&lt;/b&gt;، أو &lt;b&gt;المرسومة&lt;/b&gt; (المرسومة وحدها ملوّنة، والبقية رمادية).&lt;/li&gt;
+&lt;li&gt;للبطاقة التي ليست بايتاتها حية حافة &lt;b&gt;كهرمانية&lt;/b&gt; على طرفها الأيسر، ويقول عنوان ردها وتلميحها السبب: مثبّتة،
+أو قديمة (لم تُحدَّث مدة أطول من حدّ القِدم في لسان المسجّلات)، أو قراءة فاشلة (يُعرض رد الخطأ من الجهاز وتبقى آخر
+البايتات السليمة)، أو الوصلة مغلقة، أو قراءة يدوية أو كتابة. وعند التثبيت أو إغلاق الوصلة يقول ذلك شريط تنبيه فوق البطاقات مرة
+واحدة.&lt;/li&gt;
+&lt;li&gt;الفأرة على شارة تضيء المسجّل بلونه، شاراته مملوءة أقوى ومحاطة بخط وسطر قيمته مملوء، والباقي كما كان، وتضيء إزاحة عمود البايت وعنوان صفّه، وتقول البايت: مسجّله، وأي بايت هو منه، وعنوانه، وقيمته؛
+والتلميح تحت الصف، لا فوق القيم أبدًا. &lt;b&gt;النقر&lt;/b&gt; يحدّد المسجّل هنا وفي لسان المسجّلات (يضيء بالطريقة نفسها، بإطار أزرق)؛ و&lt;b&gt;النقر المزدوج&lt;/b&gt;
+ينتقل إليه هناك. والصف الحالي في لسان المسجّلات يُحدَّد هنا أيضًا، وفي قائمة زره الأيمن &lt;b&gt;إظهار في عرض
+الذاكرة&lt;/b&gt;. وحين يكون التركيز على البطاقات تنقل &lt;b&gt;مفاتيح الأسهم&lt;/b&gt; التحديد، و&lt;b&gt;Enter&lt;/b&gt; ينتقل إلى لسان
+المسجّلات، ومفتاح &lt;b&gt;القائمة&lt;/b&gt; يفتح القائمة. والنقر على موضع
+فارغ (لا شارة ولا سطر فك ترميز)، أو &lt;b&gt;Esc&lt;/b&gt;، لا يحدّد شيئًا، هنا وفي لسان المسجّلات.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;النقر بالزر الأيمن&lt;/b&gt;، أو زر &lt;b&gt;نسخ ▾&lt;/b&gt;: إظهار في المسجّلات، ورسم / إزالة من المخطط، وكتابة… (مع
+&lt;i&gt;السماح بالكتابة&lt;/i&gt;)، والنسخ: بايتات المسجّل، أو الكتلة صفوفًا ست عشرية أو مصفوفة C، أو قيمها المفكوكة.&lt;/li&gt;
+&lt;li&gt;قراءة &lt;b&gt;READ&lt;/b&gt; تُرسل من المراقبة تظهر بطاقةً في الأعلى، حتى القراءة التالية؛ وكذلك آخر &lt;b&gt;كتابة&lt;/b&gt;
+(من لسان المسجّلات أو من المراقبة): إطار WRITE_ACK ورد الجهاز WRITE_ACK_RESP فوق البايتات المكتوبة، أو إطار WRITE الذي
+لا يُجاب أبدًا. وإطار الإرسال التلقائي يظهر &lt;i&gt;← AUTO_SEND&lt;/i&gt; بمعدّله. وعلى ناقل تعرض قائمة
+&lt;b&gt;الجهاز&lt;/b&gt; بطاقات جهاز واحد في كل مرة.&lt;/li&gt;
+&lt;li&gt;للـ&lt;b&gt;تدفق السريع&lt;/b&gt; الجاري بطاقة خاصة به: أحدث كتلة منه، عشر مرات في الثانية على الأكثر أيًّا كان ما يقوله
+&lt;i&gt;عرض القيم&lt;/i&gt;. حقول الإطار، وترويسة الكتلة (FIRST وCOUNT وFLAGS وSPARE)، ثم أول ثلاثة
+سجلات والأخير، بايتات كل قناة شارة وقيمتها بجانبها، و&lt;b&gt;عرض الكل ▾&lt;/b&gt; للكتلة كلها. السجلات المفقودة
+أو التدفق المتوقف بالكهرماني؛ و&lt;b&gt;تثبيت&lt;/b&gt; يُبقي الكتلة المعروضة. الفأرة على قناة تضيئها في كل صف.
+والنسخ يعطي الكتلة ست عشريًا أو مصفوفة C، أو السجلات بصيغة CSV.&lt;/li&gt;
+&lt;li&gt;لا يحتفظ اللسان بشيء ما دام لسان آخر معروضًا: تأتي بطاقاته من جديد مع الردود التالية (وتبقى آخر كتابة).&lt;/li&gt;
+&lt;/ul&gt;
+</translation>
+    </message>
+    <message>
+        <source>
+&lt;h2&gt;Getting started&lt;/h2&gt;
+&lt;p&gt;EVRe Studio talks to any device that speaks &lt;b&gt;EVRe&lt;/b&gt;, over &lt;b&gt;TCP&lt;/b&gt; or a &lt;b&gt;serial / USB&lt;/b&gt; port: one
+device, or several on one link. It shows every register of the device&apos;s &lt;b&gt;map&lt;/b&gt; live, charts them, records them
+to CSV, writes them, and lets other programs reach the device through it (&lt;i&gt;API&lt;/i&gt;). &lt;b&gt;Listen&lt;/b&gt; hears what another
+program says to a USB device, and the Studio sends nothing.&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;b&gt;Connection&lt;/b&gt; (left): choose TCP or Serial / USB (&lt;b&gt;Listen&lt;/b&gt;: see &lt;b&gt;Connecting&lt;/b&gt;), fill in the address or
+pick the port, &lt;b&gt;Connect&lt;/b&gt;.
+The pill turns green and the device ID appears under it (&lt;i&gt;not read yet&lt;/i&gt; until it is).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Registers&lt;/b&gt; tab: the values update at the poll rate (&lt;i&gt;Polling &amp;amp; recording&lt;/i&gt;).&lt;/li&gt;
+&lt;li&gt;Tick &lt;b&gt;Plot&lt;/b&gt; on registers and open the &lt;b&gt;Chart&lt;/b&gt; tab.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;● Record CSV&lt;/b&gt; writes every register ticked &lt;b&gt;Log&lt;/b&gt;, once per poll.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;The last map you opened loads by itself (the first time: the first one in &lt;code&gt;maps/&lt;/code&gt;; a map given on the
+command line is for that run only). For another device, &lt;b&gt;Device map → Open…&lt;/b&gt;, or build one: &lt;b&gt;New&lt;/b&gt;, then
+&lt;b&gt;+ Register&lt;/b&gt;.&lt;/p&gt;
+&lt;h3&gt;What else is there&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Registers&lt;/b&gt;: search, groups (tick several), &lt;b&gt;Plot shown&lt;/b&gt; (Plot on every register shown, as many as the
+chart holds at the poll rate: &lt;i&gt;Chart &amp;amp; recording&lt;/i&gt;); select a register to see it in full and to &lt;b&gt;write&lt;/b&gt;
+it quickly under the table (a value, its enum list, its bits drawn as in a datasheet).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Chart&lt;/b&gt;: like an oscilloscope: memory depth apart from the view, &lt;b&gt;Hold&lt;/b&gt; / &lt;b&gt;Live&lt;/b&gt;, &lt;b&gt;Measure&lt;/b&gt;
+(min, max, mean, RMS, the area under a line: W → Wh), &lt;b&gt;Cursors&lt;/b&gt; A and B, &lt;b&gt;ƒ Math&lt;/b&gt; lines (SUPPLY_V *
+SUPPLY_I), and &lt;b&gt;Display&lt;/b&gt;: how the lines are drawn, by a graphics card when the computer has one.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Dump&lt;/b&gt;: the device&apos;s bytes as the reads bring them, each register a coloured chip, decoded beside.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Monitor&lt;/b&gt;: every frame sent and received, raw reads and writes.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Map editor&lt;/b&gt;: make a map from nothing or change one, check it, and export it (a specification, a C header,
+a Python module).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Log&lt;/b&gt;: what happened (connects, writes and their results, errors), also saved to a file; warnings and errors
+pop up beside the tabs for a few seconds.&lt;/li&gt;
+&lt;li&gt;Several devices on one link (RS-485, a gateway): &lt;b&gt;Connecting&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;Slower polls than asked? &lt;b&gt;Polling &amp;amp; speed&lt;/b&gt; explains reads, latency and &lt;b&gt;In flight&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;At the bottom of the sidebar: &lt;b&gt;Help&lt;/b&gt; (F1), the switch to the &lt;b&gt;light&lt;/b&gt; or &lt;b&gt;dark&lt;/b&gt; theme, and the
+&lt;b&gt;Language&lt;/b&gt; (System, English, العربية), applied at the next start.&lt;/li&gt;
+&lt;li&gt;The sidebar folds to a thin bar: the arrow button at the end of its title, or &lt;b&gt;Ctrl+B&lt;/b&gt;. The bar keeps the
+link&apos;s dot and an icon for each card; an icon opens the sidebar at its card. Folding stops nothing.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Keyboard&lt;/b&gt;: Tab and Shift+Tab move between the controls, and a ring shows where you are (a click shows
+none). Every key and mouse action: &lt;b&gt;Keys &amp;amp; mouse&lt;/b&gt;.&lt;/li&gt;
+&lt;/ul&gt;
+</source>
+        <translation>
+&lt;h2&gt;البدء&lt;/h2&gt;
+&lt;p&gt;يتحدث EVRe Studio مع أي جهاز يتكلم &lt;b&gt;EVRe&lt;/b&gt;، عبر &lt;b&gt;TCP&lt;/b&gt; أو منفذ &lt;b&gt;تسلسلي / USB&lt;/b&gt;: جهاز واحد، أو عدة
+أجهزة على وصلة واحدة. يعرض كل مسجّل في &lt;b&gt;خريطة&lt;/b&gt; الجهاز حيًّا، ويرسمها، ويسجّلها في CSV، ويكتبها، ويتيح
+لبرامج أخرى الوصول إلى الجهاز من خلاله (&lt;i&gt;API&lt;/i&gt;). &lt;b&gt;الاستماع&lt;/b&gt; يسمع ما يقوله برنامج آخر لجهاز ⁦USB⁩، ولا يرسل الاستوديو شيئًا.&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;b&gt;الاتصال&lt;/b&gt; (على الجانب): اختر TCP أو تسلسلي / USB (&lt;b&gt;استماع&lt;/b&gt;: انظر &lt;b&gt;الاتصال&lt;/b&gt;)، واملأ العنوان أو اختر المنفذ، ثم &lt;b&gt;اتصال&lt;/b&gt;.
+تخضرّ الشارة ويظهر معرّف الجهاز تحتها (&lt;i&gt;لم يُقرأ بعد&lt;/i&gt; حتى يُقرأ).&lt;/li&gt;
+&lt;li&gt;لسان &lt;b&gt;المسجّلات&lt;/b&gt;: تتحدث القيم بمعدّل الاستطلاع (&lt;i&gt;الاستطلاع والتسجيل&lt;/i&gt;).&lt;/li&gt;
+&lt;li&gt;فعّل &lt;b&gt;رسم&lt;/b&gt; على مسجّلات وافتح لسان &lt;b&gt;المخطط&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;● تسجيل CSV&lt;/b&gt; يكتب كل مسجّل مفعّل عليه &lt;b&gt;تسجيل&lt;/b&gt;، مرة لكل استطلاع.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;آخر خريطة فتحتها تُحمَّل وحدها (في المرة الأولى: أول خريطة في &lt;code&gt;maps/&lt;/code&gt;؛ والخريطة المعطاة في سطر
+الأوامر لذلك التشغيل فقط). لجهاز آخر: &lt;b&gt;خريطة الجهاز ← فتح…&lt;/b&gt;، أو ابنِ واحدة: &lt;b&gt;جديد&lt;/b&gt;، ثم
+&lt;b&gt;+ مسجّل&lt;/b&gt;.&lt;/p&gt;
+&lt;h3&gt;ماذا هناك أيضًا&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;المسجّلات&lt;/b&gt;: البحث، والمجموعات (فعّل عدة)، و&lt;b&gt;رسم المعروض&lt;/b&gt; («رسم» على كل مسجّل معروض، بقدر ما يحمل
+المخطط بمعدّل الاستطلاع: &lt;i&gt;المخطط والتسجيل&lt;/i&gt;)؛ حدّد مسجّلًا لتراه كاملًا ولـ&lt;b&gt;تكتبه&lt;/b&gt;
+سريعًا تحت الجدول (قيمة، قائمة أسمائها، بتاتها مرسومة كما في ورقة البيانات).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;المخطط&lt;/b&gt;: مثل راسم الإشارة: عمق الذاكرة منفصل عن العرض، &lt;b&gt;تثبيت&lt;/b&gt; / &lt;b&gt;مباشر&lt;/b&gt;، &lt;b&gt;القياسات&lt;/b&gt;
+(الأدنى، الأعلى، المتوسط، RMS، المساحة تحت الخط: W → Wh)، &lt;b&gt;المؤشران&lt;/b&gt; A وB، خطوط &lt;b&gt;ƒ الرياضيات&lt;/b&gt; (SUPPLY_V *
+SUPPLY_I)، و&lt;b&gt;العرض&lt;/b&gt;: كيف تُرسم الخطوط، ببطاقة رسوميات حين يكون في الحاسوب واحدة.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;عرض الذاكرة&lt;/b&gt;: بايتات الجهاز كما تأتي بها القراءات، كل مسجّل شارة ملوّنة، مفكوكةً بجانبها.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;المراقبة&lt;/b&gt;: كل إطار مُرسل ومستقبَل، وقراءات وكتابات خام.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;محرر الخريطة&lt;/b&gt;: اصنع خريطة من لا شيء أو غيّر واحدة، وافحصها، وصدّرها (مواصفة، ترويسة C،
+وحدة Python).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;السجل&lt;/b&gt;: ما حدث (الاتصالات، الكتابات ونتائجها، الأخطاء)، ويُحفظ أيضًا في ملف؛ وتظهر التحذيرات والأخطاء
+بجانب الألسنة بضع ثوانٍ.&lt;/li&gt;
+&lt;li&gt;عدة أجهزة على وصلة واحدة (RS-485، بوابة): &lt;b&gt;الاتصال&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;استطلاعات أبطأ مما طلبت؟ &lt;b&gt;الاستطلاع والسرعة&lt;/b&gt; يشرح القراءات وزمن الاستجابة و&lt;b&gt;قيد الإرسال&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;في أسفل الشريط الجانبي: &lt;b&gt;مساعدة&lt;/b&gt; (F1)، والتبديل إلى السمة &lt;b&gt;الفاتحة&lt;/b&gt; أو &lt;b&gt;الداكنة&lt;/b&gt;، و&lt;b&gt;اللغة&lt;/b&gt;
+(النظام، English، العربية)، وتسري عند التشغيل التالي.&lt;/li&gt;
+&lt;li&gt;يُطوى الشريط الجانبي إلى شريط رفيع: بزر السهم في آخر سطر عنوانه، أو &lt;b&gt;Ctrl+B&lt;/b&gt;. يبقى في الشريط الرفيع
+نقطة الوصلة وأيقونة لكل بطاقة؛ والأيقونة تفتح الشريط الجانبي عند بطاقتها. الطيّ لا يوقف شيئًا.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;لوحة المفاتيح&lt;/b&gt;: Tab وShift+Tab تنتقلان بين عناصر التحكم، وتُظهر حلقةٌ أين أنت (النقر لا يُظهر
+شيئًا). كل مفتاح وحركة فأرة: &lt;b&gt;المفاتيح والفأرة&lt;/b&gt;.&lt;/li&gt;
+&lt;/ul&gt;
+</translation>
+    </message>
+    <message>
+        <source>
+&lt;h2&gt;Registers &amp;amp; writes&lt;/h2&gt;
+&lt;p&gt;One row per register: address, name, &lt;b&gt;value&lt;/b&gt; (bold), unit, &lt;b&gt;decoded&lt;/b&gt; bit fields or enum name,
+type and access. Search box and group filter at the top. Hover a row for its description, raw bytes,
+the decoded fields one per line, and its age.&lt;/p&gt;
+&lt;p&gt;A value with bit fields or an enum name has an &lt;b&gt;ⓘ&lt;/b&gt; beside it: hover the ⓘ to see them decoded, one per line
+(the rest of the value shows its usual tooltip). The &lt;b&gt;Decoded&lt;/b&gt; column is off by default (most registers have
+none); right-click the table or its header → &lt;b&gt;Decoded column&lt;/b&gt; to show it.&lt;/p&gt;
+&lt;p&gt;Nothing is cut off: the columns fit their longest text (a scroll bar if the window is narrower), and the
+&lt;b&gt;selected register&lt;/b&gt; is shown in full under the table (value, raw bytes, every decoded field,
+description). A click below the rows, or &lt;b&gt;Esc&lt;/b&gt;, selects none: the line, the panel under it and the Dump then
+show nothing selected. Right-click → &lt;b&gt;Fit columns&lt;/b&gt; shrinks them back after a long value.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;A value that changes after holding still for 2 s &lt;b&gt;glows&lt;/b&gt; for 1.5 s, a number with ▲ or ▼ beside it for the
+way it moved; one that keeps changing stays plain. The &lt;b&gt;Glow&lt;/b&gt; box in the bar above turns it off (the Dump&apos;s bytes
+too).&lt;/li&gt;
+&lt;li&gt;A value &lt;b&gt;grey&lt;/b&gt; is not refreshed: older than two poll intervals, or one interval plus the timeout
+when that is longer, plus the time between two updates of &lt;b&gt;Show values&lt;/b&gt; (polling off, link lost).&lt;/li&gt;
+&lt;li&gt;&lt;i&gt;error&lt;/i&gt; / &lt;i&gt;not available&lt;/i&gt; in red: the read failed / the device does not have that address.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Writing&lt;/h3&gt;
+&lt;ol&gt;
+&lt;li&gt;Tick &lt;b&gt;Allow writes&lt;/b&gt; (off at every start).&lt;/li&gt;
+&lt;li&gt;Double-click an &lt;b&gt;rw&lt;/b&gt; value, type, &lt;b&gt;Enter&lt;/b&gt;. Numbers, &lt;code&gt;0x1F&lt;/code&gt;, &lt;code&gt;0b101&lt;/code&gt;, or an enum
+name.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h3&gt;Several registers at once&lt;/h3&gt;
+&lt;p&gt;Select several &lt;b&gt;rw&lt;/b&gt; registers of one type (&lt;b&gt;Ctrl-click&lt;/b&gt;, &lt;b&gt;Shift-click&lt;/b&gt;), then right-click one of them →
+&lt;b&gt;Write to N selected registers…&lt;/b&gt;, type the value in the quick-write panel under the table, or press &lt;b&gt;F2&lt;/b&gt; on
+one, type and &lt;b&gt;Enter&lt;/b&gt; (a double-click selects that row alone). A list shows what each one holds now and what it gets: the value is taken by each register (its scale,
+its names); one that does not take it is left out with the reason, one past its map&apos;s limits has a note, read-only
+rows are left out. &lt;b&gt;Cancel&lt;/b&gt; has the focus; &lt;b&gt;Write N&lt;/b&gt; writes them one after the other in address order, each
+read back. A refusal does not stop the others, and the Log sums them up in one line with the values replaced: there is
+no undo.&lt;/p&gt;
+&lt;h3&gt;Quick write&lt;/h3&gt;
+&lt;p&gt;Select an &lt;b&gt;rw&lt;/b&gt; register: under the table, &lt;b&gt;Write NAME&lt;/b&gt; has&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;a value box: type, &lt;b&gt;Enter&lt;/b&gt; or &lt;b&gt;Write&lt;/b&gt;;&lt;/li&gt;
+&lt;li&gt;for an enum register, a list of its values: pick one and it is written;&lt;/li&gt;
+&lt;li&gt;for a register with bit fields, its &lt;b&gt;bits drawn as in a datasheet&lt;/b&gt;: a cell per bit (click to flip that
+bit only), each flag by its name (click to flip it), and each wider field with its value (click for its named
+values, or &lt;i&gt;Value…&lt;/i&gt;);&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Bits&lt;/b&gt;: the same bit view for an integer register without fields, the highest bit first.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;The arrow before &lt;b&gt;Write NAME&lt;/b&gt; folds the panel to that line, and the table gets its height; a click opens it
+again. It stays as you left it.&lt;/p&gt;
+&lt;p&gt;On a bus, &lt;b&gt;To all devices&lt;/b&gt; sends the value typed to every device in one broadcast frame, where the
+broadcast rule allows it (see &lt;b&gt;Connecting&lt;/b&gt;), after a confirmation, and reads each one back; the Log says which
+devices took it. It is offered once a value is typed.&lt;/p&gt;
+&lt;p&gt;With several &lt;b&gt;rw&lt;/b&gt; registers of one type selected, the panel writes to all of them (&lt;b&gt;Write 3 selected
+registers&lt;/b&gt;): the box starts with the value they share, or is empty with &lt;i&gt;(several values)&lt;/i&gt; while they differ;
+a list under it shows each one&apos;s value as the polls bring it; &lt;b&gt;Enter&lt;/b&gt; or &lt;b&gt;Write&lt;/b&gt; opens the list of what each
+one gets. The names list shows only when they all have the same names; &lt;b&gt;Default&lt;/b&gt;, &lt;b&gt;To all devices&lt;/b&gt; and
+&lt;b&gt;Bits&lt;/b&gt; are hidden. On a bus with All devices shown they may be on several devices: each one is written to its own
+device, never as a broadcast, and the list names the device.&lt;/p&gt;
+&lt;p&gt;A bit or field is written read-modify-write from the value the device holds, so the other bits are kept.
+Every quick write goes the same way as a table edit: &lt;b&gt;Allow writes&lt;/b&gt; must be on, ⚠ registers ask first.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Registers marked &lt;b&gt;rw ⚠&lt;/b&gt; move, power or change something: every write asks first.&lt;/li&gt;
+&lt;li&gt;The table never shows what you typed, only what the device reports: the register is read back at once
+(a clamped value reads clamped), and every poll re-reads it.&lt;/li&gt;
+&lt;li&gt;If the device, or another client, changed the value while you were editing, you are asked before
+yours overwrites it.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Right-click a row: &lt;b&gt;Plot&lt;/b&gt; (or &lt;b&gt;Remove from chart&lt;/b&gt;), &lt;b&gt;Plot a field&lt;/b&gt; (a register with bit fields: one
+field as a line of its own), &lt;b&gt;Read now&lt;/b&gt;, &lt;b&gt;Write to N selected registers…&lt;/b&gt;, &lt;b&gt;Copy value&lt;/b&gt;, &lt;b&gt;Show in
+dump&lt;/b&gt;, &lt;b&gt;Edit definition…&lt;/b&gt;, &lt;b&gt;Remove&lt;/b&gt;. The menu acts on the rows selected (a row outside the selection is
+selected alone first): with several, &lt;b&gt;Plot&lt;/b&gt;, &lt;b&gt;Read now&lt;/b&gt;, &lt;b&gt;Copy value&lt;/b&gt; and &lt;b&gt;Remove&lt;/b&gt; act on all of
+them and say how many (&lt;i&gt;Read 3 registers now&lt;/i&gt;; Copy gives a line each, the name and the value apart by a tab;
+Remove asks first), and &lt;b&gt;Plot a field&lt;/b&gt;, &lt;b&gt;Show in dump&lt;/b&gt; and &lt;b&gt;Edit definition…&lt;/b&gt; name the register under
+the mouse. Anywhere in
+the table: &lt;b&gt;Plot all shown&lt;/b&gt;, &lt;b&gt;Remove shown from the chart&lt;/b&gt;, &lt;b&gt;Remove all from the chart&lt;/b&gt;, &lt;b&gt;Fit
+columns&lt;/b&gt;, &lt;b&gt;Decoded column&lt;/b&gt;, &lt;b&gt;Log all&lt;/b&gt; / &lt;b&gt;Log none&lt;/b&gt;, &lt;b&gt;Add register…&lt;/b&gt;.&lt;/p&gt;
+</source>
+        <translation>
+&lt;h2&gt;المسجّلات والكتابات&lt;/h2&gt;
+&lt;p&gt;صف لكل مسجّل: العنوان، الاسم، &lt;b&gt;القيمة&lt;/b&gt; (عريضة)، الوحدة، حقول البتات &lt;b&gt;فك الترميزة&lt;/b&gt; أو اسم القيمة،
+النوع والوصول. مربع البحث ومرشّح المجموعات في الأعلى. مرّر الفأرة فوق صف لترى وصفه، وبايتاته الخام،
+والحقول فك الترميزة واحدًا في كل سطر، وعمره.&lt;/p&gt;
+&lt;p&gt;القيمة ذات حقول البتات أو اسم القيمة بجانبها &lt;b&gt;ⓘ&lt;/b&gt;: مرّر الفأرة فوق ⓘ لتراها مفكوكة، واحدًا في كل سطر
+(وبقية القيمة تعرض تلميحها المعتاد). عمود &lt;b&gt;فك الترميز&lt;/b&gt; معطّل افتراضيًا (معظم المسجّلات
+بلا شيء)؛ انقر بالزر الأيمن على الجدول أو ترويسته ← &lt;b&gt;عمود فك الترميز&lt;/b&gt; لإظهاره.&lt;/p&gt;
+&lt;p&gt;لا شيء يُقصّ: تتسع الأعمدة لأطول نص فيها (شريط تمرير إن كانت النافذة أضيق)، و
+&lt;b&gt;المسجّل المحدّد&lt;/b&gt; يُعرض كاملًا تحت الجدول (القيمة، البايتات الخام، كل حقل مفكوك،
+الوصف). النقر تحت الصفوف، أو &lt;b&gt;Esc&lt;/b&gt;، لا يحدّد شيئًا: السطر واللوحة تحته وعرض الذاكرة لا تعرض
+عندها شيئًا محدّدًا. النقر بالزر الأيمن ← &lt;b&gt;ملاءمة الأعمدة&lt;/b&gt; يقلّصها من جديد بعد قيمة طويلة.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;القيمة التي تتغيّر بعد ثباتها ⁦2 s⁩ &lt;b&gt;تتوهج&lt;/b&gt; ⁦1.5 s⁩، والعدد بجانبه ▲ أو ▼ لاتجاه تغيّره؛ أما التي تظل تتغيّر فتبقى عادية. ومربع &lt;b&gt;التوهّج&lt;/b&gt; في الشريط أعلاه يعطّله (وبايتات عرض الذاكرة أيضًا).&lt;/li&gt;
+&lt;li&gt;القيمة &lt;b&gt;الرمادية&lt;/b&gt; غير محدّثة: أقدم من فاصلي استطلاع، أو فاصل واحد زائد المهلة
+حين يكون ذلك أطول، زائد الزمن بين تحديثين في &lt;b&gt;عرض القيم&lt;/b&gt; (الاستطلاع معطّل، الوصلة مفقودة).&lt;/li&gt;
+&lt;li&gt;&lt;i&gt;خطأ&lt;/i&gt; / &lt;i&gt;غير متاح&lt;/i&gt; بالأحمر: فشلت القراءة / الجهاز لا يملك ذلك العنوان.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;الكتابة&lt;/h3&gt;
+&lt;ol&gt;
+&lt;li&gt;فعّل &lt;b&gt;السماح بالكتابة&lt;/b&gt; (معطّل عند كل تشغيل).&lt;/li&gt;
+&lt;li&gt;انقر نقرًا مزدوجًا على قيمة &lt;b&gt;rw&lt;/b&gt;، واكتب، ثم &lt;b&gt;Enter&lt;/b&gt;. أعداد، &lt;code&gt;0x1F&lt;/code&gt;، &lt;code&gt;0b101&lt;/code&gt;، أو اسم
+قيمة.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h3&gt;عدة مسجّلات معًا&lt;/h3&gt;
+&lt;p&gt;حدّد عدة مسجّلات &lt;b&gt;rw&lt;/b&gt; من نوع واحد (&lt;b&gt;Ctrl مع النقر&lt;/b&gt;، &lt;b&gt;Shift مع النقر&lt;/b&gt;)، ثم انقر بالزر الأيمن على أحدها ← &lt;b&gt;الكتابة في N مسجّلات محددة…&lt;/b&gt;، أو اكتب القيمة في لوحة الكتابة السريعة تحت
+الجدول، أو اضغط &lt;b&gt;F2&lt;/b&gt; على أحدها واكتب ثم &lt;b&gt;Enter&lt;/b&gt; (النقر المزدوج يحدّد
+ذلك الصف وحده). تعرض قائمة ما يحمله كل منها الآن وما سيأخذه: يأخذ كل مسجّل القيمة على طريقته (معامله،
+أسماؤه)؛ ومن لا يقبلها يُستبعد مع السبب، ومن يتجاوز حدود خريطته عليه ملاحظة، وصفوف القراءة فقط تُستبعد. التركيز على &lt;b&gt;إلغاء&lt;/b&gt;؛ و&lt;b&gt;كتابة N&lt;/b&gt; تكتبها واحدًا بعد الآخر بترتيب العناوين، ويُقرأ كل منها بعد كتابته.
+الرفض لا يوقف الباقي، ويجمعها السجل في سطر واحد مع القيم المستبدلة: لا تراجع.&lt;/p&gt;
+&lt;h3&gt;الكتابة السريعة&lt;/h3&gt;
+&lt;p&gt;حدّد مسجّلًا &lt;b&gt;rw&lt;/b&gt;: تحت الجدول، في &lt;b&gt;كتابة NAME&lt;/b&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;مربع قيمة: اكتب، ثم &lt;b&gt;Enter&lt;/b&gt; أو &lt;b&gt;كتابة&lt;/b&gt;؛&lt;/li&gt;
+&lt;li&gt;لمسجّل له أسماء قيم، قائمة بقيمه: اختر واحدة فتُكتب؛&lt;/li&gt;
+&lt;li&gt;لمسجّل له حقول بتات، &lt;b&gt;بتاته مرسومة كما في ورقة البيانات&lt;/b&gt;: خلية لكل بت (انقر لقلب ذلك
+البت وحده)، وكل علم باسمه (انقر لقلبه)، وكل حقل أعرض بقيمته (انقر لقيمه
+المسمّاة، أو &lt;i&gt;القيمة…&lt;/i&gt;)؛&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;البتات&lt;/b&gt;: عرض البتات نفسه لمسجّل صحيح بلا حقول، البت الأعلى أولًا.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;السهم قبل &lt;b&gt;كتابة NAME&lt;/b&gt; يطوي اللوحة إلى ذلك السطر فيأخذ الجدول ارتفاعها؛ والنقر عليه يفتحها
+من جديد. وتبقى كما تركتها.&lt;/p&gt;
+&lt;p&gt;على الناقل، يرسل &lt;b&gt;إلى كل الأجهزة&lt;/b&gt; القيمة المكتوبة إلى كل جهاز في إطار بث واحد، حيث
+تسمح قاعدة البث بذلك (انظر &lt;b&gt;الاتصال&lt;/b&gt;)، بعد تأكيد، ويقرأ كل واحد للتحقق؛ ويقول السجل أي
+الأجهزة قبلتها. يُعرض حين تُكتب قيمة.&lt;/p&gt;
+&lt;p&gt;حين تُحدَّد عدة مسجّلات &lt;b&gt;rw&lt;/b&gt; من نوع واحد، تكتب اللوحة فيها كلها (&lt;b&gt;كتابة 3 مسجّلات محددة&lt;/b&gt;): يبدأ
+المربع بالقيمة التي تشترك فيها، أو يبقى فارغًا وفيه &lt;i&gt;(قيم متعددة)&lt;/i&gt; ما دامت تختلف؛ وتعرض قائمة تحته قيمة كل
+منها كما تأتي بها الاستطلاعات؛ و&lt;b&gt;Enter&lt;/b&gt; أو &lt;b&gt;كتابة&lt;/b&gt; يفتح قائمة ما سيأخذه كل منها. لا تظهر قائمة الأسماء
+إلا حين تكون لها كلها الأسماء نفسها؛ وتُخفى &lt;b&gt;الافتراضي&lt;/b&gt; و&lt;b&gt;إلى كل الأجهزة&lt;/b&gt; و&lt;b&gt;البتات&lt;/b&gt;. على الناقل مع
+عرض كل الأجهزة قد تكون على عدة أجهزة: يُكتب كل منها في جهازه، لا بثًّا أبدًا، وتذكر القائمة الجهاز.&lt;/p&gt;
+&lt;p&gt;البت أو الحقل يُكتب قراءةً-تعديلًا-كتابةً من القيمة التي يحملها الجهاز، فتُحفظ البتات الأخرى.
+كل كتابة سريعة تسلك طريق تحرير الجدول نفسه: يجب أن يكون &lt;b&gt;السماح بالكتابة&lt;/b&gt; مفعّلًا، ومسجّلات ⚠ تسأل أولًا.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;المسجّلات المعلّمة &lt;b&gt;rw ⚠&lt;/b&gt; تحرّك شيئًا أو تشغّله أو تغيّره: كل كتابة تسأل أولًا.&lt;/li&gt;
+&lt;li&gt;لا يعرض الجدول أبدًا ما كتبته، بل ما يبلّغ عنه الجهاز فقط: يُقرأ المسجّل للتحقق فورًا
+(القيمة المقصوصة تُقرأ مقصوصة)، وكل استطلاع يعيد قراءته.&lt;/li&gt;
+&lt;li&gt;إن غيّر الجهاز، أو عميل آخر، القيمة وأنت تحرّرها، تُسأل قبل أن
+تكتب قيمتك فوقها.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;انقر بالزر الأيمن على صف: &lt;b&gt;رسم&lt;/b&gt; (أو &lt;b&gt;إزالة من المخطط&lt;/b&gt;)، &lt;b&gt;رسم حقل&lt;/b&gt; (مسجّل له حقول بتات: حقل
+واحد خطًا خاصًا)، &lt;b&gt;قراءة الآن&lt;/b&gt;، &lt;b&gt;الكتابة في N مسجّلات محددة…&lt;/b&gt;، &lt;b&gt;نسخ القيمة&lt;/b&gt;، &lt;b&gt;إظهار في عرض الذاكرة&lt;/b&gt;، &lt;b&gt;تحرير التعريف…&lt;/b&gt;، &lt;b&gt;إزالة&lt;/b&gt;. تعمل القائمة على الصفوف
+المحددة (الصف خارج التحديد يُحدَّد وحده أولًا): مع عدة صفوف تعمل &lt;b&gt;رسم&lt;/b&gt; و&lt;b&gt;قراءة الآن&lt;/b&gt; و&lt;b&gt;نسخ القيمة&lt;/b&gt;
+و&lt;b&gt;إزالة&lt;/b&gt; عليها كلها وتذكر عددها (&lt;i&gt;قراءة 3 مسجّلات الآن&lt;/i&gt;؛ النسخ يعطي سطرًا لكل منها، الاسم والقيمة بينهما
+Tab؛ والإزالة تسأل أولًا)، وتذكر &lt;b&gt;رسم حقل&lt;/b&gt; و&lt;b&gt;إظهار في عرض الذاكرة&lt;/b&gt; و&lt;b&gt;تحرير التعريف…&lt;/b&gt; اسم المسجّل الذي
+تحت الفأرة. وفي أي مكان من
+الجدول: &lt;b&gt;رسم كل المعروض&lt;/b&gt;، &lt;b&gt;أزل المعروض من المخطط&lt;/b&gt;، &lt;b&gt;أزل الكل من المخطط&lt;/b&gt;، &lt;b&gt;ملاءمة
+الأعمدة&lt;/b&gt;، &lt;b&gt;عمود فك الترميز&lt;/b&gt;، &lt;b&gt;تسجيل الكل&lt;/b&gt; / &lt;b&gt;إلغاء تسجيل الكل&lt;/b&gt;، &lt;b&gt;إضافة مسجّل…&lt;/b&gt;.&lt;/p&gt;
+</translation>
+    </message>
+    <message>
+        <source>
 &lt;h2&gt;Keys &amp;amp; mouse&lt;/h2&gt;
 &lt;table cellpadding=&quot;4&quot;&gt;
 &lt;tr&gt;&lt;td&gt;&lt;b&gt;Anywhere&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;F1&lt;/b&gt; this help · &lt;b&gt;Tab&lt;/b&gt; / &lt;b&gt;Shift+Tab&lt;/b&gt; the next / previous control&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td&gt;&lt;b&gt;Sidebar&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;Ctrl+B&lt;/b&gt; folds it to a thin bar and opens it again (its arrow button too; an icon of
+the bar opens it at that card)&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td&gt;&lt;b&gt;A selection&lt;/b&gt;&lt;/td&gt;&lt;td&gt;A &lt;b&gt;click&lt;/b&gt; on empty room in a table, a list, the Dump&apos;s cards or the bit strip, or
+&lt;b&gt;Esc&lt;/b&gt; with it in focus: nothing selected (what shows the selection follows: the Registers tab and the Dump clear
+together). In a dialog &lt;b&gt;Esc&lt;/b&gt; closes the dialog; the click still clears its lists. Devices on the link is a
+choice, one device always shown&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;b&gt;Registers&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;Double-click&lt;/b&gt; or &lt;b&gt;F2&lt;/b&gt; edits an rw value, &lt;b&gt;Enter&lt;/b&gt; writes it, &lt;b&gt;Esc&lt;/b&gt;
-cancels · right-click: the menu of the row and the table&lt;/td&gt;&lt;/tr&gt;
+cancels · &lt;b&gt;Ctrl-click&lt;/b&gt; / &lt;b&gt;Shift-click&lt;/b&gt; select several, &lt;b&gt;F2&lt;/b&gt; + &lt;b&gt;Enter&lt;/b&gt; writes one value to all ·
+right-click: the menu of the row and the table&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;b&gt;Dump&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;Click&lt;/b&gt; a chip or a decode line: the register selected (in the Registers tab too) ·
-&lt;b&gt;double-click&lt;/b&gt;: the Registers tab on it · right-click: Show in Registers, Plot, Write…, Copy (on &lt;b&gt;Copy ▾&lt;/b&gt; too)&lt;/td&gt;&lt;/tr&gt;
+&lt;b&gt;double-click&lt;/b&gt;: the Registers tab on it · &lt;b&gt;click&lt;/b&gt; empty room or &lt;b&gt;Esc&lt;/b&gt;: none selected, in both tabs ·
+right-click: Show in Registers, Plot, Write…, Copy (on &lt;b&gt;Copy ▾&lt;/b&gt; too)&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;b&gt;Chart&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;Wheel&lt;/b&gt; zooms the time (below 1 s: the next 1, 2 or 5 per division) · &lt;b&gt;Ctrl + wheel&lt;/b&gt; zooms Y around the mouse (Manual) ·
 &lt;b&gt;double-click&lt;/b&gt; Y back to Auto · &lt;b&gt;drag&lt;/b&gt; looks back through the memory, and holds · with &lt;b&gt;Cursors&lt;/b&gt; on, a
 &lt;b&gt;click&lt;/b&gt; places A, then B, a &lt;b&gt;drag&lt;/b&gt; moves the nearer (below 1 s with &lt;b&gt;Shift&lt;/b&gt;: to a tenth of a
@@ -2985,7 +3865,7 @@ handle: from where it was) · &lt;b&gt;wheel&lt;/b&gt;: a window earlier or late
 &lt;tr&gt;&lt;td&gt;&lt;b&gt;Chart, right-click&lt;/b&gt;&lt;/td&gt;&lt;td&gt;pictures, Export to CSV, Add note here, Open recording (all but the note on
 &lt;b&gt;File ▾&lt;/b&gt; too)&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;b&gt;Note&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;drag&lt;/b&gt; its tag to move it · &lt;b&gt;double-click&lt;/b&gt; to edit · &lt;b&gt;click&lt;/b&gt;, then
-&lt;b&gt;Delete&lt;/b&gt; to remove&lt;/td&gt;&lt;/tr&gt;
+&lt;b&gt;Delete&lt;/b&gt; to remove · &lt;b&gt;Esc&lt;/b&gt;: none chosen&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;b&gt;Measurements&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;Right-click&lt;/b&gt; the header: show or hide columns&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;b&gt;Legend&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;Click&lt;/b&gt; or &lt;b&gt;right-click&lt;/b&gt; a line&apos;s chip (its ▾): its Histogram or
 Spectrum, Trigger on this line&lt;/td&gt;&lt;/tr&gt;
@@ -3009,10 +3889,18 @@ values: Auto ·
 &lt;h2&gt;المفاتيح والفأرة&lt;/h2&gt;
 &lt;table cellpadding=&quot;4&quot;&gt;
 &lt;tr&gt;&lt;td&gt;&lt;b&gt;في أي مكان&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;F1&lt;/b&gt; هذه المساعدة · &lt;b&gt;Tab&lt;/b&gt; / &lt;b&gt;Shift+Tab&lt;/b&gt; عنصر التحكم التالي / السابق&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td&gt;&lt;b&gt;الشريط الجانبي&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;Ctrl+B&lt;/b&gt; يطويه إلى شريط رفيع ويفتحه من جديد (وزر السهم فيه أيضًا؛ وأيقونة
+في الشريط الرفيع تفتحه عند بطاقتها)&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td&gt;&lt;b&gt;التحديد&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;النقر&lt;/b&gt; على موضع فارغ في جدول أو قائمة أو بطاقات عرض الذاكرة أو شريط البتات، أو
+&lt;b&gt;Esc&lt;/b&gt; والتركيز عليه: لا شيء محدّد (وما يعرض التحديد يتبعه: لسان المسجّلات وعرض الذاكرة يُمسحان
+معًا). وفي نافذة حوار يغلق &lt;b&gt;Esc&lt;/b&gt; النافذة؛ والنقر يمسح قوائمها مع ذلك. «الأجهزة على الوصلة» اختيار، يُعرض
+فيه جهاز واحد دائمًا&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;b&gt;المسجّلات&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;نقر مزدوج&lt;/b&gt; أو &lt;b&gt;F2&lt;/b&gt; يحرّر قيمة rw، و&lt;b&gt;Enter&lt;/b&gt; يكتبها، و&lt;b&gt;Esc&lt;/b&gt;
-يلغي · النقر بالزر الأيمن: قائمة الصف والجدول&lt;/td&gt;&lt;/tr&gt;
+يلغي · &lt;b&gt;Ctrl مع النقر&lt;/b&gt; / &lt;b&gt;Shift مع النقر&lt;/b&gt; يحدّدان عدة صفوف، و&lt;b&gt;F2&lt;/b&gt; + &lt;b&gt;Enter&lt;/b&gt; يكتب قيمة واحدة فيها كلها ·
+النقر بالزر الأيمن: قائمة الصف والجدول&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;b&gt;عرض الذاكرة&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;النقر&lt;/b&gt; على شارة أو سطر فك ترميز: يُحدَّد المسجّل (في لسان المسجّلات أيضًا) ·
-&lt;b&gt;نقر مزدوج&lt;/b&gt;: لسان المسجّلات عليه · النقر بالزر الأيمن: إظهار في المسجّلات، رسم، كتابة…، نسخ (وفي &lt;b&gt;نسخ ▾&lt;/b&gt; أيضًا)&lt;/td&gt;&lt;/tr&gt;
+&lt;b&gt;نقر مزدوج&lt;/b&gt;: لسان المسجّلات عليه · &lt;b&gt;النقر&lt;/b&gt; على موضع فارغ أو &lt;b&gt;Esc&lt;/b&gt;: لا شيء محدّد، في اللسانين ·
+النقر بالزر الأيمن: إظهار في المسجّلات، رسم، كتابة…، نسخ (وفي &lt;b&gt;نسخ ▾&lt;/b&gt; أيضًا)&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;b&gt;المخطط&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;العجلة&lt;/b&gt; تكبّر الزمن (تحت ⁦1 s⁩: النافذة التالية بـ 1 أو 2 أو 5 لكل تقسيمة) · &lt;b&gt;Ctrl + العجلة&lt;/b&gt; تكبّر Y حول الفأرة (يدوي) ·
 &lt;b&gt;نقر مزدوج&lt;/b&gt; يعيد Y إلى تلقائي · &lt;b&gt;السحب&lt;/b&gt; ينظر إلى الخلف عبر الذاكرة، ويثبّت · مع تفعيل &lt;b&gt;المؤشرين&lt;/b&gt;،
 &lt;b&gt;النقر&lt;/b&gt; يضع A ثم B، و&lt;b&gt;السحب&lt;/b&gt; يحرّك الأقرب (تحت ⁦1 s⁩ مع &lt;b&gt;Shift&lt;/b&gt;: إلى عُشر تقسيمة)؛ والفأرة على وسم مؤشر: وقته (من T حين يثبّت القدح العرض)&lt;/td&gt;&lt;/tr&gt;
@@ -3022,7 +3910,7 @@ values: Auto ·
 مقبضه: من حيث كان) · &lt;b&gt;العجلة&lt;/b&gt;: نافذة إلى الأقدم أو الأحدث&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;b&gt;المخطط، النقر بالزر الأيمن&lt;/b&gt;&lt;/td&gt;&lt;td&gt;الصور، تصدير إلى CSV، إضافة ملاحظة هنا، فتح تسجيل (كلها عدا الملاحظة على &lt;b&gt;ملف ▾&lt;/b&gt; أيضًا)&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;b&gt;الملاحظة&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;اسحب&lt;/b&gt; وسمها لتحرّكها · &lt;b&gt;نقر مزدوج&lt;/b&gt; للتحرير · &lt;b&gt;نقر&lt;/b&gt;، ثم
-&lt;b&gt;Delete&lt;/b&gt; للإزالة&lt;/td&gt;&lt;/tr&gt;
+&lt;b&gt;Delete&lt;/b&gt; للإزالة · &lt;b&gt;Esc&lt;/b&gt;: لا ملاحظة مختارة&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;b&gt;القياسات&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;النقر بالزر الأيمن&lt;/b&gt; على الترويسة: إظهار الأعمدة أو إخفاؤها&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;b&gt;المفتاح&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;النقر&lt;/b&gt; أو &lt;b&gt;النقر بالزر الأيمن&lt;/b&gt; على شارة خط (زرّها ▾): مدرّجه التكراري أو طيفه، والقدح على هذا الخط&lt;/td&gt;&lt;/tr&gt;
 &lt;tr&gt;&lt;td&gt;&lt;b&gt;القدح&lt;/b&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;اسحب&lt;/b&gt; علامة مستواه ⁦T▸⁩ (يسار المخطط) أو لسانه (يمينه) أو خطه المتقطع · &lt;b&gt;انقر&lt;/b&gt; سهم اللسان: صاعد، هابط، أيّهما ·
@@ -3115,7 +4003,9 @@ one time axis, the cursors, notes and crosshair across them all;
 &lt;b&gt;Smooth&lt;/b&gt; (on by default): the picture is delayed
 by a few ms (measured from how late samples arrive, shown in the info line), so the line always reaches the right
 edge and scrolls without steps; &lt;b&gt;Hover values&lt;/b&gt; (on by default): the box of values beside the mouse, off to see
-only the crosshair and its dots; &lt;b&gt;Drawing&lt;/b&gt;: who draws the plot: &lt;b&gt;Auto&lt;/b&gt; (a dedicated graphics card when there
+only the crosshair and its dots; &lt;b&gt;Fine detail&lt;/b&gt; (on by default): on a scaled screen a line is drawn to the
+screen&apos;s own pixels, so a fast or noisy line shows every swing, on the screen and in a copied picture alike; off when
+a busy chart runs slow; &lt;b&gt;Drawing&lt;/b&gt;: who draws the plot: &lt;b&gt;Auto&lt;/b&gt; (a dedicated graphics card when there
 is one, else the CPU), a card by name, or the &lt;b&gt;CPU&lt;/b&gt;. A card draws the whole plot (the lines, the grid, the
 cursors, the crosshair) and shows it itself: many fast lines at the display&apos;s rate, 64 lines of 1000 Hz at 60 frames
 a second on a 4K screen. A card takes a moment to start (up to a second while it wakes): the CPU draws meanwhile. If
@@ -3144,8 +4034,8 @@ from min/max summaries, so they cost no more than short ones.&lt;/p&gt;
 &lt;b&gt;W&lt;/b&gt; gives &lt;b&gt;J&lt;/b&gt; and &lt;b&gt;Wh&lt;/b&gt;, a current in &lt;b&gt;A&lt;/b&gt; gives &lt;b&gt;A·s&lt;/b&gt; and &lt;b&gt;Ah&lt;/b&gt;. Drag the handle
 between the chart and the table (a grip, lit under the mouse) for more rows or a taller chart; its place is kept. While a cursor is dragged, A, B and B − A follow it; the rest is measured again once it is let go.&lt;/p&gt;
 &lt;p&gt;&lt;b&gt;Since Clear&lt;/b&gt;: each line&apos;s total since the chart&apos;s &lt;b&gt;Clear&lt;/b&gt;, in Wh, Ah or unit·h, summed from every sample
-as it comes, so it covers hours while the memory keeps minutes; a gap of more than a second between samples adds
-nothing. The line above the table says since when: &lt;i&gt;totals since 14:03:12 (1 h 12 min)&lt;/i&gt;. A line taken off the
+as it comes, so it covers hours while the memory keeps minutes; a gap of more than a second between samples (two
+poll intervals when the polls are slower) adds nothing. The line above the table says since when: &lt;i&gt;totals since 14:03:12 (1 h 12 min)&lt;/i&gt;. A line taken off the
 chart and put back keeps its total.&lt;/p&gt;
 &lt;p&gt;&lt;b&gt;Right-click the table&apos;s header&lt;/b&gt; to show or hide its columns; the choice is kept.&lt;/p&gt;
 &lt;h3&gt;Histogram and spectrum&lt;/h3&gt;
@@ -3212,7 +4102,8 @@ the values shown (scaled). Columns are fixed when the recording starts. &lt;b&gt
 &lt;li&gt;&lt;b&gt;Export to CSV…&lt;/b&gt;: the samples of every line over the view, or between the cursors A → B when both are
 placed, in the recording&apos;s format (a row per poll); a big one runs on its own with a progress bar and Cancel.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Add note here&lt;/b&gt;: a labelled marker at that time, a tag at the bottom of the plot. Drag the tag to move it,
-double-click it to edit, click it and press &lt;b&gt;Delete&lt;/b&gt; to remove it. While recording, the notes are written beside
+double-click it to edit, click it and press &lt;b&gt;Delete&lt;/b&gt; to remove it (&lt;b&gt;Esc&lt;/b&gt; or a click elsewhere: none
+chosen). While recording, the notes are written beside
 the file (&lt;code&gt;run.csv.notes.json&lt;/code&gt;), and an export takes the notes of its span.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Open recording…&lt;/b&gt; and &lt;b&gt;Recent recordings&lt;/b&gt; (also &lt;b&gt;Open&lt;/b&gt; beside Record CSV, or drop a .csv on the
 window): a recording or an export in a window of its own, with its chart, measurements, notes and math lines of its
@@ -3289,7 +4180,9 @@ it.&lt;/li&gt;
 خط التصويب عبرها كلها؛ &lt;b&gt;التنعيم&lt;/b&gt; (مفعّل افتراضيًا): تُؤخَّر الصورة
 بضعة ms (بقدر ما يُقاس من تأخر وصول العينات، وتظهر في سطر المعلومات)، فيصل الخط دائمًا إلى الحافة
 اليمنى ويتمرر دون قفزات؛ &lt;b&gt;قيم التحويم&lt;/b&gt; (مفعّلة افتراضيًا): مربع القيم بجانب الفأرة، عطّلها لترى
-خط التصويب ونقاطه فقط؛ &lt;b&gt;الرسم&lt;/b&gt;: من يرسم المخطط: &lt;b&gt;تلقائي&lt;/b&gt; (بطاقة رسوميات مخصّصة حين
+خط التصويب ونقاطه فقط؛ &lt;b&gt;التفاصيل الدقيقة&lt;/b&gt; (مفعّلة افتراضيًا): على شاشة مكبّرة يُرسم
+الخط على بكسلات الشاشة نفسها، فيُظهر الخط السريع أو المشوّش كل تأرجح فيه، على الشاشة وفي الصورة المنسوخة
+على السواء، وتُعطَّل حين يبطؤ مخطط مزدحم؛ &lt;b&gt;الرسم&lt;/b&gt;: من يرسم المخطط: &lt;b&gt;تلقائي&lt;/b&gt; (بطاقة رسوميات مخصّصة حين
 توجد، وإلا المعالج المركزي)، أو بطاقة باسمها، أو &lt;b&gt;CPU&lt;/b&gt;. البطاقة ترسم المخطط كله (الخطوط، الشبكة،
 المؤشرين، خط التصويب) وتعرضه بنفسها: خطوط سريعة كثيرة بمعدّل الشاشة، 64 خطًا بـ1000 Hz بـ60 إطارًا
 في الثانية على شاشة 4K. تحتاج البطاقة لحظة لتبدأ (حتى ثانية وهي تستيقظ): يرسم المعالج المركزي في الأثناء. وإن
@@ -3312,7 +4205,7 @@ it.&lt;/li&gt;
 و&lt;b&gt;قمة–قمة&lt;/b&gt; و&lt;b&gt;المساحة تحت الخط&lt;/b&gt; (∫ القيمة dt، بشبه منحرفات بين العينات): القدرة بـ
 &lt;b&gt;W&lt;/b&gt; تعطي &lt;b&gt;J&lt;/b&gt; و&lt;b&gt;Wh&lt;/b&gt;، والتيار بـ&lt;b&gt;A&lt;/b&gt; يعطي &lt;b&gt;A·s&lt;/b&gt; و&lt;b&gt;Ah&lt;/b&gt;. واسحب المقبض بين المخطط والجدول (مقبض يُضاء تحت الفأرة) لصفوف أكثر أو مخطط أطول؛ ويُحفظ مكانه. بينما يُسحب مؤشر، تتبعه A وB وB − A؛ ويُقاس الباقي من جديد حين يُترك.&lt;/p&gt;
 &lt;p&gt;&lt;b&gt;منذ المسح&lt;/b&gt;: مجموع كل خط منذ &lt;b&gt;مسح&lt;/b&gt; المخطط، بـ Wh أو Ah أو unit·h، مجموعًا من كل عينة
-لحظة وصولها، فيغطي ساعات بينما تحفظ الذاكرة دقائق؛ والفجوة الأطول من ثانية بين عينتين لا تضيف
+لحظة وصولها، فيغطي ساعات بينما تحفظ الذاكرة دقائق؛ والفجوة الأطول من ثانية بين عينتين (أو من فترتي استطلاع حين تكون الاستطلاعات أبطأ) لا تضيف
 شيئًا. السطر فوق الجدول يقول منذ متى: &lt;i&gt;المجاميع منذ 14:03:12 (⁦1 h 12 min⁩)&lt;/i&gt;. الخط المُزال عن
 المخطط ثم المُعاد يحافظ على مجموعه.&lt;/p&gt;
 &lt;p&gt;&lt;b&gt;انقر بالزر الأيمن على ترويسة الجدول&lt;/b&gt; لتُظهر أعمدته أو تخفيها؛ ويُحفظ الاختيار.&lt;/p&gt;
@@ -3370,7 +4263,8 @@ exp log log10 sin cos tan asin acos atan atan2 min max pow floor ceil round sign
 &lt;li&gt;&lt;b&gt;تصدير إلى CSV…&lt;/b&gt;: عينات كل خط على العرض، أو بين المؤشرين A → B حين يوضع
 كلاهما، بصيغة التسجيل (صف لكل استطلاع)؛ والكبير يعمل وحده بشريط تقدّم وإلغاء.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;إضافة ملاحظة هنا&lt;/b&gt;: علامة مسمّاة عند ذلك الزمن، ووسم في أسفل المخطط. اسحب الوسم لتحرّكها،
-وانقر عليه نقرًا مزدوجًا لتحرّرها، وانقر عليه واضغط &lt;b&gt;Delete&lt;/b&gt; لتزيلها. أثناء التسجيل، تُكتب الملاحظات بجانب
+وانقر عليه نقرًا مزدوجًا لتحرّرها، وانقر عليه واضغط &lt;b&gt;Delete&lt;/b&gt; لتزيلها (&lt;b&gt;Esc&lt;/b&gt; أو النقر في مكان آخر: لا ملاحظة
+مختارة). أثناء التسجيل، تُكتب الملاحظات بجانب
 الملف (&lt;code&gt;run.csv.notes.json&lt;/code&gt;)، ويأخذ التصدير ملاحظات مداه.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;فتح تسجيل…&lt;/b&gt; و&lt;b&gt;التسجيلات الأخيرة&lt;/b&gt; (و&lt;b&gt;فتح&lt;/b&gt; بجانب «تسجيل CSV» أيضًا، أو أفلت ملف .csv على
 النافذة): تسجيل أو تصدير في نافذة خاصة، بمخططه وقياساته وملاحظاته وخطوطه الرياضية
@@ -3383,381 +4277,192 @@ exp log log10 sin cos tan asin acos atan atan2 min max pow floor ceil round sign
 </translation>
     </message>
     <message>
-        <source>
-&lt;h2&gt;Fast streams&lt;/h2&gt;
-&lt;p&gt;A device that takes samples on its own clock (a current at 100 000 samples a second, say) can send them in
-numbered &lt;b&gt;blocks&lt;/b&gt;, with no request and no answer time: &lt;b&gt;Fast EVRe&lt;/b&gt;, a layer above the protocol. Each block
-says the number of its first sample, so every sample lost on the way is counted, never filled in.&lt;/p&gt;
-&lt;p&gt;The map describes the streams, in &lt;code&gt;&quot;streams&quot;&lt;/code&gt;: where the blocks come from (a window of the device bank),
-how fast, the register that switches the stream, and what one sample holds (its channels):&lt;/p&gt;
-%CODE%&quot;streams&quot;: [
-  { &quot;name&quot;: &quot;ADC&quot;, &quot;addr&quot;: &quot;0xDC00&quot;, &quot;size&quot;: 1024, &quot;rate&quot;: 10000,
-    &quot;rate_reg&quot;: &quot;ADC_RATE&quot;, &quot;enable&quot;: &quot;ADC_STREAM&quot;,
-    &quot;channels&quot;: [ { &quot;name&quot;: &quot;I_LOAD&quot;, &quot;type&quot;: &quot;i16&quot;, &quot;unit&quot;: &quot;A&quot;, &quot;scale&quot;: 0.0005 },
-                  { &quot;name&quot;: &quot;V_BUS&quot;, &quot;type&quot;: &quot;i16&quot;, &quot;unit&quot;: &quot;V&quot;, &quot;scale&quot;: 0.001 } ] } ]&lt;/pre&gt;
-&lt;p&gt;In the Map editor they are on &lt;b&gt;Map settings…&lt;/b&gt;, the &lt;b&gt;Streams&lt;/b&gt; page: each stream&apos;s window, rate and
-channels, the map&apos;s checks under them. &lt;code&gt;evre check --writes&lt;/code&gt; switches each on for 2 s and checks its START,
-its numbers and its rate; Python reads one live with &lt;code&gt;dev.stream(&apos;ADC&apos;)&lt;/code&gt;.&lt;/p&gt;
-&lt;p&gt;A map with streams shows the &lt;b&gt;Fast streams&lt;/b&gt; card in the sidebar, a row for each:&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;Each stream&apos;s row is headed by one line: its name, then what it is, &lt;i&gt;· 2 channels · 1 MS/s&lt;/i&gt; (the rate
-measured while it runs; while off the rate set, &lt;i&gt;10 kS/s set&lt;/i&gt;), and its &lt;b&gt;Log&lt;/b&gt; tick. &lt;b&gt;▶ Start stream&lt;/b&gt; writes 1 to the stream&apos;s enable register (after
-reading its rate register, if the map names one); the button turns red, &lt;b&gt;■ Stop stream&lt;/b&gt;, which writes 0. A
-stream without an enable register is only
-listened to. Not remembered: every stream is off at every start.&lt;/li&gt;
-&lt;li&gt;Under it: the samples a second as the Studio&apos;s clock measures them, with the correction in parts in a million
-(&lt;i&gt;10.0 k samples/s (+32 ppm)&lt;/i&gt;), and the samples lost (&lt;i&gt;lost 1 024&lt;/i&gt;, in amber).&lt;/li&gt;
-&lt;li&gt;CONFIG is read every 100 ms while a stream runs, even with Poll off, so the device&apos;s host watchdog stays fed.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Disconnect&lt;/b&gt; (and closing the Studio) switches every stream off on the device first. After a lost link it
-is switched on again by itself.&lt;/li&gt;
-&lt;li&gt;No block within 2 s: switched off again, and the Log says so. A device that stops a stream by itself (a reset)
-is told once in the Log.&lt;/li&gt;
-&lt;li&gt;One device only: on a bus the card is greyed (a device sending by itself would collide with the others).&lt;/li&gt;
-&lt;li&gt;The Monitor names a block &lt;i&gt;READ_RESP (fast stream ADC)&lt;/i&gt;; the &lt;b&gt;Dump&lt;/b&gt; tab shows the newest block.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;Under the stream, each channel has a &lt;b&gt;Plot&lt;/b&gt; tick and its newest value. Ticked, the channel is a line on the
-chart, &lt;i&gt;ADC.I_LOAD&lt;/i&gt;, like a register&apos;s: its legend chip, its lane, the crosshair, the cursors. Every sample
-keeps its own time: a view of an hour shows the lowest and highest sample of each pixel column, so a spike of one
-sample in millions is never hidden, and zoomed in (down to 10 µs: the wheel, or type &lt;code&gt;50 us&lt;/code&gt; in Window)
-each sample is a point of its own. Where samples were lost the line breaks; the mouse over the gap says how many.
-The samples are kept as they came, a few bytes each, within the chart&apos;s RAM, where a fast line counts as one line.&lt;/p&gt;
-&lt;p&gt;&lt;b&gt;A stopped stream&lt;/b&gt; keeps its samples on the chart (zoom, measure, export), but nothing of it looks live: the
-chart&apos;s top right says &lt;i&gt;ADC stopped · last record 14:03:12.345&lt;/i&gt;, its lines&apos; values in the legend are greyed
-(their tooltip says when it stopped), and a live view goes on with the clock, so its lines move out to the left; a
-short window&apos;s lock rests, and your trigger on it waits, &lt;i&gt;Normal · waiting (ADC stopped)&lt;/i&gt;. &lt;b&gt;▶ Start
-stream&lt;/b&gt; takes all of it away at once.&lt;/p&gt;
-&lt;p&gt;&lt;b&gt;Long memory&lt;/b&gt;: &lt;b&gt;Older samples&lt;/b&gt;, beside RAM on the Chart tab (with fast streams only). &lt;i&gt;summaries&lt;/i&gt;
-(the default): past what its share of the RAM holds, a fast line keeps its older samples only as the lowest and
-highest of each 256 (1/128 of the room), the newest whole, so the Memory is kept far longer: 100 min of two channels
-at a million samples a second in 512 MB, with samples for the newest 79 s. Zoomed out that part draws as before;
-zoomed in, each summary is a bar from its lowest to its highest, the chart&apos;s top right says &lt;i&gt;summaries: samples for
-the newest 79 s&lt;/i&gt;, and the memory strip shades that part. There &lt;b&gt;Measure&lt;/b&gt; gives min, max and peak-peak, and —
-for the mean, RMS, std dev and area (the tooltip says why); the histogram and spectrum take the samples kept whole;
-the trigger watches the samples as they come, never the summaries. &lt;i&gt;kept&lt;/i&gt;: every sample whole, the oldest go
-when the RAM is full. A recording keeps every sample either way.&lt;/p&gt;
-&lt;p&gt;A fast line is measured as any line: its row in &lt;b&gt;Measure&lt;/b&gt; (nothing across a gap; a cursor in a gap reads —),
-its total since Clear, its histogram and spectrum (the spectrum takes the samples as they are, over the longest part
-without a gap), the trigger and Export to CSV (a row per sample).&lt;/p&gt;
-&lt;p&gt;&lt;b&gt;Fast math lines&lt;/b&gt;: a formula over the channels of one stream, &lt;code&gt;ADC.I_LOAD * ADC.V_BUS&lt;/code&gt; in W, is
-computed for every sample of that stream at its own time (&lt;b&gt;ƒ Math → New math line…&lt;/b&gt;; the dialog says &lt;i&gt;computed
-for every record of stream ADC&lt;/i&gt;). A register in it is held at its last polled value. It is drawn, measured,
-triggered and exported as a fast line, and one of the chart&apos;s lines. Channels of two streams are refused: two
-streams, two clocks.&lt;/p&gt;
-&lt;p&gt;&lt;b&gt;Recorded&lt;/b&gt;: while &lt;b&gt;Record CSV&lt;/b&gt; runs, each stream that sends and has its &lt;b&gt;Log&lt;/b&gt; ticked (beside its
-name, on by default; a whole stream or none: each block carries all its channels) is written beside the CSV as it came,
-&lt;code&gt;run.csv&lt;/code&gt; and &lt;code&gt;run.ADC.evrs&lt;/code&gt;. &lt;b&gt;Open recording&lt;/b&gt; opens the CSV with them on one time axis, or a
-&lt;code&gt;.evrs&lt;/code&gt; alone; the file is mapped, not read into memory, so a recording larger than the RAM opens, and one
-cut off opens up to its last whole piece. The CSV&apos;s rows and a stream&apos;s samples end a few milliseconds apart
-(each is written as it comes): a fast line ends where its samples end, and the line above the recording&apos;s chart says
-so. Python reads one with &lt;code&gt;evre.read_recording&lt;/code&gt;.
-&lt;code&gt;evre record&lt;/code&gt; (the command-line tool) writes a stream&apos;s blocks to a &lt;code&gt;.evrs&lt;/code&gt; file as they came.
-Not to be mixed up with &lt;b&gt;Auto send&lt;/b&gt; (the read-only block at a timer&apos;s rate, the &lt;i&gt;Polling &amp;amp; speed&lt;/i&gt;
-page) or the API&apos;s &lt;code&gt;stream&lt;/code&gt; command (values at a period for an API client).&lt;/p&gt;
-</source>
-        <translation>
-&lt;h2&gt;التدفقات السريعة&lt;/h2&gt;
-&lt;p&gt;الجهاز الذي يأخذ العينات على ساعته الخاصة (تيار بمعدل 100 000 عينة في الثانية مثلًا) يستطيع إرسالها في
-&lt;b&gt;كتل&lt;/b&gt; مرقّمة، بلا طلب ولا زمن انتظار للرد: &lt;b&gt;Fast EVRe&lt;/b&gt;، طبقة فوق البروتوكول. كل كتلة تذكر رقم أول عينة
-فيها، فكل عينة تُفقد في الطريق تُعدّ، ولا تُملأ أبدًا.&lt;/p&gt;
-&lt;p&gt;الخريطة تصف التدفقات في &lt;code&gt;&quot;streams&quot;&lt;/code&gt;: من أين تأتي الكتل (نافذة في بنك الجهاز)، وبأي سرعة، والمسجّل الذي
-يشغّل التدفق، وما تحمله العينة الواحدة (قنواتها):&lt;/p&gt;
-%CODE%&quot;streams&quot;: [
-  { &quot;name&quot;: &quot;ADC&quot;, &quot;addr&quot;: &quot;0xDC00&quot;, &quot;size&quot;: 1024, &quot;rate&quot;: 10000,
-    &quot;rate_reg&quot;: &quot;ADC_RATE&quot;, &quot;enable&quot;: &quot;ADC_STREAM&quot;,
-    &quot;channels&quot;: [ { &quot;name&quot;: &quot;I_LOAD&quot;, &quot;type&quot;: &quot;i16&quot;, &quot;unit&quot;: &quot;A&quot;, &quot;scale&quot;: 0.0005 },
-                  { &quot;name&quot;: &quot;V_BUS&quot;, &quot;type&quot;: &quot;i16&quot;, &quot;unit&quot;: &quot;V&quot;, &quot;scale&quot;: 0.001 } ] } ]&lt;/pre&gt;
-&lt;p&gt;في محرر الخريطة تجدها في &lt;b&gt;إعدادات الخريطة…&lt;/b&gt;، صفحة &lt;b&gt;التدفقات&lt;/b&gt;: نافذة كل تدفق ومعدّله وقنواته، وفحوص
-الخريطة تحتها. &lt;code&gt;evre check --writes&lt;/code&gt; يشغّل كلًّا منها ثانيتين ويفحص START وأرقامه ومعدّله؛ وتقرؤه بايثون مباشرةً
-بـ &lt;code&gt;dev.stream(&apos;ADC&apos;)&lt;/code&gt;.&lt;/p&gt;
-&lt;p&gt;الخريطة التي فيها تدفقات تُظهر بطاقة &lt;b&gt;التدفقات السريعة&lt;/b&gt; في الشريط الجانبي، بصف لكل تدفق:&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;كل صف تدفق يتصدّره سطر واحد: اسمه، ثم ما هو، &lt;i&gt;· قناتان · ⁦1 MS/s⁩&lt;/i&gt; (المعدّل المقيس أثناء عمله؛ وفي الإيقاف المعدّل المضبوط، &lt;i&gt;⁦10 kS/s⁩ ضبط&lt;/i&gt;)، ومربع
-&lt;b&gt;تسجيل&lt;/b&gt; الخاص به. &lt;b&gt;▶ بدء التدفق&lt;/b&gt; يكتب 1 في مسجّل تشغيل التدفق (بعد قراءة مسجّل معدّله إن سمّته الخريطة)؛ ويصير الزر أحمر،
-&lt;b&gt;■ إيقاف التدفق&lt;/b&gt;، الذي يكتب 0. التدفق الذي لا مسجّل تشغيل له يُستمع إليه فقط. لا يُتذكَّر: كل تدفق معطّل عند كل
-تشغيل.&lt;/li&gt;
-&lt;li&gt;تحته: العينات في الثانية كما تقيسها ساعة البرنامج، مع التصحيح بالأجزاء من المليون
-(&lt;i&gt;10.0 k عينة/ث (‎+⁦32 ppm⁩)&lt;/i&gt;)، والعينات المفقودة (&lt;i&gt;مفقودة 1 024&lt;/i&gt;، بالكهرماني).&lt;/li&gt;
-&lt;li&gt;يُقرأ CONFIG كل ⁦100 ms⁩ ما دام تدفق يعمل، حتى مع إيقاف الاستطلاع، فيبقى مراقب المضيف في الجهاز مطمئنًا.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;قطع الاتصال&lt;/b&gt; (وإغلاق البرنامج) يوقف كل تدفق على الجهاز أولًا. وبعد فقد الوصلة يُشغَّل من جديد من تلقاء
-نفسه.&lt;/li&gt;
-&lt;li&gt;لا كتلة خلال ⁦2 s⁩: يُوقف من جديد، والسجل يذكر ذلك. الجهاز الذي يوقف تدفقًا من تلقاء نفسه (إعادة تشغيل) يُذكر
-مرة واحدة في السجل.&lt;/li&gt;
-&lt;li&gt;جهاز واحد فقط: على ناقل تكون البطاقة رمادية (الجهاز الذي يرسل من تلقاء نفسه سيتصادم مع الآخرين).&lt;/li&gt;
-&lt;li&gt;المراقبة تسمّي الكتلة &lt;i&gt;READ_RESP (fast stream ADC)&lt;/i&gt;؛ ولسان &lt;b&gt;عرض الذاكرة&lt;/b&gt; يعرض أحدث كتلة.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;تحت التدفق، لكل قناة مربع &lt;b&gt;رسم&lt;/b&gt; وأحدث قيمة لها. إذا فُعّل صارت القناة خطًا على المخطط،
-&lt;i&gt;ADC.I_LOAD&lt;/i&gt;، كخط المسجّل: له شريحته في المفتاح، ومساره، والتقاطع، والمؤشران. كل عينة تحتفظ بزمنها
-الخاص: عرض ساعة يُظهر أدنى عينة وأعلاها في كل عمود من البكسلات، فلا تختفي أبدًا قمة من عينة واحدة بين
-الملايين، ومع التكبير (حتى ⁦10 µs⁩: بعجلة الفأرة، أو اكتب &lt;code&gt;⁦50 us⁩&lt;/code&gt; في النافذة) تصير كل عينة نقطة
-مستقلة. حيث فُقدت عينات ينقطع الخط؛ والفأرة فوق الفجوة تقول كم فُقد. تُحفظ العينات كما وصلت، ببضعة بايتات
-لكل منها، ضمن ذاكرة RAM للمخطط، حيث يُعدّ الخط السريع خطًا واحدًا.&lt;/p&gt;
-&lt;p&gt;&lt;b&gt;التدفق المتوقف&lt;/b&gt; يُبقي عيناته على المخطط (التكبير والقياس والتصدير)، لكن لا يبدو منه شيء حيًّا: يقول أعلى يمين المخطط &lt;i&gt;ADC متوقف · آخر سجلّ 14:03:12.345&lt;/i&gt;، وتُرسم قيم خطوطه في المفتاح رمادية (يقول تلميحها متى توقف)، ويمضي العرض الحي مع الساعة فتخرج خطوطه إلى اليسار؛ ويستريح قفل النافذة القصيرة، وينتظر القدح الذي وضعته عليه: &lt;i&gt;عادي · بانتظار عبور (ADC متوقف)&lt;/i&gt;. و&lt;b&gt;▶ بدء التدفق&lt;/b&gt; يزيل ذلك كله دفعة واحدة.&lt;/p&gt;
-&lt;p&gt;&lt;b&gt;ذاكرة طويلة&lt;/b&gt;: &lt;b&gt;العينات الأقدم&lt;/b&gt;، بجانب RAM في تبويب المخطط (مع التدفقات السريعة فقط). &lt;i&gt;ملخصات&lt;/i&gt; (الافتراضي): بعد ما تتسع له حصته من RAM، لا يحفظ الخط السريع من عيناته الأقدم إلا أدنى قيمة وأعلاها لكل 256 منها (1/128 من المساحة)، والأحدث كاملة، فتُحفظ الذاكرة أطول بكثير: ⁦100 min⁩ لقناتين بمليون عينة في الثانية في ⁦512 MB⁩، مع عينات لآخر ⁦79 s⁩. عند التصغير يُرسم ذلك الجزء كما كان؛ وعند التكبير يصبح كل ملخص عمودًا من أدناه إلى أعلاه، ويقول أعلى يمين المخطط &lt;i&gt;ملخصات: عينات لآخر ⁦79 s⁩&lt;/i&gt;، ويظلّل شريط الذاكرة ذلك الجزء. هناك تعطي &lt;b&gt;القياسات&lt;/b&gt; الأدنى والأعلى وقمة–قمة، و— للمتوسط وRMS والانحراف المعياري والمساحة (يقول التلميح السبب)؛ ويأخذ المدرّج التكراري والطيف العينات المحفوظة كاملة؛ ويراقب القدح العينات كما تصل، لا الملخصات أبدًا. &lt;i&gt;محفوظة&lt;/i&gt;: كل عينة كاملة، وتذهب الأقدم حين تمتلئ RAM. ويحفظ التسجيل كل عينة في الحالتين.&lt;/p&gt;
-&lt;p&gt;الخط السريع يُقاس كأي خط: له صفه في &lt;b&gt;القياسات&lt;/b&gt; (لا شيء عبر فجوة؛ والمؤشر في فجوة يقرأ —)،
-ومجموعه منذ المسح، ومدرّجه التكراري وطيفه (الطيف يأخذ العينات كما هي، على أطول جزء بلا فجوة)، والقدح والتصدير
-إلى CSV (صف لكل عينة).&lt;/p&gt;
-&lt;p&gt;&lt;b&gt;الخطوط الرياضية السريعة&lt;/b&gt;: صيغة على قنوات تدفق واحد، &lt;code&gt;ADC.I_LOAD * ADC.V_BUS&lt;/code&gt; بـ W، تُحسب لكل
-عينة من ذلك التدفق في وقتها (&lt;b&gt;ƒ الرياضيات ← خط رياضي جديد…&lt;/b&gt;؛ والنافذة تقول &lt;i&gt;تُحسب لكل سجلّ من التدفق
-ADC&lt;/i&gt;). والمسجّل فيها يُثبَّت عند آخر قيمة استُطلعت. تُرسم وتُقاس ويُقدح عليها وتُصدَّر كخط سريع، وهي أحد خطوط
-المخطط. وقنوات تدفقين تُرفض: تدفقان، وساعتان.&lt;/p&gt;
-&lt;p&gt;&lt;b&gt;التسجيل&lt;/b&gt;: ما دام &lt;b&gt;تسجيل CSV&lt;/b&gt; يعمل، يُكتب كل تدفق يرسل ومربع &lt;b&gt;تسجيل&lt;/b&gt; فيه مفعّل (بجانب اسمه، مفعّل افتراضيًا؛ تدفق كامل أو لا شيء: كل كتلة
-تحمل كل قنواته) بجانب ملف CSV كما وصل،
-&lt;code&gt;run.csv&lt;/code&gt; و&lt;code&gt;run.ADC.evrs&lt;/code&gt;. &lt;b&gt;فتح تسجيل&lt;/b&gt; يفتح ملف CSV معها على محور زمن واحد، أو
-ملف &lt;code&gt;.evrs&lt;/code&gt; وحده؛ الملف يُربط بالذاكرة ولا يُقرأ إليها، فيُفتح تسجيل أكبر من ذاكرة RAM، والملف المقطوع
-يُفتح حتى آخر قطعة كاملة فيه. وصفوف CSV وعينات التدفق تنتهي بفارق بضعة أجزاء من الألف من الثانية (كلٌّ يُكتب
-حين يصل): الخط السريع ينتهي حيث تنتهي عيناته، والسطر فوق مخطط التسجيل يذكر ذلك. وتقرؤه بايثون بـ &lt;code&gt;evre.read_recording&lt;/code&gt;.
-&lt;code&gt;evre record&lt;/code&gt; (أداة سطر الأوامر) تكتب كتل التدفق في ملف &lt;code&gt;.evrs&lt;/code&gt; كما وصلت.
-لا يُخلط بينه وبين &lt;b&gt;الإرسال التلقائي&lt;/b&gt; (الكتلة للقراءة فقط بمعدل مؤقّت، صفحة &lt;i&gt;الاستطلاع والسرعة&lt;/i&gt;)
-ولا أمر &lt;code&gt;stream&lt;/code&gt; في API (قيم كل فترة لعميل API).&lt;/p&gt;
-</translation>
+        <source>Using the phone app</source>
+        <translation>استخدام تطبيق الهاتف</translation>
     </message>
     <message>
         <source>
-&lt;h2&gt;Dump&lt;/h2&gt;
-&lt;p&gt;The &lt;b&gt;Dump&lt;/b&gt; tab shows the device&apos;s bytes as the reads bring them: one &lt;b&gt;card&lt;/b&gt; per block the polling reads,
-in address order. Each card has the request the Studio sent (&lt;i&gt;→ REQUEST  READ 22 bytes @ 0xD000&lt;/i&gt;) and the reply
-(&lt;i&gt;← REPLY  12 ms ago&lt;/i&gt;), each broken down into the frame&apos;s fields: every byte of it named, START, SLAVE,
-FUNCTION, OFFSET, COUNT, DATA, CRC and END, with its meaning under it (&lt;i&gt;FUNCTION READ_RESP&lt;/i&gt;, &lt;i&gt;OFFSET 0xD000&lt;/i&gt;,
-&lt;i&gt;DATA payload&lt;/i&gt; under a grey &lt;i&gt;22 bytes ↓&lt;/i&gt;, &lt;i&gt;CRC OK&lt;/i&gt;: the reply&apos;s CRC was checked). The mouse on a field says
-what the protocol makes of it. Under them, the payload as a grid of 16 bytes a row, one line high, with the row&apos;s
-address at its left and each column&apos;s offset over it (00 to 0F): a byte&apos;s address is its row&apos;s plus its column&apos;s.&lt;/p&gt;
+&lt;h2&gt;Using the phone app&lt;/h2&gt;
+&lt;p&gt;EVRe Studio on a phone: the desktop&apos;s engine and maps, four screens in the tab bar at the bottom: &lt;b&gt;Registers&lt;/b&gt;,
+&lt;b&gt;Chart&lt;/b&gt;, &lt;b&gt;Monitor&lt;/b&gt; and &lt;b&gt;Log&lt;/b&gt; (across, in a rail at the side, with the menu and the link&apos;s state). The
+Chart and the Monitor turn the screen across; the Registers and the Log follow the way the phone is held. The other topics of this Help are the desktop&apos;s: where they speak of the sidebar, here
+it is the drawer; a click is a tap.&lt;/p&gt;
+&lt;h3&gt;Connecting&lt;/h3&gt;
+&lt;p&gt;The menu button at the top, or the link&apos;s pill beside it, opens the &lt;b&gt;Connect&lt;/b&gt; drawer.&lt;/p&gt;
 &lt;ul&gt;
-&lt;li&gt;Every register of the map is a &lt;b&gt;chip&lt;/b&gt;: its bytes tinted in its colour, a plotted one in its chart colour.
-Beside the grid, one line per register: its dot, its name and its value as the Registers tab shows it. A byte inside
-the block that no register maps is plain grey hex. Bytes no read covers (before the block in its row, or a block with
-no reply yet) are empty cells in a &lt;b&gt;dashed frame&lt;/b&gt;, with &lt;i&gt;4 bytes not read&lt;/i&gt; or &lt;i&gt;no reply yet&lt;/i&gt; in it when
-it fits (never an invented 00).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Fields&lt;/b&gt; (on by default): off, each frame is one line of bytes, and a byte&apos;s tooltip names its field.&lt;/li&gt;
-&lt;li&gt;A byte whose value changed is written in blue a moment (a light cyan in the dark theme), as a value in the Registers tab glows; not
-while the mouse is on a chip.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Follow&lt;/b&gt; shows each block&apos;s newest reply at the pace of &lt;i&gt;Show values&lt;/i&gt;; &lt;b&gt;Hold&lt;/b&gt; keeps the bytes shown.
-&lt;b&gt;Colour&lt;/b&gt;: &lt;b&gt;All registers&lt;/b&gt;, or &lt;b&gt;Plotted&lt;/b&gt; (only the plotted ones in colour, the others grey).&lt;/li&gt;
-&lt;li&gt;A card whose bytes are not live has an &lt;b&gt;amber&lt;/b&gt; stripe at its left edge, and its reply&apos;s label and tooltip say
-why: held, stale (not refreshed for longer than the Registers tab&apos;s stale limit), a failed read (the device&apos;s error
-answer shown, the last good bytes stay), the link closed, a manual read or a write. Held, or with the link closed, a
-banner
-over the cards says it once.&lt;/li&gt;
-&lt;li&gt;The mouse on a chip lights the register in its own colour, its chips filled stronger and outlined and its decode
-line filled, the rest as it was, lights the byte&apos;s column offset and its row&apos;s address, and says the byte: its
-register, which byte of it, its address, its value; the tooltip sits under the row, never over the values. A
-&lt;b&gt;click&lt;/b&gt; selects the register here and in the Registers tab (lit the same way, framed in blue); a
-&lt;b&gt;double-click&lt;/b&gt; goes there. The Registers tab&apos;s
-current row is selected here too, and its right-click menu has &lt;b&gt;Show in dump&lt;/b&gt;. With the cards in focus the
-&lt;b&gt;arrow keys&lt;/b&gt; move the selection, &lt;b&gt;Enter&lt;/b&gt; goes to the Registers tab, the &lt;b&gt;Menu&lt;/b&gt; key opens the menu.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Right-click&lt;/b&gt;, or the &lt;b&gt;Copy ▾&lt;/b&gt; button: Show in Registers, Plot / Unplot, Write… (with &lt;i&gt;Allow
-writes&lt;/i&gt;), and Copy: the register&apos;s bytes, the block as hex rows or as a C array, or its decoded values.&lt;/li&gt;
-&lt;li&gt;A &lt;b&gt;READ&lt;/b&gt; sent from the Monitor shows as a card at the top, until the next one; so does the last &lt;b&gt;write&lt;/b&gt;
-(from the Registers tab or the Monitor): its WRITE_ACK and the device&apos;s WRITE_ACK_RESP over the bytes written, or a
-WRITE, which is never answered. Auto send&apos;s frame shows as &lt;i&gt;← AUTO_SEND&lt;/i&gt; with its rate. On a bus the
-&lt;b&gt;Device&lt;/b&gt; list shows one device&apos;s cards at a time.&lt;/li&gt;
-&lt;li&gt;A running &lt;b&gt;fast stream&lt;/b&gt; has a card of its own: its newest block, at most ten times a second whatever
-&lt;i&gt;Show values&lt;/i&gt; says. The frame&apos;s fields, the block&apos;s header (FIRST, COUNT, FLAGS, SPARE), then the first three
-records and the last, each channel&apos;s bytes a chip and its value beside it, and &lt;b&gt;Show all ▾&lt;/b&gt; for the whole
-block. Records lost or a stopped stream in amber; &lt;b&gt;Hold&lt;/b&gt; keeps the block shown. The mouse on a channel lights
-it in every row. Copy gives the block as hex or a C array, or the records as CSV.&lt;/li&gt;
-&lt;li&gt;The tab keeps nothing while another tab is shown: its cards come again with the next replies (the last write is
-kept).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;USB&lt;/b&gt;: plug the board in (through a USB OTG adapter) and choose it under &lt;i&gt;USB device&lt;/i&gt;. Android asks
+whether EVRe Studio may use it: the pill reads &lt;i&gt;Waiting for permission…&lt;/i&gt; until you answer its dialog. A USB CDC
+board ignores the baud rate.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;TCP&lt;/b&gt;: the &lt;b&gt;host&lt;/b&gt; and &lt;b&gt;port&lt;/b&gt; of the device or its gateway, and the &lt;b&gt;token&lt;/b&gt; when the device asks
+for one (it is not stored).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Connect&lt;/b&gt;: the pill turns green and the device&apos;s ID shows; while polling, the pill has the polls a second
+(&lt;i&gt;Connected · 48 Hz&lt;/i&gt;). &lt;b&gt;Reconnect by itself&lt;/b&gt; brings a lost link back, also to a board that was reset or plugged
+in again.&lt;/li&gt;
+&lt;li&gt;Connected, a line under the link&apos;s state tells its health, as the desktop&apos;s status bar: the latency, the frames
+sent and received, the timeouts, the error answers and the bad frames. While timeouts or errors rise the pill turns
+amber and a line says why; after a quiet while it is green again.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Device&lt;/b&gt;: the map (&lt;b&gt;Open…&lt;/b&gt; chooses another &lt;code&gt;.json&lt;/code&gt;) and &lt;b&gt;Allow writes&lt;/b&gt;. &lt;b&gt;Polling&lt;/b&gt;: on
+or off, and its interval (0 ms: as fast as the device answers).&lt;/li&gt;
+&lt;li&gt;At the drawer&apos;s foot: the dark theme, the language (applied when the app is opened again; &lt;b&gt;Restart now&lt;/b&gt; under it
+does that at once) and &lt;b&gt;Help&lt;/b&gt;.&lt;/li&gt;
 &lt;/ul&gt;
+&lt;h3&gt;Registers&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;A row per register, in its group, as the desktop&apos;s table: the name and address, the value at the end lined up
+with the others, and its unit. A second line only when there is more to say: the decoded fields, &lt;i&gt;not
+refreshed&lt;/i&gt; (a value not read for a while), &lt;i&gt;on the chart&lt;/i&gt;, or an error in red. A changed value glows.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Search&lt;/b&gt; at the top: a name, a unit or an address.&lt;/li&gt;
+&lt;li&gt;A tap on a group&apos;s header folds its rows away (the header then says how many it holds) and opens them again. The
+folds are kept for the map; a search shows its matches in folded groups too.&lt;/li&gt;
+&lt;li&gt;A tap on a row opens its sheet: the value large, the decoded fields, a small line of its last values, &lt;b&gt;Plot&lt;/b&gt;
+(&lt;b&gt;Take off the chart&lt;/b&gt; once plotted) and &lt;b&gt;Copy&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;A writable register&apos;s sheet writes as the desktop&apos;s quick write: type the value (a number brings up the number pad;
+an enum: its list) and &lt;b&gt;Write&lt;/b&gt;, or &lt;b&gt;Enter&lt;/b&gt;. A value past the map&apos;s limits, or a register that moves something,
+is asked first: &lt;b&gt;Write anyway&lt;/b&gt; or &lt;b&gt;Cancel&lt;/b&gt;. The answer shows under it, then the value read back from the
+device. Writing needs &lt;b&gt;Allow writes&lt;/b&gt; on.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Chart&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;The lines: registers plotted from their sheet (a tap on a row, &lt;b&gt;Plot&lt;/b&gt;), and with &lt;b&gt;Fast lines&lt;/b&gt; (a map with
+streams) a stream&apos;s channels.&lt;/li&gt;
+&lt;li&gt;Across, the chart has the whole screen: the rail with the tabs goes. The button with four corners at the start
+of its row brings it back (a dot on it shows the link&apos;s state: green connected, amber on the way, red lost); a tap
+again gives the chart the whole screen. Android&apos;s back brings it back too.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Live&lt;/b&gt; follows the newest samples, &lt;b&gt;Hold&lt;/b&gt; keeps the view still. The window&apos;s button shows its length
+(&lt;i&gt;1 min&lt;/i&gt;): a tap offers &lt;b&gt;10 s&lt;/b&gt;, &lt;b&gt;1 min&lt;/b&gt; or &lt;b&gt;5 min&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;A &lt;b&gt;pinch&lt;/b&gt; zooms the time, a &lt;b&gt;drag&lt;/b&gt; looks back (and holds), a &lt;b&gt;double tap&lt;/b&gt; goes live again. The
+times under the plot are clock times (&lt;i&gt;17:50:50&lt;/i&gt;), as on the desktop.&lt;/li&gt;
+&lt;li&gt;The &lt;b&gt;Y&lt;/b&gt; button shows the range: &lt;i&gt;Y auto&lt;/i&gt; fits the values in view. A tap opens a small sheet: a
+&lt;b&gt;Min&lt;/b&gt; and a &lt;b&gt;Max&lt;/b&gt; with &lt;b&gt;Apply&lt;/b&gt;, or &lt;b&gt;Auto&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it.&lt;/li&gt;
+&lt;li&gt;The legend over the plot: a chip per line with its latest value; a tap hides or shows the line, its &lt;b&gt;▾&lt;/b&gt;
+offers &lt;b&gt;Take off the chart&lt;/b&gt;. When the chips do not all fit, &lt;b&gt;+N&lt;/b&gt; at the end lists every line, each with a
+switch to show it. &lt;b&gt;Clear&lt;/b&gt; empties the chart.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Measure&lt;/b&gt; shows, per line, its min, max, mean, RMS, std dev and peak-peak over the view, or between A and B
+once the cursors are placed, as the desktop&apos;s table under its chart. The chart stays usable beside it; the columns
+scroll sideways when they do not fit.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Cursors&lt;/b&gt; puts A and B on the view and holds it; drag each by its handle, a rounded square with its letter (A&apos;s at
+the top, B&apos;s at the foot). Beside the plot (under it, upright): the times of A and B and B − A, and per line its values at A and B,
+B − A, and the min, max and mean between them. &lt;b&gt;Cursors&lt;/b&gt; again takes them off.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Monitor and Log&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Monitor&lt;/b&gt;: every frame on the link while the screen shows: its time, its direction (TX, RX) and its function
+(READ, READ_RESP ...: a read asked in blue, a write in amber, an answer in green, an error in red) over its bytes.
+&lt;b&gt;TX&lt;/b&gt; and &lt;b&gt;RX&lt;/b&gt; at the top show or hide the frames each way, with their counts. A tap on a frame shows it
+field by field, as the desktop&apos;s Dump spells it: START, SLAVE, FUNCTION, OFFSET (with the registers it covers), COUNT,
+DATA, CRC and END. &lt;b&gt;Pause&lt;/b&gt; keeps what is there, &lt;b&gt;Clear&lt;/b&gt; empties it.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Log&lt;/b&gt;: what happened (the map, the link, the writes and their answers, the recordings), each line with its
+level&apos;s mark: an &lt;i&gt;i&lt;/i&gt; for information, a triangle in amber for a warning, a cross in red for an error. The chips at
+the top show or hide each level, with its count. &lt;b&gt;Copy&lt;/b&gt; puts the lines shown on the clipboard, &lt;b&gt;Clear&lt;/b&gt;
+empties it.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Recording and the background&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Record&lt;/b&gt; in the drawer writes a CSV of the logged registers in the app&apos;s folder; the Log says where.
+&lt;b&gt;Stop recording&lt;/b&gt; ends it.&lt;/li&gt;
+&lt;li&gt;While a link is up or wanted, Android shows a notification with the link&apos;s state and the recording&apos;s time: the
+link and a recording go on with the screen off or another app in front. A tap on it opens the app; &lt;b&gt;Disconnect&lt;/b&gt;
+takes it away.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Keep the screen on while connected&lt;/b&gt; (at the drawer&apos;s foot, on at first): the screen does not go dark while
+the link is up.&lt;/li&gt;
+&lt;li&gt;A short buzz says the link is up and that the device took a write (with the phone&apos;s touch feedback on). The tabs
+and the sheets move; with Android&apos;s &lt;i&gt;Remove animations&lt;/i&gt; on, they do not.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Back&lt;/h3&gt;
+&lt;p&gt;Android&apos;s back gesture closes what is open, a step at a time: a Help page to the list, the Help, a register&apos;s or a
+frame&apos;s sheet, the drawer; on the Chart&apos;s whole screen it brings the tab bar back. With nothing open, while a link or a recording runs, the app goes to the background as with Home and
+both go on; with no link it closes the app.&lt;/p&gt;
+&lt;p&gt;Only on the desktop: the Map editor, the Dump, Listen, the API, math lines, lanes, the trigger and notes.&lt;/p&gt;
 </source>
         <translation>
-&lt;h2&gt;عرض الذاكرة&lt;/h2&gt;
-&lt;p&gt;يعرض لسان &lt;b&gt;عرض الذاكرة&lt;/b&gt; بايتات الجهاز كما تأتي بها القراءات: &lt;b&gt;بطاقة&lt;/b&gt; لكل كتلة يقرؤها الاستطلاع،
-بترتيب العناوين. في كل بطاقة الطلب الذي أرسله الاستوديو (&lt;i&gt;← طلب  قراءة 22 بايتًا عند 0xD000&lt;/i&gt;) والرد
-(&lt;i&gt;→ رد  منذ 12 ms&lt;/i&gt;)، وكلاهما مفصّل إلى حقول الإطار: كل بايت منه مسمّى، START وSLAVE وFUNCTION وOFFSET وCOUNT
-وDATA وCRC وEND، ومعناه تحته (&lt;i&gt;FUNCTION READ_RESP&lt;/i&gt;، &lt;i&gt;OFFSET 0xD000&lt;/i&gt;، &lt;i&gt;DATA الحمولة&lt;/i&gt; تحت &lt;i&gt;22 بايتًا ↓&lt;/i&gt;
-الرمادية، &lt;i&gt;CRC سليم&lt;/i&gt;: فُحص CRC الرد). والفأرة على حقل تقول ما يعنيه في البروتوكول. وتحتها الحمولة شبكةً من 16 بايتًا في كل صف، بارتفاع سطر
-واحد، وعنوان الصف على يساره وإزاحة كل عمود فوقه (من 00 إلى 0F): عنوان البايت هو عنوان صفّه زائد إزاحة عموده.&lt;/p&gt;
+&lt;h2&gt;استخدام تطبيق الهاتف&lt;/h2&gt;
+&lt;p&gt;EVRe Studio على الهاتف: محرّك سطح المكتب وخرائطه، وأربع شاشات في شريط الألسنة أسفل الشاشة: &lt;b&gt;المسجّلات&lt;/b&gt;،
+و&lt;b&gt;المخطط&lt;/b&gt;، و&lt;b&gt;المراقبة&lt;/b&gt;، و&lt;b&gt;السجل&lt;/b&gt; (وبالعرض في شريط جانبي، مع القائمة وحالة الوصلة). يدير المخطط والمراقبة الشاشة بالعرض، وتتبع المسجّلات والسجل اتجاه الهاتف كما تمسكه.
+المواضيع الأخرى في هذه المساعدة مواضيع سطح المكتب: حيث تذكر الشريط الجانبي فهو هنا لوحة الاتصال، والنقرة لمسة.&lt;/p&gt;
+&lt;h3&gt;الاتصال&lt;/h3&gt;
+&lt;p&gt;زر القائمة في الأعلى، أو شارة الوصلة بجانبه، يفتح &lt;b&gt;لوحة الاتصال&lt;/b&gt;.&lt;/p&gt;
 &lt;ul&gt;
-&lt;li&gt;كل مسجّل في الخريطة &lt;b&gt;شارة&lt;/b&gt;: بايتاته ملوّنة بلونه، والمسجّل المرسوم بلونه في المخطط. وبجانب الشبكة سطر لكل
-مسجّل: نقطته واسمه وقيمته كما يعرضها لسان المسجّلات. والبايت داخل الكتلة الذي لا يعرّفه أي مسجّل ست عشري رمادي
-عادي. والبايتات التي لا تغطيها قراءة (قبل الكتلة في صفها، أو كتلة لا رد لها بعد) خلايا فارغة في &lt;b&gt;إطار
-متقطع&lt;/b&gt;، فيه &lt;i&gt;4 بايتات غير مقروءة&lt;/i&gt; أو &lt;i&gt;لا رد بعد&lt;/i&gt; حين يتسع لذلك (لا 00 مختلَق أبدًا).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;الحقول&lt;/b&gt; (مفعّلة افتراضيًا): عند إيقافها يصير كل إطار سطرًا واحدًا من البايتات، ويسمّي تلميح البايت حقله.&lt;/li&gt;
-&lt;li&gt;البايت الذي تغيّرت قيمته يُكتب بالأزرق لحظة (بسماوي فاتح في السمة الداكنة)، كما تتوهّج القيمة في لسان المسجّلات، إلا حين تكون الفأرة على شارة.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;متابعة&lt;/b&gt; تعرض أحدث رد لكل كتلة بوتيرة &lt;i&gt;عرض القيم&lt;/i&gt;؛ و&lt;b&gt;تثبيت&lt;/b&gt; يُبقي البايتات المعروضة.
-&lt;b&gt;اللون&lt;/b&gt;: &lt;b&gt;كل المسجّلات&lt;/b&gt;، أو &lt;b&gt;المرسومة&lt;/b&gt; (المرسومة وحدها ملوّنة، والبقية رمادية).&lt;/li&gt;
-&lt;li&gt;للبطاقة التي ليست بايتاتها حية حافة &lt;b&gt;كهرمانية&lt;/b&gt; على طرفها الأيسر، ويقول عنوان ردها وتلميحها السبب: مثبّتة،
-أو قديمة (لم تُحدَّث مدة أطول من حدّ القِدم في لسان المسجّلات)، أو قراءة فاشلة (يُعرض رد الخطأ من الجهاز وتبقى آخر
-البايتات السليمة)، أو الوصلة مغلقة، أو قراءة يدوية أو كتابة. وعند التثبيت أو إغلاق الوصلة يقول ذلك شريط تنبيه فوق البطاقات مرة
-واحدة.&lt;/li&gt;
-&lt;li&gt;الفأرة على شارة تضيء المسجّل بلونه، شاراته مملوءة أقوى ومحاطة بخط وسطر قيمته مملوء، والباقي كما كان، وتضيء إزاحة عمود البايت وعنوان صفّه، وتقول البايت: مسجّله، وأي بايت هو منه، وعنوانه، وقيمته؛
-والتلميح تحت الصف، لا فوق القيم أبدًا. &lt;b&gt;النقر&lt;/b&gt; يحدّد المسجّل هنا وفي لسان المسجّلات (يضيء بالطريقة نفسها، بإطار أزرق)؛ و&lt;b&gt;النقر المزدوج&lt;/b&gt;
-ينتقل إليه هناك. والصف الحالي في لسان المسجّلات يُحدَّد هنا أيضًا، وفي قائمة زره الأيمن &lt;b&gt;إظهار في عرض
-الذاكرة&lt;/b&gt;. وحين يكون التركيز على البطاقات تنقل &lt;b&gt;مفاتيح الأسهم&lt;/b&gt; التحديد، و&lt;b&gt;Enter&lt;/b&gt; ينتقل إلى لسان
-المسجّلات، ومفتاح &lt;b&gt;القائمة&lt;/b&gt; يفتح القائمة.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;النقر بالزر الأيمن&lt;/b&gt;، أو زر &lt;b&gt;نسخ ▾&lt;/b&gt;: إظهار في المسجّلات، ورسم / إزالة من المخطط، وكتابة… (مع
-&lt;i&gt;السماح بالكتابة&lt;/i&gt;)، والنسخ: بايتات المسجّل، أو الكتلة صفوفًا ست عشرية أو مصفوفة C، أو قيمها المفكوكة.&lt;/li&gt;
-&lt;li&gt;قراءة &lt;b&gt;READ&lt;/b&gt; تُرسل من المراقبة تظهر بطاقةً في الأعلى، حتى القراءة التالية؛ وكذلك آخر &lt;b&gt;كتابة&lt;/b&gt;
-(من لسان المسجّلات أو من المراقبة): إطار WRITE_ACK ورد الجهاز WRITE_ACK_RESP فوق البايتات المكتوبة، أو إطار WRITE الذي
-لا يُجاب أبدًا. وإطار الإرسال التلقائي يظهر &lt;i&gt;← AUTO_SEND&lt;/i&gt; بمعدّله. وعلى ناقل تعرض قائمة
-&lt;b&gt;الجهاز&lt;/b&gt; بطاقات جهاز واحد في كل مرة.&lt;/li&gt;
-&lt;li&gt;للـ&lt;b&gt;تدفق السريع&lt;/b&gt; الجاري بطاقة خاصة به: أحدث كتلة منه، عشر مرات في الثانية على الأكثر أيًّا كان ما يقوله
-&lt;i&gt;عرض القيم&lt;/i&gt;. حقول الإطار، وترويسة الكتلة (FIRST وCOUNT وFLAGS وSPARE)، ثم أول ثلاثة
-سجلات والأخير، بايتات كل قناة شارة وقيمتها بجانبها، و&lt;b&gt;عرض الكل ▾&lt;/b&gt; للكتلة كلها. السجلات المفقودة
-أو التدفق المتوقف بالكهرماني؛ و&lt;b&gt;تثبيت&lt;/b&gt; يُبقي الكتلة المعروضة. الفأرة على قناة تضيئها في كل صف.
-والنسخ يعطي الكتلة ست عشريًا أو مصفوفة C، أو السجلات بصيغة CSV.&lt;/li&gt;
-&lt;li&gt;لا يحتفظ اللسان بشيء ما دام لسان آخر معروضًا: تأتي بطاقاته من جديد مع الردود التالية (وتبقى آخر كتابة).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;USB&lt;/b&gt;: صِل اللوحة (عبر محوّل USB OTG) واخترها تحت &lt;i&gt;جهاز USB&lt;/i&gt;. يسأل أندرويد هل يُسمح لـ EVRe Studio
+باستخدامها: تقول الشارة &lt;i&gt;بانتظار الإذن…&lt;/i&gt; حتى تجيب عن نافذة الحوار. لوحة USB CDC تتجاهل معدّل البود.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;TCP&lt;/b&gt;: &lt;b&gt;المضيف&lt;/b&gt; و&lt;b&gt;المنفذ&lt;/b&gt; للجهاز أو لبوابته، و&lt;b&gt;رمز الدخول&lt;/b&gt; حين يطلبه الجهاز (لا يُحفظ).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;اتصال&lt;/b&gt;: تخضرّ الشارة ويظهر معرّف الجهاز؛ وفي أثناء الاستطلاع تعرض الشارة عدد الاستطلاعات في الثانية
+(&lt;i&gt;متصل · ⁦48 Hz⁩&lt;/i&gt;). &lt;b&gt;إعادة الاتصال تلقائيًا&lt;/b&gt; تعيد الوصلة المفقودة، وتعيدها أيضًا
+إلى لوحة أُعيد تشغيلها أو وُصلت من جديد.&lt;/li&gt;
+&lt;li&gt;عند الاتصال يقول سطر تحت حالة الوصلة صحتَها، كشريط الحالة في سطح المكتب: زمن الاستجابة، والإطارات المرسلة
+والمستقبلة، والمهلات، وردود الخطأ، والإطارات التالفة. وما دامت المهلات أو الأخطاء تتزايد تصفرّ الشارة ويقول سطر
+السبب؛ وبعد فترة هدوء تعود خضراء.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;الجهاز&lt;/b&gt;: الخريطة (&lt;b&gt;فتح…&lt;/b&gt; يختار ملف &lt;code&gt;.json&lt;/code&gt; آخر) و&lt;b&gt;السماح بالكتابة&lt;/b&gt;. &lt;b&gt;الاستطلاع&lt;/b&gt;: تشغيله
+أو إيقافه، وفاصله (القيمة ⁦0&#xa0;ms⁩: بأسرع ما يجيب الجهاز).&lt;/li&gt;
+&lt;li&gt;في أسفل لوحة الاتصال: السمة الداكنة، واللغة (تُطبَّق حين يُفتح التطبيق مرة أخرى؛ و&lt;b&gt;إعادة التشغيل الآن&lt;/b&gt; تحتها تفعل ذلك في الحال)، و&lt;b&gt;مساعدة&lt;/b&gt;.&lt;/li&gt;
 &lt;/ul&gt;
-</translation>
-    </message>
-    <message>
-        <source>
-&lt;h2&gt;Device maps (JSON)&lt;/h2&gt;
-&lt;p&gt;A map lists a device&apos;s registers. &lt;b&gt;Open…&lt;/b&gt; / &lt;b&gt;Save&lt;/b&gt; / &lt;b&gt;Save as…&lt;/b&gt; / &lt;b&gt;New&lt;/b&gt;; it is made and
-changed on the &lt;b&gt;Map editor&lt;/b&gt; tab (its own help page). The file is plain JSON, and a save changes it only where
-it was edited:&lt;/p&gt;
-%CODE%{ &quot;format&quot;: &quot;evre-map/1&quot;, &quot;device&quot;: &quot;My device&quot;, &quot;device_id&quot;: &quot;0x1001&quot;, &quot;slave&quot;: 1,
-  &quot;usb&quot;: { &quot;vid&quot;: &quot;0x1234&quot;, &quot;pid&quot;: &quot;0xABCD&quot; },
-  &quot;login&quot;: { &quot;addr&quot;: &quot;0xF000&quot;, &quot;size&quot;: 16 },
-  &quot;registers&quot;: [
-    { &quot;addr&quot;: &quot;0xD004&quot;, &quot;name&quot;: &quot;SUPPLY_V&quot;, &quot;type&quot;: &quot;f32&quot;, &quot;unit&quot;: &quot;V&quot;,
-      &quot;access&quot;: &quot;ro&quot;, &quot;group&quot;: &quot;Power&quot;, &quot;desc&quot;: &quot;supply voltage&quot; },
-    { &quot;addr&quot;: &quot;0xD010&quot;, &quot;name&quot;: &quot;STATE&quot;, &quot;type&quot;: &quot;u16&quot;, &quot;access&quot;: &quot;ro&quot;,
-      &quot;fields&quot;: [ { &quot;name&quot;: &quot;MODE&quot;, &quot;bits&quot;: &quot;1:0&quot;,
-                    &quot;values&quot;: { &quot;0&quot;: &quot;idle&quot;, &quot;1&quot;: &quot;run&quot;, &quot;2&quot;: &quot;fault&quot; } } ] },
-    { &quot;addr&quot;: &quot;0xD085&quot;, &quot;name&quot;: &quot;LED_MODE&quot;, &quot;type&quot;: &quot;u8&quot;, &quot;access&quot;: &quot;rw&quot;,
-      &quot;enum&quot;: { &quot;0&quot;: &quot;off&quot;, &quot;1&quot;: &quot;on&quot;, &quot;2&quot;: &quot;blink&quot; } },
-    { &quot;addr&quot;: &quot;0xD086&quot;, &quot;name&quot;: &quot;MOTOR_SPEED&quot;, &quot;type&quot;: &quot;i16&quot;, &quot;access&quot;: &quot;rw&quot;, &quot;danger&quot;: true }
-  ] }&lt;/pre&gt;
+&lt;h3&gt;المسجّلات&lt;/h3&gt;
 &lt;ul&gt;
-&lt;li&gt;&lt;b&gt;type&lt;/b&gt;: &lt;code&gt;u8 i8 u16 i16 u32 i32 f32&lt;/code&gt;, or &lt;code&gt;bytes&lt;/code&gt; with &lt;code&gt;&quot;size&quot;&lt;/code&gt;. Little
-endian.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;scale&lt;/b&gt; / &lt;b&gt;offset&lt;/b&gt;: shown = raw × scale + offset (writes are converted back).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;format&lt;/b&gt;: &lt;code&gt;&quot;hex&quot;&lt;/code&gt; shows the value in hex.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;danger&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = confirm every write, and API clients need the ⚠ switch.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;plot&lt;/b&gt;: &lt;code&gt;false&lt;/code&gt; = a fixed value (an ID, a command): no Plot box, left out by Plot shown.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;usb&lt;/b&gt; (top level): the device&apos;s USB VID/PID, to mark and pick its port.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;login&lt;/b&gt; (top level, optional): the register the token box is written to after connecting, and its size in
-bytes (the token is cut or padded with zeros to it). Without it, no token is sent.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;access&lt;/b&gt;: &lt;code&gt;ro&lt;/code&gt;, &lt;code&gt;rw&lt;/code&gt;, or &lt;code&gt;wo&lt;/code&gt; (written only, never polled);
-&lt;b&gt;write&lt;/b&gt;: &lt;code&gt;action&lt;/code&gt; or &lt;code&gt;w1c&lt;/code&gt;; &lt;b&gt;persist&lt;/b&gt;: kept across a reset.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;min&lt;/b&gt; / &lt;b&gt;max&lt;/b&gt; / &lt;b&gt;default&lt;/b&gt; (shown units), &lt;b&gt;decimals&lt;/b&gt;; &lt;b&gt;special&lt;/b&gt;:
-&lt;code&gt;{ &quot;-1&quot;: &quot;not measured&quot; }&lt;/code&gt;, names for single values of a number.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;past_limits&lt;/b&gt;: &lt;code&gt;&quot;clamp&quot;&lt;/code&gt; = the device takes a value past min or max and clamps it, so it is
-written without asking; &lt;code&gt;&quot;refuse&quot;&lt;/code&gt; (the default) = it is asked first, and a device with EVRe Guard refuses
-it (&lt;i&gt;value refused&lt;/i&gt;, 15). NaN and the infinities are never written.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;closed&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = only the value names, the specials and an action&apos;s idle value may be
-written; &lt;b&gt;reserved_zero&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = the bits no field covers are written 0. Any other value is asked
-first, and a device with EVRe Guard refuses it (15).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;notes&lt;/b&gt; (a register, the map), &lt;b&gt;protocol&lt;/b&gt; (transport, baud, tcp_port, timeout_ms),
-&lt;b&gt;groups&lt;/b&gt; (notes per group), and on a field &lt;b&gt;access&lt;/b&gt; and &lt;b&gt;desc&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;extends&lt;/b&gt;: &lt;code&gt;&quot;base.json&quot;&lt;/code&gt; makes the map an overlay that changes another one.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;streams&lt;/b&gt; (top level, optional): a device&apos;s fast streams, each its window, rate, switches and channels
-(the &lt;i&gt;Fast streams&lt;/i&gt; page).&lt;/li&gt;
-&lt;li&gt;Keys the Studio does not know are kept. &lt;code&gt;docs/evre-map-1.schema.json&lt;/code&gt; describes the format.&lt;/li&gt;
+&lt;li&gt;صف لكل مسجّل، في مجموعته، كجدول سطح المكتب: الاسم والعنوان، والقيمة في آخر الصف مصطفّةً مع غيرها، ووحدتها.
+وسطر ثانٍ حين يكون هناك ما يُقال فقط: الحقول المفكوكة، أو &lt;i&gt;غير محدّث&lt;/i&gt; (قيمة لم تُقرأ منذ مدة)، أو &lt;i&gt;على
+المخطط&lt;/i&gt;، أو خطأ بالأحمر. القيمة التي تتغيّر تتوهّج.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;البحث&lt;/b&gt; في الأعلى: اسم أو وحدة أو عنوان.&lt;/li&gt;
+&lt;li&gt;النقر على ترويسة مجموعة يطوي صفوفها (فتقول الترويسة عندئذ كم مسجّلًا تضم) ويفتحها من جديد. يُحفظ الطيّ
+للخريطة؛ ويُظهر البحث نتائجه في المجموعات المطويّة أيضًا.&lt;/li&gt;
+&lt;li&gt;لمسة على صف تفتح ورقته: القيمة كبيرةً، والحقول المفكوكة، وخط صغير لآخر قيمه، و&lt;b&gt;رسم&lt;/b&gt; (&lt;b&gt;إزالة من المخطط&lt;/b&gt;
+بعد رسمه)، و&lt;b&gt;نسخ&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;ورقة المسجّل القابل للكتابة تكتب ككتابة سطح المكتب السريعة: تُكتب القيمة (الرقم يُظهر لوحة الأرقام؛ والقيمة ذات
+الأسماء: قائمتها) ثم &lt;b&gt;كتابة&lt;/b&gt;، أو &lt;b&gt;Enter&lt;/b&gt;. القيمة التي تتجاوز حدود الخريطة، أو المسجّل الذي يحرّك شيئًا،
+يُسأل عنها أولًا: &lt;b&gt;اكتب مع ذلك&lt;/b&gt; أو &lt;b&gt;إلغاء&lt;/b&gt;. يظهر الرد تحتها، ثم القيمة المقروءة من الجهاز للتحقق. الكتابة
+تحتاج &lt;b&gt;السماح بالكتابة&lt;/b&gt; مفعّلًا.&lt;/li&gt;
 &lt;/ul&gt;
-&lt;p&gt;Registers close together are read in one request (same 256-byte page, gaps up to 8 bytes).
-A block the device refuses is split; an address it refuses is dropped.&lt;/p&gt;
-</source>
-        <translation>
-&lt;h2&gt;خرائط الأجهزة (JSON)&lt;/h2&gt;
-&lt;p&gt;الخريطة تسرد مسجّلات الجهاز. &lt;b&gt;فتح…&lt;/b&gt; / &lt;b&gt;حفظ&lt;/b&gt; / &lt;b&gt;حفظ باسم…&lt;/b&gt; / &lt;b&gt;جديد&lt;/b&gt;؛ وتُصنع
-وتُغيَّر في لسان &lt;b&gt;محرر الخريطة&lt;/b&gt; (له صفحة مساعدة خاصة). الملف JSON عادي، والحفظ لا يغيّره إلا حيث
-حُرّر:&lt;/p&gt;
-%CODE%{ &quot;format&quot;: &quot;evre-map/1&quot;, &quot;device&quot;: &quot;My device&quot;, &quot;device_id&quot;: &quot;0x1001&quot;, &quot;slave&quot;: 1,
-  &quot;usb&quot;: { &quot;vid&quot;: &quot;0x1234&quot;, &quot;pid&quot;: &quot;0xABCD&quot; },
-  &quot;login&quot;: { &quot;addr&quot;: &quot;0xF000&quot;, &quot;size&quot;: 16 },
-  &quot;registers&quot;: [
-    { &quot;addr&quot;: &quot;0xD004&quot;, &quot;name&quot;: &quot;SUPPLY_V&quot;, &quot;type&quot;: &quot;f32&quot;, &quot;unit&quot;: &quot;V&quot;,
-      &quot;access&quot;: &quot;ro&quot;, &quot;group&quot;: &quot;Power&quot;, &quot;desc&quot;: &quot;supply voltage&quot; },
-    { &quot;addr&quot;: &quot;0xD010&quot;, &quot;name&quot;: &quot;STATE&quot;, &quot;type&quot;: &quot;u16&quot;, &quot;access&quot;: &quot;ro&quot;,
-      &quot;fields&quot;: [ { &quot;name&quot;: &quot;MODE&quot;, &quot;bits&quot;: &quot;1:0&quot;,
-                    &quot;values&quot;: { &quot;0&quot;: &quot;idle&quot;, &quot;1&quot;: &quot;run&quot;, &quot;2&quot;: &quot;fault&quot; } } ] },
-    { &quot;addr&quot;: &quot;0xD085&quot;, &quot;name&quot;: &quot;LED_MODE&quot;, &quot;type&quot;: &quot;u8&quot;, &quot;access&quot;: &quot;rw&quot;,
-      &quot;enum&quot;: { &quot;0&quot;: &quot;off&quot;, &quot;1&quot;: &quot;on&quot;, &quot;2&quot;: &quot;blink&quot; } },
-    { &quot;addr&quot;: &quot;0xD086&quot;, &quot;name&quot;: &quot;MOTOR_SPEED&quot;, &quot;type&quot;: &quot;i16&quot;, &quot;access&quot;: &quot;rw&quot;, &quot;danger&quot;: true }
-  ] }&lt;/pre&gt;
+&lt;h3&gt;المخطط&lt;/h3&gt;
 &lt;ul&gt;
-&lt;li&gt;&lt;b&gt;type&lt;/b&gt;: &lt;code&gt;u8 i8 u16 i16 u32 i32 f32&lt;/code&gt;، أو &lt;code&gt;bytes&lt;/code&gt; مع &lt;code&gt;&quot;size&quot;&lt;/code&gt;. ترتيب
-little endian.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;scale&lt;/b&gt; / &lt;b&gt;offset&lt;/b&gt;: المعروض = الخام × scale + offset (وتُحوَّل الكتابات بالعكس).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;format&lt;/b&gt;: &lt;code&gt;&quot;hex&quot;&lt;/code&gt; يعرض القيمة بالست عشري.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;danger&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = أكّد كل كتابة، وعملاء API يحتاجون مفتاح ⚠.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;plot&lt;/b&gt;: &lt;code&gt;false&lt;/code&gt; = قيمة ثابتة (معرّف، أمر): بلا مربع «رسم»، ويتجاوزه «رسم المعروض».&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;usb&lt;/b&gt; (في المستوى الأعلى): VID/PID الخاصان بـ USB للجهاز، لتعليم منفذه واختياره.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;login&lt;/b&gt; (في المستوى الأعلى، اختياري): المسجّل الذي يُكتب فيه مربع رمز الدخول بعد الاتصال، وحجمه
-بالبايت (يُقصّ الرمز أو يُكمَّل بالأصفار إليه). بدونه لا يُرسل رمز دخول.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;access&lt;/b&gt;: &lt;code&gt;ro&lt;/code&gt; أو &lt;code&gt;rw&lt;/code&gt; أو &lt;code&gt;wo&lt;/code&gt; (يُكتب فقط، لا يُستطلع أبدًا)؛
-&lt;b&gt;write&lt;/b&gt;: &lt;code&gt;action&lt;/code&gt; أو &lt;code&gt;w1c&lt;/code&gt;؛ &lt;b&gt;persist&lt;/b&gt;: يبقى بعد إعادة التشغيل.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;min&lt;/b&gt; / &lt;b&gt;max&lt;/b&gt; / &lt;b&gt;default&lt;/b&gt; (بالوحدات المعروضة)، و&lt;b&gt;decimals&lt;/b&gt;؛ &lt;b&gt;special&lt;/b&gt;:
-&lt;code&gt;{ &quot;-1&quot;: &quot;not measured&quot; }&lt;/code&gt;، أسماء لقيم مفردة من عدد.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;past_limits&lt;/b&gt;: &lt;code&gt;&quot;clamp&quot;&lt;/code&gt; = الجهاز يقبل قيمة خارج الأدنى أو الأعلى ويقصّها إلى الحد، فتُكتب
-دون سؤال؛ &lt;code&gt;&quot;refuse&quot;&lt;/code&gt; (الافتراضي) = يُسأل أولًا، والجهاز الذي فيه EVRe Guard يرفضها
-(&lt;i&gt;value refused&lt;/i&gt;، 15). ولا تُكتب NaN واللانهايات أبدًا.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;closed&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = لا يُكتب إلا أسماء القيم والقيم الخاصة وقيمة السكون لمسجّل الأمر؛
-&lt;b&gt;reserved_zero&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = البتات التي لا يغطيها حقل تُكتب 0. وأي قيمة أخرى يُسأل عنها
-أولًا، والجهاز الذي فيه EVRe Guard يرفضها (15).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;notes&lt;/b&gt; (لمسجّل، وللخريطة)، و&lt;b&gt;protocol&lt;/b&gt; (transport، baud، tcp_port، timeout_ms)،
-و&lt;b&gt;groups&lt;/b&gt; (ملاحظات لكل مجموعة)، وعلى الحقل &lt;b&gt;access&lt;/b&gt; و&lt;b&gt;desc&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;extends&lt;/b&gt;: &lt;code&gt;&quot;base.json&quot;&lt;/code&gt; يجعل الخريطة طبقة تغيّر خريطة أخرى.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;streams&lt;/b&gt; (المستوى الأعلى، اختياري): التدفقات السريعة للجهاز، لكل منها نافذته ومعدّله ومفاتيحه
-وقنواته (صفحة &lt;i&gt;التدفقات السريعة&lt;/i&gt;).&lt;/li&gt;
-&lt;li&gt;المفاتيح التي لا يعرفها البرنامج تُحفظ. &lt;code&gt;docs/evre-map-1.schema.json&lt;/code&gt; يصف الصيغة.&lt;/li&gt;
+&lt;li&gt;الخطوط: المسجّلات المرسومة من ورقتها (لمسة على صف، ثم &lt;b&gt;رسم&lt;/b&gt;)، ومع &lt;b&gt;الخطوط السريعة&lt;/b&gt; (خريطة فيها تدفقات) قنوات تدفق
+سريع.&lt;/li&gt;
+&lt;li&gt;بالعرض يأخذ المخطط الشاشة كلها: يختفي الشريط الجانبي بالألسنة. الزر ذو الزوايا الأربع في أول صفه يعيده
+(ونقطة عليه تُظهر حالة الوصلة: خضراء متصلة، وكهرمانية في الطريق، وحمراء مفقودة)؛ ولمسة أخرى تعطي المخطط الشاشة كلها.
+ورجوع أندرويد يعيده كذلك.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;مباشر&lt;/b&gt; يتابع أحدث العينات، و&lt;b&gt;تثبيت&lt;/b&gt; يُبقي العرض ساكنًا. زر النافذة يُظهر طولها
+(&lt;i&gt;⁦1&#xa0;min⁩&lt;/i&gt;): لمسة عليه تقدّم &lt;b&gt;⁦10&#xa0;s⁩&lt;/b&gt; أو &lt;b&gt;⁦1&#xa0;min⁩&lt;/b&gt; أو &lt;b&gt;⁦5&#xa0;min⁩&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;القرص&lt;/b&gt; يكبّر الزمن، و&lt;b&gt;السحب&lt;/b&gt; يرجع إلى الأقدم (ويثبّت العرض)، و&lt;b&gt;النقر المزدوج&lt;/b&gt; يعود إلى المباشر.
+والأزمنة تحت الرسم أوقات الساعة (&lt;i&gt;⁦17:50:50⁩&lt;/i&gt;)، كما في سطح المكتب.&lt;/li&gt;
+&lt;li&gt;زر &lt;b&gt;Y&lt;/b&gt; يُظهر المدى: &lt;i&gt;مدى Y تلقائي&lt;/i&gt; يلائم القيم المعروضة. ولمسة عليه تفتح ورقة صغيرة:
+&lt;b&gt;الأدنى&lt;/b&gt; و&lt;b&gt;الأعلى&lt;/b&gt; مع &lt;b&gt;تطبيق&lt;/b&gt;، أو &lt;b&gt;تلقائي&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;الوصلة المفقودة، أو مدة لم يملأها استطلاع، تترك فجوة في الخط: لا يُرسم شيء عبرها.&lt;/li&gt;
+&lt;li&gt;وسيلة الإيضاح فوق الرسم: شارة لكل خط بآخر قيمة له؛ لمسة عليها تُخفي الخط أو تُظهره، وعلامة &lt;b&gt;▾&lt;/b&gt; الخاصة بها
+تقدّم &lt;b&gt;إزالة من المخطط&lt;/b&gt;. وحين لا تتسع الشارات كلها تعرض &lt;b&gt;+N&lt;/b&gt; في آخرها كل الخطوط، لكلٍّ منها مفتاح لإظهاره.
+&lt;b&gt;مسح&lt;/b&gt; يُفرغ المخطط.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;القياسات&lt;/b&gt; تعرض لكل خط الأدنى والأعلى والمتوسط وRMS والانحراف المعياري وقمة–قمة على المعروض، أو بين A وB
+بعد وضع المؤشرين، كجدول سطح المكتب تحت مخططه. ويبقى المخطط قابلًا للاستخدام بجانبها؛ وتنزلق الأعمدة جانبيًا حين
+لا تتسع.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;المؤشران&lt;/b&gt; يضع A وB على العرض ويثبّته؛ اسحب كلًّا منهما من مقبضه، وهو مربعٌ مستدير الحواف يحمل حرفه (مقبض A في الأعلى، ومقبض B في
+الأسفل). بجانب الرسم (وتحته بالطول): زمنا A وB و⁦B&#xa0;−&#xa0;A⁩، ولكل خط قيمتاه عند A وB، و⁦B&#xa0;−&#xa0;A⁩، والأدنى
+والأعلى والمتوسط بينهما. &lt;b&gt;المؤشران&lt;/b&gt; مرة أخرى يزيلهما.&lt;/li&gt;
 &lt;/ul&gt;
-&lt;p&gt;المسجّلات المتقاربة تُقرأ في طلب واحد (الصفحة نفسها من 256 بايت، فجوات حتى 8 بايت).
-الكتلة التي يرفضها الجهاز تُقسم؛ والعنوان الذي يرفضه يُسقط.&lt;/p&gt;
-</translation>
-    </message>
-    <message>
-        <source>
-&lt;h2&gt;Map editor&lt;/h2&gt;
-&lt;p&gt;Make a map from nothing, or change one. Every change is an undo step: &lt;b&gt;Undo&lt;/b&gt; (Ctrl+Z), &lt;b&gt;Redo&lt;/b&gt;
-(Ctrl+Y).&lt;/p&gt;
+&lt;h3&gt;المراقبة والسجل&lt;/h3&gt;
 &lt;ul&gt;
-&lt;li&gt;&lt;b&gt;The table&lt;/b&gt;: one row per register, edited in place (double-click or type). With several rows selected, a
-cell set in one of them is set in all (a bulk edit). The red or amber dot: what the checks found.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;+ Register&lt;/b&gt;, &lt;b&gt;Duplicate&lt;/b&gt; (Ctrl+D), &lt;b&gt;Delete&lt;/b&gt; (Del); Ctrl+C / Ctrl+V copy and paste registers as
-JSON, also between maps.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;The form&lt;/b&gt; at the right: &lt;i&gt;General&lt;/i&gt; (type, access, write behaviour, group, persist, danger, plot,
-scale, decimals, min, max, default, and under the heading &lt;i&gt;EVRe Guard&lt;/i&gt; what the device checks: past limits,
-closed, reserved_zero), &lt;i&gt;Values&lt;/i&gt; (value names, special values; &lt;i&gt;Paste lines&lt;/i&gt; takes &quot;0 off&quot;),
-&lt;i&gt;Bit fields&lt;/i&gt; (drag across bits to make a field, click one to edit it), &lt;i&gt;Notes&lt;/i&gt;. The card over them shows
-the name, address, type, access and the LIVE value read the way it is being defined (the dot: green with a value,
-amber past a limit, grey without one; hover it for a long value in full).
-With no register selected, a note in the middle says so. A page the register cannot have (&lt;i&gt;Bit fields&lt;/i&gt; of
-a bytes or f32 register, &lt;i&gt;Values&lt;/i&gt; with several selected) has a warning sign on its tab: hover it, or open the
-page, for why.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Checks&lt;/b&gt; under the table: names used twice, registers sharing bytes, fields past the bits, min above
-max… Click one to go there.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Map settings…&lt;/b&gt;: device, IDs, slave, USB, login, protocol, notes on the map and its groups, and the fast streams (the &lt;i&gt;Streams&lt;/i&gt; page).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Export&lt;/b&gt;: a Markdown specification, a C header, a Python module or CSV, for whoever implements or uses
-the device, and the &lt;i&gt;device table&lt;/i&gt; for firmware on the EVRe library (the images, their addresses checked, a
-bind function; library 1.0 needs every read-only register below the writable ones), the &lt;i&gt;device table for
-library 1.1&lt;/i&gt; (one image on ranges, in any order, with EVRe Guard&apos;s table tied to it), and the &lt;i&gt;EVRe Guard
-table&lt;/i&gt; a device checks every host write against (its .h and .cpp). &lt;b&gt;Import CSV…&lt;/b&gt; reads a sheet back.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;المراقبة&lt;/b&gt;: كل إطار على الوصلة ما دامت الشاشة ظاهرة: زمنه واتجاهه (TX، RX) ووظيفته (READ، READ_RESP ...:
+القراءة المطلوبة بالأزرق، والكتابة بالكهرماني، والرد بالأخضر، والخطأ بالأحمر) فوق بايتاته. &lt;b&gt;TX&lt;/b&gt; و&lt;b&gt;RX&lt;/b&gt;
+في الأعلى تُظهر الإطارات في كل اتجاه أو تُخفيها، مع عددها. لمسة على إطار تعرضه حقلًا حقلًا كما يعرضه عرض الذاكرة في سطح
+المكتب: START وSLAVE وFUNCTION وOFFSET (مع المسجّلات التي يغطيها) وCOUNT وDATA وCRC وEND. &lt;b&gt;إيقاف مؤقت&lt;/b&gt;
+يُبقي ما هناك، و&lt;b&gt;مسح&lt;/b&gt; يُفرغه.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;السجل&lt;/b&gt;: ما حدث (الخريطة، والوصلة، والكتابات وردودها، والتسجيلات)، كل سطر بعلامة مستواه: &lt;i&gt;i&lt;/i&gt;
+للمعلومات، ومثلث كهرماني للتحذير، وعلامة تقاطع حمراء للخطأ. الشارات في الأعلى تُظهر كل مستوى أو تُخفيه، مع عدده.
+&lt;b&gt;نسخ&lt;/b&gt; يضع الأسطر المعروضة في الحافظة، و&lt;b&gt;مسح&lt;/b&gt; يُفرغه.&lt;/li&gt;
 &lt;/ul&gt;
-&lt;p&gt;On the Registers tab, &lt;b&gt;+ Register&lt;/b&gt; and &lt;i&gt;Edit definition…&lt;/i&gt; come here. The live values stay while a
-register is edited, as long as it is read the same way.&lt;/p&gt;
-</source>
-        <translation>
-&lt;h2&gt;محرر الخريطة&lt;/h2&gt;
-&lt;p&gt;اصنع خريطة من لا شيء، أو غيّر واحدة. كل تغيير خطوة تراجع: &lt;b&gt;تراجع&lt;/b&gt; (Ctrl+Z)، &lt;b&gt;إعادة&lt;/b&gt;
-(Ctrl+Y).&lt;/p&gt;
+&lt;h3&gt;التسجيل والخلفية&lt;/h3&gt;
 &lt;ul&gt;
-&lt;li&gt;&lt;b&gt;الجدول&lt;/b&gt;: صف لكل مسجّل، يُحرّر في مكانه (نقر مزدوج أو كتابة). مع تحديد عدة صفوف، الخلية
-التي تُضبط في أحدها تُضبط فيها كلها (تحرير جماعي). النقطة الحمراء أو الكهرمانية: ما وجدته الفحوص.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;+ مسجّل&lt;/b&gt;، &lt;b&gt;تكرار&lt;/b&gt; (Ctrl+D)، &lt;b&gt;حذف&lt;/b&gt; (Del)؛ وCtrl+C / Ctrl+V تنسخان المسجّلات وتلصقانها بصيغة
-JSON، وبين الخرائط أيضًا.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;النموذج&lt;/b&gt; على الجانب: &lt;i&gt;عام&lt;/i&gt; (النوع، الوصول، سلوك الكتابة، المجموعة، persist، danger، plot،
-المعامل، المنازل العشرية، الأدنى، الأعلى، الافتراضي، وتحت العنوان &lt;i&gt;EVRe Guard&lt;/i&gt; ما يفحصه الجهاز: خارج الحدود،
-closed، reserved_zero)، &lt;i&gt;القيم&lt;/i&gt; (أسماء القيم، القيم الخاصة؛ و&lt;i&gt;لصق أسطر&lt;/i&gt; يأخذ &quot;0 off&quot;)،
-&lt;i&gt;حقول البتات&lt;/i&gt; (اسحب عبر البتات لتصنع حقلًا، وانقر على واحد لتحرّره)، &lt;i&gt;ملاحظات&lt;/i&gt;. البطاقة فوقها تعرض
-الاسم، والعنوان، والنوع، والوصول، والقيمة الحيّة مقروءة بالطريقة التي يُعرَّف بها (النقطة: خضراء مع قيمة،
-كهرمانية بعد حدّ، رمادية بلا قيمة؛ مرّر الفأرة فوقها لقيمة طويلة كاملة).
-وبلا مسجّل محدّد، تقول ملاحظة في الوسط ذلك. والصفحة التي لا يمكن أن تكون للمسجّل (&lt;i&gt;حقول البتات&lt;/i&gt; لمسجّل
-bytes أو f32، و&lt;i&gt;القيم&lt;/i&gt; مع تحديد عدة) عليها علامة تحذير في لسانها: مرّر الفأرة فوقها، أو افتح
-الصفحة، لتعرف لماذا.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;الفحوص&lt;/b&gt; تحت الجدول: أسماء مستخدمة مرتين، مسجّلات تتشارك بايتات، حقول تتجاوز البتات، أدنى فوق
-أعلى… انقر على واحد لتذهب إليه.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;إعدادات الخريطة…&lt;/b&gt;: الجهاز، والمعرّفات، والتابع، وUSB، والدخول، والبروتوكول، وملاحظات على الخريطة ومجموعاتها، والتدفقات السريعة (صفحة &lt;i&gt;التدفقات&lt;/i&gt;).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;تصدير&lt;/b&gt;: مواصفة Markdown، أو ترويسة C، أو وحدة Python أو CSV، لمن ينفّذ الجهاز أو يستخدمه،
-و&lt;i&gt;جدول الجهاز&lt;/i&gt; لبرمجيات ثابتة على مكتبة EVRe (الصور، بعناوين مفحوصة، ودالة
-ربط؛ والمكتبة 1.0 تحتاج كل مسجّل للقراءة فقط تحت القابلة للكتابة)، و&lt;i&gt;جدول الجهاز للمكتبة
-1.1&lt;/i&gt; (صورة واحدة على نطاقات، بأي ترتيب، ومعها جدول EVRe Guard مربوطًا بها)، و&lt;i&gt;جدول EVRe Guard&lt;/i&gt; الذي يفحص به الجهاز
-كل كتابة من المضيف (ملفاه .h و .cpp). &lt;b&gt;استيراد CSV…&lt;/b&gt; يقرأ جدولًا عائدًا.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;تسجيل&lt;/b&gt; في لوحة الاتصال يكتب ملف CSV للمسجّلات المفعّل عليها تسجيل، في مجلد التطبيق؛ ويقول السجل أين.
+&lt;b&gt;إيقاف التسجيل&lt;/b&gt; ينهيه.&lt;/li&gt;
+&lt;li&gt;ما دامت الوصلة قائمة أو مطلوبة، يعرض أندرويد إشعارًا بحالة الوصلة وزمن التسجيل: تستمر الوصلة والتسجيل والشاشة
+مطفأة أو تطبيق آخر في المقدمة. لمسة عليه تفتح التطبيق؛ و&lt;b&gt;قطع الاتصال&lt;/b&gt; يزيله.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;إبقاء الشاشة مضاءة أثناء الاتصال&lt;/b&gt; (في أسفل لوحة الاتصال، مفعّل في البداية): لا تُظلم الشاشة ما دامت الوصلة
+قائمة.&lt;/li&gt;
+&lt;li&gt;اهتزاز قصير يقول إن الوصلة قامت وإن الجهاز أخذ الكتابة (حين تكون ردود فعل اللمس في الهاتف مفعّلة). تتحرك الألسنة
+والأوراق؛ ومع &lt;i&gt;إزالة الرسوم المتحركة&lt;/i&gt; في أندرويد لا تتحرك.&lt;/li&gt;
 &lt;/ul&gt;
-&lt;p&gt;في لسان المسجّلات، &lt;b&gt;+ مسجّل&lt;/b&gt; و&lt;i&gt;تحرير التعريف…&lt;/i&gt; يأتيان إلى هنا. وتبقى القيم الحية بينما
-يُحرَّر مسجّل، ما دام يُقرأ بالطريقة نفسها.&lt;/p&gt;
+&lt;h3&gt;الرجوع&lt;/h3&gt;
+&lt;p&gt;إيماءة الرجوع في أندرويد تغلق ما هو مفتوح، خطوةً خطوة: صفحة المساعدة إلى القائمة، ثم المساعدة، ثم ورقة المسجّل أو الإطار، ثم
+لوحة الاتصال؛ وفي الشاشة الكاملة للمخطط يعيد شريط الألسنة. وإن لم يكن شيء مفتوحًا والوصلة أو التسجيل قائمان، ينتقل التطبيق إلى الخلفية كما بزر الرئيسية ويستمر
+كلاهما؛ وبلا وصلة تُغلق التطبيق.&lt;/p&gt;
+&lt;p&gt;على سطح المكتب فقط: محرر الخريطة، وعرض الذاكرة، والاستماع، وواجهة API، والخطوط الرياضية، والمسارات، والقدح،
+والملاحظات.&lt;/p&gt;
 </translation>
     </message>
     <message>
@@ -3776,11 +4481,49 @@ ID (&lt;code&gt;&quot;usb&quot;&lt;/code&gt;) marks that port with the device&ap
 A port can be open in &lt;b&gt;one program&lt;/b&gt; only: close other tools first (&lt;i&gt;COM10 is busy or not allowed&lt;/i&gt; otherwise).&lt;/p&gt;
 &lt;p&gt;When a link fails or is lost, the pill says what happened in plain words (&lt;i&gt;COM10 is gone: unplugged or
 reset?&lt;/i&gt;, &lt;i&gt;COM10 not found&lt;/i&gt;); hover it for the system&apos;s own text, which the Log has too. The line under it keeps
-the device&apos;s ID as &lt;i&gt;last seen: Device ID …&lt;/i&gt; while the link is down, until the next connect reads it again.&lt;/p&gt;
+the device&apos;s ID as &lt;i&gt;last seen: Device ID …&lt;/i&gt; while the link is down, until the next connect reads it again.
+Connected, the pill names the link: &lt;i&gt;COM13 @ 115200&lt;/i&gt; on a UART, &lt;i&gt;COM13 · USB CDC&lt;/i&gt; on USB CDC, where the
+baud rate means nothing (the Log keeps the number).&lt;/p&gt;
+&lt;h3&gt;Listen&lt;/h3&gt;
+&lt;p&gt;&lt;b&gt;Listen&lt;/b&gt; shows what &lt;b&gt;another program&lt;/b&gt; says to a USB device, on a port that program holds. The Studio reads
+the USB traffic under the port with the system&apos;s capture, and &lt;b&gt;sends nothing&lt;/b&gt;. USB devices only: USB CDC boards and
+USB-UART bridges; not a motherboard&apos;s COM port, RS-485 without a USB bridge, Bluetooth or a virtual port. It sees
+everything on that USB device.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;The port box is the one of Serial / USB; the line under it says what can be heard, or why not.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Windows&lt;/b&gt;: &lt;b&gt;USBPcap&lt;/b&gt;, a capture driver. &lt;b&gt;Get USBPcap…&lt;/b&gt; opens its page; install it once as administrator,
+then unplug and plug the device again: it joins a device when that is plugged in. If the line then reads &lt;i&gt;USBPcap is
+not on this device yet&lt;/i&gt;, restart the PC. USBPcap lets only an administrator capture, so each time you press
+&lt;b&gt;Listen&lt;/b&gt; Windows asks for your permission; the pill reads &lt;i&gt;Asking Windows for permission…&lt;/i&gt; for as long as you
+take, and if you do not see the prompt, it may be waiting on the taskbar. Because a prompt must never come up with nobody
+there, &lt;b&gt;Reconnect by itself&lt;/b&gt; does not start a capture: a lost one waits for you to press &lt;b&gt;Listen&lt;/b&gt; again. Started
+with &lt;b&gt;Run as administrator&lt;/b&gt; the Studio needs no prompt, and Reconnect by itself works. To find the endpoints, the
+device&apos;s USB descriptor is read when the line looks at a port and once when &lt;b&gt;Listen&lt;/b&gt; starts; while a capture runs nothing
+reaches the device. The Studio captures that
+one device, never a whole bus, and one capture can hold a bus at a time, so stop Wireshark there first. &lt;b&gt;Stop&lt;/b&gt;, closing
+the Studio or a crash end the capture; Task Manager&apos;s Details tab should show no &lt;code&gt;USBPcapCMD.exe&lt;/code&gt; after it.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Linux&lt;/b&gt;: &lt;b&gt;usbmon&lt;/b&gt;, in the kernel. &lt;b&gt;Copy the commands&lt;/b&gt; gives &lt;code&gt;sudo modprobe usbmon&lt;/code&gt;,
+&lt;code&gt;sudo chgrp &quot;$(id -gn)&quot; /dev/usbmon2&lt;/code&gt; and &lt;code&gt;sudo chmod g+r /dev/usbmon2&lt;/code&gt;, for the port&apos;s own bus, good
+until the PC restarts. What lasts takes three steps. The
+module at every start: &lt;code&gt;usbmon&lt;/code&gt; in &lt;code&gt;/etc/modules-load.d/usbmon.conf&lt;/code&gt;. The udev rule:
+&lt;code&gt;SUBSYSTEM==&quot;usbmon&quot;, GROUP=&quot;dialout&quot;, MODE=&quot;0640&quot;&lt;/code&gt; in &lt;code&gt;/etc/udev/rules.d/60-usbmon.rules&lt;/code&gt;, then
+&lt;code&gt;sudo udevadm control --reload&lt;/code&gt; and &lt;code&gt;sudo udevadm trigger&lt;/code&gt;. You in the group:
+&lt;code&gt;sudo usermod -aG dialout $USER&lt;/code&gt;, then log in again. Whoever can read &lt;code&gt;/dev/usbmon2&lt;/code&gt; reads all the
+traffic of bus 2, a keyboard&apos;s too, so think before giving a shared PC this rule.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Listen&lt;/b&gt; starts it, &lt;b&gt;Stop&lt;/b&gt; ends it. The pill reads &lt;i&gt;Listening · COM13 · USB CDC&lt;/i&gt; on blue; its tooltip
+says what is heard, and what a capture may have lost.&lt;/li&gt;
+&lt;li&gt;The table, the chart, the CSV and the Dump fill from the answers to the other program&apos;s reads, one chart point and one
+CSV row per round of its reads, for the registers read in that round alone: one it no longer reads gets no more points, and
+its CSV cells stay empty. A register it never reads stays &lt;i&gt;—&lt;/i&gt;. A heard write shows in the Dump&apos;s write card and
+the Monitor; the table changes at the next heard read.&lt;/li&gt;
+&lt;li&gt;Whatever would send is disabled, each control saying why: Poll, Allow writes, Quick write, the Monitor&apos;s request row,
+Auto send, a stream&apos;s Start; a running API is stopped. Record CSV, the chart and Reconnect by itself work.&lt;/li&gt;
+&lt;/ul&gt;
 &lt;h3&gt;Options&lt;/h3&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;b&gt;Baud&lt;/b&gt; (serial): pick a rate or type any, 300 to 20000000; only digits can be typed, and an empty box does not
-connect. A UART must match the device; USB CDC ignores it.&lt;/li&gt;
+connect. A UART must match the device; USB CDC ignores it. While the Link row means USB CDC the number is muted and
+&lt;i&gt;USB CDC: the baud rate is not used&lt;/i&gt; stands right under the box; the box stays editable, for a UART.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Link&lt;/b&gt; (serial): &lt;b&gt;Auto&lt;/b&gt; tells a USB CDC port (a board&apos;s own USB: full speed, the baud rate ignored) from a
 UART or a USB-to-UART bridge (FTDI, CP210x, CH340, PL2303, a debug probe&apos;s port such as ST-Link&apos;s or J-Link&apos;s: the baud
 rate is the real speed) by the port&apos;s USB IDs, and
@@ -3862,11 +4605,43 @@ its token and connect again: the Studio sends the token once, when it connects, 
 &lt;p&gt;حين تفشل الوصلة أو تُفقد، تقول الشارة ما حدث بكلمات بسيطة (&lt;i&gt;⁦COM10⁩ اختفى: فُصل أو أُعيد
 تشغيله؟&lt;/i&gt;، &lt;i&gt;⁦COM10⁩ غير موجود&lt;/i&gt;)؛ مرّر الفأرة فوقها لنص النظام نفسه، وهو في السجل أيضًا. والسطر
 تحتها يُبقي معرّف الجهاز بصيغة &lt;i&gt;آخر ظهور: معرّف الجهاز …&lt;/i&gt; ما دامت الوصلة منقطعة، حتى يقرأه الاتصال التالي من
-جديد.&lt;/p&gt;
+جديد. وعند الاتصال تسمّي الشارة الوصلة: &lt;i&gt;⁦COM13 @ 115200⁩&lt;/i&gt; على UART، و&lt;i&gt;⁦COM13 · USB CDC⁩&lt;/i&gt; على USB CDC، حيث لا يعني معدّل البود شيئًا (ويُبقي السجل الرقم).&lt;/p&gt;
+&lt;h3&gt;الاستماع&lt;/h3&gt;
+&lt;p&gt;&lt;b&gt;الاستماع&lt;/b&gt; يعرض ما يقوله &lt;b&gt;برنامج آخر&lt;/b&gt; لجهاز ⁦USB⁩، على منفذ يحجزه ذلك البرنامج. يقرأ الاستوديو
+حركة ⁦USB⁩ تحت المنفذ بالتقاط النظام، و&lt;b&gt;لا يرسل شيئًا&lt;/b&gt;. أجهزة ⁦USB⁩ فقط: لوحات ⁦USB CDC⁩ وجسور
+⁦USB-UART⁩؛ لا منفذ ⁦COM⁩ على اللوحة الأم، ولا ⁦RS-485⁩ بلا جسر ⁦USB⁩، ولا بلوتوث ولا منفذ افتراضي.
+ويرى كل ما يمرّ على جهاز ⁦USB⁩ ذاك.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;صندوق المنفذ هو نفسه في تسلسلي / USB؛ والسطر تحته يقول ما يمكن سماعه أو لماذا لا.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;ويندوز&lt;/b&gt;: &lt;b&gt;USBPcap&lt;/b&gt;، مشغّل التقاط. يفتح &lt;b&gt;تنزيل ⁦USBPcap⁩…&lt;/b&gt; صفحته؛ ثبّته مرة واحدة بصلاحية المسؤول،
+ثم افصل الجهاز وأعد توصيله: فهو ينضم إلى الجهاز عند توصيله. وإن قرأ السطر بعد ذلك &lt;i&gt;⁦USBPcap⁩ لم ينضم إلى هذا الجهاز بعد&lt;/i&gt;،
+فأعد تشغيل الحاسوب. ولا يسمح ⁦USBPcap⁩ بالالتقاط إلا للمسؤول، فيطلب ويندوز إذنك في كل مرة تضغط فيها &lt;b&gt;استماع&lt;/b&gt;؛ وتقرأ الشارة
+&lt;i&gt;يطلب الإذن من ويندوز…&lt;/i&gt; ما دمت لم تُجب، وإن لم تَرَ نافذة الطلب فقد تكون منتظرة في شريط المهام. ولأن نافذة الطلب يجب ألا تظهر
+في غياب أحد، لا تبدأ &lt;b&gt;إعادة الاتصال تلقائيًا&lt;/b&gt; التقاطًا: فالالتقاط المفقود ينتظر أن تضغط &lt;b&gt;استماع&lt;/b&gt; من جديد. وإذا بدأت
+الاستوديو بأمر &lt;b&gt;تشغيل كمسؤول&lt;/b&gt; فلا حاجة إلى نافذة الطلب، وتعمل إعادة الاتصال تلقائيًا. ولمعرفة نقاط النهاية يُقرأ واصف ⁦USB⁩ للجهاز حين يفحص السطر منفذًا، ومرة واحدة عند بدء
+&lt;b&gt;استماع&lt;/b&gt;؛ ولا يصل إلى الجهاز شيء أثناء الالتقاط. يلتقط الاستوديو ذلك الجهاز وحده، لا الناقل
+كله أبدًا، ولا يشغل الناقل إلا التقاط واحد في كل مرة، فأوقف ⁦Wireshark⁩ عليه أولًا. و&lt;b&gt;إيقاف&lt;/b&gt; أو إغلاق الاستوديو أو تعطّله ينهي
+الالتقاط؛ ويجب ألا يظهر ⁦&lt;code&gt;USBPcapCMD.exe&lt;/code&gt;⁩ بعده في تبويب «التفاصيل» في إدارة المهام.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;لينكس&lt;/b&gt;: &lt;b&gt;usbmon&lt;/b&gt;، في النواة. يعطي &lt;b&gt;نسخ الأوامر&lt;/b&gt; &lt;code&gt;sudo modprobe usbmon&lt;/code&gt; و
+&lt;code&gt;sudo chgrp &quot;$(id -gn)&quot; /dev/usbmon2&lt;/code&gt; و&lt;code&gt;sudo chmod g+r /dev/usbmon2&lt;/code&gt;، لناقل المنفذ نفسه، وهي صالحة حتى
+إعادة تشغيل الحاسوب. أما ما يدوم فثلاث خطوات. الوحدة عند كل تشغيل: &lt;code&gt;usbmon&lt;/code&gt; في &lt;code&gt;/etc/modules-load.d/usbmon.conf&lt;/code&gt;. قاعدة udev:
+&lt;code&gt;SUBSYSTEM==&quot;usbmon&quot;, GROUP=&quot;dialout&quot;, MODE=&quot;0640&quot;&lt;/code&gt; في &lt;code&gt;/etc/udev/rules.d/60-usbmon.rules&lt;/code&gt;، ثم
+&lt;code&gt;sudo udevadm control --reload&lt;/code&gt; و&lt;code&gt;sudo udevadm trigger&lt;/code&gt;. وأنت في المجموعة:
+&lt;code&gt;sudo usermod -aG dialout $USER&lt;/code&gt;، ثم سجّل الدخول من جديد. من يقرأ &lt;code&gt;/dev/usbmon2&lt;/code&gt; يقرأ كل حركة الناقل 2، حتى حركة لوحة المفاتيح، ففكّر قبل وضع هذه القاعدة على حاسوب مشترك.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;استماع&lt;/b&gt; يبدؤه و&lt;b&gt;إيقاف&lt;/b&gt; ينهيه. تقرأ الشارة &lt;i&gt;يستمع · ⁦COM13 · USB CDC⁩&lt;/i&gt; على الأزرق؛ ويقول تلميحها ما يُسمع،
+وما قد يكون الالتقاط فقده.&lt;/li&gt;
+&lt;li&gt;يمتلئ الجدول والمخطط وملف ⁦CSV⁩ وعرض الذاكرة من ردود قراءات البرنامج الآخر، نقطة واحدة في المخطط وصف واحد في
+⁦CSV⁩ لكل جولة من قراءاته، للمسجّلات المقروءة في تلك الجولة وحدها: فالمسجّل الذي توقف عن قراءته لا يحصل على نقاط جديدة،
+وتبقى خلاياه في ⁦CSV⁩ فارغة. والمسجّل الذي لا يقرأه يبقى &lt;i&gt;—&lt;/i&gt;. والكتابة المسموعة تظهر في بطاقة الكتابة في عرض الذاكرة
+وفي المراقبة؛ ويتغيّر الجدول عند القراءة المسموعة التالية.&lt;/li&gt;
+&lt;li&gt;كل ما يرسل معطّل، وكل عنصر يقول لماذا: الاستطلاع، والسماح بالكتابة، والكتابة السريعة، وصف الطلب في المراقبة، والإرسال
+التلقائي، وبدء التدفق؛ ويتوقف خادم API إن كان يعمل. أما تسجيل ⁦CSV⁩ والمخطط وإعادة الاتصال تلقائيًا فتعمل.&lt;/li&gt;
+&lt;/ul&gt;
 &lt;h3&gt;الخيارات&lt;/h3&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;b&gt;البود&lt;/b&gt; (تسلسلي): اختر معدّلًا أو اكتب أي معدّل، من 300 إلى 20000000؛ لا تُكتب إلا الأرقام، والمربع الفارغ
-لا يتصل. على UART يجب أن يطابق الجهاز؛ وUSB CDC يتجاهله.&lt;/li&gt;
+لا يتصل. على UART يجب أن يطابق الجهاز؛ وUSB CDC يتجاهله. وما دام صف «الوصلة» يعني USB CDC يظهر الرقم باهتًا وتحت المربع مباشرة
+&lt;i&gt;USB CDC: معدّل البود غير مستخدم&lt;/i&gt;؛ ويبقى المربع قابلًا للتحرير، من أجل UART.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;الوصلة&lt;/b&gt; (تسلسلي): &lt;b&gt;تلقائي&lt;/b&gt; يميّز منفذ USB CDC (منفذ USB الخاص باللوحة: سرعة كاملة، ويُتجاهل معدّل البود)
 من UART أو جسر USB إلى UART (FTDI وCP210x وCH340 وPL2303، ومنفذ مسبار التنقيح مثل ST-Link أو J-Link: معدّل البود
 هو السرعة الحقيقية) بمعرّفات USB للمنفذ،
@@ -3903,11 +4678,11 @@ its token and connect again: the Studio sends the token once, when it connects, 
 API تستخدم هذه الأسماء: مسجّل أي جهاز باسمه وحده.&lt;/li&gt;
 &lt;li&gt;يعرض لسان المسجّلات الجهاز المحدّد في القائمة، أو &lt;b&gt;كل الأجهزة&lt;/b&gt; (له منتقٍ خاص)؛ ومحرر الخريطة
 يحرّر خريطة الجهاز المحدّد، ويقول أي الأجهزة تتشاركها، و&lt;b&gt;القيم الحية من&lt;/b&gt; تختار من تُعرض قيمه
-في سطره الحي. كل منتقٍ يعرض الجهاز كما تعرضه القائمة: نقطته (خضراء يجيب، حمراء غير متصل، رمادية غير
+في سطره الحي. كل منتقٍ يعرض الجهاز كما تعرضه القائمة: نقطته (خضراء يجيب، حمراء غير مستجيب، رمادية غير
 متصل بعد)، ثم &lt;i&gt;D1 · التابع 1&lt;/i&gt;؛ والاسم الطويل يُقصّ، وتلميح صفه يحمله كاملًا.&lt;/li&gt;
 &lt;li&gt;جهاز له رمز دخول خاص: اكتبه في حوار &lt;b&gt;تحرير…&lt;/b&gt; الخاص به (لا يُحفظ أبدًا).&lt;/li&gt;
-&lt;li&gt;الجهاز الذي يفوته %OFFLINE_MISSES% أجوبة متتالية يصير &lt;b&gt;غير متصل&lt;/b&gt; (نقطة حمراء): يُخرج من الاستطلاعات، ويُسأل
-من جديد كل %OFFLINE_RETRY_S% s، فيحافظ الباقون على معدّلهم. لا تُسجَّل مهلاته من جديد ما دام غير متصل؛
+&lt;li&gt;الجهاز الذي يفوته %OFFLINE_MISSES% أجوبة متتالية يصير &lt;b&gt;غير مستجيب&lt;/b&gt; (نقطة حمراء): يُخرج من الاستطلاعات، ويُسأل
+من جديد كل %OFFLINE_RETRY_S% s، فيحافظ الباقون على معدّلهم. لا تُسجَّل مهلاته من جديد ما دام غير مستجيب؛
 أما مهلات غيره فتُسجَّل.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;البث&lt;/h3&gt;
@@ -3997,6 +4772,14 @@ is lowered, and the Log says so. &lt;b&gt;USB CDC&lt;/b&gt; ignores the baud rat
 on again by itself.&lt;/li&gt;
 &lt;li&gt;One device only: on a bus the box is disabled (devices sending by themselves would collide), and a broadcast
 that switches AUTO_SEND on is refused.&lt;/li&gt;
+&lt;li&gt;A device on a main loop makes fewer rates than a timer: on a 1 ms tick at most 1000 frames a second, others only as
+1000 ÷ n. Its map can say so (&lt;code&gt;&quot;auto_send&quot;: { &quot;max_hz&quot;: 1000, &quot;tick_hz&quot;: 1000 }&lt;/code&gt; in its &lt;code&gt;protocol&lt;/code&gt;,
+or the Map settings&apos; Protocol page): the list then offers only the rates it makes (1000, 500, 250, 200, 100, 50, 40 Hz).
+A saved rate it does not make shows as the nearest below it; the saved one comes back with a map that allows it.&lt;/li&gt;
+&lt;li&gt;The two lines under the rate say what differs: fewer frames than asked for 2 s (&lt;i&gt;only 727/s of 1000 Hz …&lt;/i&gt;,
+in amber: the device&apos;s limit, the link or this PC&apos;s load; hover it for the numbers), a lower rate a UART set
+(&lt;i&gt;250 Hz: the UART at 115200 baud caps the 1000 Hz asked&lt;/i&gt;), or the saved rate the map moved
+(&lt;i&gt;1000 Hz: the saved 4000 Hz is over the map&apos;s top rate&lt;/i&gt;).&lt;/li&gt;
 &lt;/ul&gt;
 </source>
         <translation>
@@ -4062,8 +4845,189 @@ that switches AUTO_SEND on is refused.&lt;/li&gt;
 من جديد تلقائيًا.&lt;/li&gt;
 &lt;li&gt;جهاز واحد فقط: على الناقل يُعطَّل المربع (الأجهزة التي ترسل من تلقاء نفسها ستتصادم)، ويُرفض البث
 الذي يفعّل AUTO_SEND.&lt;/li&gt;
+&lt;li&gt;الجهاز الذي يعمل بحلقة رئيسية يصنع معدّلات أقل من المؤقت: على نبضة ⁦1 ms⁩ ألف إطار في الثانية على الأكثر، وغيرها
+فقط بصيغة 1000 ÷ n. وتستطيع خريطته أن تقول ذلك (&lt;code&gt;&quot;auto_send&quot;: { &quot;max_hz&quot;: 1000, &quot;tick_hz&quot;: 1000 }&lt;/code&gt; في
+&lt;code&gt;protocol&lt;/code&gt; الخاص بها، أو صفحة البروتوكول في إعدادات الخريطة): فلا تعرض القائمة حينها إلا المعدّلات التي يصنعها
+(1000، 500، 250، 200، 100، 50، ⁦40 Hz⁩). والمعدّل المحفوظ الذي لا يصنعه يظهر بأقرب معدّل أدنى منه؛ ويعود المحفوظ مع
+خريطة تسمح به.&lt;/li&gt;
+&lt;li&gt;يقول السطران تحت المعدّل ما يختلف: إطارات أقل من المطلوب لمدة ⁦2 s⁩ (&lt;i&gt;⁦727/s⁩ فقط من ⁦1000 Hz⁩ …&lt;/i&gt;، بالكهرماني: حدّ الجهاز أو الوصلة أو حِمل هذا الحاسوب؛ مرّر الفأرة فوقه للأرقام)، أو
+معدّلًا أدنى ضبطه UART (&lt;i&gt;⁦250 Hz⁩: الـUART على ⁦115200⁩ بود يحدّ ⁦1000 Hz⁩ المطلوبة&lt;/i&gt;)، أو المعدّل المحفوظ الذي نقلته
+الخريطة (&lt;i&gt;⁦1000 Hz⁩: المحفوظ ⁦4000 Hz⁩ فوق أعلى معدّل في الخريطة&lt;/i&gt;).&lt;/li&gt;
 &lt;/ul&gt;
 </translation>
+    </message>
+    <message>
+        <source>
+&lt;h2&gt;Device maps (JSON)&lt;/h2&gt;
+&lt;p&gt;A map lists a device&apos;s registers. &lt;b&gt;Open…&lt;/b&gt; / &lt;b&gt;Save&lt;/b&gt; / &lt;b&gt;Save as…&lt;/b&gt; / &lt;b&gt;New&lt;/b&gt;; it is made and
+changed on the &lt;b&gt;Map editor&lt;/b&gt; tab (its own help page). The file is plain JSON, and a save changes it only where
+it was edited:&lt;/p&gt;
+%CODE%{ &quot;format&quot;: &quot;evre-map/1&quot;, &quot;device&quot;: &quot;My device&quot;, &quot;device_id&quot;: &quot;0x1001&quot;, &quot;slave&quot;: 1,
+  &quot;usb&quot;: { &quot;vid&quot;: &quot;0x1234&quot;, &quot;pid&quot;: &quot;0xABCD&quot; },
+  &quot;login&quot;: { &quot;addr&quot;: &quot;0xF000&quot;, &quot;size&quot;: 16 },
+  &quot;registers&quot;: [
+    { &quot;addr&quot;: &quot;0xD004&quot;, &quot;name&quot;: &quot;SUPPLY_V&quot;, &quot;type&quot;: &quot;f32&quot;, &quot;unit&quot;: &quot;V&quot;,
+      &quot;access&quot;: &quot;ro&quot;, &quot;group&quot;: &quot;Power&quot;, &quot;desc&quot;: &quot;supply voltage&quot; },
+    { &quot;addr&quot;: &quot;0xD010&quot;, &quot;name&quot;: &quot;STATE&quot;, &quot;type&quot;: &quot;u16&quot;, &quot;access&quot;: &quot;ro&quot;,
+      &quot;fields&quot;: [ { &quot;name&quot;: &quot;MODE&quot;, &quot;bits&quot;: &quot;1:0&quot;,
+                    &quot;values&quot;: { &quot;0&quot;: &quot;idle&quot;, &quot;1&quot;: &quot;run&quot;, &quot;2&quot;: &quot;fault&quot; } } ] },
+    { &quot;addr&quot;: &quot;0xD085&quot;, &quot;name&quot;: &quot;LED_MODE&quot;, &quot;type&quot;: &quot;u8&quot;, &quot;access&quot;: &quot;rw&quot;,
+      &quot;enum&quot;: { &quot;0&quot;: &quot;off&quot;, &quot;1&quot;: &quot;on&quot;, &quot;2&quot;: &quot;blink&quot; } },
+    { &quot;addr&quot;: &quot;0xD086&quot;, &quot;name&quot;: &quot;MOTOR_SPEED&quot;, &quot;type&quot;: &quot;i16&quot;, &quot;access&quot;: &quot;rw&quot;, &quot;danger&quot;: true }
+  ] }&lt;/pre&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;type&lt;/b&gt;: &lt;code&gt;u8 i8 u16 i16 u32 i32 f32&lt;/code&gt;, or &lt;code&gt;bytes&lt;/code&gt; with &lt;code&gt;&quot;size&quot;&lt;/code&gt;. Little
+endian.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;scale&lt;/b&gt; / &lt;b&gt;offset&lt;/b&gt;: shown = raw × scale + offset (writes are converted back).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;format&lt;/b&gt;: &lt;code&gt;&quot;hex&quot;&lt;/code&gt; shows the value in hex.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;danger&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = confirm every write, and API clients need the ⚠ switch.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;plot&lt;/b&gt;: &lt;code&gt;false&lt;/code&gt; = a fixed value (an ID, a command): no Plot box, left out by Plot shown.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;usb&lt;/b&gt; (top level): the device&apos;s USB VID/PID, to mark and pick its port.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;login&lt;/b&gt; (top level, optional): the register the token box is written to after connecting, and its size in
+bytes (the token is cut or padded with zeros to it). Without it, no token is sent.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;access&lt;/b&gt;: &lt;code&gt;ro&lt;/code&gt;, &lt;code&gt;rw&lt;/code&gt;, or &lt;code&gt;wo&lt;/code&gt; (written only, never polled);
+&lt;b&gt;write&lt;/b&gt;: &lt;code&gt;action&lt;/code&gt; or &lt;code&gt;w1c&lt;/code&gt;; &lt;b&gt;persist&lt;/b&gt;: kept across a reset.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;min&lt;/b&gt; / &lt;b&gt;max&lt;/b&gt; / &lt;b&gt;default&lt;/b&gt; (shown units), &lt;b&gt;decimals&lt;/b&gt;; &lt;b&gt;special&lt;/b&gt;:
+&lt;code&gt;{ &quot;-1&quot;: &quot;not measured&quot; }&lt;/code&gt;, names for single values of a number.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;past_limits&lt;/b&gt;: &lt;code&gt;&quot;clamp&quot;&lt;/code&gt; = the device takes a value past min or max and clamps it, so it is
+written without asking; &lt;code&gt;&quot;refuse&quot;&lt;/code&gt; (the default) = it is asked first, and a device with EVRe Guard refuses
+it (&lt;i&gt;value refused&lt;/i&gt;, 15). NaN and the infinities are never written.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;closed&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = only the value names, the specials and an action&apos;s idle value may be
+written; &lt;b&gt;reserved_zero&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = the bits no field covers are written 0. Any other value is asked
+first, and a device with EVRe Guard refuses it (15).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;notes&lt;/b&gt; (a register, the map), &lt;b&gt;protocol&lt;/b&gt; (transport, baud, tcp_port, timeout_ms, auto_send),
+&lt;b&gt;groups&lt;/b&gt; (notes per group), and on a field &lt;b&gt;access&lt;/b&gt; and &lt;b&gt;desc&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;extends&lt;/b&gt;: &lt;code&gt;&quot;base.json&quot;&lt;/code&gt; makes the map an overlay that changes another one.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;streams&lt;/b&gt; (top level, optional): a device&apos;s fast streams, each its window, rate, switches and channels
+(the &lt;i&gt;Fast streams&lt;/i&gt; page).&lt;/li&gt;
+&lt;li&gt;Keys the Studio does not know are kept. &lt;code&gt;docs/evre-map-1.schema.json&lt;/code&gt; describes the format.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Registers close together are read in one request (same 256-byte page, gaps up to 8 bytes).
+A block the device refuses is split; an address it refuses is dropped.&lt;/p&gt;
+</source>
+        <translation>
+&lt;h2&gt;خرائط الأجهزة (JSON)&lt;/h2&gt;
+&lt;p&gt;الخريطة تسرد مسجّلات الجهاز. &lt;b&gt;فتح…&lt;/b&gt; / &lt;b&gt;حفظ&lt;/b&gt; / &lt;b&gt;حفظ باسم…&lt;/b&gt; / &lt;b&gt;جديد&lt;/b&gt;؛ وتُصنع
+وتُغيَّر في لسان &lt;b&gt;محرر الخريطة&lt;/b&gt; (له صفحة مساعدة خاصة). الملف JSON عادي، والحفظ لا يغيّره إلا حيث
+حُرّر:&lt;/p&gt;
+%CODE%{ &quot;format&quot;: &quot;evre-map/1&quot;, &quot;device&quot;: &quot;My device&quot;, &quot;device_id&quot;: &quot;0x1001&quot;, &quot;slave&quot;: 1,
+  &quot;usb&quot;: { &quot;vid&quot;: &quot;0x1234&quot;, &quot;pid&quot;: &quot;0xABCD&quot; },
+  &quot;login&quot;: { &quot;addr&quot;: &quot;0xF000&quot;, &quot;size&quot;: 16 },
+  &quot;registers&quot;: [
+    { &quot;addr&quot;: &quot;0xD004&quot;, &quot;name&quot;: &quot;SUPPLY_V&quot;, &quot;type&quot;: &quot;f32&quot;, &quot;unit&quot;: &quot;V&quot;,
+      &quot;access&quot;: &quot;ro&quot;, &quot;group&quot;: &quot;Power&quot;, &quot;desc&quot;: &quot;supply voltage&quot; },
+    { &quot;addr&quot;: &quot;0xD010&quot;, &quot;name&quot;: &quot;STATE&quot;, &quot;type&quot;: &quot;u16&quot;, &quot;access&quot;: &quot;ro&quot;,
+      &quot;fields&quot;: [ { &quot;name&quot;: &quot;MODE&quot;, &quot;bits&quot;: &quot;1:0&quot;,
+                    &quot;values&quot;: { &quot;0&quot;: &quot;idle&quot;, &quot;1&quot;: &quot;run&quot;, &quot;2&quot;: &quot;fault&quot; } } ] },
+    { &quot;addr&quot;: &quot;0xD085&quot;, &quot;name&quot;: &quot;LED_MODE&quot;, &quot;type&quot;: &quot;u8&quot;, &quot;access&quot;: &quot;rw&quot;,
+      &quot;enum&quot;: { &quot;0&quot;: &quot;off&quot;, &quot;1&quot;: &quot;on&quot;, &quot;2&quot;: &quot;blink&quot; } },
+    { &quot;addr&quot;: &quot;0xD086&quot;, &quot;name&quot;: &quot;MOTOR_SPEED&quot;, &quot;type&quot;: &quot;i16&quot;, &quot;access&quot;: &quot;rw&quot;, &quot;danger&quot;: true }
+  ] }&lt;/pre&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;type&lt;/b&gt;: &lt;code&gt;u8 i8 u16 i16 u32 i32 f32&lt;/code&gt;، أو &lt;code&gt;bytes&lt;/code&gt; مع &lt;code&gt;&quot;size&quot;&lt;/code&gt;. ترتيب
+little endian.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;scale&lt;/b&gt; / &lt;b&gt;offset&lt;/b&gt;: المعروض = الخام × scale + offset (وتُحوَّل الكتابات بالعكس).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;format&lt;/b&gt;: &lt;code&gt;&quot;hex&quot;&lt;/code&gt; يعرض القيمة بالست عشري.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;danger&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = أكّد كل كتابة، وعملاء API يحتاجون مفتاح ⚠.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;plot&lt;/b&gt;: &lt;code&gt;false&lt;/code&gt; = قيمة ثابتة (معرّف، أمر): بلا مربع «رسم»، ويتجاوزه «رسم المعروض».&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;usb&lt;/b&gt; (في المستوى الأعلى): VID/PID الخاصان بـ USB للجهاز، لتعليم منفذه واختياره.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;login&lt;/b&gt; (في المستوى الأعلى، اختياري): المسجّل الذي يُكتب فيه مربع رمز الدخول بعد الاتصال، وحجمه
+بالبايت (يُقصّ الرمز أو يُكمَّل بالأصفار إليه). بدونه لا يُرسل رمز دخول.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;access&lt;/b&gt;: &lt;code&gt;ro&lt;/code&gt; أو &lt;code&gt;rw&lt;/code&gt; أو &lt;code&gt;wo&lt;/code&gt; (يُكتب فقط، لا يُستطلع أبدًا)؛
+&lt;b&gt;write&lt;/b&gt;: &lt;code&gt;action&lt;/code&gt; أو &lt;code&gt;w1c&lt;/code&gt;؛ &lt;b&gt;persist&lt;/b&gt;: يبقى بعد إعادة التشغيل.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;min&lt;/b&gt; / &lt;b&gt;max&lt;/b&gt; / &lt;b&gt;default&lt;/b&gt; (بالوحدات المعروضة)، و&lt;b&gt;decimals&lt;/b&gt;؛ &lt;b&gt;special&lt;/b&gt;:
+&lt;code&gt;{ &quot;-1&quot;: &quot;not measured&quot; }&lt;/code&gt;، أسماء لقيم مفردة من عدد.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;past_limits&lt;/b&gt;: &lt;code&gt;&quot;clamp&quot;&lt;/code&gt; = الجهاز يقبل قيمة خارج الأدنى أو الأعلى ويقصّها إلى الحد، فتُكتب
+دون سؤال؛ &lt;code&gt;&quot;refuse&quot;&lt;/code&gt; (الافتراضي) = يُسأل أولًا، والجهاز الذي فيه EVRe Guard يرفضها
+(&lt;i&gt;value refused&lt;/i&gt;، 15). ولا تُكتب NaN واللانهايات أبدًا.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;closed&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = لا يُكتب إلا أسماء القيم والقيم الخاصة وقيمة السكون لمسجّل الأمر؛
+&lt;b&gt;reserved_zero&lt;/b&gt;: &lt;code&gt;true&lt;/code&gt; = البتات التي لا يغطيها حقل تُكتب 0. وأي قيمة أخرى يُسأل عنها
+أولًا، والجهاز الذي فيه EVRe Guard يرفضها (15).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;notes&lt;/b&gt; (لمسجّل، وللخريطة)، و&lt;b&gt;protocol&lt;/b&gt; (transport، baud، tcp_port، timeout_ms، auto_send)،
+و&lt;b&gt;groups&lt;/b&gt; (ملاحظات لكل مجموعة)، وعلى الحقل &lt;b&gt;access&lt;/b&gt; و&lt;b&gt;desc&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;extends&lt;/b&gt;: &lt;code&gt;&quot;base.json&quot;&lt;/code&gt; يجعل الخريطة طبقة تغيّر خريطة أخرى.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;streams&lt;/b&gt; (المستوى الأعلى، اختياري): التدفقات السريعة للجهاز، لكل منها نافذته ومعدّله ومفاتيحه
+وقنواته (صفحة &lt;i&gt;التدفقات السريعة&lt;/i&gt;).&lt;/li&gt;
+&lt;li&gt;المفاتيح التي لا يعرفها البرنامج تُحفظ. &lt;code&gt;docs/evre-map-1.schema.json&lt;/code&gt; يصف الصيغة.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;المسجّلات المتقاربة تُقرأ في طلب واحد (الصفحة نفسها من 256 بايت، فجوات حتى 8 بايت).
+الكتلة التي يرفضها الجهاز تُقسم؛ والعنوان الذي يرفضه يُسقط.&lt;/p&gt;
+</translation>
+    </message>
+    <message>
+        <source>
+&lt;h2&gt;Map editor&lt;/h2&gt;
+&lt;p&gt;Make a map from nothing, or change one. Every change is an undo step: &lt;b&gt;Undo&lt;/b&gt; (Ctrl+Z), &lt;b&gt;Redo&lt;/b&gt;
+(Ctrl+Y).&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;The table&lt;/b&gt;: one row per register, edited in place (double-click or type). With several rows selected, a
+cell set in one of them is set in all (a bulk edit). The red or amber dot: what the checks found.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;+ Register&lt;/b&gt;, &lt;b&gt;Duplicate&lt;/b&gt; (Ctrl+D), &lt;b&gt;Delete&lt;/b&gt; (Del); Ctrl+C / Ctrl+V copy and paste registers as
+JSON, also between maps.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;The form&lt;/b&gt; at the right: &lt;i&gt;General&lt;/i&gt; (type, access, write behaviour, group, persist, danger, plot,
+scale, decimals, min, max, default, and under the heading &lt;i&gt;EVRe Guard&lt;/i&gt; what the device checks: past limits,
+closed, reserved_zero), &lt;i&gt;Values&lt;/i&gt; (value names, special values; &lt;i&gt;Paste lines&lt;/i&gt; takes &quot;0 off&quot;),
+&lt;i&gt;Bit fields&lt;/i&gt; (drag across bits to make a field, click one to edit it), &lt;i&gt;Notes&lt;/i&gt;. The card over them shows
+the name, address, type, access and the LIVE value read the way it is being defined (the dot: green with a value,
+amber past a limit, grey without one; hover it for a long value in full).
+A click below the rows, or &lt;b&gt;Esc&lt;/b&gt;, selects none (the same in the checks, the fields and the value names; a click
+on the bit strip&apos;s empty room picks no field); with no register selected, a note in the middle says so. A page the register cannot have (&lt;i&gt;Bit fields&lt;/i&gt; of
+a bytes or f32 register, &lt;i&gt;Values&lt;/i&gt; with several selected) has a warning sign on its tab: hover it, or open the
+page, for why.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Checks&lt;/b&gt; under the table: names used twice, registers sharing bytes, fields past the bits, min above
+max… Click one to go there.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Map settings…&lt;/b&gt;: device, IDs, slave, USB, login, protocol, notes on the map and its groups, and the fast streams (the &lt;i&gt;Streams&lt;/i&gt; page).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Export&lt;/b&gt;: a Markdown specification, a C header, a Python module or CSV, for whoever implements or uses
+the device, and the &lt;i&gt;device table&lt;/i&gt; for firmware on the EVRe library (the images, their addresses checked, a
+bind function; library 1.0 needs every read-only register below the writable ones), the &lt;i&gt;device table for
+library 1.1&lt;/i&gt; (one image on ranges, in any order, with EVRe Guard&apos;s table tied to it), and the &lt;i&gt;EVRe Guard
+table&lt;/i&gt; a device checks every host write against (its .h and .cpp). &lt;b&gt;Import CSV…&lt;/b&gt; reads a sheet back.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;On the Registers tab, &lt;b&gt;+ Register&lt;/b&gt; and &lt;i&gt;Edit definition…&lt;/i&gt; come here. The live values stay while a
+register is edited, as long as it is read the same way.&lt;/p&gt;
+</source>
+        <translation>
+&lt;h2&gt;محرر الخريطة&lt;/h2&gt;
+&lt;p&gt;اصنع خريطة من لا شيء، أو غيّر واحدة. كل تغيير خطوة تراجع: &lt;b&gt;تراجع&lt;/b&gt; (Ctrl+Z)، &lt;b&gt;إعادة&lt;/b&gt;
+(Ctrl+Y).&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;الجدول&lt;/b&gt;: صف لكل مسجّل، يُحرّر في مكانه (نقر مزدوج أو كتابة). مع تحديد عدة صفوف، الخلية
+التي تُضبط في أحدها تُضبط فيها كلها (تحرير جماعي). النقطة الحمراء أو الكهرمانية: ما وجدته الفحوص.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;+ مسجّل&lt;/b&gt;، &lt;b&gt;تكرار&lt;/b&gt; (Ctrl+D)، &lt;b&gt;حذف&lt;/b&gt; (Del)؛ وCtrl+C / Ctrl+V تنسخان المسجّلات وتلصقانها بصيغة
+JSON، وبين الخرائط أيضًا.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;النموذج&lt;/b&gt; على الجانب: &lt;i&gt;عام&lt;/i&gt; (النوع، الوصول، سلوك الكتابة، المجموعة، persist، danger، plot،
+المعامل، المنازل العشرية، الأدنى، الأعلى، الافتراضي، وتحت العنوان &lt;i&gt;EVRe Guard&lt;/i&gt; ما يفحصه الجهاز: خارج الحدود،
+closed، reserved_zero)، &lt;i&gt;القيم&lt;/i&gt; (أسماء القيم، القيم الخاصة؛ و&lt;i&gt;لصق أسطر&lt;/i&gt; يأخذ &quot;0 off&quot;)،
+&lt;i&gt;حقول البتات&lt;/i&gt; (اسحب عبر البتات لتصنع حقلًا، وانقر على واحد لتحرّره)، &lt;i&gt;ملاحظات&lt;/i&gt;. البطاقة فوقها تعرض
+الاسم، والعنوان، والنوع، والوصول، والقيمة الحيّة مقروءة بالطريقة التي يُعرَّف بها (النقطة: خضراء مع قيمة،
+كهرمانية بعد حدّ، رمادية بلا قيمة؛ مرّر الفأرة فوقها لقيمة طويلة كاملة).
+النقر تحت الصفوف، أو &lt;b&gt;Esc&lt;/b&gt;، لا يحدّد شيئًا (وكذلك في الفحوص والحقول وأسماء القيم؛ والنقر على موضع
+فارغ في شريط البتات لا يختار حقلًا)؛ وبلا مسجّل محدّد، تقول ملاحظة في الوسط ذلك. والصفحة التي لا يمكن أن تكون للمسجّل (&lt;i&gt;حقول البتات&lt;/i&gt; لمسجّل
+bytes أو f32، و&lt;i&gt;القيم&lt;/i&gt; مع تحديد عدة) عليها علامة تحذير في لسانها: مرّر الفأرة فوقها، أو افتح
+الصفحة، لتعرف لماذا.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;الفحوص&lt;/b&gt; تحت الجدول: أسماء مستخدمة مرتين، مسجّلات تتشارك بايتات، حقول تتجاوز البتات، أدنى فوق
+أعلى… انقر على واحد لتذهب إليه.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;إعدادات الخريطة…&lt;/b&gt;: الجهاز، والمعرّفات، والتابع، وUSB، والدخول، والبروتوكول، وملاحظات على الخريطة ومجموعاتها، والتدفقات السريعة (صفحة &lt;i&gt;التدفقات&lt;/i&gt;).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;تصدير&lt;/b&gt;: مواصفة Markdown، أو ترويسة C، أو وحدة Python أو CSV، لمن ينفّذ الجهاز أو يستخدمه،
+و&lt;i&gt;جدول الجهاز&lt;/i&gt; لبرمجيات ثابتة على مكتبة EVRe (الصور، بعناوين مفحوصة، ودالة
+ربط؛ والمكتبة 1.0 تحتاج كل مسجّل للقراءة فقط تحت القابلة للكتابة)، و&lt;i&gt;جدول الجهاز للمكتبة
+1.1&lt;/i&gt; (صورة واحدة على نطاقات، بأي ترتيب، ومعها جدول EVRe Guard مربوطًا بها)، و&lt;i&gt;جدول EVRe Guard&lt;/i&gt; الذي يفحص به الجهاز
+كل كتابة من المضيف (ملفاه .h و .cpp). &lt;b&gt;استيراد CSV…&lt;/b&gt; يقرأ جدولًا عائدًا.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;في لسان المسجّلات، &lt;b&gt;+ مسجّل&lt;/b&gt; و&lt;i&gt;تحرير التعريف…&lt;/i&gt; يأتيان إلى هنا. وتبقى القيم الحية بينما
+يُحرَّر مسجّل، ما دام يُقرأ بالطريقة نفسها.&lt;/p&gt;
+</translation>
+    </message>
+</context>
+<context>
+    <name>HelpScreen</name>
+    <message>
+        <source>Back</source>
+        <translation>رجوع</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>مساعدة</translation>
     </message>
 </context>
 <context>
@@ -4136,12 +5100,178 @@ that switches AUTO_SEND on is refused.&lt;/li&gt;
         <source>fast stream %1 recorded: %2 (%3 blocks, %4 MB)</source>
         <translation>التدفق السريع %1 سُجِّل: %2 (الكتل: %3، ⁦%4 MB⁩)</translation>
     </message>
+    <message>
+        <source>listening</source>
+        <translation>يستمع</translation>
+    </message>
+    <message>
+        <source>listening: nothing is sent</source>
+        <translation>يستمع: لا يرسل الاستوديو شيئًا</translation>
+    </message>
+    <message>
+        <source> (no request heard)</source>
+        <translation> (لم يُسمع طلب)</translation>
+    </message>
+    <message>
+        <source>1 byte not EVRe</source>
+        <translation>بايت واحد ليس من EVRe</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n bytes not EVRe</source>
+        <translation>
+            <numerusform>%n بايت ليس من EVRe</numerusform>
+            <numerusform>بايت واحد ليس من EVRe</numerusform>
+            <numerusform>بايتان ليسا من EVRe</numerusform>
+            <numerusform>%n بايتات ليست من EVRe</numerusform>
+            <numerusform>%n بايتًا ليست من EVRe</numerusform>
+            <numerusform>%n بايت ليس من EVRe</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>listening on %1: -&gt;DEV the other program&apos;s request, DEV-&gt; the device&apos;s answer</source>
+        <translation>يستمع على ⁦%1⁩: ⁦-&gt;DEV⁩ طلب البرنامج الآخر، ⁦DEV-&gt;⁩ رد الجهاز</translation>
+    </message>
+    <message>
+        <source>the Studio is listening, and a client could send</source>
+        <translation>الاستوديو يستمع، وقد يرسل أحد العملاء</translation>
+    </message>
 </context>
 <context>
     <name>LimitSpinBox</name>
     <message>
         <source>%1 to %2</source>
         <translation>%1 إلى %2</translation>
+    </message>
+</context>
+<context>
+    <name>Listen</name>
+    <message>
+        <source>Listening: the Studio sends nothing</source>
+        <translation>يستمع: لا يرسل الاستوديو شيئًا</translation>
+    </message>
+</context>
+<context>
+    <name>ListenLink</name>
+    <message>
+        <source>%1 cannot be listened to: no USB capture on this system</source>
+        <translation>لا يمكن الاستماع إلى ⁦%1⁩: لا التقاط USB على هذا النظام</translation>
+    </message>
+    <message>
+        <source>%1 (listening)</source>
+        <translation>⁦%1⁩ (يستمع)</translation>
+    </message>
+    <message>
+        <source>%1 (bus %2, device %3)</source>
+        <translation>⁦%1⁩ (الناقل %2، الجهاز %3)</translation>
+    </message>
+    <message>
+        <source>%1 is not a USB port: it cannot be listened to</source>
+        <translation>⁦%1⁩ ليس منفذ ⁦USB⁩: لا يمكن الاستماع إليه</translation>
+    </message>
+    <message>
+        <source>USBPcap is not installed</source>
+        <translation>⁦USBPcap⁩ غير مثبّت</translation>
+    </message>
+    <message>
+        <source>usbmon is not loaded or %1 is not readable</source>
+        <translation>⁦usbmon⁩ غير محمّل أو لا يمكن قراءة ⁦%1⁩</translation>
+    </message>
+    <message>
+        <source>USBPcap is not on this device yet</source>
+        <translation>⁦USBPcap⁩ لم ينضم إلى هذا الجهاز بعد</translation>
+    </message>
+    <message>
+        <source>press Listen: Windows asks for permission first</source>
+        <translation>اضغط «استماع»: يطلب ويندوز الإذن أولًا</translation>
+    </message>
+    <message>
+        <source>%1 not found</source>
+        <translation>⁦%1⁩ غير موجود</translation>
+    </message>
+</context>
+<context>
+    <name>LogScreen</name>
+    <message>
+        <source>Copy</source>
+        <translation>نسخ</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>مسح</translation>
+    </message>
+    <message>
+        <source>Nothing logged yet</source>
+        <translation>لم يُسجَّل شيء بعد</translation>
+    </message>
+    <message>
+        <source>The map, the link and the recordings are told here.</source>
+        <translation>هنا يُذكر ما يجري للخريطة والوصلة والتسجيلات.</translation>
+    </message>
+    <message>
+        <source>Open the Connect drawer</source>
+        <translation>فتح لوحة الاتصال</translation>
+    </message>
+    <message>
+        <source>Info</source>
+        <translation>معلومات</translation>
+    </message>
+    <message>
+        <source>Warnings</source>
+        <translation>تحذيرات</translation>
+    </message>
+    <message>
+        <source>Errors</source>
+        <translation>أخطاء</translation>
+    </message>
+    <message>
+        <source>No line of the levels chosen</source>
+        <translation>لا سطر من المستويات المختارة</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n line(s) hidden by the filter above.</source>
+        <translation>
+            <numerusform>%n سطر مخفي بالمرشّح أعلاه.</numerusform>
+            <numerusform>سطر واحد مخفي بالمرشّح أعلاه.</numerusform>
+            <numerusform>سطران مخفيان بالمرشّح أعلاه.</numerusform>
+            <numerusform>%n أسطر مخفية بالمرشّح أعلاه.</numerusform>
+            <numerusform>%n سطرًا مخفيًا بالمرشّح أعلاه.</numerusform>
+            <numerusform>%n سطر مخفي بالمرشّح أعلاه.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Show all levels</source>
+        <translation>عرض كل المستويات</translation>
+    </message>
+</context>
+<context>
+    <name>Main</name>
+    <message>
+        <source>EVRe Studio</source>
+        <translation>EVRe Studio</translation>
+    </message>
+    <message>
+        <source>Registers</source>
+        <translation>المسجّلات</translation>
+    </message>
+    <message>
+        <source>Chart</source>
+        <translation>المخطط</translation>
+    </message>
+    <message>
+        <source>Monitor</source>
+        <translation>المراقبة</translation>
+    </message>
+    <message>
+        <source>Log</source>
+        <translation>السجل</translation>
+    </message>
+    <message>
+        <source>Connect and settings</source>
+        <translation>الاتصال والإعدادات</translation>
+    </message>
+    <message>
+        <source>%1 · %2 Hz</source>
+        <translation>%1 · ⁦%2 Hz⁩</translation>
     </message>
 </context>
 <context>
@@ -4169,10 +5299,6 @@ that switches AUTO_SEND on is refused.&lt;/li&gt;
     <message>
         <source>token refused: %1</source>
         <translation>رُفض رمز الدخول: %1</translation>
-    </message>
-    <message>
-        <source>login required: the device takes no request without a session. Give its token in the sidebar and connect again</source>
-        <translation>تسجيل الدخول مطلوب: لا يقبل الجهاز أي طلب دون جلسة. أعطِ رمز دخوله في الشريط الجانبي واتصل من جديد</translation>
     </message>
     <message>
         <source>the map declares no login register: the token was not sent</source>
@@ -4231,12 +5357,16 @@ that switches AUTO_SEND on is refused.&lt;/li&gt;
         <translation>TX %1 · RX %2</translation>
     </message>
     <message>
+        <source>TX: frames the Studio has sent since it started, none while listening. RX: the device&apos;s frames. The other program&apos;s requests are heard: the rate beside this, -&gt;DEV in the Monitor.</source>
+        <translation>TX: الإطارات التي أرسلها الاستوديو منذ بدء تشغيله، ولا شيء أثناء الاستماع. RX: إطارات الجهاز. طلبات البرنامج الآخر مسموعة: المعدّل بجانب هذا، و⁦-&gt;DEV⁩ في المراقبة.</translation>
+    </message>
+    <message>
         <source>Timeouts %1 · Errors %2 · Bad frames %3</source>
         <translation>مهلات %1 · أخطاء %2 · إطارات تالفة %3</translation>
     </message>
     <message>
         <source>connecting to %1:%2%3</source>
-        <translation>يتصل بـ %1:%2%3</translation>
+        <translation>يتصل بـ ⁦%1:%2⁩%3</translation>
     </message>
     <message>
         <source> (with a token)</source>
@@ -4332,7 +5462,7 @@ that switches AUTO_SEND on is refused.&lt;/li&gt;
     </message>
     <message>
         <source>no answer: offline, left out of the polls and asked again every %1 s</source>
-        <translation>لا جواب: غير متصل، أُخرج من الاستطلاعات ويُسأل من جديد كل ⁦%1 s⁩</translation>
+        <translation>لا جواب: غير مستجيب، أُخرج من الاستطلاعات ويُسأل من جديد كل ⁦%1 s⁩</translation>
     </message>
     <message>
         <source>map not loaded: %1: %2</source>
@@ -4428,7 +5558,7 @@ that switches AUTO_SEND on is refused.&lt;/li&gt;
     </message>
     <message>
         <source>%1 = %2 (%3 at %4)</source>
-        <translation>%1 = %2 (%3 عند %4)</translation>
+        <translation>⁦%1 = %2⁩ (⁦%3⁩ عند ⁦%4⁩)</translation>
     </message>
     <message>
         <source>%1 written</source>
@@ -4476,11 +5606,11 @@ that switches AUTO_SEND on is refused.&lt;/li&gt;
     </message>
     <message>
         <source>raw broadcast %1 at %2 (every device, none answers)</source>
-        <translation>بث خام %1 عند %2 (كل جهاز، ولا أحد يجيب)</translation>
+        <translation>بث خام ⁦%1⁩ عند ⁦%2⁩ (كل جهاز، ولا أحد يجيب)</translation>
     </message>
     <message>
         <source>raw write %1 at %2</source>
-        <translation>كتابة خام %1 عند %2</translation>
+        <translation>كتابة خام ⁦%1⁩ عند ⁦%2⁩</translation>
     </message>
     <message>
         <source>%1: sent (no acknowledge)</source>
@@ -4706,14 +5836,6 @@ that switches AUTO_SEND on is refused.&lt;/li&gt;
         <translation>%1: لم يقبله كل جهاز: %2</translation>
     </message>
     <message>
-        <source>&lt;b&gt;%1&lt;/b&gt; = &lt;b&gt;%2&lt;/b&gt; is %3 the map gives it.&lt;br&gt;&lt;br&gt;The map may be stricter than the device, or the device may not take it (a device with EVRe Guard refuses it). Write it anyway?</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt; = &lt;b&gt;%2&lt;/b&gt; %3 الذي تعطيه الخريطة.&lt;br&gt;&lt;br&gt;قد تكون الخريطة أشد من الجهاز، أو قد لا يقبلها الجهاز (الجهاز الذي فيه EVRe Guard يرفضها). أتكتبها مع ذلك؟</translation>
-    </message>
-    <message>
-        <source>%1 = %2 is past the map&apos;s limits: the device clamps it (&quot;past_limits&quot;: &quot;clamp&quot;)</source>
-        <translation>%1 = %2 خارج حدود الخريطة: الجهاز يقصّها إلى الحد (&quot;past_limits&quot;: &quot;clamp&quot;)</translation>
-    </message>
-    <message>
         <source>Not with several devices on the link: a device sending by itself would collide with the others.</source>
         <translation>ليس مع عدة أجهزة على الوصلة: الجهاز الذي يرسل من تلقاء نفسه سيتصادم مع الآخرين.</translation>
     </message>
@@ -4768,6 +5890,151 @@ that switches AUTO_SEND on is refused.&lt;/li&gt;
     <message>
         <source>last seen: Device ID %1 · protocol rev %2</source>
         <translation>آخر ظهور: معرّف الجهاز %1 · مراجعة البروتوكول %2</translation>
+    </message>
+    <message>
+        <source>the baud rate %1 is ignored on USB CDC</source>
+        <translation>معدّل البود ⁦%1⁩ مُتجاهَل على USB CDC</translation>
+    </message>
+    <message numerus="yes">
+        <source>bulk write to %n registers cancelled</source>
+        <translation>
+            <numerusform>أُلغيت الكتابة في %n مسجّلات</numerusform>
+            <numerusform>أُلغيت الكتابة في مسجّل واحد</numerusform>
+            <numerusform>أُلغيت الكتابة في مسجّلين</numerusform>
+            <numerusform>أُلغيت الكتابة في %n مسجّلات</numerusform>
+            <numerusform>أُلغيت الكتابة في %n مسجّلًا</numerusform>
+            <numerusform>أُلغيت الكتابة في %n مسجّل</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt;: when you started &lt;b&gt;%2&lt;/b&gt;, now on the device &lt;b&gt;%3&lt;/b&gt;</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;: حين بدأت &lt;b&gt;%2&lt;/b&gt;، والآن على الجهاز &lt;b&gt;%3&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>Changed while you were editing (you typed &lt;b&gt;%1&lt;/b&gt;):&lt;br&gt;&lt;br&gt;%2&lt;br&gt;&lt;br&gt;Something else writes these registers (the device itself, or another client). Write yours to all of them anyway?</source>
+        <translation>تغيّرت وأنت تحرّر (كتبت &lt;b&gt;%1&lt;/b&gt;):&lt;br&gt;&lt;br&gt;%2&lt;br&gt;&lt;br&gt;شيء آخر يكتب هذه المسجّلات (الجهاز نفسه، أو عميل آخر). أتكتب قيمتك فيها كلها مع ذلك؟</translation>
+    </message>
+    <message>
+        <source>bulk write of %1 cancelled (the value changed meanwhile)</source>
+        <translation>أُلغيت الكتابة الجماعية لـ %1 (تغيّرت القيمة في الأثناء)</translation>
+    </message>
+    <message>
+        <source>; not taken: %1</source>
+        <translation>؛ لم تُقبل في: %1</translation>
+    </message>
+    <message>
+        <source>%1 (was %2)</source>
+        <translation>%1 (كانت %2)</translation>
+    </message>
+    <message>
+        <source>not read</source>
+        <translation>غير مقروءة</translation>
+    </message>
+    <message>
+        <source>bulk write of %1 (1 register): %2</source>
+        <translation>كتابة جماعية لـ %1 (مسجّل واحد): %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>bulk write of %1 (%n registers): %2</source>
+        <translation>
+            <numerusform>كتابة جماعية لـ %1 (%n مسجّلات): %2</numerusform>
+            <numerusform>كتابة جماعية لـ %1 (مسجّل واحد): %2</numerusform>
+            <numerusform>كتابة جماعية لـ %1 (مسجّلان): %2</numerusform>
+            <numerusform>كتابة جماعية لـ %1 (%n مسجّلات): %2</numerusform>
+            <numerusform>كتابة جماعية لـ %1 (%n مسجّلًا): %2</numerusform>
+            <numerusform>كتابة جماعية لـ %1 (%n مسجّل): %2</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 register written</source>
+        <translation>كُتب مسجّل واحد</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n registers written</source>
+        <translation>
+            <numerusform>كُتبت %n مسجّلات</numerusform>
+            <numerusform>كُتب مسجّل واحد</numerusform>
+            <numerusform>كُتب مسجّلان</numerusform>
+            <numerusform>كُتبت %n مسجّلات</numerusform>
+            <numerusform>كُتب %n مسجّلًا</numerusform>
+            <numerusform>كُتب %n مسجّل</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>bulk write of %1: %2 of %3 written; refused: %4</source>
+        <translation>كتابة جماعية لـ %1: كُتب %2 من %3؛ رُفض: %4</translation>
+    </message>
+    <message>
+        <source>; written: %1</source>
+        <translation>؛ كُتب: %1</translation>
+    </message>
+    <message>
+        <source>listening to %1</source>
+        <translation>يستمع إلى ⁦%1⁩</translation>
+    </message>
+    <message>
+        <source>Device ID not heard yet</source>
+        <translation>لم يُسمع معرّف الجهاز بعد</translation>
+    </message>
+    <message>
+        <source>Device ID %1 · protocol rev %2 (heard)</source>
+        <translation>معرّف الجهاز %1 · مراجعة البروتوكول %2 (مسموع)</translation>
+    </message>
+    <message>
+        <source>listening</source>
+        <translation>يستمع</translation>
+    </message>
+    <message>
+        <source>API server stopped: %1</source>
+        <translation>توقف خادم API: %1</translation>
+    </message>
+    <message>
+        <source>press Listen: Windows asks for permission first</source>
+        <translation>اضغط «استماع»: يطلب ويندوز الإذن أولًا</translation>
+    </message>
+    <message>
+        <source>%1 · press Listen to hear it again</source>
+        <translation>%1 · اضغط «استماع» لتسمعه من جديد</translation>
+    </message>
+    <message>
+        <source>%1 of %2 registers written; refused: %3</source>
+        <translation>المسجّلات المكتوبة: %1 من %2؛ المرفوضة: %3</translation>
+    </message>
+    <message>
+        <source>The other program&apos;s requests heard a second</source>
+        <translation>طلبات البرنامج الآخر المسموعة في الثانية</translation>
+    </message>
+    <message>
+        <source>How long one answer takes, on average: well under 1 ms on USB or this PC, 1–5 ms over Wi-Fi</source>
+        <translation>كم يستغرق الرد الواحد في المتوسط: أقل بكثير من ⁦1 ms⁩ عبر USB أو على هذا الحاسوب، و⁦1–5 ms⁩ عبر Wi-Fi</translation>
+    </message>
+    <message>
+        <source>the device wants a login: its map has a login register, and no token was given (Token box)</source>
+        <translation>الجهاز يطلب تسجيل الدخول: خريطته تعلن مسجّل دخول، ولم يُعطَ رمز دخول (خانة رمز الدخول)</translation>
+    </message>
+    <message>
+        <source>the device wants a token: type it in the Token box, then Connect</source>
+        <translation>الجهاز يطلب رمز دخول: اكتبه في خانة رمز الدخول ثم «اتصال»</translation>
+    </message>
+    <message>
+        <source>not reconnecting: %1</source>
+        <translation>لا إعادة اتصال: %1</translation>
+    </message>
+    <message>
+        <source>token refused: type the right token, then Connect</source>
+        <translation>رُفض رمز الدخول: اكتب الرمز الصحيح ثم «اتصال»</translation>
+    </message>
+    <message>
+        <source>login required: the device takes no request without a session. Give its token in the sidebar and connect again</source>
+        <translation>تسجيل الدخول مطلوب: لا يقبل الجهاز أي طلب دون جلسة. أعطِ رمز دخوله في الشريط الجانبي واتصل من جديد</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; = &lt;b&gt;%2&lt;/b&gt; is %3 the map gives it.&lt;br&gt;&lt;br&gt;The map may be stricter than the device, or the device may not take it (a device with EVRe Guard refuses it). Write it anyway?</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; = &lt;b&gt;%2&lt;/b&gt; %3 الذي تعطيه الخريطة.&lt;br&gt;&lt;br&gt;قد تكون الخريطة أشد من الجهاز، أو قد لا يقبلها الجهاز (الجهاز الذي فيه EVRe Guard يرفضها). أتكتبها مع ذلك؟</translation>
+    </message>
+    <message>
+        <source>%1 = %2 is past the map&apos;s limits: the device clamps it (&quot;past_limits&quot;: &quot;clamp&quot;)</source>
+        <translation>%1 = %2 خارج حدود الخريطة: الجهاز يقصّها إلى الحد (&quot;past_limits&quot;: &quot;clamp&quot;)</translation>
     </message>
 </context>
 <context>
@@ -5097,6 +6364,10 @@ that switches AUTO_SEND on is refused.&lt;/li&gt;
         <translation>لا مكان لها بعد التحديد</translation>
     </message>
     <message>
+        <source>Device table for library 1.1, with EVRe Guard (C++)…</source>
+        <translation>جدول الجهاز للمكتبة 1.1، مع EVRe Guard (C++)…</translation>
+    </message>
+    <message>
         <source>EVRe Guard table (C++: .h and .cpp)…</source>
         <translation>جدول EVRe Guard (C++: ملف .h و .cpp)…</translation>
     </message>
@@ -5111,10 +6382,6 @@ that switches AUTO_SEND on is refused.&lt;/li&gt;
     <message>
         <source>A prefix for the names (MYDEV makes mydev_table and MYDEV_SPEED_RAW_MIN), or empty for the device&apos;s name:</source>
         <translation>بادئة للأسماء (MYDEV تعطي mydev_table و MYDEV_SPEED_RAW_MIN)، أو فارغة لاسم الجهاز:</translation>
-    </message>
-    <message>
-        <source>Device table for library 1.1, with EVRe Guard (C++)…</source>
-        <translation>جدول الجهاز للمكتبة 1.1، مع EVRe Guard (C++)…</translation>
     </message>
     <message>
         <source>A prefix for the names (MYDEV makes mydev_image_t and mydev_bind), or empty for the device&apos;s name:</source>
@@ -5407,6 +6674,50 @@ that switches AUTO_SEND on is refused.&lt;/li&gt;
         <source>A new channel, after the others in a sample</source>
         <translation>قناة جديدة، بعد القنوات الأخرى في العينة</translation>
     </message>
+    <message>
+        <source>not given (the tick)</source>
+        <translation>غير معطى (النبضة)</translation>
+    </message>
+    <message>
+        <source>The highest Auto send rate the device delivers, 40 to 8000 Hz. Not given: its tick&apos;s rate.</source>
+        <translation>أعلى معدّل للإرسال التلقائي يرسله الجهاز، من 40 إلى ⁦8000 Hz⁩. غير معطى: معدّل نبضته.</translation>
+    </message>
+    <message>
+        <source>not given (8000)</source>
+        <translation>غير معطى (8000)</translation>
+    </message>
+    <message>
+        <source>The device&apos;s timing for Auto send, 40 to 8000 Hz: a frame period is a whole number of its ticks. 8000 for a timer (every rate exact), 1000 for a main loop on a 1 ms tick.</source>
+        <translation>توقيت الجهاز للإرسال التلقائي، من 40 إلى ⁦8000 Hz⁩: زمن الإطار عدد صحيح من نبضاته. 8000 للمؤقت (كل معدّل دقيق)، و1000 لحلقة رئيسية على نبضة ⁦1 ms⁩.</translation>
+    </message>
+    <message>
+        <source>The rates the sidebar&apos;s Auto send list offers for this map</source>
+        <translation>المعدّلات التي تعرضها قائمة الإرسال التلقائي في الشريط الجانبي لهذه الخريطة</translation>
+    </message>
+    <message>
+        <source>Auto send top rate</source>
+        <translation>أعلى معدّل للإرسال التلقائي</translation>
+    </message>
+    <message>
+        <source>Auto send tick</source>
+        <translation>نبضة الإرسال التلقائي</translation>
+    </message>
+    <message>
+        <source>Rates offered</source>
+        <translation>المعدّلات المعروضة</translation>
+    </message>
+    <message>
+        <source>none: no offered rate has a period of whole ticks</source>
+        <translation>لا شيء: لا معدّل معروض زمنه عدد صحيح من النبضات</translation>
+    </message>
+    <message>
+        <source>none: a value is out of range (40 to 8000)</source>
+        <translation>لا شيء: قيمة خارج المدى (40 إلى 8000)</translation>
+    </message>
+    <message>
+        <source>%1 Hz</source>
+        <translation>⁦%1 Hz⁩</translation>
+    </message>
 </context>
 <context>
     <name>MapTableModel</name>
@@ -5575,18 +6886,61 @@ that switches AUTO_SEND on is refused.&lt;/li&gt;
         <translation>صحيح: يقرأ %1</translation>
     </message>
     <message>
+        <source>OK: reads %1 · computed for every record of stream %2</source>
+        <translation>صحيح: يقرأ %1 · تُحسب لكل سجلّ من التدفق %2</translation>
+    </message>
+    <message>
         <source>Type a name and a list offers the registers and functions (Enter or Tab takes one).
-Register names, numbers, + − * / ^, ( ), pi, and abs sqrt exp log log10 sin cos tan asin acos atan atan2(y,x) min(a,b) max(a,b) pow(a,b) floor ceil round sign clamp(x,lo,hi).
+Register names, numbers, + − * / ^, ( ), pi, and abs sqrt exp log log10 sin cos tan asin acos atan atan2(y,x) min(a,b) max(a,b) pow(a,b) floor ceil round sign clamp(x,lo,hi) bits(x,lsb,width) (a bit field).
 A fast stream&apos;s channels (ADC.I_LOAD), all of one stream: computed for every record of it, a register held at its last polled value.
 Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5) + 32 · sqrt(X^2 + Y^2)</source>
         <translation>اكتب اسمًا فتعرض قائمة المسجّلات والدوال (Enter أو Tab يأخذ واحدًا).
-أسماء المسجّلات، الأعداد، + − * / ^، ( )، pi، وabs sqrt exp log log10 sin cos tan asin acos atan atan2(y,x) min(a,b) max(a,b) pow(a,b) floor ceil round sign clamp(x,lo,hi).
+أسماء المسجّلات، الأعداد، + − * / ^، ( )، pi، وabs sqrt exp log log10 sin cos tan asin acos atan atan2(y,x) min(a,b) max(a,b) pow(a,b) floor ceil round sign clamp(x,lo,hi) bits(x,lsb,width) (حقل بتات).
 قنوات تدفق سريع (ADC.I_LOAD)، كلها من تدفق واحد: تُحسب لكل سجلّ منه، والمسجّل فيها يُثبَّت عند آخر قيمة استُطلعت.
 أمثلة: SUPPLY_V * SUPPLY_I (القدرة، W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5) + 32 · sqrt(X^2 + Y^2)</translation>
     </message>
+</context>
+<context>
+    <name>MonitorScreen</name>
     <message>
-        <source>OK: reads %1 · computed for every record of stream %2</source>
-        <translation>صحيح: يقرأ %1 · تُحسب لكل سجلّ من التدفق %2</translation>
+        <source>Resume</source>
+        <translation>استئناف</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>إيقاف مؤقت</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>مسح</translation>
+    </message>
+    <message>
+        <source>Not connected: the frames on the link show here once it is up.</source>
+        <translation>غير متصل: تظهر هنا إطارات الوصلة حين تعمل.</translation>
+    </message>
+    <message>
+        <source>Paused: Resume to see the frames again.</source>
+        <translation>متوقف مؤقتًا: الاستئناف يُظهر الإطارات من جديد.</translation>
+    </message>
+    <message>
+        <source>Waiting for frames…</source>
+        <translation>في انتظار الإطارات…</translation>
+    </message>
+    <message>
+        <source>Connect…</source>
+        <translation>اتصال…</translation>
+    </message>
+    <message>
+        <source>paused</source>
+        <translation>متوقف مؤقتًا</translation>
+    </message>
+    <message>
+        <source>Frame %1 %2: show its fields</source>
+        <translation>الإطار ⁦%1 %2⁩: عرض حقوله</translation>
+    </message>
+    <message>
+        <source>TX and RX both off: turn one on to see its frames.</source>
+        <translation>TX وRX كلاهما مطفأ: تشغيل أحدهما يُظهر إطاراته.</translation>
     </message>
 </context>
 <context>
@@ -5709,6 +7063,10 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
         <source>(shown in the Dump)</source>
         <translation>(معروض في عرض الذاكرة)</translation>
     </message>
+    <message>
+        <source>Nothing yet. Tick Log frames to see what the other program and the device say.</source>
+        <translation>لا شيء بعد. فعّل سجل الإطارات لترى ما يقوله البرنامج الآخر والجهاز.</translation>
+    </message>
 </context>
 <context>
     <name>NameTable</name>
@@ -5770,6 +7128,343 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
     <message>
         <source>Show in Log</source>
         <translation>عرض في السجل</translation>
+    </message>
+</context>
+<context>
+    <name>P9Screen</name>
+    <message>
+        <source>Proof P-9: the values change 20 times a second. Flick the list.</source>
+        <translation>الإثبات P-9: تتغيّر القيم 20 مرة في الثانية. اسحب القائمة بسرعة.</translation>
+    </message>
+</context>
+<context>
+    <name>PhoneSession</name>
+    <message>
+        <source>Not connected</source>
+        <translation>غير متصل</translation>
+    </message>
+    <message>
+        <source>Device ID not read yet</source>
+        <translation>لم يُقرأ معرّف الجهاز بعد</translation>
+    </message>
+    <message>
+        <source>Waiting for permission…</source>
+        <translation>بانتظار الإذن…</translation>
+    </message>
+    <message>
+        <source>Android asks whether EVRe Studio may use %1: answer its dialog.</source>
+        <translation>يسأل أندرويد هل يُسمح لـ EVRe Studio باستخدام ⁦%1⁩: أجب عن نافذة الحوار.</translation>
+    </message>
+    <message>
+        <source>token refused: %1</source>
+        <translation>رُفض رمز الدخول: %1</translation>
+    </message>
+    <message>
+        <source>token refused: type the right token, then Connect</source>
+        <translation>رُفض رمز الدخول: اكتب الرمز الصحيح ثم «اتصال»</translation>
+    </message>
+    <message>
+        <source>the device wants a login: its map has a login register, and no token was given</source>
+        <translation>الجهاز يطلب تسجيل الدخول: خريطته تعلن مسجّل دخول، ولم يُعطَ رمز دخول</translation>
+    </message>
+    <message>
+        <source>the device wants a token: type it in the Token box, then Connect</source>
+        <translation>الجهاز يطلب رمز دخول: اكتبه في خانة رمز الدخول ثم «اتصال»</translation>
+    </message>
+    <message>
+        <source>the map declares no login register: the token was not sent</source>
+        <translation>الخريطة لا تعلن مسجّل دخول: لم يُرسل رمز الدخول</translation>
+    </message>
+    <message>
+        <source>map not loaded: %1: %2</source>
+        <translation>لم تُحمَّل الخريطة: %1: %2</translation>
+    </message>
+    <message>
+        <source>map loaded: %1 (%2 registers)</source>
+        <translation>حُمّلت الخريطة: %1 (المسجّلات: %2)</translation>
+    </message>
+    <message>
+        <source>registers: %1</source>
+        <translation>المسجّلات: %1</translation>
+    </message>
+    <message>
+        <source>polls a second: %1</source>
+        <translation>الاستطلاعات في الثانية: %1</translation>
+    </message>
+    <message>
+        <source>writes allowed</source>
+        <translation>الكتابة مسموحة</translation>
+    </message>
+    <message>
+        <source>writes off</source>
+        <translation>الكتابة متوقفة</translation>
+    </message>
+    <message>
+        <source>No USB device: plug the board in, then choose it</source>
+        <translation>لا جهاز USB: صِل اللوحة ثم اخترها</translation>
+    </message>
+    <message>
+        <source>Type the device&apos;s host and a port from 1 to 65535</source>
+        <translation>اكتب مضيف الجهاز ومنفذًا من 1 إلى 65535</translation>
+    </message>
+    <message>
+        <source>connecting to %1:%2%3</source>
+        <translation>يتصل بـ ⁦%1:%2⁩%3</translation>
+    </message>
+    <message>
+        <source> (with a token)</source>
+        <translation> (مع رمز دخول)</translation>
+    </message>
+    <message>
+        <source>Connecting to %1:%2…</source>
+        <translation>يتصل بـ ⁦%1:%2⁩…</translation>
+    </message>
+    <message>
+        <source>opening %1 at %2</source>
+        <translation>يفتح %1 عند %2</translation>
+    </message>
+    <message>
+        <source>Connecting to %1…</source>
+        <translation>يتصل بـ ⁦%1⁩…</translation>
+    </message>
+    <message>
+        <source>disconnected</source>
+        <translation>قُطع الاتصال</translation>
+    </message>
+    <message>
+        <source>connected: %1</source>
+        <translation>متصل: %1</translation>
+    </message>
+    <message>
+        <source>Connected: %1</source>
+        <translation>متصل: ⁦%1⁩</translation>
+    </message>
+    <message>
+        <source>connection lost: %1</source>
+        <translation>انقطع الاتصال: %1</translation>
+    </message>
+    <message>
+        <source>not connected: %1</source>
+        <translation>غير متصل: %1</translation>
+    </message>
+    <message>
+        <source>not reconnecting: %1</source>
+        <translation>لا إعادة اتصال: %1</translation>
+    </message>
+    <message>
+        <source>Connect asks again</source>
+        <translation>زر «اتصال» يطلب الإذن من جديد</translation>
+    </message>
+    <message>
+        <source>Reconnecting…</source>
+        <translation>يعيد الاتصال…</translation>
+    </message>
+    <message>
+        <source>DEVICE_ID not read: %1</source>
+        <translation>لم يُقرأ DEVICE_ID: %1</translation>
+    </message>
+    <message>
+        <source>Device ID %1 · protocol rev %2</source>
+        <translation>معرّف الجهاز %1 · مراجعة البروتوكول %2</translation>
+    </message>
+    <message>
+        <source>device ID %1, protocol revision %2</source>
+        <translation>معرّف الجهاز %1، مراجعة البروتوكول %2</translation>
+    </message>
+    <message>
+        <source>the map is for device %1, this is %2</source>
+        <translation>الخريطة للجهاز %1، وهذا %2</translation>
+    </message>
+    <message>
+        <source>the map is for %1</source>
+        <translation>الخريطة لـ %1</translation>
+    </message>
+    <message>
+        <source>last seen: Device ID %1 · protocol rev %2</source>
+        <translation>آخر ظهور: معرّف الجهاز %1 · مراجعة البروتوكول %2</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>يتصل…</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>متصل</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>قطع الاتصال</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>إلغاء</translation>
+    </message>
+    <message>
+        <source>Stop reconnecting</source>
+        <translation>إيقاف إعادة الاتصال</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>اتصال</translation>
+    </message>
+    <message>
+        <source>CSV recording not started: %1</source>
+        <translation>لم يبدأ تسجيل CSV: %1</translation>
+    </message>
+    <message>
+        <source>Not recording: %1</source>
+        <translation>لا تسجيل: %1</translation>
+    </message>
+    <message>
+        <source>CSV recording started: %1</source>
+        <translation>بدأ تسجيل CSV: %1</translation>
+    </message>
+    <message>
+        <source>Recording to %1</source>
+        <translation>يسجّل في ⁦%1⁩</translation>
+    </message>
+    <message>
+        <source>Saved %1 · rows: %2</source>
+        <translation>حُفظ ⁦%1⁩ · الصفوف: %2</translation>
+    </message>
+    <message>
+        <source>CSV recording stopped: %1 rows in %2</source>
+        <translation>توقف تسجيل CSV: الصفوف %1 في %2</translation>
+    </message>
+    <message>
+        <source>At most %1 registers on the chart at %2 samples a second: take one off first</source>
+        <translation>على الأكثر %1 مسجّلًا على المخطط عند %2 عينة في الثانية: أزِل واحدًا أولًا</translation>
+    </message>
+    <message>
+        <source>At most %1 registers on the chart: take one off first</source>
+        <translation>على الأكثر %1 مسجّلًا على المخطط: أزِل واحدًا أولًا</translation>
+    </message>
+    <message>
+        <source>%1 samples a second: at most %2 registers on the chart; taken off: %3</source>
+        <translation>%1 عينة في الثانية: على الأكثر %2 مسجّلًا على المخطط؛ أُزيل: %3</translation>
+    </message>
+    <message>
+        <source>reading the device ID…</source>
+        <translation>قراءة معرّف الجهاز…</translation>
+    </message>
+    <message>
+        <source>a short answer</source>
+        <translation>جواب قصير</translation>
+    </message>
+    <message>
+        <source>from %1 to %2</source>
+        <translation>من ⁦%1⁩ إلى ⁦%2⁩</translation>
+    </message>
+    <message>
+        <source>at least %1</source>
+        <translation>على الأقل ⁦%1⁩</translation>
+    </message>
+    <message>
+        <source>at most %1</source>
+        <translation>على الأكثر ⁦%1⁩</translation>
+    </message>
+    <message>
+        <source>%1 = %2 is %3 the map gives it. The map may be stricter than the device, or the device may not take it.</source>
+        <translation>⁦%1 = %2⁩ %3 الذي تعطيه الخريطة. قد تكون الخريطة أشد من الجهاز، أو قد لا يقبلها الجهاز.</translation>
+    </message>
+    <message>
+        <source>%1 moves, powers or changes something on the device.</source>
+        <translation>⁦%1⁩ يحرّك شيئًا على الجهاز أو يشغّله أو يغيّره.</translation>
+    </message>
+    <message>
+        <source>Write it anyway?</source>
+        <translation>أتكتبها مع ذلك؟</translation>
+    </message>
+    <message>
+        <source>Writes are off: turn on Allow writes in the Connect drawer</source>
+        <translation>الكتابة متوقفة: فعّل «السماح بالكتابة» في لوحة الاتصال</translation>
+    </message>
+    <message>
+        <source>Not connected: connect first</source>
+        <translation>غير متصل: اتصل أولًا</translation>
+    </message>
+    <message>
+        <source>%1: %2 not written: %3</source>
+        <translation>%1: لم يُكتب %2: %3</translation>
+    </message>
+    <message>
+        <source>%1 = %2 (%3 at %4)</source>
+        <translation>⁦%1 = %2⁩ (⁦%3⁩ عند ⁦%4⁩)</translation>
+    </message>
+    <message>
+        <source>written: %1</source>
+        <translation>كُتب: %1</translation>
+    </message>
+    <message>
+        <source>%1 written</source>
+        <translation>كُتب %1</translation>
+    </message>
+    <message>
+        <source>write refused: %1: %2</source>
+        <translation>رُفضت الكتابة: %1: %2</translation>
+    </message>
+    <message>
+        <source>fast stream %1 not switched on: %2</source>
+        <translation>لم يُشغَّل التدفق السريع %1: %2</translation>
+    </message>
+    <message>
+        <source>fast stream %1 not switched off: %2</source>
+        <translation>لم يُوقف التدفق السريع %1: %2</translation>
+    </message>
+    <message>
+        <source>fast stream %1 on: %2 records a second</source>
+        <translation>التدفق السريع %1 يعمل: %2 سجلّ في الثانية</translation>
+    </message>
+    <message>
+        <source>fast stream %1 off</source>
+        <translation>التدفق السريع %1 معطّل</translation>
+    </message>
+    <message>
+        <source>At most %1 lines on the chart, registers and fast lines together: take one off first</source>
+        <translation>على الأكثر %1 خطًا على المخطط، المسجّلات والخطوط السريعة معًا: أزِل واحدًا أولًا</translation>
+    </message>
+    <message>
+        <source> · recording %1</source>
+        <translation> · التسجيل ⁦%1⁩</translation>
+    </message>
+    <message>
+        <source>%1 is back as %2</source>
+        <translation>عاد ⁦%1⁩ باسم ⁦%2⁩</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more</source>
+        <translation>
+            <numerusform>%n أخرى</numerusform>
+            <numerusform>واحد آخر</numerusform>
+            <numerusform>اثنان آخران</numerusform>
+            <numerusform>%n أخرى</numerusform>
+            <numerusform>%n أخرى</numerusform>
+            <numerusform>%n أخرى</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Timeouts +%1</source>
+        <translation>مهلات ⁦+%1⁩</translation>
+    </message>
+    <message>
+        <source>Errors +%1</source>
+        <translation>أخطاء ⁦+%1⁩</translation>
+    </message>
+    <message>
+        <source>Bad frames +%1</source>
+        <translation>إطارات تالفة ⁦+%1⁩</translation>
+    </message>
+    <message>
+        <source>The link is struggling: %1 in the last %2 s</source>
+        <translation>الوصلة متعثرة: %1 في آخر ⁦%2 s⁩</translation>
+    </message>
+    <message>
+        <source>Latency %1 ms · TX %2 · RX %3 · Timeouts %4 · Errors %5 · Bad frames %6</source>
+        <translation>زمن الاستجابة ⁦%1 ms⁩ · TX %2 · RX %3 · مهلات %4 · أخطاء %5 · إطارات تالفة %6</translation>
+    </message>
+    <message>
+        <source>login required: the device takes no request without a session. Give its token in the Connect drawer and connect again</source>
+        <translation>تسجيل الدخول مطلوب: لا يقبل الجهاز أي طلب دون جلسة. أعطِ رمز دخوله في لوحة الاتصال واتصل من جديد</translation>
     </message>
 </context>
 <context>
@@ -5848,11 +7543,11 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
     </message>
     <message>
         <source>below the minimum %1</source>
-        <translation>تحت الحد الأدنى %1</translation>
+        <translation>تحت الحد الأدنى ⁦%1⁩</translation>
     </message>
     <message>
         <source>above the maximum %1</source>
-        <translation>فوق الحد الأعلى %1</translation>
+        <translation>فوق الحد الأعلى ⁦%1⁩</translation>
     </message>
     <message>
         <source>unexpected &quot;%1&quot;</source>
@@ -5877,10 +7572,6 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
     <message>
         <source>no function &quot;%1&quot;</source>
         <translation>لا دالة &quot;%1&quot;</translation>
-    </message>
-    <message>
-        <source>%1 takes %2 values</source>
-        <translation>‏%1 تأخذ قيمًا عددها %2</translation>
     </message>
     <message>
         <source>empty</source>
@@ -6438,122 +8129,6 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
         <translation> · التابع %1</translation>
     </message>
     <message>
-        <source>not a finite number: &quot;%1&quot;</source>
-        <translation>ليس عددًا منتهيًا: &quot;%1&quot;</translation>
-    </message>
-    <message>
-        <source>%1 is past the largest f32 value</source>
-        <translation>%1 أكبر من أكبر قيمة f32</translation>
-    </message>
-    <message>
-        <source>%1: &quot;past_limits&quot;: &quot;clamp&quot; without min or max: there is nothing to clamp to</source>
-        <translation>%1: &quot;past_limits&quot;: &quot;clamp&quot; دون أدنى أو أعلى: لا حدّ يُقصّ إليه</translation>
-    </message>
-    <message>
-        <source>%1 .. %2, between %3 and %4, is no register: a device with EVRe Guard refuses a block write across it. Declare it as a bytes register if such a write must pass</source>
-        <translation>%1 .. %2، بين %3 و %4، ليس مسجّلًا: الجهاز الذي فيه EVRe Guard يرفض كتابة كتلة تعبره. صرّح به مسجّلَ bytes إن كان على كتابة كهذه أن تمرّ</translation>
-    </message>
-    <message>
-        <source>Past limits</source>
-        <translation>خارج الحدود</translation>
-    </message>
-    <message>
-        <source>the device takes a value past them and clamps it</source>
-        <translation>الجهاز يقبل قيمة خارجها ويقصّها إلى الحد</translation>
-    </message>
-    <message>
-        <source>%1: the %2 %3 is past the largest f32: taken as the type&apos;s end</source>
-        <translation>%1: قيمة %2 وهي %3 أكبر من أكبر f32: تؤخذ طرفَ النوع</translation>
-    </message>
-    <message>
-        <source>%1: the %2 %3 is not on a raw step: taken as %4</source>
-        <translation>%1: قيمة %2 وهي %3 ليست على خطوة خام: تؤخذ %4</translation>
-    </message>
-    <message>
-        <source>%1: the %2 %3 is outside the type %4: taken as the type&apos;s end</source>
-        <translation>%1: قيمة %2 وهي %3 خارج النوع %4: تؤخذ طرفَ النوع</translation>
-    </message>
-    <message>
-        <source>%1: no raw value is left between min and max</source>
-        <translation>%1: لا تبقى قيمة خام بين الأدنى والأعلى</translation>
-    </message>
-    <message>
-        <source>%1: the special value %2 is past the largest f32</source>
-        <translation>%1: القيمة الخاصة %2 أكبر من أكبر f32</translation>
-    </message>
-    <message>
-        <source>%1: the special value %2 is not a whole raw value of %3</source>
-        <translation>%1: القيمة الخاصة %2 ليست قيمة خام صحيحة من %3</translation>
-    </message>
-    <message>
-        <source>%1: more than 255 listed values: use min and max</source>
-        <translation>%1: أكثر من 255 قيمة مدرجة: استعمل الأدنى والأعلى</translation>
-    </message>
-    <message>
-        <source>no register a host writes in the device bank 0xD000..0xDFFF</source>
-        <translation>لا مسجّل يكتبه المضيف في بنك الجهاز 0xD000..0xDFFF</translation>
-    </message>
-    <message>
-        <source>%1 .. %2 writes only part of %3: a device with EVRe Guard refuses it</source>
-        <translation>%1 .. %2 يكتب جزءًا فقط من %3: الجهاز الذي فيه EVRe Guard يرفضه</translation>
-    </message>
-    <message>
-        <source>%1 is not a finite number: no device takes it</source>
-        <translation>%1 ليس عددًا منتهيًا: لا جهاز يقبله</translation>
-    </message>
-    <message>
-        <source>outside the fields&apos; bits</source>
-        <translation>خارج بتات الحقول</translation>
-    </message>
-    <message>
-        <source>outside the closed set of values</source>
-        <translation>خارج مجموعة القيم المغلقة</translation>
-    </message>
-    <message>
-        <source>%1: &quot;past_limits&quot;, &quot;closed&quot; or &quot;reserved_zero&quot; in the reserved bank: EVRe Guard&apos;s table leaves that bank to the library, so it does nothing on the device</source>
-        <translation>%1: &quot;past_limits&quot; أو &quot;closed&quot; أو &quot;reserved_zero&quot; في البنك المحجوز: جدول EVRe Guard يترك هذا البنك للمكتبة، فلا أثر له على الجهاز</translation>
-    </message>
-    <message>
-        <source>Closed</source>
-        <translation>مغلق</translation>
-    </message>
-    <message>
-        <source>only the value names and special values may be written</source>
-        <translation>لا يُكتب إلا أسماء القيم والقيم الخاصة</translation>
-    </message>
-    <message>
-        <source>Reserved bits</source>
-        <translation>البتات المحجوزة</translation>
-    </message>
-    <message>
-        <source>the bits no field covers must be written 0</source>
-        <translation>البتات التي لا يغطيها حقل تُكتب 0</translation>
-    </message>
-    <message>
-        <source>%1: &quot;closed&quot; or &quot;reserved_zero&quot; on a bytes register: it has no value</source>
-        <translation>%1: &quot;closed&quot; أو &quot;reserved_zero&quot; على مسجّل بايتات: لا قيمة له</translation>
-    </message>
-    <message>
-        <source>%1: &quot;closed&quot; on an f32 register: a closed set is for integers</source>
-        <translation>%1: &quot;closed&quot; على مسجّل f32: المجموعة المغلقة للأعداد الصحيحة</translation>
-    </message>
-    <message>
-        <source>%1: &quot;closed&quot; without value names: nothing could be written</source>
-        <translation>%1: &quot;closed&quot; بلا أسماء قيم: لا يمكن كتابة شيء</translation>
-    </message>
-    <message>
-        <source>%1: the value name %2 is outside min .. max: the closed set lets it through</source>
-        <translation>%1: اسم القيمة %2 خارج min .. max: المجموعة المغلقة تسمح به</translation>
-    </message>
-    <message>
-        <source>%1: an action register without a default: 0 is taken as its idle value</source>
-        <translation>%1: مسجّل أمر بلا قيمة افتراضية: تؤخذ 0 قيمةَ سكونه</translation>
-    </message>
-    <message>
-        <source>%1: &quot;reserved_zero&quot; without bit fields: no bit is reserved</source>
-        <translation>%1: &quot;reserved_zero&quot; بلا حقول بتات: لا بت محجوز</translation>
-    </message>
-    <message>
         <source>stream %1: &quot;%2&quot; is missing</source>
         <translation>التدفق %1: ينقصه &quot;%2&quot;</translation>
     </message>
@@ -6685,6 +8260,173 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
         <source>| Byte | Channel | Type | Unit | Scale | Offset | Description |</source>
         <translation>| البايت | القناة | النوع | الوحدة | المعامل | الإزاحة | الوصف |</translation>
     </message>
+    <message>
+        <source>auto_send: %1 %2 is out of range (40 to 8000)</source>
+        <translation>auto_send: ⁦%1 %2⁩ خارج المدى (40 إلى 8000)</translation>
+    </message>
+    <message>
+        <source>auto_send: max_hz %1 is above tick_hz %2: a device sends at most one frame a tick</source>
+        <translation>auto_send: ⁦max_hz %1⁩ أعلى من ⁦tick_hz %2⁩: يرسل الجهاز إطارًا واحدًا على الأكثر في كل نبضة</translation>
+    </message>
+    <message>
+        <source>auto_send: no offered rate has a period of whole ticks at tick_hz %1 (8000 for a timer, 1000 for a 1 ms loop)</source>
+        <translation>auto_send: لا معدّل معروض زمنه عدد صحيح من النبضات عند ⁦tick_hz %1⁩ (8000 للمؤقت، و1000 لحلقة ⁦1 ms⁩)</translation>
+    </message>
+    <message>
+        <source>auto_send: max_hz %1 is not a rate the Studio offers; the top rate offered is %2 Hz</source>
+        <translation>auto_send: ⁦max_hz %1⁩ ليس معدّلًا يعرضه البرنامج؛ أعلى معدّل معروض ⁦%2 Hz⁩</translation>
+    </message>
+    <message>
+        <source>| Value | Name |</source>
+        <translation>| القيمة | الاسم |</translation>
+    </message>
+    <message>
+        <source>| Value | Meaning |</source>
+        <translation>| القيمة | المعنى |</translation>
+    </message>
+    <message>
+        <source>| Bits | Name | Access | Description | Values |</source>
+        <translation>| البتات | الاسم | الوصول | الوصف | القيم |</translation>
+    </message>
+    <message>
+        <source>| Address | Name | Type | Unit | Access | Group | Description |</source>
+        <translation>| العنوان | الاسم | النوع | الوحدة | الوصول | المجموعة | الوصف |</translation>
+    </message>
+    <message>
+        <source>%1 takes 1 value</source>
+        <translation>‏%1 تأخذ قيمة واحدة</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 takes %n values</source>
+        <translation>
+            <numerusform>‏%1 لا تأخذ قيمًا</numerusform>
+            <numerusform>‏%1 تأخذ قيمة واحدة</numerusform>
+            <numerusform>‏%1 تأخذ قيمتين</numerusform>
+            <numerusform>‏%1 تأخذ %n قيم</numerusform>
+            <numerusform>‏%1 تأخذ %n قيمةً</numerusform>
+            <numerusform>‏%1 تأخذ %n قيمة</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>not valid JSON</source>
+        <translation>ليس JSON صالحًا</translation>
+    </message>
+    <message>
+        <source>not a finite number: &quot;%1&quot;</source>
+        <translation>ليس عددًا منتهيًا: &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>%1 is past the largest f32 value</source>
+        <translation>%1 أكبر من أكبر قيمة f32</translation>
+    </message>
+    <message>
+        <source>outside the fields&apos; bits</source>
+        <translation>خارج بتات الحقول</translation>
+    </message>
+    <message>
+        <source>outside the closed set of values</source>
+        <translation>خارج مجموعة القيم المغلقة</translation>
+    </message>
+    <message>
+        <source>%1: &quot;past_limits&quot;, &quot;closed&quot; or &quot;reserved_zero&quot; in the reserved bank: EVRe Guard&apos;s table leaves that bank to the library, so it does nothing on the device</source>
+        <translation>%1: &quot;past_limits&quot; أو &quot;closed&quot; أو &quot;reserved_zero&quot; في البنك المحجوز: جدول EVRe Guard يترك هذا البنك للمكتبة، فلا أثر له على الجهاز</translation>
+    </message>
+    <message>
+        <source>%1: &quot;past_limits&quot;: &quot;clamp&quot; without min or max: there is nothing to clamp to</source>
+        <translation>%1: &quot;past_limits&quot;: &quot;clamp&quot; دون أدنى أو أعلى: لا حدّ يُقصّ إليه</translation>
+    </message>
+    <message>
+        <source>%1 .. %2, between %3 and %4, is no register: a device with EVRe Guard refuses a block write across it. Declare it as a bytes register if such a write must pass</source>
+        <translation>%1 .. %2، بين %3 و %4، ليس مسجّلًا: الجهاز الذي فيه EVRe Guard يرفض كتابة كتلة تعبره. صرّح به مسجّلَ bytes إن كان على كتابة كهذه أن تمرّ</translation>
+    </message>
+    <message>
+        <source>Past limits</source>
+        <translation>خارج الحدود</translation>
+    </message>
+    <message>
+        <source>the device takes a value past them and clamps it</source>
+        <translation>الجهاز يقبل قيمة خارجها ويقصّها إلى الحد</translation>
+    </message>
+    <message>
+        <source>Closed</source>
+        <translation>مغلق</translation>
+    </message>
+    <message>
+        <source>only the value names and special values may be written</source>
+        <translation>لا يُكتب إلا أسماء القيم والقيم الخاصة</translation>
+    </message>
+    <message>
+        <source>Reserved bits</source>
+        <translation>البتات المحجوزة</translation>
+    </message>
+    <message>
+        <source>the bits no field covers must be written 0</source>
+        <translation>البتات التي لا يغطيها حقل تُكتب 0</translation>
+    </message>
+    <message>
+        <source>%1: the %2 %3 is past the largest f32: taken as the type&apos;s end</source>
+        <translation>%1: قيمة %2 وهي %3 أكبر من أكبر f32: تؤخذ طرفَ النوع</translation>
+    </message>
+    <message>
+        <source>%1: the %2 %3 is not on a raw step: taken as %4</source>
+        <translation>%1: قيمة %2 وهي %3 ليست على خطوة خام: تؤخذ %4</translation>
+    </message>
+    <message>
+        <source>%1: the %2 %3 is outside the type %4: taken as the type&apos;s end</source>
+        <translation>%1: قيمة %2 وهي %3 خارج النوع %4: تؤخذ طرفَ النوع</translation>
+    </message>
+    <message>
+        <source>%1: &quot;closed&quot; or &quot;reserved_zero&quot; on a bytes register: it has no value</source>
+        <translation>%1: &quot;closed&quot; أو &quot;reserved_zero&quot; على مسجّل بايتات: لا قيمة له</translation>
+    </message>
+    <message>
+        <source>%1: no raw value is left between min and max</source>
+        <translation>%1: لا تبقى قيمة خام بين الأدنى والأعلى</translation>
+    </message>
+    <message>
+        <source>%1: the special value %2 is past the largest f32</source>
+        <translation>%1: القيمة الخاصة %2 أكبر من أكبر f32</translation>
+    </message>
+    <message>
+        <source>%1: the special value %2 is not a whole raw value of %3</source>
+        <translation>%1: القيمة الخاصة %2 ليست قيمة خام صحيحة من %3</translation>
+    </message>
+    <message>
+        <source>%1: &quot;closed&quot; on an f32 register: a closed set is for integers</source>
+        <translation>%1: &quot;closed&quot; على مسجّل f32: المجموعة المغلقة للأعداد الصحيحة</translation>
+    </message>
+    <message>
+        <source>%1: &quot;closed&quot; without value names: nothing could be written</source>
+        <translation>%1: &quot;closed&quot; بلا أسماء قيم: لا يمكن كتابة شيء</translation>
+    </message>
+    <message>
+        <source>%1: the value name %2 is outside min .. max: the closed set lets it through</source>
+        <translation>%1: اسم القيمة %2 خارج min .. max: المجموعة المغلقة تسمح به</translation>
+    </message>
+    <message>
+        <source>%1: an action register without a default: 0 is taken as its idle value</source>
+        <translation>%1: مسجّل أمر بلا قيمة افتراضية: تؤخذ 0 قيمةَ سكونه</translation>
+    </message>
+    <message>
+        <source>%1: &quot;reserved_zero&quot; without bit fields: no bit is reserved</source>
+        <translation>%1: &quot;reserved_zero&quot; بلا حقول بتات: لا بت محجوز</translation>
+    </message>
+    <message>
+        <source>%1: more than 255 listed values: use min and max</source>
+        <translation>%1: أكثر من 255 قيمة مدرجة: استعمل الأدنى والأعلى</translation>
+    </message>
+    <message>
+        <source>no register a host writes in the device bank 0xD000..0xDFFF</source>
+        <translation>لا مسجّل يكتبه المضيف في بنك الجهاز 0xD000..0xDFFF</translation>
+    </message>
+    <message>
+        <source>%1 .. %2 writes only part of %3: a device with EVRe Guard refuses it</source>
+        <translation>%1 .. %2 يكتب جزءًا فقط من %3: الجهاز الذي فيه EVRe Guard يرفضه</translation>
+    </message>
+    <message>
+        <source>%1 is not a finite number: no device takes it</source>
+        <translation>%1 ليس عددًا منتهيًا: لا جهاز يقبله</translation>
+    </message>
 </context>
 <context>
     <name>QuickWritePanel</name>
@@ -6747,6 +8489,44 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
     <message>
         <source>Type a value first: it goes to every device on the link in one broadcast frame (slave 0).</source>
         <translation>اكتب قيمة أولًا: تذهب إلى كل جهاز على الوصلة في إطار بث واحد (التابع 0).</translation>
+    </message>
+    <message>
+        <source>The registers selected, each with its value now. Write sends the value to all of them, after a list of what each one gets</source>
+        <translation>المسجّلات المحددة، كل منها بقيمته الآن. «كتابة» يرسل القيمة إليها كلها، بعد قائمة بما سيأخذه كل منها</translation>
+    </message>
+    <message numerus="yes">
+        <source>Write &lt;b&gt;%n selected registers&lt;/b&gt; (%1)</source>
+        <translation>
+            <numerusform>الكتابة في &lt;b&gt;%n مسجّلات محددة&lt;/b&gt; (%1)</numerusform>
+            <numerusform>الكتابة في &lt;b&gt;مسجّل واحد محدد&lt;/b&gt; (%1)</numerusform>
+            <numerusform>الكتابة في &lt;b&gt;مسجّلين محددين&lt;/b&gt; (%1)</numerusform>
+            <numerusform>الكتابة في &lt;b&gt;%n مسجّلات محددة&lt;/b&gt; (%1)</numerusform>
+            <numerusform>الكتابة في &lt;b&gt;%n مسجّلًا محددًا&lt;/b&gt; (%1)</numerusform>
+            <numerusform>الكتابة في &lt;b&gt;%n مسجّل محدد&lt;/b&gt; (%1)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>&lt;b&gt;%n selected&lt;/b&gt;: different types (%1)</source>
+        <translation>
+            <numerusform>&lt;b&gt;%n مسجّلات محددة&lt;/b&gt;: أنواع مختلفة (%1)</numerusform>
+            <numerusform>&lt;b&gt;مسجّل واحد محدد&lt;/b&gt;: أنواع مختلفة (%1)</numerusform>
+            <numerusform>&lt;b&gt;مسجّلان محددان&lt;/b&gt;: أنواع مختلفة (%1)</numerusform>
+            <numerusform>&lt;b&gt;%n مسجّلات محددة&lt;/b&gt;: أنواع مختلفة (%1)</numerusform>
+            <numerusform>&lt;b&gt;%n مسجّلًا محددًا&lt;/b&gt;: أنواع مختلفة (%1)</numerusform>
+            <numerusform>&lt;b&gt;%n مسجّل محدد&lt;/b&gt;: أنواع مختلفة (%1)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>(several values)</source>
+        <translation>(قيم متعددة)</translation>
+    </message>
+    <message>
+        <source>Open the quick-write panel</source>
+        <translation>فتح لوحة الكتابة السريعة</translation>
+    </message>
+    <message>
+        <source>Fold the quick-write panel</source>
+        <translation>طيّ لوحة الكتابة السريعة</translation>
     </message>
 </context>
 <context>
@@ -6907,7 +8687,7 @@ Keep the last part: about the last %5 of %6?</source>
     </message>
     <message>
         <source>%1 (not found)   %2</source>
-        <translation>%1 (غير موجود)   %2</translation>
+        <translation>⁦%1⁩ (غير موجود)   ⁦%2⁩</translation>
     </message>
     <message>
         <source>%1 is not there any more (deleted or moved): a click takes it off this list</source>
@@ -6928,6 +8708,14 @@ Keep the last part: about the last %5 of %6?</source>
     <message>
         <source>The recent recordings list cleared</source>
         <translation>مُسحت قائمة التسجيلات الأخيرة</translation>
+    </message>
+    <message>
+        <source>no samples</source>
+        <translation>لا عينات</translation>
+    </message>
+    <message>
+        <source>Not drawn: this recording has no %1</source>
+        <translation>لا يُرسم: لا يحوي هذا التسجيل %1</translation>
     </message>
 </context>
 <context>
@@ -7215,10 +9003,6 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
         <translation>ما يفعله الجهاز بقيمة خارج الأدنى أو الأعلى (&quot;past_limits&quot;). مرفوضة: يسأل المضيف قبل أن يرسلها، والجهاز الذي فيه EVRe Guard يرفضها (value refused، 15). مقصوصة: يرسلها المضيف كما هي، ولا يتحقق EVRe Guard إلا من أنها عدد من النوع</translation>
     </message>
     <message>
-        <source>Past limits</source>
-        <translation>خارج الحدود</translation>
-    </message>
-    <message>
         <source>closed: only its value names and special values</source>
         <translation>closed: أسماء قيمه وقيمه الخاصة فقط</translation>
     </message>
@@ -7235,6 +9019,18 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
         <translation>&quot;reserved_zero&quot;: البتات التي لا يغطيها حقل بتات تُكتب 0؛ والجهاز الذي فيه EVRe Guard يرفض قيمة فيها واحد منها مضبوط (15). لمسجّل ذي حقول بتات</translation>
     </message>
     <message>
+        <source>EVRe Guard</source>
+        <translation>EVRe Guard</translation>
+    </message>
+    <message>
+        <source>The device-side checks of EVRe Guard (library 1.1): what a device does with a value past the limits, a closed set of values, and reserved bits</source>
+        <translation>فحوص EVRe Guard على الجهاز (المكتبة 1.1): ما يفعله الجهاز بقيمة خارج الحدود، ومجموعة القيم المغلقة، والبتات المحجوزة</translation>
+    </message>
+    <message>
+        <source>Past limits</source>
+        <translation>خارج الحدود</translation>
+    </message>
+    <message>
         <source>Closed</source>
         <translation>مغلق</translation>
     </message>
@@ -7242,13 +9038,12 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
         <source>Reserved bits</source>
         <translation>البتات المحجوزة</translation>
     </message>
+</context>
+<context>
+    <name>RegisterList</name>
     <message>
-        <source>EVRe Guard</source>
-        <translation>EVRe Guard</translation>
-    </message>
-    <message>
-        <source>The device-side checks of EVRe Guard (library 1.1): what a device does with a value past the limits, a closed set of values, and reserved bits</source>
-        <translation>فحوص EVRe Guard على الجهاز (المكتبة 1.1): ما يفعله الجهاز بقيمة خارج الحدود، ومجموعة القيم المغلقة، والبتات المحجوزة</translation>
+        <source>the device refused this address</source>
+        <translation>رفض الجهاز هذا العنوان</translation>
     </message>
 </context>
 <context>
@@ -7271,7 +9066,7 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
     </message>
     <message>
         <source>raw: %1</source>
-        <translation>الخام: %1</translation>
+        <translation>الخام: ⁦%1⁩</translation>
     </message>
     <message>
         <source>not refreshed: last read %1 s ago</source>
@@ -7324,6 +9119,171 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
     <message>
         <source>Group</source>
         <translation>المجموعة</translation>
+    </message>
+    <message>
+        <source>not read by the other program yet</source>
+        <translation>لم يقرأه البرنامج الآخر بعد</translation>
+    </message>
+</context>
+<context>
+    <name>RegisterRow</name>
+    <message>
+        <source>not refreshed</source>
+        <translation>غير محدّث</translation>
+    </message>
+    <message>
+        <source>on the chart</source>
+        <translation>على المخطط</translation>
+    </message>
+</context>
+<context>
+    <name>RegisterSheet</name>
+    <message>
+        <source>Writing…</source>
+        <translation>جارٍ الكتابة…</translation>
+    </message>
+    <message>
+        <source>%1 on the chart</source>
+        <translation>⁦%1⁩ على المخطط</translation>
+    </message>
+    <message>
+        <source>%1 off the chart</source>
+        <translation>أُزيل ⁦%1⁩ من المخطط</translation>
+    </message>
+    <message>
+        <source>Copied: %1</source>
+        <translation>نُسخ: ⁦%1⁩</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>إغلاق</translation>
+    </message>
+    <message>
+        <source>not refreshed</source>
+        <translation>غير محدّث</translation>
+    </message>
+    <message>
+        <source>on the chart</source>
+        <translation>على المخطط</translation>
+    </message>
+    <message>
+        <source>last %1 s</source>
+        <translation>آخر ⁦%1 s⁩</translation>
+    </message>
+    <message>
+        <source>Take off the chart</source>
+        <translation>إزالة من المخطط</translation>
+    </message>
+    <message>
+        <source>Plot</source>
+        <translation>رسم</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>نسخ</translation>
+    </message>
+    <message>
+        <source>Write</source>
+        <translation>كتابة</translation>
+    </message>
+    <message>
+        <source>The map&apos;s limits: %1</source>
+        <translation>حدود الخريطة: %1</translation>
+    </message>
+    <message>
+        <source>Not connected: connect in the Connect drawer first.</source>
+        <translation>غير متصل: اتصل من لوحة الاتصال أولًا.</translation>
+    </message>
+    <message>
+        <source>Writes are off: turn on Allow writes in the Connect drawer.</source>
+        <translation>الكتابة متوقفة: فعّل «السماح بالكتابة» في لوحة الاتصال.</translation>
+    </message>
+    <message>
+        <source>Open the Connect drawer</source>
+        <translation>فتح لوحة الاتصال</translation>
+    </message>
+    <message>
+        <source>Check before writing</source>
+        <translation>التحقّق قبل الكتابة</translation>
+    </message>
+    <message>
+        <source>Write anyway</source>
+        <translation>اكتب مع ذلك</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>إلغاء</translation>
+    </message>
+    <message>
+        <source>Not written</source>
+        <translation>لم يُكتب</translation>
+    </message>
+    <message>
+        <source>Read back: %1</source>
+        <translation>قراءة التحقق: ⁦%1⁩</translation>
+    </message>
+</context>
+<context>
+    <name>RegistersScreen</name>
+    <message>
+        <source>Open %1</source>
+        <translation>فتح %1</translation>
+    </message>
+    <message>
+        <source>Fold %1</source>
+        <translation>طيّ %1</translation>
+    </message>
+    <message>
+        <source>Search: name, unit, address</source>
+        <translation>بحث: الاسم، الوحدة، العنوان</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>مسح</translation>
+    </message>
+    <message>
+        <source>registers: %1</source>
+        <translation>المسجّلات: %1</translation>
+    </message>
+    <message>
+        <source>registers: %1 of %2</source>
+        <translation>المسجّلات: %1 من %2</translation>
+    </message>
+    <message>
+        <source>Connect…</source>
+        <translation>اتصال…</translation>
+    </message>
+    <message>
+        <source>No register matches &quot;%1&quot;.</source>
+        <translation>لا مسجّل يطابق «%1».</translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation>غير متصل</translation>
+    </message>
+    <message>
+        <source>Open the Connect drawer</source>
+        <translation>فتح لوحة الاتصال</translation>
+    </message>
+    <message>
+        <source>The values show once the link is up.</source>
+        <translation>تظهر القيم حين تقوم الوصلة.</translation>
+    </message>
+    <message>
+        <source>No registers</source>
+        <translation>لا مسجّلات</translation>
+    </message>
+    <message>
+        <source>No match</source>
+        <translation>لا تطابق</translation>
+    </message>
+    <message>
+        <source>Choose a map in the Connect drawer.</source>
+        <translation>تُختار الخريطة في لوحة الاتصال.</translation>
+    </message>
+    <message>
+        <source>Clear the search</source>
+        <translation>مسح البحث</translation>
     </message>
 </context>
 <context>
@@ -7527,6 +9487,161 @@ Right-click the table to remove them again.</source>
         <source>Show in dump</source>
         <translation>إظهار في عرض الذاكرة</translation>
     </message>
+    <message numerus="yes">
+        <source>Write to %n selected registers…</source>
+        <translation>
+            <numerusform>الكتابة في %n مسجّلات محددة…</numerusform>
+            <numerusform>الكتابة في مسجّل واحد محدد…</numerusform>
+            <numerusform>الكتابة في مسجّلين محددين…</numerusform>
+            <numerusform>الكتابة في %n مسجّلات محددة…</numerusform>
+            <numerusform>الكتابة في %n مسجّلًا محددًا…</numerusform>
+            <numerusform>الكتابة في %n مسجّل محدد…</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Write to several registers…</source>
+        <translation>الكتابة في عدة مسجّلات…</translation>
+    </message>
+    <message>
+        <source>Tick Allow writes first</source>
+        <translation>فعّل «السماح بالكتابة» أولًا</translation>
+    </message>
+    <message>
+        <source>Not connected: connect to the device first</source>
+        <translation>غير متصل: اتصل بالجهاز أولًا</translation>
+    </message>
+    <message>
+        <source>Select two or more rw registers of one type (Ctrl-click, Shift-click) to write one value to all of them</source>
+        <translation>حدّد مسجّلين rw أو أكثر من نوع واحد (Ctrl مع النقر، Shift مع النقر) لتكتب فيها كلها قيمة واحدة</translation>
+    </message>
+    <message>
+        <source>The selected registers are of different types: %1</source>
+        <translation>المسجّلات المحددة من أنواع مختلفة: %1</translation>
+    </message>
+    <message>
+        <source>One value to all of them, after a list of what each one gets</source>
+        <translation>قيمة واحدة فيها كلها، بعد قائمة بما يأخذه كل منها</translation>
+    </message>
+    <message>
+        <source>%1 is read-only: left out.</source>
+        <translation>%1 للقراءة فقط: مستبعد.</translation>
+    </message>
+    <message>
+        <source>%1 are read-only: left out.</source>
+        <translation>%1 للقراءة فقط: مستبعدة.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n registers selected, of different types (%1): no one value for all</source>
+        <translation>
+            <numerusform>حُدّدت %n مسجّلات، من أنواع مختلفة (%1): لا قيمة واحدة للجميع</numerusform>
+            <numerusform>حُدّد مسجّل واحد، من أنواع مختلفة (%1): لا قيمة واحدة للجميع</numerusform>
+            <numerusform>حُدّد مسجّلان، من أنواع مختلفة (%1): لا قيمة واحدة للجميع</numerusform>
+            <numerusform>حُدّدت %n مسجّلات، من أنواع مختلفة (%1): لا قيمة واحدة للجميع</numerusform>
+            <numerusform>حُدّد %n مسجّلًا، من أنواع مختلفة (%1): لا قيمة واحدة للجميع</numerusform>
+            <numerusform>حُدّد %n مسجّل، من أنواع مختلفة (%1): لا قيمة واحدة للجميع</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Remove %n from chart</source>
+        <translation>
+            <numerusform>إزالة %n مسجّلات من المخطط</numerusform>
+            <numerusform>إزالة مسجّل واحد من المخطط</numerusform>
+            <numerusform>إزالة مسجّلين من المخطط</numerusform>
+            <numerusform>إزالة %n مسجّلات من المخطط</numerusform>
+            <numerusform>إزالة %n مسجّلًا من المخطط</numerusform>
+            <numerusform>إزالة %n مسجّل من المخطط</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Plot %n registers</source>
+        <translation>
+            <numerusform>رسم %n مسجّلات</numerusform>
+            <numerusform>رسم مسجّل واحد</numerusform>
+            <numerusform>رسم مسجّلين</numerusform>
+            <numerusform>رسم %n مسجّلات</numerusform>
+            <numerusform>رسم %n مسجّلًا</numerusform>
+            <numerusform>رسم %n مسجّل</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Plot a field of %1</source>
+        <translation>رسم حقل من %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Read %n registers now</source>
+        <translation>
+            <numerusform>قراءة %n مسجّلات الآن</numerusform>
+            <numerusform>قراءة مسجّل واحد الآن</numerusform>
+            <numerusform>قراءة مسجّلين الآن</numerusform>
+            <numerusform>قراءة %n مسجّلات الآن</numerusform>
+            <numerusform>قراءة %n مسجّلًا الآن</numerusform>
+            <numerusform>قراءة %n مسجّل الآن</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Copy %n values</source>
+        <translation>
+            <numerusform>نسخ %n قيم</numerusform>
+            <numerusform>نسخ قيمة واحدة</numerusform>
+            <numerusform>نسخ قيمتين</numerusform>
+            <numerusform>نسخ %n قيم</numerusform>
+            <numerusform>نسخ %n قيمة</numerusform>
+            <numerusform>نسخ %n قيمة</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Show %1 in dump</source>
+        <translation>إظهار %1 في عرض الذاكرة</translation>
+    </message>
+    <message>
+        <source>Edit %1&apos;s definition…</source>
+        <translation>تحرير تعريف %1…</translation>
+    </message>
+    <message numerus="yes">
+        <source>Remove %n registers…</source>
+        <translation>
+            <numerusform>إزالة %n مسجّلات…</numerusform>
+            <numerusform>إزالة مسجّل واحد…</numerusform>
+            <numerusform>إزالة مسجّلين…</numerusform>
+            <numerusform>إزالة %n مسجّلات…</numerusform>
+            <numerusform>إزالة %n مسجّلًا…</numerusform>
+            <numerusform>إزالة %n مسجّل…</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Remove registers</source>
+        <translation>إزالة مسجّلات</translation>
+    </message>
+    <message numerus="yes">
+        <source>Remove these %n registers from the map?&lt;br&gt;&lt;br&gt;%1&lt;br&gt;&lt;br&gt;Undo on the Map editor tab brings them back.</source>
+        <translation>
+            <numerusform>إزالة هذه المسجّلات الـ%n من الخريطة؟&lt;br&gt;&lt;br&gt;%1&lt;br&gt;&lt;br&gt;«تراجع» في لسان محرر الخريطة يعيدها.</numerusform>
+            <numerusform>إزالة هذا المسجّل من الخريطة؟&lt;br&gt;&lt;br&gt;%1&lt;br&gt;&lt;br&gt;«تراجع» في لسان محرر الخريطة يعيده.</numerusform>
+            <numerusform>إزالة هذين المسجّلين من الخريطة؟&lt;br&gt;&lt;br&gt;%1&lt;br&gt;&lt;br&gt;«تراجع» في لسان محرر الخريطة يعيدهما.</numerusform>
+            <numerusform>إزالة هذه المسجّلات الـ%n من الخريطة؟&lt;br&gt;&lt;br&gt;%1&lt;br&gt;&lt;br&gt;«تراجع» في لسان محرر الخريطة يعيدها.</numerusform>
+            <numerusform>إزالة هذه المسجّلات الـ%n من الخريطة؟&lt;br&gt;&lt;br&gt;%1&lt;br&gt;&lt;br&gt;«تراجع» في لسان محرر الخريطة يعيدها.</numerusform>
+            <numerusform>إزالة هذه المسجّلات الـ%n من الخريطة؟&lt;br&gt;&lt;br&gt;%1&lt;br&gt;&lt;br&gt;«تراجع» في لسان محرر الخريطة يعيدها.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n registers selected: one value to all with F2 and Enter, the panel below or the right-click menu</source>
+        <translation>
+            <numerusform>حُدّدت %n مسجّلات: قيمة واحدة للجميع بـ F2 ثم Enter، أو باللوحة أدناه، أو بقائمة النقر بالزر الأيمن</numerusform>
+            <numerusform>حُدّد مسجّل واحد: قيمة واحدة للجميع بـ F2 ثم Enter، أو باللوحة أدناه، أو بقائمة النقر بالزر الأيمن</numerusform>
+            <numerusform>حُدّد مسجّلان: قيمة واحدة للجميع بـ F2 ثم Enter، أو باللوحة أدناه، أو بقائمة النقر بالزر الأيمن</numerusform>
+            <numerusform>حُدّدت %n مسجّلات: قيمة واحدة للجميع بـ F2 ثم Enter، أو باللوحة أدناه، أو بقائمة النقر بالزر الأيمن</numerusform>
+            <numerusform>حُدّد %n مسجّلًا: قيمة واحدة للجميع بـ F2 ثم Enter، أو باللوحة أدناه، أو بقائمة النقر بالزر الأيمن</numerusform>
+            <numerusform>حُدّد %n مسجّل: قيمة واحدة للجميع بـ F2 ثم Enter، أو باللوحة أدناه، أو بقائمة النقر بالزر الأيمن</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Glow</source>
+        <translation>التوهّج</translation>
+    </message>
+    <message>
+        <source>A value that changes after holding still for 2 s glows for 1.5 s, with ▲ or ▼ for the way a number moved; one that keeps changing stays plain. The Dump&apos;s bytes too. Off: nothing glows.</source>
+        <translation>القيمة التي تتغيّر بعد ثباتها ⁦2 s⁩ تتوهج ⁦1.5 s⁩، مع ▲ أو ▼ لاتجاه تغيّر العدد؛ والقيمة التي تظل تتغيّر تبقى عادية. وبايتات عرض الذاكرة كذلك. معطّل: لا شيء يتوهج.</translation>
+    </message>
 </context>
 <context>
     <name>SerialLink</name>
@@ -7681,7 +9796,7 @@ The device and the link set the real limit: see the poll rate below.</source>
     </message>
     <message>
         <source>%1 / s</source>
-        <translation>%1 / s</translation>
+        <translation>⁦%1 / s⁩</translation>
     </message>
     <message>
         <source>How often the values in the Registers table and in the chart&apos;s legend change.
@@ -7814,14 +9929,6 @@ A number that changes at every frame cannot be read; the chart&apos;s lines stil
         <translation>غير محفوظ</translation>
     </message>
     <message>
-        <source>%1 registers · %2 · modified</source>
-        <translation>المسجّلات: %1 · %2 · معدّلة</translation>
-    </message>
-    <message>
-        <source>%1 registers · %2</source>
-        <translation>المسجّلات: %1 · %2</translation>
-    </message>
-    <message>
         <source>The device sends its read-only block (0xD000 on) by itself, at the rate beside;
 the rest is polled. Each frame is a point on the chart and a CSV row.
 Not remembered: it changes the device, so it is off at every start.</source>
@@ -7853,7 +9960,7 @@ Not remembered: it changes the device, so it is off at every start.</source>
     </message>
     <message>
         <source>Auto send %1/s · %2 polls/s</source>
-        <translation>الإرسال التلقائي %1/s · ‏%2 استطلاع/ث</translation>
+        <translation>الإرسال التلقائي ⁦%1/s⁩ · ‏%2 استطلاع/ث</translation>
     </message>
     <message>
         <source>%1 polls/s, %2 registers in %3 reads</source>
@@ -7969,12 +10076,6 @@ Not remembered: it changes the device, so it is off at every start.</source>
         <translation>أحدث عينة من %1.%2</translation>
     </message>
     <message>
-        <source>The samples a second as the Studio&apos;s clock measures the device&apos;s: the rate the device was set to, corrected by %1 parts in a million.
-%2 samples in %3 blocks since Start; %4 bad blocks; %5 samples not shown (the window did not take them in time).</source>
-        <translation>العينات في الثانية كما تقيس ساعة البرنامج ساعة الجهاز: المعدّل الذي ضُبط عليه الجهاز، مصحَّحًا بـ %1 جزء من المليون.
-العينات: %2 في %3 كتلة منذ البدء؛ الكتل التالفة: %4؛ عينات لم تُعرض: %5 (لم تأخذها النافذة في وقتها).</translation>
-    </message>
-    <message>
         <source>A fast stream of the map</source>
         <translation>تدفق سريع من الخريطة</translation>
     </message>
@@ -8016,7 +10117,7 @@ Not remembered: it changes the device, so it is off at every start.</source>
     <message>
         <source>%1 set</source>
         <comment>a stream&apos;s rate as set, not measured: 10 kS/s set</comment>
-        <translation>%1 ضبط</translation>
+        <translation>%1 مضبوط</translation>
     </message>
     <message>
         <source>The rate measured now; the line under the button has it to the ppm</source>
@@ -8039,8 +10140,8 @@ Not remembered: it changes the device, so it is off at every start.</source>
         <translation>اكتب معدّلًا</translation>
     </message>
     <message>
-        <source>Pick a rate or type any rate, %1 to %2. Ignored on USB CDC (see Link).</source>
-        <translation>اختر معدّلًا أو اكتب أي معدّل، من %1 إلى %2. يُتجاهل على USB CDC (انظر «الوصلة»).</translation>
+        <source>Pick a rate or type any rate, %1 to %2. Not used on USB CDC (see Link).</source>
+        <translation>اختر معدّلًا أو اكتب أي معدّل، من %1 إلى %2. غير مستخدم على USB CDC (انظر «الوصلة»).</translation>
     </message>
     <message>
         <source>Auto: UART</source>
@@ -8067,12 +10168,6 @@ Not remembered: it changes the device, so it is off at every start.</source>
         <translation>الوصلة</translation>
     </message>
     <message>
-        <source>The rates the device makes exactly: 8000 Hz / (prescaler + 1), 4000 Hz to 40 Hz.
-On a UART a rate the link cannot carry beside the polls is lowered (the Log says so); USB CDC takes it as asked (Link).</source>
-        <translation>المعدّلات التي يصنعها الجهاز تمامًا: ⁦8000 Hz⁩ / (المقسّم + 1)، من ⁦4000 Hz⁩ إلى ⁦40 Hz⁩.
-على UART يُخفَّض معدّل لا تحمله الوصلة بجانب الاستطلاعات (ويقول السجل ذلك)؛ وUSB CDC يأخذه كما طُلب («الوصلة»).</translation>
-    </message>
-    <message>
         <source>Auto: USB CDC</source>
         <translation>تلقائي: USB CDC</translation>
     </message>
@@ -8080,12 +10175,492 @@ On a UART a rate the link cannot carry beside the polls is lowered (the Log says
         <source>A USB CDC port runs at USB&apos;s speed whatever the baud rate says; a UART, or a USB-to-UART bridge (FTDI, CP210x, CH340, PL2303), really runs at the baud rate, so Auto send is kept to 70% of it. Auto tells them apart by the port&apos;s USB IDs.</source>
         <translation>منفذ USB CDC يعمل بسرعة USB أيًّا كان معدّل البود؛ أما UART، أو جسر USB إلى UART (FTDI وCP210x وCH340 وPL2303)، فيعمل فعلًا بمعدّل البود، فيبقى الإرسال التلقائي عند 70% منه. و«تلقائي» يميّز بينهما بمعرّفات USB للمنفذ.</translation>
     </message>
+    <message>
+        <source>The baud rate is ignored on USB CDC: the port runs at USB&apos;s speed whatever the number says. It matters on a UART (Link).</source>
+        <translation>يُتجاهل معدّل البود على USB CDC: يعمل المنفذ بسرعة USB أيًّا كان الرقم. وهو مهمّ على UART («الوصلة»).</translation>
+    </message>
+    <message>
+        <source>USB CDC: the baud rate is not used</source>
+        <translation>USB CDC: معدّل البود غير مستخدم</translation>
+    </message>
+    <message>
+        <source>%1 · USB CDC</source>
+        <translation>%1 · USB CDC</translation>
+    </message>
+    <message>
+        <source>On a UART a rate the link cannot carry beside the polls is lowered (the Log says so); USB CDC takes it as asked (Link).</source>
+        <translation>على UART يُخفَّض معدّل لا تحمله الوصلة بجانب الاستطلاعات (ويقول السجل ذلك)؛ وUSB CDC يأخذه كما طُلب («الوصلة»).</translation>
+    </message>
+    <message>
+        <source>The rates this device makes: %1 Hz (its map: at most %2 Hz, a %3 Hz tick).</source>
+        <translation>المعدّلات التي يصنعها هذا الجهاز: ⁦%1 Hz⁩ (خريطته: ⁦%2 Hz⁩ على الأكثر، ونبضة ⁦%3 Hz⁩).</translation>
+    </message>
+    <message>
+        <source>The rates the device makes exactly: 8000 Hz / (prescaler + 1), 4000 Hz to 40 Hz.</source>
+        <translation>المعدّلات التي يصنعها الجهاز تمامًا: ⁦8000 Hz⁩ / (المقسّم + 1)، من ⁦4000 Hz⁩ إلى ⁦40 Hz⁩.</translation>
+    </message>
+    <message>
+        <source>A map can declare the device&apos;s limits (&quot;auto_send&quot; in its protocol section): only the rates it makes are then offered.</source>
+        <translation>تستطيع الخريطة أن تصرّح بحدود الجهاز (&quot;auto_send&quot; في قسم protocol منها): فلا تُعرض حينها إلا المعدّلات التي يصنعها.</translation>
+    </message>
+    <message>
+        <source>%1 Hz: the saved %2 Hz is over the map&apos;s top rate</source>
+        <translation>⁦%1 Hz⁩: المحفوظ ⁦%2 Hz⁩ فوق أعلى معدّل في الخريطة</translation>
+    </message>
+    <message>
+        <source>%1 Hz: the saved %2 Hz is not one of the map&apos;s rates</source>
+        <translation>⁦%1 Hz⁩: المحفوظ ⁦%2 Hz⁩ ليس من معدّلات الخريطة</translation>
+    </message>
+    <message>
+        <source>%1 Hz: the UART at %3 baud caps the %2 Hz asked</source>
+        <translation>⁦%1 Hz⁩: الـUART على ⁦%3⁩ بود يحدّ ⁦%2 Hz⁩ المطلوبة</translation>
+    </message>
+    <message>
+        <source>only %1/s of %2 Hz: the device, the link or the PC&apos;s load</source>
+        <translation>⁦%1/s⁩ فقط من ⁦%2 Hz⁩: الجهاز أو الوصلة أو حِمل الحاسوب</translation>
+    </message>
+    <message>
+        <source>Asked %1 Hz (CONFIG written with prescaler %2); %3 frames a second came over the last 2 s, more than 10% under. The device&apos;s timer or loop may not make this rate (its map can say so: &quot;auto_send&quot;), the link may drop frames, or this PC is too busy to read them.</source>
+        <translation>طُلب ⁦%1 Hz⁩ (كُتب CONFIG بالمقسّم %2)؛ ووصل %3 إطارًا في الثانية خلال آخر ⁦2 s⁩، أي أقل بأكثر من 10%. قد لا يصنع مؤقت الجهاز أو حلقته هذا المعدّل (تستطيع خريطته أن تقول ذلك: &quot;auto_send&quot;)، وقد تُسقط الوصلة إطارات، أو أن هذا الحاسوب أكثر انشغالًا من أن يقرأها.</translation>
+    </message>
+    <message>
+        <source>Listen</source>
+        <translation>استماع</translation>
+    </message>
+    <message>
+        <source>Hear what another program says to a USB device, on a port that program holds. The Studio sends nothing.</source>
+        <translation>سماع ما يقوله برنامج آخر لجهاز ⁦USB⁩، على منفذ يحجزه ذلك البرنامج. لا يرسل الاستوديو شيئًا.</translation>
+    </message>
+    <message>
+        <source>listens to USB CDC · bus %1, device %2</source>
+        <translation>يستمع إلى ⁦USB CDC⁩ · الناقل %1، الجهاز %2</translation>
+    </message>
+    <message>
+        <source>listens to a USB-UART bridge (%1)</source>
+        <translation>يستمع إلى جسر ⁦USB-UART⁩ (%1)</translation>
+    </message>
+    <message>
+        <source>The Studio reads the USB traffic under this port and sends nothing. It sees everything on that USB device (Help: Connecting).</source>
+        <translation>يقرأ الاستوديو حركة ⁦USB⁩ تحت هذا المنفذ ولا يرسل شيئًا. يرى كل ما يمرّ على جهاز ⁦USB⁩ ذاك (المساعدة: الاتصال).</translation>
+    </message>
+    <message>
+        <source>not a USB port: cannot be listened to</source>
+        <translation>ليس منفذ ⁦USB⁩: لا يمكن الاستماع إليه</translation>
+    </message>
+    <message>
+        <source>Listen reads the USB traffic under a port. A motherboard&apos;s COM port, a Bluetooth or a virtual port has none.</source>
+        <translation>يقرأ الاستماع حركة ⁦USB⁩ تحت المنفذ. ولا حركة كهذه تحت منفذ ⁦COM⁩ على اللوحة الأم ولا منفذ بلوتوث ولا منفذ افتراضي.</translation>
+    </message>
+    <message>
+        <source>USBPcap is not installed</source>
+        <translation>⁦USBPcap⁩ غير مثبّت</translation>
+    </message>
+    <message>
+        <source>a capture driver, installed once as administrator; then unplug and plug the device again</source>
+        <translation>مشغّل التقاط يُثبَّت مرة واحدة بصلاحية المسؤول؛ ثم افصل الجهاز وأعد توصيله</translation>
+    </message>
+    <message>
+        <source>Get USBPcap…</source>
+        <translation>تنزيل ⁦USBPcap⁩…</translation>
+    </message>
+    <message>
+        <source>Opens USBPcap&apos;s page in the browser: %1</source>
+        <translation>يفتح صفحة ⁦USBPcap⁩ في المتصفح: ⁦%1⁩</translation>
+    </message>
+    <message>
+        <source>usbmon is not loaded or %1 is not readable</source>
+        <translation>⁦usbmon⁩ غير محمّل أو لا يمكن قراءة %1</translation>
+    </message>
+    <message>
+        <source>The system&apos;s USB capture. Help: Connecting has the rule that lasts.</source>
+        <translation>التقاط ⁦USB⁩ الخاص بالنظام. في المساعدة، صفحة الاتصال، القاعدة التي تدوم.</translation>
+    </message>
+    <message>
+        <source>Copy the commands</source>
+        <translation>نسخ الأوامر</translation>
+    </message>
+    <message>
+        <source>To the clipboard, for a terminal:</source>
+        <translation>إلى الحافظة، للصقها في الطرفية:</translation>
+    </message>
+    <message>
+        <source>no USB capture on this system</source>
+        <translation>لا التقاط ⁦USB⁩ على هذا النظام</translation>
+    </message>
+    <message>
+        <source>Listen reads the USB traffic with the system&apos;s capture, and this Studio has none here.</source>
+        <translation>يقرأ الاستماع حركة ⁦USB⁩ بالتقاط النظام، ولا التقاط لهذا الاستوديو هنا.</translation>
+    </message>
+    <message>
+        <source>The commands are on the clipboard: paste them into a terminal</source>
+        <translation>الأوامر في الحافظة: الصقها في الطرفية</translation>
+    </message>
+    <message>
+        <source>USB-UART</source>
+        <translation>USB-UART</translation>
+    </message>
+    <message>
+        <source>%1 is not a USB port: it cannot be listened to</source>
+        <translation>%1 ليس منفذ ⁦USB⁩: لا يمكن الاستماع إليه</translation>
+    </message>
+    <message>
+        <source>%1 cannot be listened to: no USB capture on this system</source>
+        <translation>لا يمكن الاستماع إلى ⁦%1⁩: لا التقاط USB على هذا النظام</translation>
+    </message>
+    <message>
+        <source>heard %1 req/s</source>
+        <translation>مسموع ‏%1 طلب/ث</translation>
+    </message>
+    <message>
+        <source>Listening · %1</source>
+        <translation>يستمع · %1</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>إيقاف</translation>
+    </message>
+    <message>
+        <source>heard: %1 requests/s · %2 answers/s · %3 unmatched · %4 bytes not EVRe</source>
+        <translation>مسموع: ‏%1 طلب/ث · ‏%2 رد/ث · ‏%3 بلا مطابقة · ‏%4 بايت ليست ⁦EVRe⁩</translation>
+    </message>
+    <message>
+        <source>Frames the other program asked the device for</source>
+        <translation>إطارات طلبها البرنامج الآخر من الجهاز</translation>
+    </message>
+    <message>
+        <source>heard %1</source>
+        <translation>مسموع %1</translation>
+    </message>
+    <message>
+        <source>%1 samples lost: numbered by the device, not heard.</source>
+        <translation>عينات مفقودة: ‏%1، رقّمها الجهاز ولم تُسمع.</translation>
+    </message>
+    <message>
+        <source>heard %1/s</source>
+        <translation>مسموع ⁦%1/s⁩</translation>
+    </message>
+    <message>
+        <source>1 request without an answer</source>
+        <translation>طلب واحد بلا رد</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n requests without an answer</source>
+        <translation>
+            <numerusform>لا طلبات بلا رد</numerusform>
+            <numerusform>طلب واحد بلا رد</numerusform>
+            <numerusform>طلبان بلا رد</numerusform>
+            <numerusform>%n طلبات بلا رد</numerusform>
+            <numerusform>%n طلبًا بلا رد</numerusform>
+            <numerusform>%n طلب بلا رد</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 record lost</source>
+        <translation>سجلّ واحد مفقود</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n records lost</source>
+        <translation>
+            <numerusform>لا سجلّات مفقودة</numerusform>
+            <numerusform>سجلّ واحد مفقود</numerusform>
+            <numerusform>سجلّان مفقودان</numerusform>
+            <numerusform>%n سجلّات مفقودة</numerusform>
+            <numerusform>%n سجلًّا مفقودًا</numerusform>
+            <numerusform>%n سجلّ مفقود</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 capture dropped</source>
+        <translation>التقاط واحد مُسقَط</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n captures dropped</source>
+        <translation>
+            <numerusform>لا التقاطات مُسقَطة</numerusform>
+            <numerusform>التقاط واحد مُسقَط</numerusform>
+            <numerusform>التقاطان مُسقَطان</numerusform>
+            <numerusform>%n التقاطات مُسقَطة</numerusform>
+            <numerusform>%n التقاطًا مُسقَطًا</numerusform>
+            <numerusform>%n التقاط مُسقَط</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>the capture may have lost data: %1</source>
+        <translation>ربما فقد الالتقاط بيانات: %1</translation>
+    </message>
+    <message>
+        <source>, </source>
+        <comment>between the items of a list in a sentence</comment>
+        <translation>، </translation>
+    </message>
+    <message>
+        <source>its endpoints could not be read: every bulk endpoint of the device is heard</source>
+        <translation>تعذّرت قراءة نقاط نهايته: تُسمع كل نقاط نهاية ⁦bulk⁩ في الجهاز</translation>
+    </message>
+    <message>
+        <source>no serial port</source>
+        <translation>لا منفذ تسلسلي</translation>
+    </message>
+    <message>
+        <source>stopped: %1</source>
+        <translation>توقف: %1</translation>
+    </message>
+    <message>
+        <source>USBPcap joins a device when it is plugged in, and a USB bus when the PC starts.</source>
+        <translation>ينضم ⁦USBPcap⁩ إلى الجهاز عند توصيله، وإلى ناقل ⁦USB⁩ عند بدء تشغيل الحاسوب.</translation>
+    </message>
+    <message>
+        <source>unplug it and plug it in again; if that does not help, restart the PC</source>
+        <translation>افصله ثم أعد توصيله؛ وإن لم يُجدِ ذلك فأعد تشغيل الحاسوب</translation>
+    </message>
+    <message>
+        <source>USBPcap is not on this device yet</source>
+        <translation>⁦USBPcap⁩ لم ينضم إلى هذا الجهاز بعد</translation>
+    </message>
+    <message>
+        <source>Windows asks for your permission each time Listen is pressed</source>
+        <translation>يطلب ويندوز إذنك في كل مرة يُضغط فيها «استماع»</translation>
+    </message>
+    <message>
+        <source>Asking Windows for permission…</source>
+        <translation>يطلب الإذن من ويندوز…</translation>
+    </message>
+    <message>
+        <source>If you do not see the prompt, it may be waiting on the taskbar.</source>
+        <translation>إن لم تَرَ نافذة الطلب فقد تكون منتظرة في شريط المهام.</translation>
+    </message>
+    <message>
+        <source>Asking Windows…</source>
+        <translation>يطلب الإذن…</translation>
+    </message>
+    <message>
+        <source>not found: unplugged?</source>
+        <translation>غير موجود: هل فُصل؟</translation>
+    </message>
+    <message>
+        <source>This port is not there now: plug the device in, then press the refresh button.</source>
+        <translation>هذا المنفذ غير موجود الآن: صِل الجهاز، ثم اضغط زر التحديث.</translation>
+    </message>
+    <message>
+        <source>%1 not found</source>
+        <translation>⁦%1⁩ غير موجود</translation>
+    </message>
+    <message>
+        <source>Record the registers ticked in the Log column to a CSV file, one row a poll (a fast stream&apos;s blocks beside it). While recording: stop and close the file.</source>
+        <translation>سجّل المسجّلات المفعّلة في عمود «تسجيل» في ملف CSV، صفًّا لكل استطلاع (وكتل التدفق السريع بجانبه). أثناء التسجيل: أوقفه وأغلق الملف.</translation>
+    </message>
+    <message>
+        <source>1 register · %1 · modified</source>
+        <translation>مسجّل واحد · %1 · معدّلة</translation>
+    </message>
+    <message>
+        <source>1 register · %1</source>
+        <translation>مسجّل واحد · %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n registers · %1 · modified</source>
+        <translation>
+            <numerusform>لا مسجّلات · %1 · معدّلة</numerusform>
+            <numerusform>مسجّل واحد · %1 · معدّلة</numerusform>
+            <numerusform>مسجّلان (%n) · %1 · معدّلة</numerusform>
+            <numerusform>%n مسجّلات · %1 · معدّلة</numerusform>
+            <numerusform>%n مسجّلًا · %1 · معدّلة</numerusform>
+            <numerusform>%n مسجّل · %1 · معدّلة</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n registers · %1</source>
+        <translation>
+            <numerusform>لا مسجّلات · %1</numerusform>
+            <numerusform>مسجّل واحد · %1</numerusform>
+            <numerusform>مسجّلان (%n) · %1</numerusform>
+            <numerusform>%n مسجّلات · %1</numerusform>
+            <numerusform>%n مسجّلًا · %1</numerusform>
+            <numerusform>%n مسجّل · %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The samples a second as the Studio&apos;s clock measures the device&apos;s: the rate the device was set to, corrected by %1 (parts in a million).
+%2 samples in %3 blocks since Start; %4 bad blocks; %5 samples not shown (the window did not take them in time).</source>
+        <translation>العينات في الثانية كما تقيس ساعة البرنامج ساعة الجهاز: المعدّل الذي ضُبط عليه الجهاز، مصحَّحًا بـ ⁦%1⁩ (أجزاء في المليون).
+العينات: %2 في %3 كتلة منذ البدء؛ الكتل التالفة: %4؛ عينات لم تُعرض: %5 (لم تأخذها النافذة في وقتها).</translation>
+    </message>
+    <message>
+        <source>Fold the sidebar (Ctrl+B)</source>
+        <translation>طيّ الشريط الجانبي (Ctrl+B)</translation>
+    </message>
+    <message>
+        <source>Waiting for permission…</source>
+        <translation>بانتظار الإذن…</translation>
+    </message>
+    <message>
+        <source>Android asks whether EVRe Studio may use %1: answer its dialog.</source>
+        <translation>يسأل أندرويد هل يُسمح لـ EVRe Studio باستخدام ⁦%1⁩: أجب عن نافذة الحوار.</translation>
+    </message>
+</context>
+<context>
+    <name>SidebarRail</name>
+    <message>
+        <source>Open the sidebar (Ctrl+B)</source>
+        <translation>فتح الشريط الجانبي (Ctrl+B)</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>الاتصال</translation>
+    </message>
+    <message>
+        <source>Devices on the link</source>
+        <translation>الأجهزة على الوصلة</translation>
+    </message>
+    <message>
+        <source>Device map</source>
+        <translation>خريطة الجهاز</translation>
+    </message>
+    <message>
+        <source>Fast streams</source>
+        <translation>التدفقات السريعة</translation>
+    </message>
+    <message>
+        <source>Polling &amp; recording</source>
+        <translation>الاستطلاع والتسجيل</translation>
+    </message>
+    <message>
+        <source>API server</source>
+        <translation>خادم API</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>اللغة</translation>
+    </message>
+    <message>
+        <source>Help (F1)</source>
+        <translation>مساعدة (F1)</translation>
+    </message>
 </context>
 <context>
     <name>TcpLink</name>
     <message>
         <source>closed by %1</source>
         <translation>أغلقه %1</translation>
+    </message>
+</context>
+<context>
+    <name>UsbCapture</name>
+    <message>
+        <source>the capture&apos;s stream is broken: a record longer than any can be</source>
+        <translation>تدفق الالتقاط تالف: سجلّ أطول مما يمكن أن يكون</translation>
+    </message>
+    <message>
+        <source>not a USBPcap capture</source>
+        <translation>ليس التقاطًا من ⁦USBPcap⁩</translation>
+    </message>
+    <message>
+        <source>USBPcap refused this USB bus: another capture holds it</source>
+        <translation>رفض ⁦USBPcap⁩ ناقل ⁦USB⁩ هذا: يشغله التقاط آخر</translation>
+    </message>
+    <message>
+        <source>USBPcapCMD stopped: %1</source>
+        <translation>توقف ⁦USBPcapCMD⁩: %1</translation>
+    </message>
+    <message>
+        <source>USBPcapCMD crashed</source>
+        <translation>تعطّل ⁦USBPcapCMD⁩</translation>
+    </message>
+    <message>
+        <source>USBPcapCMD stopped with code %1</source>
+        <translation>توقف ⁦USBPcapCMD⁩ بالرمز %1</translation>
+    </message>
+    <message>
+        <source>USBPcapCMD stopped</source>
+        <translation>توقف ⁦USBPcapCMD⁩</translation>
+    </message>
+    <message>
+        <source>permission refused: press Listen to ask again</source>
+        <translation>رُفض الإذن: اضغط «استماع» لتطلبه من جديد</translation>
+    </message>
+    <message>
+        <source>the capture ended before anything came: another capture may hold this USB bus</source>
+        <translation>انتهى الالتقاط قبل وصول أي شيء: قد يشغل التقاط آخر ناقل ⁦USB⁩ هذا</translation>
+    </message>
+</context>
+<context>
+    <name>UsbPcapCapture</name>
+    <message>
+        <source>USBPcapCMD could not be started: %1</source>
+        <translation>تعذّر تشغيل ⁦USBPcapCMD⁩: %1</translation>
+    </message>
+    <message>
+        <source>%1 is gone: unplugged or reset?</source>
+        <translation>⁦%1⁩ اختفى: فُصل أو أُعيد تشغيله؟</translation>
+    </message>
+</context>
+<context>
+    <name>UsbmonCapture</name>
+    <message>
+        <source>%1 cannot be read: %2</source>
+        <translation>تعذّرت قراءة ⁦%1⁩: %2</translation>
+    </message>
+    <message>
+        <source>the capture stopped: %1</source>
+        <translation>توقف الالتقاط: %1</translation>
+    </message>
+    <message>
+        <source>%1 is gone: unplugged or reset?</source>
+        <translation>⁦%1⁩ اختفى: فُصل أو أُعيد تشغيله؟</translation>
+    </message>
+</context>
+<context>
+    <name>evre::AndroidUsbLink</name>
+    <message>
+        <source>USB is not available here</source>
+        <translation>USB غير متاح هنا</translation>
+    </message>
+    <message>
+        <source>permission refused for %1</source>
+        <translation>رُفض الإذن لـ ⁦%1⁩</translation>
+    </message>
+    <message>
+        <source>%1 could not be opened</source>
+        <translation>تعذّر فتح ⁦%1⁩</translation>
+    </message>
+</context>
+<context>
+    <name>evre::ListenLink</name>
+    <message>
+        <source>%1 cannot be listened to: no USB capture on this system</source>
+        <translation>لا يمكن الاستماع إلى ⁦%1⁩: لا التقاط USB على هذا النظام</translation>
+    </message>
+    <message>
+        <source>%1 (listening)</source>
+        <translation>⁦%1⁩ (يستمع)</translation>
+    </message>
+    <message>
+        <source>%1 (bus %2, device %3)</source>
+        <translation>⁦%1⁩ (الناقل %2، الجهاز %3)</translation>
+    </message>
+    <message>
+        <source>%1 is not a USB port: it cannot be listened to</source>
+        <translation>⁦%1⁩ ليس منفذ ⁦USB⁩: لا يمكن الاستماع إليه</translation>
+    </message>
+    <message>
+        <source>USBPcap is not installed</source>
+        <translation>⁦USBPcap⁩ غير مثبّت</translation>
+    </message>
+    <message>
+        <source>usbmon is not loaded or %1 is not readable</source>
+        <translation>⁦usbmon⁩ غير محمّل أو لا يمكن قراءة ⁦%1⁩</translation>
+    </message>
+    <message>
+        <source>USBPcap is not on this device yet</source>
+        <translation>⁦USBPcap⁩ لم ينضم إلى هذا الجهاز بعد</translation>
+    </message>
+    <message>
+        <source>press Listen: Windows asks for permission first</source>
+        <translation>اضغط «استماع»: يطلب ويندوز الإذن أولًا</translation>
+    </message>
+    <message>
+        <source>%1 not found</source>
+        <translation>⁦%1⁩ غير موجود</translation>
     </message>
 </context>
 <context>

@@ -146,7 +146,7 @@ void BitView::drawFields(QPainter &p, int line) const {
 		const QRect first = bitCell(high), last = bitCell(low);
 		const QRectF box(first.left() + 1.5, top + 1.5, last.right() - first.left() - 2, FIELD_HEIGHT - 5);
 		const bool hovered = f && hoverField_ && hoverBit_ <= high && hoverBit_ >= low;
-		const bool picked = f && editMode_ && int(f - def_.fields.data()) == pickedField_;
+		const bool picked = f && editMode_ && int(f - def_.fields.constData()) == pickedField_;
 		p.setPen(QPen(hovered || picked ? c.accent : c.border, picked ? 2 : 1));
 		p.setBrush(f ? c.surface2 : Qt::transparent);
 		p.drawRoundedRect(box, 5, 5);
@@ -236,9 +236,13 @@ void BitView::leaveEvent(QEvent *) {
 void BitView::mousePressEvent(QMouseEvent *e) {
 	updateHover(e->position().toPoint());
 	if (editMode_) {
-		if (!isEnabled() || hoverBit_ < 0 || e->button() != Qt::LeftButton) return;
+		if (!isEnabled() || e->button() != Qt::LeftButton) return;
+		if (hoverBit_ < 0) { /* empty room (the bit numbers, the gaps, right of the bits): no field picked */
+			emit fieldPicked(-1);
+			return;
+		}
 		if (hoverField_) {
-			if (const BitField *f = fieldAt(hoverBit_)) emit fieldPicked(int(f - def_.fields.data()));
+			if (const BitField *f = fieldAt(hoverBit_)) emit fieldPicked(int(f - def_.fields.constData()));
 		} else {
 			dragFrom_ = dragTo_ = hoverBit_;
 			update();
@@ -295,7 +299,7 @@ QString BitView::toolTipText() const {
 	const BitField *f = fieldAt(hoverBit_);
 	if (editMode_ && (!f || !hoverField_))
 		return tr("bit %1: drag across bits to make a field of them").arg(hoverBit_);
-	if (!f) return tr("in no field");
+	if (!f) return tr("bit %1: click to flip<br>in no field").arg(hoverBit_);
 	QString text = hoverField_ ? QString() : tr("bit %1: click to flip<br>").arg(hoverBit_);
 	text += QStringLiteral("<b>%1</b> &nbsp;").arg(f->name.toHtmlEscaped());
 	text += f->width == 1 ? tr("bit %1").arg(f->lsb) : tr("bits %1:%2").arg(f->lsb + f->width - 1).arg(f->lsb);

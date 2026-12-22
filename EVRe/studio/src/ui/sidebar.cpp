@@ -5,14 +5,17 @@
 #include <QAbstractItemView>
 #include <QButtonGroup>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QEvent>
 #include <QFileInfo>
 #include <QFrame>
 #include <QGridLayout>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -23,17 +26,23 @@
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QTimer>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QStyleOptionComboBox>
 #include <QStyledItemDelegate>
+#include <QUrl>
 #include <QValidator>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
 
+#ifdef Q_OS_ANDROID
+#include "evre/usb_bridge.h"
+#endif
 #include "ui/bus_panel.h"
 #include "ui/elided_label.h"
+#include "ui/fold_button.h"
 #include "ui/language.h"
 #include "ui/limit_spin_box.h"
 #include "ui/recording_window.h"
@@ -43,6 +52,11 @@
 
 static const QString NOT_LOGGED_KEY = QStringLiteral("fast/notLogged"); /* the streams whose Log is off, by name */
 static const QString SERIAL_KIND_KEY = QStringLiteral("link/serialKind"); /* auto, cdc or uart */
+static const QString USBPCAP_PAGE = QStringLiteral("https://desowin.org/usbpcap/");
+/* chgrp and chmod are on every system, and setfacl is not on a stock Ubuntu */
+static QString usbmonCommands(const QString &device) {
+	return QStringLiteral("sudo modprobe usbmon\nsudo chgrp \"$(id -gn)\" %1\nsudo chmod g+r %1").arg(device);
+}
 
 namespace {
 
@@ -100,6 +114,21 @@ void widenList(QComboBox *box) {
 	box->view()->setMinimumWidth(widest + 2 * 8 + 20);
 }
 
+/* the box as wide as its widest short text needs, whichever it shows now: a box measured while it read "Auto: UART"
+ * cut "Auto: USB CDC" mid-word once a CDC port was chosen ("Auto: USB C"). The style's own size for that text (the
+ * style sheet's padding and the arrow) */
+void fitWidest(QComboBox *box, const QStringList &texts) {
+	int widest = 0;
+	for (const QString &text : texts) widest = std::max(widest, box->fontMetrics().horizontalAdvance(text));
+	QStyleOptionComboBox option;
+	option.initFrom(box);
+	option.editable = false;
+	option.frame = true;
+	const QSize size = box->style()->sizeFromContents(QStyle::CT_ComboBox, &option,
+			QSize(widest + 2, box->fontMetrics().height()), box); /* the text is drawn a pixel in from each side */
+	if (box->minimumWidth() != size.width()) box->setMinimumWidth(size.width());
+}
+
 } // namespace
 
 Sidebar::Sidebar(QWidget *parent) : QScrollArea(parent) {
@@ -113,16 +142,44 @@ Sidebar::Sidebar(QWidget *parent) : QScrollArea(parent) {
 	title->setObjectName(QStringLiteral("appTitle"));
 	auto *subtitle = new QLabel(tr("registers · live charts · CSV"));
 	subtitle->setObjectName(QStringLiteral("appSub"));
-	layout->addWidget(title);
+	/* the fold button ends the title's row, centred on it; in Arabic at the window's edge, the title beside it (the
+	 * owner's preview). Hidden while the sidebar slides, its room kept: the title does not move */
+	foldButton_ = new FoldButton(32);
+	foldButton_->setObjectName(QStringLiteral("sidebarFold"));
+	foldButton_->setPoints(FoldButton::Points::Start); /* toward the window's edge, where the sidebar goes */
+	foldButton_->setToolTip(tr("Fold the sidebar (Ctrl+B)"));
+	foldButton_->setAccessibleName(foldButton_->toolTip());
+	QSizePolicy kept = foldButton_->sizePolicy();
+	kept.setRetainSizeWhenHidden(true);
+	foldButton_->setSizePolicy(kept);
+	connect(foldButton_, &FoldButton::clicked, this, &Sidebar::foldClicked);
+	auto *titleRow = new QHBoxLayout;
+	titleRow->setSpacing(8);
+	/* the title as wide as its text: a Latin name in a label stretched would sit at the row's far end in Arabic */
+	if (isRightToLeft()) {
+		titleRow->addWidget(foldButton_, 0, Qt::AlignVCenter);
+		titleRow->addWidget(title);
+		titleRow->addStretch(1);
+	} else {
+		titleRow->addWidget(title);
+		titleRow->addStretch(1);
+		titleRow->addWidget(foldButton_, 0, Qt::AlignVCenter);
+	}
+	/* the row is the button's height: the top margin gives back half of what it adds, the cards stay where they were */
+	const int taller = std::max(0, foldButton_->sizeHint().height() - title->sizeHint().height());
+	layout->setContentsMargins(16, std::max(6, 18 - taller / 2), 16, 14);
+	layout->addLayout(titleRow);
 	layout->addWidget(subtitle);
-	layout->addWidget(buildConnectionCard());
-	layout->addWidget(buildBusCard());
-	layout->addWidget(buildMapCard());
-	layout->addWidget(buildFastCard()); /* the map's streams, right under the map; before the fold of a laptop screen */
-	layout->addWidget(buildPollingCard());
-	layout->addWidget(buildApiCard());
+	layout->addWidget(cards_[int(Card::Connection)] = buildConnectionCard());
+	layout->addWidget(cards_[int(Card::Devices)] = buildBusCard());
+	layout->addWidget(cards_[int(Card::Map)] = buildMapCard());
+	/* the map's streams, right under the map; before the fold of a laptop screen */
+	layout->addWidget(cards_[int(Card::Fast)] = buildFastCard());
+	layout->addWidget(cards_[int(Card::Polling)] = buildPollingCard());
+	layout->addWidget(cards_[int(Card::Api)] = buildApiCard());
 	layout->addStretch();
 	addFooter(layout);
+	cards_[int(Card::Language)] = language_;
 
 	setWidget(content);
 	setWidgetResizable(true);
@@ -139,14 +196,20 @@ Sidebar::Sidebar(QWidget *parent) : QScrollArea(parent) {
 QWidget *Sidebar::buildConnectionCard() {
 	/* TCP or serial: a segmented choice over the fields of the one chosen */
 	tcpButton_ = segmentButton(tr("TCP"), "first");
-	serialButton_ = segmentButton(tr("Serial / USB"), "last");
+	serialButton_ = segmentButton(tr("Serial / USB"), "middle");
+	listenButton_ = segmentButton(tr("Listen"), "last");
+	listenButton_->setObjectName(QStringLiteral("linkListen"));
+	listenButton_->setToolTip(tr("Hear what another program says to a USB device, on a port that program holds. The "
+			"Studio sends nothing."));
 	auto *linkChoice = new QButtonGroup(this);
 	linkChoice->addButton(tcpButton_);
 	linkChoice->addButton(serialButton_);
+	linkChoice->addButton(listenButton_);
 	auto *choiceRow = new QHBoxLayout;
 	choiceRow->setSpacing(0);
 	choiceRow->addWidget(tcpButton_, 1);
 	choiceRow->addWidget(serialButton_, 1);
+	choiceRow->addWidget(listenButton_, 1);
 	QWidget *tcpFields = buildTcpFields();
 	QWidget *serialFields = buildSerialFields();
 	linkStack_ = new QStackedWidget;
@@ -156,6 +219,7 @@ QWidget *Sidebar::buildConnectionCard() {
 		linkStack_->setCurrentIndex(tcp ? 0 : 1);
 		inFlight_->setValue(savedInFlight(tcp));
 	});
+	connect(listenButton_, &QPushButton::toggled, this, &Sidebar::showLinkChoice);
 	QVBoxLayout *requestOptions = buildRequestOptions();
 	autoReconnect_ = new QCheckBox(tr("Reconnect by itself"));
 	QVBoxLayout *linkState = buildLinkState();
@@ -215,8 +279,29 @@ QWidget *Sidebar::buildSerialFields() {
 		QStringLiteral("3000000"), QStringLiteral("4000000"), QStringLiteral("6000000"), QStringLiteral("12000000") });
 	baud_->setValidator(new BaudValidator(baud_));
 	baud_->lineEdit()->setPlaceholderText(tr("type a rate"));
-	baud_->setToolTip(tr("Pick a rate or type any rate, %1 to %2. Ignored on USB CDC (see Link).")
-			.arg(BAUD_MIN).arg(BAUD_MAX));
+	/* the number is written left to right: its placeholder and the text cursor sit with it at the left in Arabic too
+	 * (AlignAbsolute, else right to left turns the left into the right) */
+	baud_->lineEdit()->setAlignment(Qt::AlignLeft | Qt::AlignAbsolute | Qt::AlignVCenter);
+	/* the opened list's rates at the left as the box's number, also a rate typed and added with Enter: in Arabic a list
+	 * at the right under a number at the left read as two columns */
+	const auto alignRates = [this](const QModelIndex &, int first, int last) {
+		for (int i = first; i <= last; i++)
+			baud_->setItemData(i, int(Qt::AlignLeft | Qt::AlignAbsolute | Qt::AlignVCenter), Qt::TextAlignmentRole);
+	};
+	alignRates(QModelIndex(), 0, baud_->count() - 1);
+	connect(baud_->model(), &QAbstractItemModel::rowsInserted, this, alignRates);
+	baudHelp_ = tr("Pick a rate or type any rate, %1 to %2. Not used on USB CDC (see Link).").arg(BAUD_MIN).arg(BAUD_MAX);
+	baud_->setToolTip(baudHelp_);
+	baud_->lineEdit()->installEventFilter(this); /* typed in: the number in the text colour (eventFilter) */
+	/* on USB CDC the row says the number does not matter: the number muted as its label, "USB CDC: the baud rate is not
+	 * used" under it (showBaudIgnored). The box stays a box to type in: the number is kept for a UART */
+	baudLabel_ = mutedLabel(tr("Baud"));
+	baudLabel_->setObjectName(QStringLiteral("baudLabel"));
+	baudIgnored_ = new ElidedLabel;
+	baudIgnored_->setObjectName(QStringLiteral("baudIgnored"));
+	/* never cut: in a narrow sidebar it goes on two lines, broken after "USB CDC:" (cut, it no longer said what) */
+	baudIgnored_->setWraps(true);
+	baudIgnored_->hide();
 	/* USB CDC or a UART: Auto from the port's USB IDs, or chosen. The box shows a short text; the list opened says
 	 * what each choice does */
 	serialKind_ = new QComboBox;
@@ -233,6 +318,7 @@ QWidget *Sidebar::buildSerialFields() {
 	serialKind_->setToolTip(kindHelp);
 	connect(serialKind_, &QComboBox::currentIndexChanged, this, [this](int index) {
 		if (index >= 0) QSettings().setValue(SERIAL_KIND_KEY, serialKind_->itemData(index));
+		showBaudIgnored();
 	});
 	connect(serialPort_, &QComboBox::currentIndexChanged, this, &Sidebar::showSerialKind);
 	widenList(serialKind_);
@@ -244,16 +330,45 @@ QWidget *Sidebar::buildSerialFields() {
 	portRow->addWidget(serialPort_, 1);
 	portRow->addWidget(refreshButton_);
 	layout->addLayout(portRow);
+	/* Listen shares the port box: under it, in place of Baud and Link, what can be heard on the port or why not. It
+	 * wraps rather than cuts (Arabic is longer); the button only when there is something to do about it */
+	listenLine_ = new ElidedLabel;
+	listenLine_->setObjectName(QStringLiteral("listenLine"));
+	listenLine_->setWraps(true);
+	listenHint_ = new ElidedLabel;
+	listenHint_->setObjectName(QStringLiteral("listenHint"));
+	listenHint_->setWraps(true);
+	listenAction_ = new QPushButton;
+	listenAction_->setObjectName(QStringLiteral("listenAction"));
+	listenAction_->setCursor(Qt::PointingHandCursor);
+	connect(listenAction_, &QPushButton::clicked, this, &Sidebar::listenActionClicked);
+	listenBox_ = new QWidget;
+	auto *listenRows = new QVBoxLayout(listenBox_);
+	listenRows->setContentsMargins(0, 0, 0, 0);
+	listenRows->setSpacing(4);
+	listenRows->addWidget(listenLine_);
+	listenRows->addWidget(listenHint_);
+	listenRows->addWidget(listenAction_);
+	listenBox_->hide();
+	layout->addWidget(listenBox_);
 	/* Baud and Link in a grid: their boxes start at the same place whatever the labels' lengths (Arabic too) */
-	auto *rows = new QGridLayout;
+	serialRowsBox_ = new QWidget;
+	auto *rows = new QGridLayout(serialRowsBox_);
+	rows->setContentsMargins(0, 0, 0, 0);
 	rows->setColumnStretch(1, 1);
-	rows->addWidget(mutedLabel(tr("Baud")), 0, 0);
+	rows->addWidget(baudLabel_, 0, 0);
 	rows->addWidget(baud_, 0, 1);
+	/* the note on a line of its own under the Baud box, as wide as the boxes: a third column beside them was too narrow
+	 * for it (cut, in Arabic even on two lines) and took the room the Link box needs for "Auto: USB CDC". Hidden on a
+	 * UART, the line goes. Row 2 is left empty: on USB CDC it holds the row gap under the note (showBaudIgnored) */
+	rows->addWidget(baudIgnored_, 1, 1);
 	QLabel *kindLabel = mutedLabel(tr("Link"));
 	kindLabel->setToolTip(kindHelp);
-	rows->addWidget(kindLabel, 1, 0);
-	rows->addWidget(serialKind_, 1, 1);
-	layout->addLayout(rows);
+	rows->addWidget(kindLabel, 3, 0);
+	rows->addWidget(serialKind_, 3, 1);
+	layout->addWidget(serialRowsBox_);
+	serialRows_ = rows;
+	showBaudIgnored();
 	return fields;
 }
 
@@ -277,16 +392,19 @@ QVBoxLayout *Sidebar::buildRequestOptions() {
 	 * In flight holds several polls' reads */
 	inFlight_ = new LimitSpinBox;
 	inFlight_->setLimits(1, 1024);
-	inFlight_->setHelp(tr("Requests sent before their answers come. 1: one at a time, for a device on a UART.\n"
+	inFlightHelp_ = tr("Requests sent before their answers come. 1: one at a time, for a device on a UART.\n"
 			"More: pipelined, much faster over TCP to a server that takes several at once "
 			"(a TCP gateway usually does).\n"
 			"A poll is one read per block: polls overlap only with In flight >= 2 x blocks.\n"
-			"Over Wi-Fi (several ms per answer) 1000 polls/s needs about (latency ms) x blocks."));
+			"Over Wi-Fi (several ms per answer) 1000 polls/s needs about (latency ms) x blocks.");
+	inFlight_->setHelp(inFlightHelp_);
 	auto *inFlightRow = new QHBoxLayout;
-	inFlightRow->addWidget(mutedLabel(tr("In flight")));
+	inFlightLabel_ = mutedLabel(tr("In flight"));
+	inFlightRow->addWidget(inFlightLabel_);
 	inFlightRow->addWidget(inFlight_);
 	/* the range in view before anything is typed: a number past it is taken to the nearest end */
-	inFlightRow->addWidget(mutedLabel(tr("%1 – %2").arg(inFlight_->minimum()).arg(inFlight_->maximum())));
+	inFlightRange_ = mutedLabel(tr("%1 – %2").arg(inFlight_->minimum()).arg(inFlight_->maximum()));
+	inFlightRow->addWidget(inFlightRange_);
 	inFlightRow->addStretch();
 	/* saved on every change, for the link type shown: loading one on a switch
 	 * must not overwrite the other */
@@ -321,6 +439,7 @@ QVBoxLayout *Sidebar::buildLinkState() {
 	deviceInfo_->setObjectName(QStringLiteral("deviceInfo"));
 	deviceInfo_->setWordWrap(true);
 	deviceInfo_->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+	deviceInfo_->installEventFilter(this); /* two lines tall or more, in the font the style sheet gives it (fitDeviceInfo) */
 	deviceInfo_->setMinimumHeight(2 * deviceInfo_->fontMetrics().lineSpacing());
 	auto *rows = new QVBoxLayout;
 	rows->addWidget(connectButton_);
@@ -367,9 +486,10 @@ QWidget *Sidebar::buildPollingCard() {
 	interval_->setStepType(QAbstractSpinBox::AdaptiveDecimalStepType); /* 10 -> 9, 1 -> 0.9, 0.1 -> 0.09 */
 	interval_->setSuffix(QStringLiteral(" ms"));
 	interval_->setSpecialValueText(tr("max")); /* 0: the next poll as soon as one ends */
-	interval_->setToolTip(tr("Time between polls: type it, or the arrows / wheel (they step by a tenth:\n"
+	intervalHelp_ = tr("Time between polls: type it, or the arrows / wheel (they step by a tenth:\n"
 			"1 -> 0.9 -> ... 0.1 -> 0.09). 0.25 ms = 4000 polls/s; \"max\" (0) = back to back.\n"
-			"The device and the link set the real limit: see the poll rate below."));
+			"The device and the link set the real limit: see the poll rate below.");
+	interval_->setToolTip(intervalHelp_);
 	connect(interval_, &QDoubleSpinBox::valueChanged, this, [this] {
 		emit pollingChanged();
 		emit timingChanged();
@@ -390,20 +510,24 @@ QWidget *Sidebar::buildPollingCard() {
 	autoSend_->setEnabled(false);
 	autoSendRate_ = new QComboBox;
 	autoSendRate_->setObjectName(QStringLiteral("autoSendRate"));
-	for (const int divider : IoEngine::autoSendDividers()) {
-		const int hz = evre::AUTO_SEND_BASE_HZ / divider;
-		autoSendRate_->addItem(tr("%1 Hz").arg(hz), hz);
-	}
+	/* under the row, what is asked against what comes: two lines always there (the card keeps its height), cut with
+	 * "…" only when even they are too short, the whole in its tooltip */
+	autoSendNote_ = new ElidedLabel;
+	autoSendNote_->setObjectName(QStringLiteral("autoSendNote"));
+	autoSendNote_->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+	autoSendNote_->setLines(2);
+	autoSendClock_.start();
+	setAutoSendLimits(MapProtocol()); /* every rate until a map says otherwise */
 	setAutoSendHz(QSettings().value(QStringLiteral("poll/autoSendHz"), 100).toInt());
-	rateHelp_ = tr("The rates the device makes exactly: 8000 Hz / (prescaler + 1), 4000 Hz to 40 Hz.\n"
-			"On a UART a rate the link cannot carry beside the polls is lowered (the Log says so); USB CDC takes it "
-			"as asked (Link).");
 	connect(autoSend_, &QCheckBox::toggled, this, &Sidebar::autoSendChanged);
 	connect(autoSendRate_, &QComboBox::currentIndexChanged, this, [this](int index) {
 		if (index < 0) return; /* not offered: the list shows why, the rate is kept */
-		rateIndex_ = index;
-		QSettings().setValue(QStringLiteral("poll/autoSendHz"), autoSendHz());
+		pickRate(index);
 		emit autoSendChanged();
+	});
+	/* the rate the list moved to (the saved one is not the device's) picked as it is: taken as the choice */
+	connect(autoSendRate_, &QComboBox::activated, this, [this](int index) {
+		if (index >= 0 && index == rateIndex_ && autoSendHz() != savedHz_) pickRate(index);
 	});
 	auto *autoSendRow = new QHBoxLayout;
 	autoSendRow->addWidget(autoSend_);
@@ -433,6 +557,8 @@ QWidget *Sidebar::buildPollingCard() {
 	paceRow->addWidget(valuePace_);
 	recordButton_ = new QPushButton(tr("●  Record CSV"));
 	recordButton_->setCursor(Qt::PointingHandCursor);
+	recordButton_->setToolTip(tr("Record the registers ticked in the Log column to a CSV file, one row a poll (a fast "
+			"stream's blocks beside it). While recording: stop and close the file."));
 	connect(recordButton_, &QPushButton::clicked, this, &Sidebar::recordClicked);
 	/* a recording opened in a window of its own: a file, or one of the last ones */
 	openRecording_ = new QPushButton(tr("Open")); /* beside Record CSV in the card's width; its menu says the rest */
@@ -458,6 +584,7 @@ QWidget *Sidebar::buildPollingCard() {
 	content->addLayout(pollRow);
 	content->addWidget(pollInfo_);
 	content->addLayout(autoSendRow);
+	content->addWidget(autoSendNote_);
 	content->addLayout(paceRow);
 	content->addSpacing(4);
 	content->addLayout(recordRow);
@@ -486,10 +613,12 @@ QWidget *Sidebar::buildApiCard() {
 	setHighlighted(apiDanger_, false, Theme::colors().bad);
 	apiInfo_ = mutedLabel(QString());
 	apiInfo_->setWordWrap(true);
-	apiServe_->setToolTip(tr("EVRe frames on port 1219, JSON lines on port 1220 (Help: API)"));
-	apiWrites_->setToolTip(tr("Off: clients can read and stream only. Not remembered: off at every start."));
-	apiDanger_->setToolTip(
-			tr("Also the registers marked ⚠ (the ones that move, switch or reset something). Not remembered."));
+	apiServeHelp_ = tr("EVRe frames on port 1219, JSON lines on port 1220 (Help: API)");
+	apiServe_->setToolTip(apiServeHelp_);
+	apiWritesHelp_ = tr("Off: clients can read and stream only. Not remembered: off at every start.");
+	apiWrites_->setToolTip(apiWritesHelp_);
+	apiDangerHelp_ = tr("Also the registers marked ⚠ (the ones that move, switch or reset something). Not remembered.");
+	apiDanger_->setToolTip(apiDangerHelp_);
 	connect(apiServe_, &QCheckBox::toggled, this, &Sidebar::apiServeChanged);
 	connect(apiNetwork_, &QCheckBox::toggled, this, [this] {
 		if (apiServe_->isChecked()) emit apiServeChanged(true); /* again, on the addresses chosen now */
@@ -565,6 +694,7 @@ void Sidebar::addFooter(QVBoxLayout *layout) {
 void Sidebar::restoreLinkSettings() {
 	QSettings settings;
 	(settings.value(QStringLiteral("link/tcp"), true).toBool() ? tcpButton_ : serialButton_)->setChecked(true);
+	if (settings.value(QStringLiteral("link/listen"), false).toBool()) listenButton_->setChecked(true);
 	linkStack_->setCurrentIndex(tcpButton_->isChecked() ? 0 : 1);
 	inFlight_->setValue(savedInFlight(tcpButton_->isChecked()));
 	host_->setText(settings.value(QStringLiteral("link/host"), QStringLiteral("127.0.0.1")).toString());
@@ -598,6 +728,7 @@ void Sidebar::restoreApiSettings() {
 void Sidebar::saveSettings() const {
 	QSettings settings;
 	settings.setValue(QStringLiteral("link/tcp"), isTcp());
+	settings.setValue(QStringLiteral("link/listen"), isListen());
 	settings.setValue(QStringLiteral("link/host"), host_->text());
 	settings.setValue(QStringLiteral("link/port"), port_->value());
 	settings.setValue(QStringLiteral("link/serial"), serialPort_->currentData().toString());
@@ -650,6 +781,8 @@ void Sidebar::tickApiSwitches(bool serve, bool writes, bool danger) {
 /* ------------------------------------------------------ the connection card */
 
 bool Sidebar::isTcp() const { return tcpButton_->isChecked(); }
+
+bool Sidebar::isListen() const { return listenButton_->isChecked(); }
 
 QString Sidebar::host() const { return host_->text().trimmed(); }
 
@@ -734,6 +867,14 @@ void Sidebar::refreshPorts(const DeviceMap &map) {
 	{
 		const QSignalBlocker blocker(serialPort_); /* the port chosen is known once the list is whole */
 		serialPort_->clear();
+#ifdef Q_OS_ANDROID
+		/* Android lists no serial ports to an app: the USB devices plugged in, from the Java layer */
+		for (const evre::UsbBridge::Device &device : evre::UsbBridge::system()->devices()) {
+			const bool mapped = map.usbVid && device.vid == map.usbVid && device.pid == map.usbPid;
+			addPort(device.name, device.product, true, device.vid, device.pid, mapped ? map.device : QString());
+			if (mapped && keep.isEmpty()) serialPort_->setCurrentIndex(serialPort_->count() - 1);
+		}
+#else
 		for (const QSerialPortInfo &port : QSerialPortInfo::availablePorts()) {
 			const bool mapped = map.usbVid && port.hasVendorIdentifier() && port.vendorIdentifier() == map.usbVid
 					&& port.productIdentifier() == map.usbPid;
@@ -741,6 +882,7 @@ void Sidebar::refreshPorts(const DeviceMap &map) {
 					port.productIdentifier(), mapped ? map.device : QString());
 			if (mapped && keep.isEmpty()) serialPort_->setCurrentIndex(serialPort_->count() - 1);
 		}
+#endif
 		if (serialPort_->count() == 0) serialPort_->addItem(tr("no ports found"), QString());
 		const int index = serialPort_->findData(keep);
 		if (index >= 0) serialPort_->setCurrentIndex(index);
@@ -785,12 +927,195 @@ void Sidebar::elidePortLabels() {
 	}
 }
 
+/* the Link box never narrower than any of its short texts, Auto's two included (fitWidest) */
+void Sidebar::fitKindBox() {
+	fitWidest(serialKind_, { tr("Auto: UART"), tr("Auto: USB CDC"), serialKind_->itemText(1), serialKind_->itemText(2) });
+}
+
 /* the Link row's Auto says what Auto finds for the port selected; the port box's tooltip is its whole label */
 void Sidebar::showSerialKind() {
 	const QVariant kind = serialPort_->currentData(SERIAL_KIND_ROLE);
 	const bool cdc = kind.isValid() && SerialKind(kind.toInt()) == SerialKind::UsbCdc;
 	serialKind_->setItemText(0, cdc ? tr("Auto: USB CDC") : tr("Auto: UART"));
+	fitKindBox();
 	serialPort_->setToolTip(serialPort_->currentData(FULL_LABEL_ROLE).toString());
+	showBaudIgnored();
+	showListenLine();
+}
+
+/* The card for the segment chosen. Listen has the port box of Serial / USB, without what only an open port needs: the
+ * port belongs to another program, whose baud rate it is. In flight stays in its place, muted */
+void Sidebar::showLinkChoice() {
+	const bool listen = isListen();
+	serialRowsBox_->setVisible(!listen);
+	listenBox_->setVisible(listen);
+	showListenLine();
+	inFlight_->setEnabled(!listen);
+	inFlightLabel_->setEnabled(!listen);
+	inFlightRange_->setEnabled(!listen);
+	if (listen) inFlight_->setToolTip(listeningText());
+	else inFlight_->setHelp(inFlightHelp_);
+	inFlightLabel_->setToolTip(listen ? listeningText() : QString());
+	inFlightRange_->setToolTip(listen ? listeningText() : QString());
+	if (connectOffered_) setConnectButton(connectText(), QStringLiteral("primary"));
+	emit linkChoiceChanged();
+}
+
+/* What can be heard on the port selected, or why not, and what to do about it */
+void Sidebar::showListenLine() {
+	if (isListen()) showListenLine(UsbTarget::stateOf(serialPort(), !listening_));
+}
+
+void Sidebar::showListenLine(const UsbPortState &state) {
+	QString line, why, hint, action, actionTip;
+	switch (state.kind) {
+	case UsbPortState::Listenable:
+		line = state.target.kind == UsbTarget::Cdc
+				? tr("listens to USB CDC · bus %1, device %2").arg(state.target.bus).arg(state.target.address)
+				: tr("listens to a USB-UART bridge (%1)").arg(listenLinkText(QString(), state.target));
+		why = tr("The Studio reads the USB traffic under this port and sends nothing. It sees everything on that USB "
+				"device (Help: Connecting).");
+		/* while listening the lookup leaves the endpoints out on purpose: they were not refused */
+		if (!listening_ && (state.target.inEndpoints.isEmpty() || state.target.outEndpoints.isEmpty()))
+			hint = tr("its endpoints could not be read: every bulk endpoint of the device is heard");
+		if (state.target.asksPermission) {
+			const QString asks = tr("Windows asks for your permission each time Listen is pressed");
+			hint = hint.isEmpty() ? asks : QStringLiteral("%1 · %2").arg(asks, hint);
+		}
+		break;
+	case UsbPortState::NotUsb:
+		if (serialPort().isEmpty()) {
+			line = tr("no serial port");
+			break;
+		}
+		if (state.missing) {
+			line = tr("not found: unplugged?");
+			why = tr("This port is not there now: plug the device in, then press the refresh button.");
+			break;
+		}
+		line = tr("not a USB port: cannot be listened to");
+		why = tr("Listen reads the USB traffic under a port. A motherboard's COM port, a Bluetooth or a virtual port has "
+				"none.");
+		break;
+	case UsbPortState::NoUsbPcap:
+		line = tr("USBPcap is not installed");
+		hint = tr("a capture driver, installed once as administrator; then unplug and plug the device again");
+		action = tr("Get USBPcap…");
+		actionTip = tr("Opens USBPcap's page in the browser: %1").arg(USBPCAP_PAGE);
+		break;
+	case UsbPortState::NoUsbmon:
+		line = listenRefusal(QString(), state);
+		why = tr("The system's USB capture. Help: Connecting has the rule that lasts.");
+		action = tr("Copy the commands");
+		actionTip = tr("To the clipboard, for a terminal:") + QLatin1Char('\n') + usbmonCommands(state.device);
+		break;
+	case UsbPortState::NoFilter:
+		line = listenRefusal(QString(), state);
+		why = tr("USBPcap joins a device when it is plugged in, and a USB bus when the PC starts.");
+		hint = tr("unplug it and plug it in again; if that does not help, restart the PC");
+		break;
+	case UsbPortState::NoCapture:
+		line = tr("no USB capture on this system");
+		why = tr("Listen reads the USB traffic with the system's capture, and this Studio has none here.");
+		break;
+	}
+	listenLine_->setFullText(line, why);
+	const bool warn = state.kind != UsbPortState::Listenable;
+	if (listenLine_->property("warn").toBool() != warn) {
+		listenLine_->setProperty("warn", warn);
+		repolish(listenLine_);
+	}
+	listenHint_->setFullText(hint);
+	listenHint_->setVisible(!hint.isEmpty());
+	listenAction_->setText(action);
+	listenAction_->setToolTip(actionTip);
+	listenAction_->setVisible(!action.isEmpty());
+}
+
+void Sidebar::listenActionClicked() {
+	const UsbPortState state = UsbTarget::stateOf(serialPort(), false); /* what is missing: the device has no say in that */
+	if (state.kind == UsbPortState::NoUsbmon) {
+		QGuiApplication::clipboard()->setText(usbmonCommands(state.device));
+		emit statusMessage(tr("The commands are on the clipboard: paste them into a terminal"), 6000);
+	} else {
+		QDesktopServices::openUrl(QUrl(USBPCAP_PAGE));
+	}
+}
+
+/* the vendor's name for a bridge: the VIDs of serialKindOf's list that carry no framing, FTDI's that does */
+QString Sidebar::listenLinkText(const QString &port, const UsbTarget &target) {
+	QString what = tr("USB-UART");
+	if (target.kind == UsbTarget::Cdc) what = QStringLiteral("USB CDC");
+	else if (target.kind == UsbTarget::Ftdi) what = QStringLiteral("FTDI");
+	else if (target.vid == 0x10C4) what = QStringLiteral("CP210x");
+	else if (target.vid == 0x1A86) what = QStringLiteral("CH340");
+	else if (target.vid == 0x067B) what = QStringLiteral("PL2303");
+	else if (target.vid == 0x04D8) what = QStringLiteral("MCP2200");
+	return ltrPiece(port.isEmpty() ? what : QStringLiteral("%1 · %2").arg(port, what));
+}
+
+QString Sidebar::listenRefusal(const QString &port, const UsbPortState &state) {
+	const QString name = ltrPiece(port);
+	switch (state.kind) {
+	case UsbPortState::Listenable: return {};
+	case UsbPortState::NotUsb:
+		return state.missing ? tr("%1 not found").arg(name) : tr("%1 is not a USB port: it cannot be listened to").arg(name);
+	case UsbPortState::NoUsbPcap: return tr("USBPcap is not installed");
+	case UsbPortState::NoUsbmon:
+		/* a word joiner after each "/": a wrapped line never breaks the path ("/dev/" and "usbmon2" read as two things) */
+		return tr("usbmon is not loaded or %1 is not readable").arg(ltrPiece(QString(state.device)
+				.replace(QLatin1Char('/'), QStringLiteral("/") + QChar(0x2060))));
+	case UsbPortState::NoFilter: return tr("USBPcap is not on this device yet");
+	case UsbPortState::NoCapture: break;
+	}
+	return tr("%1 cannot be listened to: no USB capture on this system").arg(name);
+}
+
+/* a tenth below 100 a second, past it no decimals: as the polls' */
+static QString rateNumber(double hz) { return hz >= 100 ? QString::number(qRound(hz)) : QString::number(hz, 'f', 1); }
+
+QString Sidebar::heardRateText(double requestsHz) { return tr("heard %1 req/s").arg(rateNumber(requestsHz)); }
+
+QString Sidebar::lostCapturesText(const IoEngine::Stats &stats) {
+	quint64 records = 0;
+	for (const IoEngine::Stats::Fast &stream : stats.fast) records += stream.lost;
+	const int requests = int(stats.heard.unmatched), lost = int(records), dropped = int(stats.heard.dropped);
+	if (requests + lost + dropped == 0) return {};
+	QStringList signs;
+	if (requests) signs << (requests == 1 ? tr("1 request without an answer") : tr("%n requests without an answer", nullptr, requests));
+	if (lost) signs << (lost == 1 ? tr("1 record lost") : tr("%n records lost", nullptr, lost));
+	if (dropped) signs << (dropped == 1 ? tr("1 capture dropped") : tr("%n captures dropped", nullptr, dropped));
+	return tr("the capture may have lost data: %1").arg(signs.join(tr(", ", "between the items of a list in a sentence")));
+}
+
+/* The Baud row while the Link row means USB CDC (chosen, or Auto for the port selected): the number is ignored there,
+ * and a row that looks like any other said it mattered. Muted (the theme's muted text keeps 4.5:1), not disabled: Link
+ * may be switched to UART, and the number is then the one used; while it is typed in, it is in the text colour */
+void Sidebar::showBaudIgnored() {
+	if (!serialRows_) return; /* still being built */
+	const bool ignored = !serialBaudLimited();
+	for (QWidget *widget : { static_cast<QWidget *>(baudLabel_), static_cast<QWidget *>(baud_),
+			 static_cast<QWidget *>(baud_->lineEdit()) }) {
+		if (widget->property("ignored").toBool() == ignored && widget->property("ignored").isValid()) continue;
+		widget->setProperty("ignored", ignored);
+		repolish(widget);
+	}
+	const QString help = tr("The baud rate is ignored on USB CDC: the port runs at USB's speed whatever the number says. "
+			"It matters on a UART (Link).");
+	baudIgnored_->setFullText(tr("USB CDC: the baud rate is not used"), help);
+	baudIgnored_->setVisible(ignored);
+	/* the note close under its box and the row gap after it, before Link: with the grid's equal gaps it read as a note
+	 * of its own, or as Link's. The empty row 2 takes the rest of the gap (an empty row has no gaps of its own); on a
+	 * UART the grid's gaps as before */
+	serialRows_->setVerticalSpacing(-1);
+	int gap = serialRows_->verticalSpacing();
+	if (gap < 0) gap = style()->layoutSpacing(QSizePolicy::ComboBox, QSizePolicy::ComboBox, Qt::Vertical);
+	gap = std::max(gap, 0);
+	const int tight = std::min(3, gap / 2);
+	serialRows_->setVerticalSpacing(ignored ? tight : -1);
+	serialRows_->setRowMinimumHeight(2, ignored ? gap - tight : 0);
+	baudLabel_->setToolTip(ignored ? help : QString());
+	baud_->setToolTip(ignored ? help : baudHelp_);
 }
 
 /* the labels measured again whenever what they are measured by changes: the box's width, or its font (the style sheet
@@ -803,35 +1128,139 @@ bool Sidebar::eventFilter(QObject *watched, QEvent *event) {
 		if (font) widenList(serialPort_);
 	} else if (watched == serialKind_ && font) {
 		widenList(serialKind_);
+		fitKindBox();
+	} else if (serialRows_ && watched == baud_->lineEdit() && (type == QEvent::FocusIn || type == QEvent::FocusOut)) {
+		/* a number muted on USB CDC reads as not there while it is typed: in the text colour meanwhile */
+		const bool typing = type == QEvent::FocusIn;
+		if (baud_->property("typing").toBool() != typing) {
+			baud_->setProperty("typing", typing);
+			repolish(baud_);
+		}
+	} else if (watched == deviceInfo_ && (font || type == QEvent::Resize)) {
+		fitDeviceInfo();
 	}
 	return QScrollArea::eventFilter(watched, event);
 }
 
 void Sidebar::showDisconnected() {
-	setConnectButton(tr("Connect"), QStringLiteral("primary"));
+	setConnectButton(connectText(), QStringLiteral("primary"));
+	connectOffered_ = true;
 	showLinkState(QStringLiteral("idle"), tr("Disconnected"));
 }
+
+QString Sidebar::connectText() const { return isListen() ? tr("Listen") : tr("Connect"); }
 
 void Sidebar::showConnecting() {
 	showLinkState(QStringLiteral("busy"), tr("Connecting…"));
 	setConnectButton(tr("Cancel"), QStringLiteral("primary"));
+	connectOffered_ = false;
 }
 
-void Sidebar::showConnected(const QString &link) {
-	showLinkState(QStringLiteral("ok"), tr("Connected · %1").arg(link), link);
+/* Android's permission dialog for a USB device is up (AndroidUsbLink): no clock runs on it either */
+void Sidebar::showWaitingForPermission(const QString &port) {
+	const QString text = tr("Waiting for permission…");
+	showLinkState(QStringLiteral("busy"), text, QString(),
+			text + QLatin1Char('\n') + tr("Android asks whether EVRe Studio may use %1: answer its dialog.").arg(port));
+	setConnectButton(tr("Cancel"), QStringLiteral("primary"));
+	connectOffered_ = false;
+}
+
+/* Windows's prompt is open, for as long as the person takes: nothing runs a clock on it */
+void Sidebar::showAsking() {
+	const QString text = tr("Asking Windows for permission…");
+	showLinkState(QStringLiteral("busy"), text, tr("Asking Windows…"),
+			text + QLatin1Char('\n') + tr("If you do not see the prompt, it may be waiting on the taskbar."));
+	setConnectButton(tr("Cancel"), QStringLiteral("primary"));
+	connectOffered_ = false;
+}
+
+void Sidebar::showConnected(const QString &link, const QString &note) {
+	const QString text = tr("Connected · %1").arg(link);
+	showLinkState(QStringLiteral("ok"), text, link, note.isEmpty() ? QString() : text + QLatin1Char('\n') + note);
 	setConnectButton(tr("Disconnect"), QStringLiteral("danger"));
+	connectOffered_ = false;
+}
+
+void Sidebar::showListening(const QString &link, const QString &port) {
+	listenText_ = tr("Listening · %1").arg(link);
+	listenShorter_ = tr("Listening · %1").arg(ltrPiece(port));
+	showLinkState(QStringLiteral("listen"), listenText_, listenShorter_);
+	setConnectButton(tr("Stop"), QStringLiteral("danger"));
+	connectOffered_ = false;
+}
+
+/* What is heard, under the state: the tooltip follows the numbers. The text stays as it is, one line */
+void Sidebar::showHeard(const IoEngine::Stats &stats) {
+	if (linkState_->property("state").toString() != QLatin1String("listen")) return;
+	const IoEngine::Stats::Heard &heard = stats.heard;
+	QString tip = listenText_ + QLatin1Char('\n')
+			+ tr("heard: %1 requests/s · %2 answers/s · %3 unmatched · %4 bytes not EVRe")
+					  .arg(rateNumber(heard.requestsHz), rateNumber(heard.answersHz)).arg(heard.unmatched).arg(heard.notEvreBytes);
+	const QString lost = lostCapturesText(stats);
+	if (!lost.isEmpty()) tip += QLatin1Char('\n') + lost;
+	const QString dot = QStringLiteral("●  ");
+	linkState_->setFullText(dot + listenText_, tip, dot + listenShorter_);
+}
+
+void Sidebar::setListening(bool on) {
+	listening_ = on;
+	const QString why = listeningText();
+	poll_->setEnabled(!on);
+	poll_->setToolTip(on ? why : QString());
+	interval_->setEnabled(!on);
+	interval_->setToolTip(on ? why : intervalHelp_);
+	apiServe_->setEnabled(!on);
+	apiServe_->setToolTip(on ? why : apiServeHelp_);
+	/* with the server off the card's other boxes mean nothing: they say so too, not one box of four */
+	apiNetwork_->setEnabled(!on);
+	apiNetwork_->setToolTip(on ? why : QString());
+	apiWrites_->setEnabled(!on);
+	apiWrites_->setToolTip(on ? why : apiWritesHelp_);
+	apiDanger_->setEnabled(!on && apiWrites_->isChecked());
+	apiDanger_->setToolTip(on ? why : apiDangerHelp_);
+	if (!on) {
+		apiInfo_->clear(); /* why the API was stopped is over; the next look says what it is now */
+		apiReasonShown_ = false;
+		heardNote_.clear();
+		showAutoSendNote();
+	}
+}
+
+/* the baud rate of a USB CDC port is a number nobody uses: the pill says what the link is instead */
+QString Sidebar::serialLinkText(const QString &port, qint32 baud, bool baudLimited) {
+	return ltrPiece(baudLimited ? QStringLiteral("%1 @ %2").arg(port).arg(baud) : tr("%1 · USB CDC").arg(port));
 }
 
 /* The reason is the news: shown whole, its gist ("COM10 is gone:") on the first line and the rest under it when it does
  * not fit on one, so nothing of it is only in the tooltip. The system's text is for the tooltip */
 void Sidebar::showLinkError(const QString &why, const QString &detail) {
-	setConnectButton(tr("Connect"), QStringLiteral("primary"));
+	setConnectButton(connectText(), QStringLiteral("primary"));
+	connectOffered_ = true;
 	showLinkState(QStringLiteral("error"), why, QString(), detail.isEmpty() ? QString() : why + QLatin1Char('\n') + detail);
 }
 
-void Sidebar::showReconnecting() { setConnectButton(tr("Stop reconnecting"), QStringLiteral("primary")); }
+void Sidebar::showReconnecting() {
+	setConnectButton(tr("Stop reconnecting"), QStringLiteral("primary"));
+	connectOffered_ = false;
+}
 
-void Sidebar::setDeviceInfo(const QString &html) { deviceInfo_->setText(html); }
+void Sidebar::setDeviceInfo(const QString &html) {
+	deviceInfo_->setText(html);
+	fitDeviceInfo();
+}
+
+/* The device line's least height: two lines as the label lays them out, in its own font (measured at construction,
+ * before the style sheet set it, they were 2 px short, and a "last seen: ..." that wraps grew the line where the
+ * sidebar scrolls), or the lines its text takes at its width when that is more. A third line (the ID wrapped, then
+ * "the map is for 0x1002") changed only the label's height for its width, which nothing passes up: the card kept its
+ * height and its layout took the room from the pill, which showed half of "Disconnected". As a minimum, the card and
+ * the sidebar grow for it. */
+void Sidebar::fitDeviceInfo() {
+	const int twoLines = deviceInfo_->fontMetrics().boundingRect(QRect(0, 0, 1000, 1000), Qt::AlignLeft,
+			QStringLiteral("x\nx")).height();
+	const int needs = std::max(twoLines, deviceInfo_->heightForWidth(deviceInfo_->width()));
+	if (deviceInfo_->minimumHeight() != needs) deviceInfo_->setMinimumHeight(needs);
+}
 
 /* a wrap inside a piece ("protocol | rev 1") splits what reads as one thing; after a ":" or a "·" it falls between two
  * (the space before a "·" is a no-break one too, so the "·" ends its line) */
@@ -856,14 +1285,44 @@ void Sidebar::showLinkState(const QString &state, const QString &text, const QSt
 	const QString dot = QStringLiteral("●  ");
 	linkState_->setFullText(dot + text, toolTip, shorter.isEmpty() ? QString() : dot + shorter);
 	repolish(linkState_);
+	pillState_ = state;
+	pillText_ = text;
+	emit linkShown();
+}
+
+/* ------------------------------------------------------ the cards, for the thin bar */
+
+QWidget *Sidebar::cardWidget(Card card) const { return cards_[int(card)]; }
+
+QString Sidebar::pollRateText() const { return pollInfo_->text(); }
+
+void Sidebar::showCard(Card card) {
+	QWidget *target = cards_[int(card)];
+	if (!target || target->isHidden()) return;
+	if (widget()->layout()) widget()->layout()->activate(); /* folded from the start: never laid out yet */
+	const int top = target->mapTo(widget(), QPoint(0, 0)).y();
+	verticalScrollBar()->setValue(card == Card::Language ? verticalScrollBar()->maximum() : top - 8);
+	if (card == Card::Language) {
+		language_->setFocus(Qt::OtherFocusReason);
+		return;
+	}
+	/* its edge in the accent a moment: the eye finds the card the icon named */
+	target->setProperty("lit", true);
+	repolish(target);
+	QTimer::singleShot(LIT_MS, target, [target] {
+		target->setProperty("lit", false);
+		repolish(target);
+	});
 }
 
 /* ------------------------------------------------------------- the map card */
 
 void Sidebar::showMap(const DeviceMap &map, int registers, bool modified) {
 	const QString file = map.path.isEmpty() ? tr("not saved") : QFileInfo(map.path).fileName();
-	const QString line = modified ? tr("%1 registers · %2 · modified").arg(registers).arg(file)
-			: tr("%1 registers · %2").arg(registers).arg(file);
+	/* "1 register", "%n registers": English's two forms, as elsewhere; %n so a translation has its plural forms */
+	const QString line = registers == 1 ? (modified ? tr("1 register · %1 · modified") : tr("1 register · %1")).arg(file)
+			: (modified ? tr("%n registers · %1 · modified", nullptr, registers) : tr("%n registers · %1", nullptr, registers))
+					  .arg(file);
 	mapInfo_->setText(QStringLiteral("<b>%1</b><br>").arg(map.device.toHtmlEscaped())
 			+ coloredSpan(line.toHtmlEscaped(), Theme::colors().muted));
 }
@@ -881,12 +1340,125 @@ bool Sidebar::autoSendOn() const { return autoSend_->isChecked(); }
 int Sidebar::autoSendHz() const { return autoSendRate_->itemData(rateIndex_).toInt(); }
 
 void Sidebar::setAutoSendHz(int hz) {
-	int best = 0;
-	for (int i = 1; i < autoSendRate_->count(); i++)
-		if (std::abs(autoSendRate_->itemData(i).toInt() - hz) < std::abs(autoSendRate_->itemData(best).toInt() - hz))
-			best = i;
-	rateIndex_ = best;
-	if (autoSendRate_->isEnabled()) autoSendRate_->setCurrentIndex(best);
+	savedHz_ = hz;
+	showSavedRate();
+}
+
+/* The list holds what the device makes: a rate it does not would be asked for and never come. Without limits (no map,
+ * or a map that gives none, or limits that leave no rate: the checker says so) all 16 */
+bool Sidebar::setAutoSendLimits(const MapProtocol &protocol) {
+	const std::vector<int> made = evre::autoSendRatesFor(protocol.autoSendMaxHz, protocol.autoSendTickHz);
+	const bool limited = protocol.autoSendLimited() && !made.empty();
+	const std::vector<int> rates = limited ? made : evre::autoSendRatesFor(0, 0);
+	QStringList numbers;
+	for (const int hz : rates) numbers << QString::number(hz);
+	const QString uart = tr("On a UART a rate the link cannot carry beside the polls is lowered (the Log says so); USB "
+			"CDC takes it as asked (Link).");
+	rateHelp_ = limited ? tr("The rates this device makes: %1 Hz (its map: at most %2 Hz, a %3 Hz tick).")
+								  .arg(numbers.join(QStringLiteral(", "))).arg(protocol.autoSendMax())
+								  .arg(protocol.autoSendTick()) + QLatin1Char('\n') + uart
+						: tr("The rates the device makes exactly: 8000 Hz / (prescaler + 1), 4000 Hz to 40 Hz.")
+								  + QLatin1Char('\n') + uart + QLatin1Char('\n')
+								  + tr("A map can declare the device's limits (\"auto_send\" in its protocol section): only "
+									   "the rates it makes are then offered.");
+	if (autoSendRate_->isEnabled()) autoSendRate_->setToolTip(rateHelp_);
+	autoSendLimited_ = limited;
+	bool same = autoSendRate_->count() == int(rates.size());
+	for (int i = 0; same && i < autoSendRate_->count(); i++) same = autoSendRate_->itemData(i).toInt() == rates[size_t(i)];
+	if (!same) {
+		const QSignalBlocker blocker(autoSendRate_); /* a list rebuilt is no choice: nothing saved, nothing asked */
+		autoSendRate_->clear();
+		for (const int hz : rates) autoSendRate_->addItem(tr("%1 Hz").arg(hz), hz);
+	}
+	showSavedRate();
+	return !same;
+}
+
+/* the saved rate, or the nearest the list has at or below it (the lowest when none is below): never a faster one than
+ * asked. The setting is left as it is, so a map that allows the saved rate gets it back */
+void Sidebar::showSavedRate() {
+	int best = autoSendRate_->count() - 1;
+	for (int i = autoSendRate_->count() - 1; i >= 0; i--)
+		if (autoSendRate_->itemData(i).toInt() <= savedHz_) best = i;
+	rateIndex_ = std::max(0, best);
+	if (autoSendRate_->isEnabled()) {
+		const QSignalBlocker blocker(autoSendRate_);
+		autoSendRate_->setCurrentIndex(rateIndex_);
+	}
+	const int shown = autoSendHz();
+	movedNote_.clear();
+	if (autoSendLimited_ && shown != savedHz_)
+		movedNote_ = (rateIndex_ == 0 && savedHz_ > shown
+							 ? tr("%1 Hz: the saved %2 Hz is over the map's top rate")
+							 : tr("%1 Hz: the saved %2 Hz is not one of the map's rates"))
+							 .arg(shown).arg(savedHz_);
+	showAutoSendNote();
+}
+
+/* a rate of the list chosen: saved, and the list's own move forgotten */
+void Sidebar::pickRate(int index) {
+	rateIndex_ = index;
+	savedHz_ = autoSendHz();
+	QSettings().setValue(QStringLiteral("poll/autoSendHz"), savedHz_);
+	movedNote_.clear();
+	showAutoSendNote();
+}
+
+void Sidebar::setAutoSendTaken(int hz, qint32 uartBaud, const QString &why) {
+	takenHz_ = hz;
+	takenAtMs_ = autoSendNowMs();
+	underSinceMs_ = -1;
+	shortfall_.clear();
+	capNote_ = hz > 0 && uartBaud > 0 && hz < autoSendHz()
+			? tr("%1 Hz: the UART at %3 baud caps the %2 Hz asked").arg(hz).arg(autoSendHz()).arg(uartBaud)
+			: QString();
+	capWhy_ = capNote_.isEmpty() ? QString() : why;
+	showAutoSendNote();
+}
+
+qint64 Sidebar::autoSendNowMs() const { return autoSendClock_.elapsed() + clockShiftMs_; }
+
+/* What arrives against what was asked, from the engine's 1 s average of the frames. Under 90 % for 2 s: said, in the
+ * warn colour; one reading back at 90 % or more takes it away (an average does not flicker). The first 3 s after a
+ * switch count for nothing: the first second's window is partial and the frames start late. Poll's own tick does not
+ * matter: the frames come whatever Poll does */
+void Sidebar::watchAutoSend(bool running, double hz) {
+	const qint64 now = autoSendNowMs();
+	const QString before = shortfall_;
+	if (!running || takenHz_ <= 0) {
+		underSinceMs_ = -1;
+		shortfall_.clear();
+	} else if (now - takenAtMs_ < AUTO_SEND_SETTLE_MS) {
+		/* not yet */
+	} else if (hz >= AUTO_SEND_SHARE * takenHz_) {
+		underSinceMs_ = -1;
+		shortfall_.clear();
+	} else {
+		if (underSinceMs_ < 0) underSinceMs_ = now;
+		if (now - underSinceMs_ >= AUTO_SEND_SHORT_MS) {
+			shortfall_ = tr("only %1/s of %2 Hz: the device, the link or the PC's load")
+					.arg(qRound(hz)).arg(takenHz_);
+			shortfallWhy_ = tr("Asked %1 Hz (CONFIG written with prescaler %2); %3 frames a second came over the last "
+					"2 s, more than 10% under. The device's timer or loop may not make this rate (its map can say so: "
+					"\"auto_send\"), the link may drop frames, or this PC is too busy to read them.")
+					.arg(takenHz_).arg(evre::AUTO_SEND_BASE_HZ / takenHz_ - 1).arg(qRound(hz));
+		}
+	}
+	if (shortfall_ != before) showAutoSendNote();
+}
+
+/* one note at a time, the most useful first: what comes short of what was asked, then why less was asked than chosen
+ * (the UART), then why the list shows another rate than the one saved (the map) */
+void Sidebar::showAutoSendNote() {
+	const bool warn = !shortfall_.isEmpty();
+	if (warn) autoSendNote_->setFullText(shortfall_, shortfallWhy_);
+	else if (!heardNote_.isEmpty()) autoSendNote_->setFullText(heardNote_, tr("Frames the other program asked the device for"));
+	else if (!capNote_.isEmpty()) autoSendNote_->setFullText(capNote_, capWhy_);
+	else autoSendNote_->setFullText(movedNote_);
+	if (autoSendNote_->property("warn").toBool() != warn) {
+		autoSendNote_->setProperty("warn", warn);
+		repolish(autoSendNote_);
+	}
 }
 
 void Sidebar::setAutoSendOn(bool on) {
@@ -969,6 +1541,11 @@ void Sidebar::setFastStreams(const QVector<StreamDef> &streams) {
 			if (i >= fastRows_.size()) return;
 			fastRows_[i].on = !fastRows_[i].on;
 			showFastButton(i);
+			/* started: said at once, not "off" under a Stop button until the engine's next figures */
+			if (fastRows_[i].on) {
+				fastRows_[i].rate->setText(tr("waiting for the first block"));
+				fastRows_[i].rate->setToolTip(QString());
+			}
 			emit fastStreamToggled(i, fastRows_[i].on);
 		});
 		row.rate = mutedLabel(QString());
@@ -1012,6 +1589,7 @@ void Sidebar::setFastStreams(const QVector<StreamDef> &streams) {
 	}
 	fastCard_->setVisible(!fastRows_.isEmpty());
 	setFastOffered(fastOffered_, fastWhy_, fastShortWhy_);
+	emit cardsChanged();
 }
 
 QString Sidebar::streamRateText(double hz, int digits) {
@@ -1168,11 +1746,11 @@ void Sidebar::setFastOffered(bool offered, const QString &why, const QString &sh
 void Sidebar::showFastStats(const IoEngine::Stats &stats, bool connected) {
 	for (int i = 0; i < fastRows_.size(); i++) {
 		const IoEngine::Stats::Fast *f = i < stats.fast.size() ? &stats.fast[i] : nullptr;
-		if (fastOffered_ && connected && f && f->on && f->rate > 0) showFastAbout(i, f->rate, true);
+		if ((fastOffered_ || listening_) && connected && f && f->on && f->rate > 0) showFastAbout(i, f->rate, true);
 		else if (f && f->setRate > 0) showFastAbout(i, f->setRate, false, true);
 		else showFastAbout(i, fastRows_[i].def.rate, false);
 	}
-	if (!fastOffered_ || !connected) return;
+	if ((!fastOffered_ && !listening_) || !connected) return;
 	auto samples = [](double hz) {
 		return hz >= 1e6 ? tr("%1 M samples/s").arg(hz / 1e6, 0, 'f', 2)
 				: hz >= 1e3 ? tr("%1 k samples/s").arg(hz / 1e3, 0, 'f', 1) : tr("%1 samples/s").arg(hz, 0, 'f', 1);
@@ -1180,7 +1758,10 @@ void Sidebar::showFastStats(const IoEngine::Stats &stats, bool connected) {
 	for (int i = 0; i < fastRows_.size(); i++) {
 		FastRow &row = fastRows_[i];
 		const IoEngine::Stats::Fast *f = i < stats.fast.size() ? &stats.fast[i] : nullptr;
-		if (!f || !f->on) {
+		if ((!f || !f->on) && row.on) { /* Start pressed, the engine not on it yet: no "off" under a Stop button */
+			row.rate->setText(tr("waiting for the first block"));
+			row.rate->setToolTip(QString());
+		} else if (!f || !f->on) {
 			row.rate->setText(tr("off · %1").arg(samples(f && f->setRate > 0 ? f->setRate : row.def.rate)));
 			row.rate->setToolTip(f && f->setRate > 0 ? tr("The rate the device's %1 said when last read")
 					.arg(row.def.rateReg) : tr("The rate the map gives the stream"));
@@ -1191,12 +1772,15 @@ void Sidebar::showFastStats(const IoEngine::Stats &stats, bool connected) {
 			const QString ppm = QStringLiteral("%1%2 ppm").arg(f->ppm >= 0 ? QStringLiteral("+") : QString())
 					.arg(qRound(f->ppm));
 			/* a text of its own for the line's direction alone: Arabic keeps "(+32 ppm)" one left-to-right piece */
-			row.rate->setText(tr("%1 (%2)", "a stream's rate and its correction: 10.0 k samples/s (+32 ppm)")
-					.arg(samples(f->rate), ppm));
+			row.rate->setText(listening_ ? tr("heard %1").arg(samples(f->rate))
+					: tr("%1 (%2)", "a stream's rate and its correction: 10.0 k samples/s (+32 ppm)")
+							  .arg(samples(f->rate), ppm));
 			row.rate->setToolTip(tr("The samples a second as the Studio's clock measures the device's: the rate the "
-					"device was set to, corrected by %1 parts in a million.\n%2 samples in %3 blocks since Start; "
+					"device was set to, corrected by %1 (parts in a million).\n%2 samples in %3 blocks since Start; "
 					"%4 bad blocks; %5 samples not shown (the window did not take them in time).").arg(ppm).arg(f->records)
-					.arg(f->blocks).arg(f->badBlocks + f->newerBlocks).arg(f->notShown));
+					.arg(f->blocks).arg(f->badBlocks + f->newerBlocks).arg(f->notShown)
+					+ (listening_ ? QLatin1Char('\n') + tr("%1 samples lost: numbered by the device, not heard.").arg(f->lost)
+								  : QString()));
 		}
 		const quint64 lost = f ? f->lost : 0;
 		/* a count in groups of three, "1 024" (a space that does not break the line), kept one left-to-right number in
@@ -1217,7 +1801,10 @@ void Sidebar::setRecording(bool recording) {
 }
 
 void Sidebar::showRecordSaved(const QString &file, quint64 rows) {
-	recordInfo_->setText(tr("Saved %1 rows to %2").arg(rows).arg(QDir::toNativeSeparators(file)));
+	/* the path wraps where it must, never right after a drive's colon ("C:" alone on a line): a word joiner there */
+	QString path = QDir::toNativeSeparators(file);
+	path.replace(QStringLiteral(":\\"), QStringLiteral(":\u2060\\"));
+	recordInfo_->setText(tr("Saved %1 rows to %2").arg(rows).arg(path));
 }
 
 bool Sidebar::apiNetwork() const { return apiNetwork_->isChecked(); }
@@ -1230,11 +1817,20 @@ void Sidebar::showApiNotStarted(const QString &error) {
 	const QSignalBlocker blocker(apiServe_);
 	apiServe_->setChecked(false);
 	apiInfo_->setText(coloredSpan(tr("not started: %1").arg(error.toHtmlEscaped()), Theme::colors().bad));
+	apiReasonShown_ = true;
+}
+
+void Sidebar::showApiStopped(const QString &why) {
+	const QSignalBlocker blocker(apiServe_);
+	apiServe_->setChecked(false);
+	apiInfo_->setText(coloredSpan(tr("stopped: %1").arg(why.toHtmlEscaped()), Theme::colors().warn));
+	apiReasonShown_ = true;
 }
 
 void Sidebar::showStats(const IoEngine::Stats &stats, bool connected) {
 	showPollRate(stats, connected);
 	showFastStats(stats, connected);
+	showHeard(stats);
 	if (stats.recording) {
 		recordInfo_->setText(tr("Recording %1 columns · %2 rows\n%3").arg(stats.csvCols).arg(stats.csvRows)
 				.arg(QFileInfo(stats.csvFile).fileName()));
@@ -1245,14 +1841,25 @@ void Sidebar::showStats(const IoEngine::Stats &stats, bool connected) {
 void Sidebar::showPollRate(const IoEngine::Stats &stats, bool connected) {
 	/* a tenth below 100 a second; past it no decimals: the auto send line stays one line at 8000 frames and 4000 polls
 	 * a second, in the wider fonts of Linux too */
-	auto rate = [](double hz) { return hz >= 100 ? QString::number(qRound(hz)) : QString::number(hz, 'f', 1); };
+	const auto rate = rateNumber;
 	QString info = !connected ? tr("Not connected")
+			: listening_ ? heardRateText(stats.heard.requestsHz)
 			: stats.autoSend ? tr("Auto send %1/s · %2 polls/s").arg(rate(stats.autoSendHz), rate(stats.pollHz))
 			: tr("%1 polls/s, %2 registers in %3 reads").arg(stats.pollHz, 0, 'f', 1).arg(stats.pollable).arg(stats.blocks);
 	/* the rate alone here: the card keeps its height. Why it is slower than asked goes to the status bar; with auto
 	 * send on, the polls read only the rest, at whatever pace the frames leave them: no hint */
 	slowHint_ = connected && poll_->isChecked() && !stats.autoSend ? slowPollReason(stats) : QString();
-	pollInfo_->setText(info);
+	if (pollInfo_->text() != info) {
+		pollInfo_->setText(info);
+		emit linkShown();
+	}
+	/* Listen: what comes without anyone polling, under the Auto send row that cannot be ticked */
+	const QString heard = listening_ && connected && stats.autoSend ? tr("heard %1/s").arg(rate(stats.autoSendHz)) : QString();
+	if (heard != heardNote_) {
+		heardNote_ = heard;
+		showAutoSendNote();
+	}
+	watchAutoSend(connected && stats.autoSend, stats.autoSendHz);
 }
 
 /* Slower than asked: say why, in one short line (the status bar shows it). A
@@ -1301,11 +1908,12 @@ int Sidebar::suggestedInFlight(int blocks, int inFlight, double wantHz, double l
 
 void Sidebar::showApiState(const IoEngine::Stats &stats) {
 	if (stats.apiRunning) {
+		apiReasonShown_ = false;
 		apiInfo_->setText(tr("EVRe :%1 · JSON :%2 on %3<br>%4 clients · %5 requests")
 				.arg(stats.evrePort).arg(stats.jsonPort)
 				.arg(apiNetwork_->isChecked() ? tr("the network") : tr("this PC"))
 				.arg(stats.apiClients).arg(stats.apiRequests));
-	} else if (!apiInfo_->text().contains(QLatin1String("not started"))) { /* why it did not start stays */
+	} else if (!apiReasonShown_) { /* why it did not start stays */
 		apiInfo_->setText(tr("Off. Scripts: see Help → API.")); /* one line in the card */
 	}
 }

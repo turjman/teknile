@@ -41,15 +41,17 @@
  * number, each channel's bytes a chip in its colour and its value; folded the first three and the last, with Show all
  * every record (as many rows as the stream's largest block, so the card never jumps between blocks).
  *
- * A byte whose value changed glows a moment (its text in a readable accent, fading over the Registers tab's
- * GLOW_MS), so the dump and the table pulse together; not while a register is hovered. Hovering a byte or a decode
+ * A byte whose value changed after holding still glows a moment (its text in a readable accent, fading over the
+ * Registers tab's GLOW_MS; its rest rule, GLOW_REST_MS, per byte), so the dump and the table pulse together; not while
+ * a register is hovered, nor with the setting registers/glow off. Hovering a byte or a decode
  * line lights its register in its own colour (the chips filled stronger and outlined, the decode line filled), and
  * nothing else changes: the other chips keep their tint. A hovered byte also lights its column's offset and its row's
  * address, a crosshair in the register's tint, so its place reads at the edges. A fast card's records have no column
  * offsets: a row there is a record, not 16 bytes of memory. A click selects it (the same light, framed in the accent; the
  * window makes it the Registers tab's current row), a double-click goes there, a right-click asks for the menu (the
- * tab's, repeated in its Copy button). The keys do the same: the arrows move the
- * selection, Enter goes there, the Menu key or Shift+F10 opens the menu.
+ * tab's, repeated in its Copy button); a click on empty room (no chip, decode line or fast card's part) clears the
+ * selection, here and in the Registers tab. The keys do the same: the arrows move the
+ * selection, Enter goes there, Escape clears it, the Menu key or Shift+F10 opens the menu.
  *
  * Painted as BitView paints (ThemeColors, no style sheet): the bytes, addresses, names and values in a monospace
  * font, the labels and field names in the window's font a point smaller; left to right in every language, the
@@ -148,11 +150,19 @@ public:
 	bool connected() const { return connected_; }
 	/* the frames' fields named under their bytes (on), or each frame one line of bytes (off) */
 	void setFields(bool on);
+	void setGlowOn(bool on);                        /* registers/glow: off, no byte glows */
+	void shiftGlowClock(qint64 ms);                 /* tests: the glow's clock moves on as if ms had passed */
 	bool fields() const { return fields_; }
 	void setClock(std::function<double()> now);     /* the seconds DumpBlock::time is on */
 	void setStaleAfterMs(qint64 ms);                /* a reply older than this is stale (the Registers tab's) */
+	/* one frame's repaint, the ages and the newest bytes drawn. Qt merges update() calls until its paint request is
+	 * delivered, so two ticks the window's thread takes in one event pass share one paint (the newer bytes): the paint
+	 * settles every tick asked before it, and the tests count the merged ones instead of a paint each */
+	void tick();
 	void select(RegKey key);                        /* its chips framed, its decode line bold */
 	RegKey selected() const { return selected_; }
+	/* nothing selected (a click on empty room, Escape): selectionCleared, so the Registers tab clears too */
+	void clearSelection();
 	/* scrolled so the register's first chip is in view; a register no card holds yet: when its card comes */
 	void scrollToRegister(RegKey key);
 	void setEmptyText(const QString &text);         /* said in the middle while there is no card */
@@ -233,6 +243,9 @@ public:
 	QString payloadText(int card, Side side) const;  /* the pill's words, "22 bytes ↓"; empty: no payload pill */
 	int paintCount() const { return paints_; }
 	int glowRepaints() const { return glowRepaints_; } /* the glow's own repaints, while a byte fades (tests) */
+	int ticksMerged() const { return ticksMerged_; }  /* ticks that shared an earlier tick's paint (tests) */
+	/* ticks asked but not painted yet: at most the last one, awaiting its paint; more is a card left stale (tests) */
+	int ticksUnpainted() const { return ticksAsked_ - ticksPainted_; }
 
 	/* Fast streams: their definitions (the map's, by index: DumpBlock::streamIndex), and the chart's colour of each
 	 * plotted channel by ChartView::fastKey (its chips and dot take it; the others the palette's) */
@@ -271,6 +284,8 @@ public:
 signals:
 	/* a click on a chip or a decode line (switchTab false), a double-click or Enter (true) */
 	void registerPicked(RegKey key, bool switchTab);
+	/* the selection cleared here (clearSelection): the Registers tab has no current row either */
+	void selectionCleared();
 	/* a right-click: the menu for this register (NO_REGISTER: none under the mouse) of card (-1: none) */
 	void menuRequested(RegKey key, int card, const QPoint &globalPos);
 
@@ -286,6 +301,12 @@ protected:
 	bool viewportEvent(QEvent *e) override; /* tooltips, and the mouse leaving */
 
 private:
+	/* new bytes while a tooltip of ours is up: it says what the chip under it holds now (a byte's value, a fast
+	 * card's record number), not what it held when it opened */
+	void refreshTip();
+	QPoint tipPos_;    /* where the tooltip shown was asked for, in the viewport */
+	QString tipText_;  /* and what it said: still on screen (QToolTip::text()) means it is ours */
+
 	static constexpr int PAD = 14;          /* inside a card */
 	static constexpr int CARD_GAP = 12;     /* between cards, and around them */
 	static constexpr int LABEL_GAP = 2;     /* between a strip's bytes and its labels */
@@ -430,9 +451,18 @@ private:
 	int crossCard_ = -1, crossOffset_ = 0; /* the byte under the mouse: its column offset and row address lit */
 	RegKey scrollTo_ = NO_REGISTER;   /* scrollToRegister's, waiting for its card */
 	QString emptyText_;
-	/* the glow: when each byte of a read last changed (ms on glowClock_), by the read (its kind, device, address) */
-	QHash<quint32, QVector<qint64>> changedMs_;
+	/* the glow, by the read (its kind, device, address), each byte's: when it last changed, or was first shown (it
+	 * holds still from there), and when its glow began (a change after a rest), in ms on the glow's clock */
+	struct ByteGlow {
+		qint64 changed = 0;
+		qint64 lit = 0;
+	};
+	QHash<quint32, QVector<ByteGlow>> glows_;
 	QElapsedTimer glowClock_;
+	qint64 glowShift_ = 0;   /* shiftGlowClock's */
+	bool glowOn_ = true;
+	double connectedAt_ = -1; /* the link came up (on the view's clock): an answer from before it is not compared */
+	qint64 glowNow() const { return glowClock_.elapsed() + glowShift_; }
 	QElapsedTimer keyMenu_;      /* when the keys last opened the menu */
 	QTimer *glowTimer_ = nullptr;
 	int contentHeight_ = 0;
@@ -442,6 +472,9 @@ private:
 	int nameChars_ = NAME_CHARS; /* the widest name of the tab, at most NAME_CHARS, plus two */
 	int paints_ = 0;
 	int glowRepaints_ = 0;
+	int ticksAsked_ = 0;   /* tick() calls */
+	int ticksPainted_ = 0; /* the ticks a paint has drawn (ticksAsked_ when it began) */
+	int ticksMerged_ = 0;
 	bool drawnDark_ = true;
 	/* fast stream cards */
 	QVector<StreamDef> streams_;

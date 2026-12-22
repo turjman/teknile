@@ -6,18 +6,25 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QLocale>
+#include <QStyledItemDelegate>
+#include <QTableWidget>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <cmath>
 #include <initializer_list>
 
 #include "model/register_model.h"
 #include "ui/bit_view.h"
+#include "ui/bulk_write_dialog.h"
+#include "ui/fold_button.h"
 #include "ui/ui_helpers.h"
 
 namespace {
@@ -57,11 +64,22 @@ QVariant listKey(const RegDef &def, const QByteArray &raw) {
 /* the bit view is for integer registers whose value shown is the raw integer (no scale, no offset) */
 bool bitsWritable(const RegDef &def) { return def.isNumeric() && def.type != RegType::F32 && !def.isFloat(); }
 
+/* two registers whose names list would be the same: the same special values and the same value names */
+bool sameNames(const RegDef &a, const RegDef &b) {
+	if (a.enumValues != b.enumValues || a.special.size() != b.special.size()) return false;
+	for (int i = 0; i < a.special.size(); i++)
+		if (a.special[i].name != b.special[i].name || a.special[i].value != b.special[i].value) return false;
+	return true;
+}
+
+constexpr int TARGET_ROWS = 4; /* several selected: the rows of their list shown before it scrolls */
+
 } // namespace
 
 QuickWritePanel::QuickWritePanel(const RegisterModel *model, QWidget *parent) : QFrame(parent), model_(model) {
 	setObjectName(QStringLiteral("quickWrite"));
 	name_ = new QLabel;
+	name_->setObjectName(QStringLiteral("qwTitle"));
 	value_ = new QLineEdit;
 	value_->setObjectName(QStringLiteral("qwValue"));
 	value_->setPlaceholderText(tr("value, 0x1F, 0b101, or a name"));
@@ -84,10 +102,34 @@ QuickWritePanel::QuickWritePanel(const RegisterModel *model, QWidget *parent) : 
 	bitArea_ = new QWidget;
 	auto *bitLayout = new QVBoxLayout(bitArea_);
 	bitLayout->setContentsMargins(0, 0, 0, 0);
+	/* several selected: each one and its value, a few rows high (a scroll bar for more) */
+	targets_ = new QTableWidget(0, 2);
+	keepCurrentInView(targets_);
+	targets_->setObjectName(QStringLiteral("qwTargets"));
+	targets_->horizontalHeader()->hide();
+	targets_->verticalHeader()->hide();
+	targets_->verticalHeader()->setDefaultSectionSize(fontMetrics().height() + 8);
+	targets_->setSelectionMode(QAbstractItemView::NoSelection);
+	targets_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+	targets_->setFocusPolicy(Qt::NoFocus);
+	targets_->setShowGrid(false);
+	targets_->setWordWrap(false);
+	targets_->setAlternatingRowColors(true);
+	targets_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); /* as wide as its columns: nothing to scroll */
+	targets_->setItemDelegateForColumn(1, ltrCells(targets_)); /* "-1500 rpm" one piece in Arabic */
+	targets_->setToolTip(tr("The registers selected, each with its value now. Write sends the value to all of them, "
+			"after a list of what each one gets"));
+	targets_->hide();
 
-	auto *row = new QHBoxLayout;
+	/* the fold mark: the sidebar's chevron, as tall as the title's line */
+	fold_ = new FoldButton(std::max(20, fontMetrics().height() + 6));
+	fold_->setObjectName(QStringLiteral("qwFold"));
+	connect(fold_, &FoldButton::clicked, this, [this] { setFolded(!folded_); });
+
+	controls_ = new QWidget;
+	auto *row = new QHBoxLayout(controls_);
+	row->setContentsMargins(0, 0, 0, 0);
 	row->setSpacing(6);
-	row->addWidget(name_);
 	row->addWidget(value_, 1);
 	row->addWidget(namedValues_);
 	row->addWidget(write_);
@@ -97,11 +139,23 @@ QuickWritePanel::QuickWritePanel(const RegisterModel *model, QWidget *parent) : 
 	row->addWidget(bits_);
 	row->addStretch();
 	row->addWidget(hint_);
+	auto *titleRow = new QHBoxLayout;
+	titleRow->setSpacing(6);
+	titleRow->addWidget(fold_, 0, Qt::AlignVCenter);
+	titleRow->addWidget(name_);
+	titleRow->addWidget(controls_, 1);
+	body_ = new QWidget;
+	auto *bodyLayout = new QVBoxLayout(body_);
+	bodyLayout->setContentsMargins(0, 0, 0, 0);
+	bodyLayout->setSpacing(6);
+	bodyLayout->addWidget(targets_, 0, Qt::AlignLeading);
+	bodyLayout->addWidget(bitArea_);
 	auto *layout = new QVBoxLayout(this);
 	layout->setContentsMargins(10, 0, 10, 6);
 	layout->setSpacing(6);
-	layout->addLayout(row);
-	layout->addWidget(bitArea_);
+	layout->addLayout(titleRow);
+	layout->addWidget(body_);
+	setFolded(QSettings().value(QStringLiteral("ui/quickWriteFolded"), false).toBool());
 
 	connect(write_, &QPushButton::clicked, this, &QuickWritePanel::writeTyped);
 	connect(value_, &QLineEdit::returnPressed, this, &QuickWritePanel::writeTyped);
@@ -124,12 +178,39 @@ QuickWritePanel::QuickWritePanel(const RegisterModel *model, QWidget *parent) : 
 	connect(model_, &QAbstractItemModel::dataChanged, this, &QuickWritePanel::onValuesChanged);
 	/* a new map: its rows are new, none is selected */
 	connect(model_, &QAbstractItemModel::modelReset, this, [this] { showRegister(-1); });
+	/* the map edited, the same rows kept: several selected, their title and names list anew (RegistersTab gives the
+	 * rows again when their types changed) */
+	connect(model_, &RegisterModel::structureChanged, this, [this] {
+		if (!rows_.isEmpty()) rebuild();
+	});
 	showRegister(-1);
 }
 
 void QuickWritePanel::showRegister(int row) {
 	row_ = row;
+	rows_.clear();
+	problem_.clear();
 	rebuild();
+}
+
+void QuickWritePanel::showRegisters(const QVector<int> &rows, const QString &problem) {
+	if (rows == rows_ && problem == problem_) return; /* another of them made current: the box keeps what is typed */
+	row_ = -1;
+	rows_ = rows;
+	problem_ = problem;
+	rebuild();
+}
+
+void QuickWritePanel::setFolded(bool folded) {
+	const bool changed = folded != folded_;
+	folded_ = folded;
+	controls_->setVisible(!folded);
+	body_->setVisible(!folded);
+	/* folded: it points at the title's end, as a folded lane's ▸; open: down, at what it holds */
+	fold_->setPoints(folded ? FoldButton::Points::End : FoldButton::Points::Down);
+	fold_->setToolTip(folded ? tr("Open the quick-write panel") : tr("Fold the quick-write panel"));
+	fold_->setAccessibleName(fold_->toolTip());
+	if (changed) QSettings().setValue(QStringLiteral("ui/quickWriteFolded"), folded);
 }
 
 void QuickWritePanel::setConnected(bool connected) {
@@ -145,6 +226,11 @@ void QuickWritePanel::setBroadcastRule(BroadcastRule rule) {
 void QuickWritePanel::rebuild() {
 	delete bitView_;
 	bitView_ = nullptr;
+	if (!rows_.isEmpty()) {
+		rebuildBulk();
+		return;
+	}
+	targets_->hide();
 	if (row_ < 0 || row_ >= model_->rows().size() || !model_->rows()[row_].def.rw) {
 		hide();
 		return;
@@ -163,16 +249,8 @@ void QuickWritePanel::rebuild() {
 	value_->setPlaceholderText(range.isEmpty() ? tr("value, 0x1F, 0b101, or a name")
 			: tr("value (%1), or a name").arg(range));
 	default_->setVisible(def.hasDefault());
-	default_->setToolTip(def.hasDefault() ? tr("Write the default: %1%2").arg(numberText(def.defaultValue), unit)
-			: QString());
-	/* the names: special values first (in shown units), then the enum's */
-	namedValues_->clear();
-	for (const SpecialValue &special : def.special)
-		namedValues_->addItem(QStringLiteral("%1  (%2)").arg(special.name, numberText(special.value)),
-				QStringLiteral("s") + numberText(special.value));
-	for (auto it = def.enumValues.begin(); it != def.enumValues.end(); ++it)
-		namedValues_->addItem(QStringLiteral("%1  (%2)").arg(it.value()).arg(it.key()), it.key());
-	namedValues_->setVisible(namedValues_->count() > 0);
+	defaultTip_ = def.hasDefault() ? tr("Write the default: %1%2").arg(numberText(def.defaultValue), unit) : QString();
+	fillNamedValues(def);
 	const bool withBits = bitsWritable(def);
 	bits_->setVisible(withBits && def.fields.isEmpty()); /* with fields the bits are always shown */
 	/* the register as in a datasheet: always for one with fields, with "Bits" for any other integer register */
@@ -186,57 +264,177 @@ void QuickWritePanel::rebuild() {
 	refresh();
 }
 
+/* the names: special values first (in shown units), then the enum's */
+void QuickWritePanel::fillNamedValues(const RegDef &def) {
+	namedValues_->clear();
+	for (const SpecialValue &special : def.special)
+		namedValues_->addItem(QStringLiteral("%1  (%2)").arg(special.name, numberText(special.value)),
+				QStringLiteral("s") + numberText(special.value));
+	for (auto it = def.enumValues.begin(); it != def.enumValues.end(); ++it)
+		namedValues_->addItem(QStringLiteral("%1  (%2)").arg(it.value()).arg(it.key()), it.key());
+	namedValues_->setVisible(namedValues_->count() > 0);
+}
+
+/* several selected: what the panel writes, the names they all have, and a row for each in the list; what belongs to
+ * one register (Default, To all devices, the bits) is hidden */
+void QuickWritePanel::rebuildBulk() {
+	const int count = int(rows_.size());
+	for (const int row : std::as_const(rows_))
+		if (row < 0 || row >= model_->rows().size()) {
+			hide();
+			return;
+		}
+	show();
+	const RegDef first = model_->rows()[rows_.first()].def;
+	bool danger = false, shared = true;
+	for (const int row : std::as_const(rows_)) {
+		const RegDef &def = model_->rows()[row].def;
+		danger = danger || def.danger;
+		shared = shared && sameNames(def, first);
+	}
+	if (problem_.isEmpty()) {
+		const QString type = first.type == RegType::Bytes ? QStringLiteral("bytes[%1]").arg(first.size) : typeName(first.type);
+		name_->setText(tr("Write <b>%n selected registers</b> (%1)", nullptr, count).arg(type)
+				+ (danger ? QStringLiteral(" ⚠") : QString()));
+	} else {
+		name_->setText(tr("<b>%n selected</b>: different types (%1)", nullptr, count).arg(problem_.toHtmlEscaped()));
+	}
+	value_->clear();
+	value_->setPlaceholderText(tr("value, 0x1F, 0b101, or a name"));
+	/* the names list when it would be the same for each of them: a name is then one value for all */
+	if (shared && problem_.isEmpty()) {
+		fillNamedValues(first);
+	} else {
+		namedValues_->clear();
+		namedValues_->hide();
+	}
+	default_->hide();
+	bits_->hide();
+	targets_->setRowCount(count);
+	for (int i = 0; i < count; i++) {
+		const RegDef &def = model_->rows()[rows_[i]].def;
+		targets_->setItem(i, 0, new QTableWidgetItem(def.danger ? def.name + QStringLiteral(" ⚠") : def.name));
+		targets_->setItem(i, 1, new QTableWidgetItem);
+	}
+	targets_->setMinimumWidth(0); /* fitted anew to these registers */
+	targets_->show();
+	refresh();
+}
+
 void QuickWritePanel::refresh() {
+	if (!rows_.isEmpty()) {
+		refreshBulk();
+		return;
+	}
 	if (row_ < 0 || row_ >= model_->rows().size()) return;
 	const RegisterModel::Row &row = model_->rows()[row_];
 	const bool writesAllowed = model_->writesEnabled();
 	const bool enabled = writesAllowed && connected_;
-	for (QWidget *control : std::initializer_list<QWidget *>{ value_, namedValues_, write_, default_, bitArea_ })
+	const QString listening = model_->listening() ? listeningText() : QString();
+	for (QWidget *control : std::initializer_list<QWidget *>{ value_, namedValues_, write_, default_, bitArea_ }) {
 		control->setEnabled(enabled);
-	hint_->setText(!writesAllowed ? tr("tick Allow writes to write") : !connected_ ? tr("not connected") : QString());
+		control->setToolTip(listening);
+	}
+	if (listening.isEmpty()) default_->setToolTip(defaultTip_);
+	hint_->setText(!listening.isEmpty() ? listening : !writesAllowed ? tr("tick Allow writes to write")
+			: !connected_ ? tr("not connected") : QString());
 	updateBroadcast();
 	if (!row.valid) return;
-	/* the list shows the device's value, except while the user is choosing in it */
-	if (!namedValues_->hasFocus() && !namedValues_->view()->isVisible()) {
+	/* the list shows the device's value, except while the user is choosing in it (its list open); its focus, kept
+	 * after a pick, is no choosing: a pick writes at once */
+	if (!namedValues_->view()->isVisible()) {
 		const QSignalBlocker blocker(namedValues_);
 		namedValues_->setCurrentIndex(namedValues_->findData(listKey(row.def, row.raw)));
 	}
 	if (bitView_) bitView_->setValue(rawBits(row.raw), true);
 }
 
+/* several selected: each one's value as the polls bring it; the box on the value they all hold until something is
+ * typed in it (empty, "(several values)", while they differ) */
+void QuickWritePanel::refreshBulk() {
+	const bool writesAllowed = model_->writesEnabled();
+	const bool enabled = writesAllowed && connected_ && problem_.isEmpty();
+	const QString listening = model_->listening() ? listeningText() : QString();
+	for (QWidget *control : std::initializer_list<QWidget *>{ value_, namedValues_, write_ }) {
+		control->setEnabled(enabled);
+		control->setToolTip(listening);
+	}
+	hint_->setText(!listening.isEmpty() ? listening : !writesAllowed ? tr("tick Allow writes to write")
+			: !connected_ ? tr("not connected") : QString());
+	updateBroadcast();
+	QStringList values; /* as the box would take them: the same text is one value for all */
+	bool allRead = true;
+	for (int i = 0; i < rows_.size() && i < targets_->rowCount(); i++) {
+		if (rows_[i] >= model_->rows().size()) return; /* the map changed: the table selects again */
+		const RegisterModel::Row &row = model_->rows()[rows_[i]];
+		/* a value with its unit or its name; else as the table says it ("—" not read yet, "error") */
+		const QString shown = row.valid && !row.unavailable && row.error.isEmpty()
+				? BulkWriteDialog::shownText(row.def, row.raw)
+				: model_->data(model_->index(rows_[i], RegisterModel::ColValue), Qt::DisplayRole).toString();
+		if (targets_->item(i, 1)->text() != shown) targets_->item(i, 1)->setText(shown);
+		allRead = allRead && row.valid;
+		if (row.valid && !values.contains(formatValue(row.def, row.raw))) values << formatValue(row.def, row.raw);
+	}
+	const bool typed = value_->isModified() && !value_->text().isEmpty();
+	if (!typed) {
+		const QString common = allRead && values.size() == 1 ? values.first() : QString();
+		if (value_->text() != common) value_->setText(common);
+		value_->setPlaceholderText(values.size() > 1 ? tr("(several values)") : tr("value, 0x1F, 0b101, or a name"));
+	}
+	/* as wide as its columns, never narrower while the values change; a few rows high */
+	targets_->resizeColumnsToContents();
+	QHeaderView *header = targets_->horizontalHeader();
+	for (int column = 0; column < 2; column++) header->resizeSection(column, header->sectionSize(column) + 16);
+	const int shownRows = std::min(int(targets_->rowCount()), TARGET_ROWS);
+	const bool scrolls = targets_->rowCount() > TARGET_ROWS;
+	const int frame = 2 * targets_->frameWidth();
+	const int width = header->length() + frame + (scrolls ? targets_->verticalScrollBar()->sizeHint().width() : 0);
+	targets_->setMinimumWidth(std::max(width, targets_->minimumWidth()));
+	targets_->setMaximumWidth(targets_->minimumWidth());
+	targets_->setFixedHeight(shownRows * targets_->verticalHeader()->defaultSectionSize() + frame);
+}
+
 /* a bus: the same value to every device at once, when the rule allows it for this register, and once a value is
- * typed (there is nothing to send before) */
+ * typed (there is nothing to send before); never for several selected */
 void QuickWritePanel::updateBroadcast() {
-	broadcast_->setVisible(bool(broadcastRule_));
+	broadcast_->setVisible(bool(broadcastRule_) && rows_.isEmpty());
 	if (!broadcastRule_ || row_ < 0 || row_ >= model_->rows().size()) return;
 	const QString refusal = broadcastRule_(model_->rows()[row_].def);
 	const bool typed = !value_->text().trimmed().isEmpty();
 	broadcast_->setEnabled(model_->writesEnabled() && connected_ && refusal.isEmpty() && typed);
-	broadcast_->setToolTip(!refusal.isEmpty() ? tr("No broadcast: %1").arg(refusal)
+	broadcast_->setToolTip(model_->listening() ? listeningText() : !refusal.isEmpty() ? tr("No broadcast: %1").arg(refusal)
 			: typed ? tr("The value typed, to every device on the link in one broadcast frame (slave 0). No device "
 						 "answers a broadcast: each one is read back afterwards.")
 					: tr("Type a value first: it goes to every device on the link in one broadcast frame (slave 0)."));
 }
 
-void QuickWritePanel::onValuesChanged(const QModelIndex &first, const QModelIndex &last) {
-	if (row_ >= first.row() && row_ <= last.row()) refresh();
+void QuickWritePanel::onValuesChanged(const QModelIndex &first, const QModelIndex &last, const QList<int> &roles) {
+	if (roles == QList<int> { RegisterModel::GlowRole }) return; /* a glow fading: no value changed */
+	const auto within = [&](int row) { return row >= first.row() && row <= last.row(); };
+	if (within(row_) || std::any_of(rows_.begin(), rows_.end(), within)) refresh();
 }
 
 /* ------------------------------------------------------------------ writing */
 
 void QuickWritePanel::writeTyped() {
 	const QString text = value_->text().trimmed();
-	if (row_ < 0 || text.isEmpty()) return;
+	if ((row_ < 0 && rows_.isEmpty()) || text.isEmpty()) return;
 	requestWrite(text);
 }
 
 void QuickWritePanel::writeNamedValue(int listIndex) {
-	if (row_ < 0) return;
+	if (row_ < 0 && rows_.isEmpty()) return;
 	/* "s3.5": a special value, in shown units; a number: an enum's raw value */
 	const QVariant data = namedValues_->itemData(listIndex);
 	if (data.typeId() == QMetaType::QString) requestWrite(data.toString().mid(1));
+	else if (data.toLongLong() >= 0 && rawIsShown()) requestWrite(QString::number(data.toLongLong())); /* the Log: "= 2" */
 	else if (data.toLongLong() >= 0) requestWrite(QStringLiteral("0x%1").arg(quint64(data.toLongLong()), 0, 16));
 	else requestWrite(QString::number(data.toLongLong())); /* a negative raw value: as a number */
+}
+
+bool QuickWritePanel::rawIsShown() const {
+	const QVector<int> rows = rows_.isEmpty() ? QVector<int>{ row_ } : rows_;
+	return std::none_of(rows.begin(), rows.end(), [this](int row) { return model_->rows()[row].def.isFloat(); });
 }
 
 /* `width` bits from `lsb` up become value: the rest is what the device holds now (nothing read yet: no write) */
@@ -249,6 +447,11 @@ void QuickWritePanel::writeField(int lsb, int width, quint64 value) {
 }
 
 void QuickWritePanel::requestWrite(const QString &text) {
+	if (!rows_.isEmpty()) {
+		emit bulkWriteRequested(text); /* the dialog lists what each one gets */
+		refresh();
+		return;
+	}
 	const RegisterModel::Row &row = model_->rows()[row_];
 	emit writeRequested(row_, text, row.valid ? row.raw : QByteArray());
 	refresh(); /* refused or cancelled: the controls show the device's value again */

@@ -2,9 +2,9 @@
 
 ## Not released yet: library 1.1 and EVRe Guard
 
-Made on the branch `evre-1.1`. It is not part of the Studio's 1.1.0 (the section below): it goes into the
-version after it. `docs/PROTOCOL.md` describes it, its "Migrating from 1.0" says what a device or a host
-must know, and `REVIEW.md` holds the review and its decisions.
+Made on the branch `evre-1.1`; it goes into the version after the Studio's 1.6.0. `docs/PROTOCOL.md`
+describes it, its "Migrating from 1.0" says what a device or a host must know, and `REVIEW.md` holds the review and
+its decisions.
 
 ### Protocol and device library
 
@@ -68,9 +68,348 @@ must know, and `REVIEW.md` holds the review and its decisions.
 - The C header and the device table write an `f32` limit past the largest float as the largest (it was `inf`).
 - EVRe Studio, `evre` and the Python package name code 13 *login required*. A register refused with 13 is asked again
   at the next poll (only 3, 4 and 5 mark it *not available*), and the Studio does not log in again by itself: the Log
-  says so once for the device.
+  says so once for the device. The phone app does the same.
+- One value to several registers (the desktop's dialog) and the phone's write sheet ask by the same rules as a single
+  write on the desktop: closed sets and reserved bits too, and not for a register that clamps.
 - `evre_fake_fast --login-required` plays a device whose login is required.
 - CI runs the library's suite (`tests/run_lib_tests.py`) on Linux and Windows.
+
+## 1.6.0 (2026-11-22)
+
+The phone app: EVRe Studio on Android, with the Registers, the Chart, the Monitor and the Log.
+
+### EVRe Studio
+
+- **The phone gets an interface of its own** (Android, the skeleton): a window in Qt Quick, drawn by the phone's
+  graphics card, with a header (the menu, the screen's name, the link's state), the Connect drawer (the dark theme and
+  the language at its bottom), a tab bar for Registers, Chart, Monitor and Log, and right to left in Arabic. The
+  screens say what will come; the desktop's widget window is no longer built for Android, and the desktop does not
+  change. A proof screen (`am start ... --ez p9 true`) measures a live list's frames.
+- **Connect and the Log on the phone.** The drawer connects to a board on the phone's USB port (Android asks for the
+  permission, and the drawer says it waits for it) or to a device over TCP (host, port, token), with a map of the
+  app's or one picked from the phone. Under Connect: what the link is or why it went down, and the device's ID.
+  Reconnect by itself, polling and its interval, Allow writes, and Record, a CSV into the app's own folder
+  (`Android/data/com.teknile.evrestudio/files/recordings`). A refused token or a refused USB permission stops the
+  tries. The header's pill shows the link's state in its colour and opens the drawer; the Log screen lists what
+  happened, Copy and Clear.
+- **The Registers screen on the phone.** Every register of the map as a card in sections by group: the name, the
+  value large with its unit, the decoded text, the address; a search field; the desktop's glow on a change, a greyed
+  *not refreshed* value and a refused register in red. **Write** (or a tap on the card) opens a sheet from the
+  screen's foot: the value or an enum's list, Apply, the map's limits asked first, the answer (written and read back,
+  or the refusal's text); with no link or Allow writes off it says so. The "⋯" button: Plot, Write…, Copy. Started
+  with `--ez perf true`, the app writes its frame rate to logcat (`EVRE_PERF`) while the screen shows.
+- **The phone's menu button showed an empty box** on a Samsung phone: its font has no "☰". The three bars are drawn
+  now, and no screen uses a symbol character.
+- **The phone reads the device's ID again** when the first read after a connect gets no answer (a board still
+  booting when the link comes back, or a simulator restarted): three more tries a second apart, *reading the device
+  ID…* meanwhile. Before, the drawer kept *DEVICE_ID not read* until a manual reconnect.
+- **The phone's screen darkens behind the drawer** and the write sheet in the dark theme too: Material's grey wash
+  made it lighter instead.
+- **The keyboard covered the write sheet's field on the phone** while typing (a Samsung phone): Android now makes the
+  window smaller over the keyboard, and the sheet and the Connect drawer keep the field typed in (the sheet's Apply
+  too) above it where Android does not.
+- **The phone with the screen off, its Help, each screen's orientation and the back gesture.** While a link is
+  wanted, Android's foreground service keeps the app going with the screen off, its notification saying the link's
+  state and the recording's time; the screen stays on while connected (a switch in the drawer). The drawer's Help
+  shows the desktop's Help, every topic, in English and Arabic. The Chart and the Monitor turn the phone to
+  landscape; the Registers and the Log follow the way it is held. Android's back closes the Help's page, the Help, the write sheet,
+  then the drawer; with nothing open the app goes to the background. A release now also ships
+  `EVReStudio-<version>-arm64.apk`.
+- **The phone's Help fits the phone.** It starts with a topic of its own, *Using the phone app* (connecting, the
+  Registers and the write sheet, the Chart with its gestures and cursors, the Monitor and the Log, recording with the
+  screen off, the back gesture), in English and Arabic; then the desktop's topics that apply, without the Map editor,
+  the API, the Dump, the command line and Keys & mouse, which the phone has none of. The desktop's Help is unchanged.
+- **The phone's Reconnect by itself never found a USB board again** after the board reset or was plugged in again:
+  Android gives it another name, and every try looked for the old one. It is found by its USB IDs now.
+- **The phone's device line stayed at *reading the device ID…*** after a Disconnect, and the cancelled read was logged
+  as an error: the line says *Device ID not read yet*, and the Log stays quiet.
+- **The phone's write sheet refused *1,5* and Arabic digits** (a comma keypad, an Arabic keyboard): both are numbers
+  now; hex and binary stay as typed.
+- **The phone's drawer wrote the chosen USB / TCP in black** on the accent's blue in the light theme; it is white in
+  both themes now.
+- **Two runs of the phone test at once no longer touch each other**: each keeps its settings and recordings in a folder
+  of its own (one run's theme switch had turned the other's pictures light).
+- **The phone's screens polished by eye**, in both themes and languages: drawn icons on the tabs, the chosen tab on a
+  pill; a search field with a magnifier and a clear cross, the count at the list's foot; group headers that stay at
+  the top; cards with the address beside the name, the value as the hero, a ripple on a press, chips for *not
+  refreshed* and *on the chart*, a red edge for an error; a card that says how to connect, with a button to the
+  drawer; the drawer in sections (Link, Device, Polling, Recording, Display) with Connect as the primary button and
+  the link's state by a coloured dot; the write sheet with a drag handle, an enum's values as a list, the warning in
+  its colours and the answer on its tone; the Log's time over each line, a bar for warnings and errors, an empty
+  state. Every button 48 dp; the cards keep a phone's width in landscape.
+- **The chart on the phone, its core.** The Chart screen draws its lines on the phone's graphics card, binned
+  exactly as the desktop's chart bins them: a grid with the time and value labels, Live and Hold, the window (10 s,
+  1 min, 5 min); a pinch zooms the time, a drag looks back and holds, a double tap goes live again. Time runs left
+  to right in Arabic too. The registers come onto it with the next part; a test feed (`am start ... --ez chartdemo
+  true`) draws 8 lines at 1,000 samples a second and measures the frames. The desktop's chart does not change: its
+  data and binning moved into a file that both charts share.
+- **The phone's chart shows the registers.** A register plotted from its card's "⋯" menu is a line in the theme's
+  next colour, fed with every poll's samples; a disconnect keeps the lines and what they hold, as on the desktop. A
+  legend over the plot has a chip per line (its colour, name and latest value with its unit, sideways when they do
+  not fit): a tap hides or shows the line, its "⋯" button offers Hide and Take off the chart. **Y auto** (on) spans
+  the values in view; off, a small sheet takes Min and Max. **Clear** empties the lines. With a map that has fast
+  streams, **Fast lines** lists their channels: one chosen switches its stream on and draws it as the desktop draws
+  a fast line. With no line, the chart says how to plot one, with a button to the Registers screen.
+- **Cursors and the Monitor on the phone.** **Cursors** on the Chart screen puts A and B on the view and holds it;
+  each is dragged by its round handle. Beside the plot (under it in portrait) the readouts give A's and B's times and
+  B - A, and per line its values at A and B, B - A, and min, max and mean over A..B, as the desktop measures them.
+  The Monitor screen shows the frames on the link, each its time and direction over its bytes in a monospaced font
+  (left to right in Arabic too); **Pause** holds them, **Clear** empties the list.
+- **The phone's cursors, after the review of their pictures.** **Cursors** puts A and B where the lines have samples
+  in view (a quarter and three quarters of that span), so a view whose data starts late no longer reads a dash for
+  every A, B - A, min, max and mean. The readouts scroll when they do not fit, with a scroll bar that stays shown and
+  a fade over the edge that has more, instead of a row cut through its letters at the panel's foot in landscape. A
+  missing value is an em dash, and each label stays with its value: in Arabic A, B and B - A read *B 5.11 V*, never
+  *- B - A*. Android's back also closes the drawer or the Help while it is still sliding in (it went to Android, and
+  the app went to the background with the drawer half open).
+- **The phone's back with nothing open no longer ends a link.** On Android 16 it finished the activity, and the
+  process with it: the link, the service and a recording were cut. While a link is wanted or a recording runs, the
+  back now moves the app to the background as Home does; with no link it closes the app as before. A back while the
+  soft keyboard is up only hides it (from the search field it quit the app), and a card's "⋯" menu no longer gives
+  the focus back to the search field, whose keyboard came up again after a Plot.
+- **The phone's Monitor in a fixed-pitch font.** On a Samsung phone the bytes were drawn in Roboto ("monospace" is
+  not a family Qt finds on Android), the "1"s narrow and the rows' bytes out of line; now Droid Sans Mono or the
+  platform's fixed font.
+- **The phone's chart keeps its plot in landscape.** On a Samsung phone across (384 dp high) the plot had about a
+  quarter of the height under the header, the buttons, the gesture line and the legend. Across, the header and the
+  tab bar are lower (48 dp), the buttons as narrow as their text (still 48 dp to the touch), the gesture line goes
+  (upright and in Help it stays), and the legend shares the buttons' row when about a chip fits after them: the plot
+  keeps half the height or more. A legend with more chips than room shows that it scrolls: a fade at its end, and at
+  its start once scrolled (the last chip was cut at the screen's edge). The menus (a card's "⋯", a chip's, Fast
+  lines) stay 8 dp inside the window, grow from their button toward the screen's middle (mirrored in Arabic), and
+  have an edge in both themes: a card's menu touched the screen's right edge, its dark face lost on the dark page.
+- **The phone's Registers and Log no longer turn the phone upright.** They asked Android for portrait, so a tap on
+  Registers while holding the phone across for the Chart flipped it; they follow the way the phone is held now. The
+  Chart and the Monitor still turn it to landscape.
+- **Fine detail** in the Display menu (on by default, saved): on a scaled screen a line is binned per device pixel,
+  not per logical pixel. At 225 % a noisy line over a 1 min view was drawn as steps 2.25 pixels wide and looked
+  smoothed out on the screen, and *Copy picture* showed it as separate bars with faint joins; now both show every
+  swing as one line. It costs more drawing time: turn it off when a busy chart runs slow. Nothing changes at 100 %.
+- **No dashes in a copied picture.** A line with bars in about half its pixel columns (a slow sine at two or three
+  samples a column) was drawn by the CPU as wide bars joined by hairlines: dashes in *Copy picture* and *Save
+  picture*, where the screen showed one line. The thin joins are kept for lines of bars in nearly every column.
+- **The Window and Memory boxes no longer put an old length back.** A box only clicked in, or left when a menu took
+  the focus, applied its text again: a window changed since (a span shown, a recording zoomed) jumped back to the
+  box's length, clipped to the memory. Now a box applies a length only when one is typed or picked.
+- **A refused token stops the reconnecting.** A device that refused the token and closed the link was tried again
+  twice a second for as long as *Reconnect by itself* was ticked, the pill showing only that it was connecting.
+  Now the link stays closed and the pill says *token refused: type the right token, then Connect* (the reason in
+  the Log). With no token, a device that refuses the device ID read while its map declares a login register is said
+  to want a token (the Log, and the pill when it closes the link), and is not tried again by itself either.
+- **Touch scrolling.** On a touch screen (a Windows one, and the phone) a finger dragged over any list, table or
+  panel scrolls it, with momentum, wherever it comes down, and presses or selects nothing; a tap is a click. A drag
+  that starts on a selected row selects the rows it passes; a fast flick glides on, and at an end of a list its frame
+  lights. On the phone the lists no longer tear or keep old strips while they scroll (Qt's own touch scroller did,
+  QTBUG-135011). Before, only the scroll bars moved them, and a finger's
+  drag over a list selected its rows. The mouse is unchanged.
+- **The phone app, designed by eye after a week on a real phone.** The Registers are rows like the desktop's table
+  (about twice as many in view), in groups that fold (kept per map); a tap opens the register's sheet: its value, a
+  trend of the last seconds, Plot and Copy, and the quick write by **Write** or Enter, read back. The pill shows the
+  poll rate and opens the Connect drawer, where the link's health reads as the desktop's status bar (the pill turns
+  amber while timeouts rise). Across, a rail of the screens on every screen and the Chart on the whole window, with
+  the legend over the plot (whole chips, *+N* for the rest, a Lines sheet) and a **Measure** sheet with the
+  desktop's statistics over the view or A to B; clock times on the time axis. A polled line breaks where the link
+  was lost and keeps the samples' real times after a reconnect. The Log's levels have icons, colours and filter
+  chips; the Monitor colours each frame by kind, filters TX or RX, and a tap decodes a frame field by field. The
+  screens move as they change (none when Android's *Remove animations* is on), and the phone buzzes briefly when a
+  link comes up and when the device takes a write. Every chip, button and tag is a rounded square; a language
+  change offers **Restart now**; the app has an adaptive launcher icon.
+- **The phone's cursor readouts read in two rows**: the values at A and B with B - A, then min, max and mean, so
+  *mean* is never left alone on a line (the Arabic labels are shorter on the phone, so both rows fit there too).
+- **The phone's Log keeps its filters together**: the level chips on one row, Copy and Clear beside them when they
+  fit, else on the next row at its end. The Chart's gesture line (pinch, drag, double tap) goes for good once a
+  finger has used the plot, and its row goes to the plot.
+- **A typed polling interval is taken once the typing rests** on the phone (*10* over *100* needed another tap); a
+  line with no sample between the cursors says *No samples between A and B*; an enum's chosen value has a tick, not
+  a round radio; the legend stays beside the Measure sheet across.
+
+## 1.5.0 (2026-11-07)
+
+Room to focus: the sidebar and the quick-write panel fold away.
+
+### EVRe Studio
+
+- **The sidebar folds.** The chevron at the end of the *EVRe Studio* title row, or Ctrl+B, folds the sidebar to a thin
+  bar: the connection dot (its tooltip gives the state and the poll rate), one icon per card, Help and Language. An
+  icon opens the sidebar at its card. The sidebar slides (not when Windows' animation effects are off), the fold is
+  remembered, and folding never disconnects or stops the polls, a recording or the API server. Mirrored in Arabic.
+- **The quick-write panel folds.** A chevron on its title folds the Registers tab's quick-write panel to that one line,
+  remembered; the table gets the height back and keeps the selected row in view.
+- **JSON errors in our own words.** A bus file or a recording's notes file that is not valid JSON names the place and
+  the reason as the map's errors do (*line 3, column 19: unexpected character ']'*), in English and Arabic; the API
+  server says *not a JSON object* for a request that is valid JSON but not an object.
+- **Arabic.** Latin pieces stay whole in the chart's memory list, the lane list beside Y range, the recent
+  recordings, the bulk write's notes and the Dump's fast and bus lines.
+
+### Releases
+
+- `evre.exe`, `evre-sim.exe` and the Windows installer carry a version block (product, version, description), as
+  `EVReStudio.exe` already did: code signing needs it.
+
+## 1.4.1 (2026-11-05)
+
+Fixes found while the website's tutorials were written: the Studio now does what its guide says, and the guide says
+what the Studio does.
+
+### Changed: the Python export's DEVICE_ID
+
+- **A map exported as a Python module** (Map editor, Export, or `evre export --to py`): `DEVICE_ID` is now the map's
+  device ID, and the protocol's register of that name is `REG_DEVICE_ID = 0xa000` (a register named as one of the
+  module's own names gets `REG_` before it, with a comment). Before, the register's address 0xA000 overwrote the device
+  ID. **A script that used `DEVICE_ID` from an old export as the register's address must use `REG_DEVICE_ID`.**
+- `evre export` refuses a map that `evre validate` refuses (a min above its max, a name used twice): it lists the
+  errors, writes no file and ends with exit code 1. Warnings do not stop it.
+
+### EVRe Studio
+
+- **Registers tab.** A changed value glows again; a selected row keeps its colours, a stale value's grey too; the
+  Decoded column is as wide as its text and a width dragged wider stays; F2 on any cell of a row edits its value; not
+  connected, no editor opens; a value name picked from the list is written and logged as its number (`= 2`); the list
+  follows the device after a pick; a bit in no field says so; a bulk write's refusal is named in the status bar.
+  *1 register*, *1 device* and their plurals; the saved path no longer breaks after *C:*; tooltips for Record CSV,
+  Clear cursors, Mean, RMS and Latency.
+- **Glow.** Changed values glow only after a rest, with an arrow for the direction; Registers → Glow turns it off.
+- **The selected row stays in view.** Selecting a read-write register near the bottom of a long map no longer hides
+  it under the quick-write panel; every list and table keeps its current row in view when it gets shorter.
+- **Map editor.** New and Open ask first when the map has changes not saved; Ctrl+Y and Ctrl+Shift+Z redo on Windows;
+  a key typed into a group cell starts the group anew; the value names' Hex box and the Bit fields page follow at once;
+  saving after changing one fast stream writes the others as they were; the Markdown export's table headers are in the
+  export's language; a map that extends itself names its base once.
+- **Chart.** The Y boxes show what was made of the typing (a min above the max swapped, 12 and 12 as 12 and 13, a
+  refused Log min); the info line keeps its count at the narrowest window; a drag with nothing to pan to says why; the
+  Drawing list names each graphics card once; a change to one math line keeps the others' samples; the measurements'
+  time over a held view follows the clock; the totals since Clear bridge two poll intervals when the polls are slower
+  than one a second; the trigger's level box holds six digits; the crosshair box shows whole numbers without decimals;
+  *1 bin*, *1 sample*, *takes 1 value*. The math dialog's Tab takes a suggested name, as Enter does, and its help lists
+  `bits(x, lsb, width)`.
+- **Fast streams.** After Start the card says *waiting for the first block* until one comes; the rate's tooltip says
+  ppm once; the `.evrs` line in the Log gives its path in the system's separators.
+- **Dump, Log, recording window.** A byte's tooltip follows the byte under it; a fast channel's tooltip breaks at its
+  parts, never mid-phrase; Show info off hides the info lines already in the Log, on brings them back; the Lines list
+  stays open with 13 lines or more; a math line naming a column the recording lacks says so; a CSV of titles only reads
+  *no samples*.
+- **Start.** `--map` no longer empties the map chosen last in the settings; a map that does not load says so over the
+  window, once it is shown. `EVReStudio --help` and `--version` go to the console they were started from, or to a
+  window in a fixed-pitch font when there is none; a bad option ends with exit code 1.
+- **Arabic.** Every new text translated; *offline* (a device that does not answer) has its own word, apart from *not
+  connected*; one name for Copy decoded; *10 kS/s مضبوط*; the Log opens at its lines' start, left to right; the pop-up's
+  count is whole; the write line in the Log, raw bytes, a lane's manual range and the recent recordings keep their
+  numbers and paths in order.
+- **Downloads.** The map format's JSON Schema ships beside the README in the zip, the installer and the Linux tools'
+  archive, and its `$id` is where it can be fetched.
+- **The guide** (STUDIO.md and the Help) corrected where the tutorials found it wrong: Slave applies at once, an offline
+  device's values, *(no group)*, a held view's frame rate, the legend's number format, the Monitor's notes for auto send
+  and fast blocks, the Dump's menu, `evre-sim`'s STATUS, `evre record`'s ppm and more.
+
+## 1.4.0 (2026-11-02)
+
+### EVRe Studio
+
+- **Listen: hear what another program says to a USB device.** A third choice in the Connection card, beside TCP and
+  Serial / USB, for a port another program holds: the Studio reads the USB traffic under it with the system's own
+  capture and **sends nothing**. USB CDC boards and USB-UART bridges, on Windows and on Linux. Windows: USBPcap, a
+  capture driver installed once, which the Studio starts for that one device; it lets only an administrator capture, so
+  Windows asks for your permission each time **Listen** is pressed, and Stop, closing the Studio or a crash end the
+  capture with nothing left behind. Run as administrator nothing asks. Linux: usbmon, in the kernel; **Copy the commands**
+  gives what makes it readable, and the Help gives what lasts.
+- The port box is the one of Serial / USB, and a line under it says what can be heard (*listens to USB CDC · bus 2,
+  device 5*) or why not, with what to do about it: **Get USBPcap…**, *USBPcap is not on this device yet* and unplugging it,
+  **Copy the commands**. **Connect** reads **Listen**, then **Stop**; the pill reads
+  *Listening · COM13 · USB CDC* on a blue tint of its own, and its tooltip says what is heard. A port that cannot be
+  heard is refused with the reason, in red.
+- The Monitor marks who said what: `->DEV` the other program's request, `DEV->` the device's answer, `??` bytes that are
+  no EVRe frame, *(no request heard)* on an answer nobody was heard asking for.
+- The table, the chart, the CSV and the Dump fill from the answers to the other program's reads, one chart point and
+  one CSV row per round of its reads, for the registers that round read; heard AUTO_SEND frames, while they come, and
+  fast blocks are taken as ever. A register it never reads
+  stays `—`, with the tooltip *not read by the other program yet*. The status bar and the Polling card read *heard 120
+  req/s*, the Auto send row *heard 100/s*.
+- Everything that would send is disabled while listening, each control saying why: Poll, Allow writes, Quick write, the
+  Monitor's request row, Auto send, a stream's Start, Read now, the Dump's Write…, a bus's presets and the API card. A running API is
+  stopped and said in the Log. The engine and the link refuse whatever got past them.
+- The signs of a capture that lost something (requests without an answer, a stream's numbers that skip) go to the pill's
+  tooltip and to the Log, at most once a minute.
+- A disabled primary button (Send, Write) now looks disabled in both themes: it kept its blue. Every line of the Monitor
+  runs left to right in Arabic, the time and the mark first. A long reason in the pill wraps whole in a short sidebar too.
+
+### Python package 1.0.1
+
+- `evre.connect_serial` answers through an ST-LINK's virtual COM port: it set the port's timeout for each read, which on
+  Windows reconfigures the port, and an answer arriving meanwhile was lost (1 read in 20 answered there).
+
+## 1.3.0 (2026-10-29)
+
+### EVRe Studio
+
+- **One value to several registers.** Select several rw registers of one type on the Registers tab (Ctrl-click,
+  Shift-click), then right-click one of them, **Write to 3 selected registers...**, or press **F2**, type and
+  **Enter**, or use the quick-write panel under the table. A dialog lists every register with its value now and
+  what it gets (encoded for each: its scale, its value names): a register that does not take the value is greyed with
+  the reason, one past its map limits is noted and the button reads *Write 3 anyway*, danger registers are marked
+  with one sentence for all. **Cancel** is the default. Each register is written and read back on its own, a refusal
+  does not stop the others, and the Log keeps the values replaced in one summary line.
+- The quick-write panel on several registers: its title names how many, the box starts with the value they all hold
+  (*(several values)* while they differ), and a list under it shows each one's value as the polls bring it.
+- On a bus with All devices shown, registers of several devices can be one bulk write: each to its own device (an
+  acknowledged write each, no broadcast), with a Device column in the dialog.
+- The Registers tab's right-click menu acts on every selected row, with the count: *Plot 3 registers*, *Read 3
+  registers now* (each from its own device), *Copy 3 values*, *Remove 3 registers...* (it asks first; one undo
+  step). A right-click on a row outside the selection selects that row alone first. Read now now asks the
+  register's own device (with All devices shown it asked the selected one).
+- A click on empty room, or Esc, clears a selection in every view: the Registers table (the detail line, the panel
+  and the Dump follow), the Dump (a register lit by *Show in dump* stays no longer), the Map editor's table and
+  checks, the bit fields, the value names, the chart's notes, the measurement table, the Monitor and the Log, the map
+  settings' lists. In a dialog Esc still closes it.
+- On the bit fields' strip the first click on a field after a register was shown picked nothing; it picks now.
+- A disabled menu entry is muted and never highlighted under the mouse (every disabled entry in the Studio looked
+  enabled, in both themes).
+- The sidebar's link pill keeps its whole height when the device line under it takes three lines (*last seen: ...*
+  and *the map is for 0x1002*); the Connection card grows for the line instead.
+- In Arabic the Registers tab's detail line is right to left as a whole: its value and the several-selected hint
+  read in order.
+
+## 1.2.1 (2026-10-26)
+
+### EVRe Studio
+
+- On USB CDC the line under the Baud box now reads *USB CDC: the baud rate is not used* (it said *ignored on USB
+  CDC*, which did not say what was ignored). It sits right under the box, as part of the Baud row, and in a narrow
+  sidebar goes on two lines, never cut. The Baud box's tooltip says *Not used on USB CDC (see Link)*.
+- The chart's CPU path (no graphics card, or on Linux) paints a noisy fast line's bars more than twice as fast: bars
+  that share rows are drawn as one, the stroke the bars hide is left out, and what is left is drawn on the chart's
+  threads. The picture is the same. At 225 % the longest frame with a full-height fast line went from 13 to 15 ms to
+  about 5.5 ms.
+- The GUI test's RAM checks (*no paint over 20 ms*) no longer fail now and then on a quiet Windows PC.
+
+## 1.2.0 (2026-10-26)
+
+### The map format `evre-map/1`
+
+- `protocol.auto_send` (optional): the Auto send rates the device makes, `{ "max_hz": 1000, "tick_hz": 1000 }`.
+  `max_hz` is the highest frame rate it delivers, `tick_hz` its timing resolution (a frame period is a whole number
+  of ticks); both 40 to 8000. A device on a 1 ms tick declares 1000 / 1000; a device on an 8 kHz timer 8000 / 8000 or
+  nothing. Without it every rate is offered, as before. The checker refuses a value out of range, a `max_hz` over
+  `tick_hz` and limits that leave no rate, and warns when `max_hz` is not a rate the Studio offers.
+
+### EVRe Studio
+
+- Auto send offers only the rates the device makes, from its map: a device on a 1 ms tick gets 1000, 500, 250, 200,
+  100, 50 and 40 Hz. A saved rate the map no longer allows falls to the next one below, never to a faster one, and the
+  note under the rate says why. With a UART's baud limit too, the lower of the two wins and the note names it.
+- What is asked against what comes: when the frames received stay more than 10 % under the rate asked for 2 s, the
+  note says *only 700/s of 1000 Hz: the device, the link or the PC's load* in the warn colour, with the likely causes (the device's limit,
+  the link, the PC's load); it waits 3 s after a start or a rate change. It works for maps that declare nothing.
+- The Map editor's Protocol page: **Auto send top rate** and **Auto send tick**, and a live **Rates offered** row
+  (*none: a value is out of range (40 to 8000)* when a value is too small). A change while Auto send is on asks the
+  device again at a rate the new limits allow.
+- Over USB CDC the connected pill reads *COM13 · USB CDC* (the baud rate means nothing there); a UART keeps
+  *COM13 @ 115200*. While the link is USB CDC the Baud row is muted, with *ignored on USB CDC* under it; it stays
+  editable for a switch to UART.
+- In Arabic the Baud box's number, its placeholder and the text cursor sit at the left, and so do the rates in its
+  list opened; the selected rate in that list is readable in the light theme. Rates per second (*700/s*) read the
+  right way round in Arabic.
+- The GUI test's Dump tick checks count the ticks Qt draws together in one paint (two ticks in one frame show the
+  newer data) and fail on a tick never drawn, instead of failing now and then on a busy PC.
 
 ## 1.1.0 (2026-10-18)
 

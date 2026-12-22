@@ -29,6 +29,8 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QSpinBox>
@@ -61,6 +63,8 @@
 namespace {
 
 constexpr int PERF_LOG_MS = 500; /* the timing aid: a line this often (EVRE_PERF_LOG) */
+/* the plot's least height in the Android proof's Chart only (ui_helpers.h): a phone in landscape is 412 px high */
+constexpr int CHART_ONLY_MIN_H = 180;
 
 /* the shortest Window that can be typed; shorter views are only reached with the wheel */
 constexpr double MIN_TYPED_WINDOW = 1e-5; /* 10 us: a fast line's single records */
@@ -132,20 +136,32 @@ int maxRamMB() {
 	return int(std::clamp<qint64>(physical > 0 ? physical * 3 / 4 : 16384, ChartView::MIN_RAM_MB, 1 << 20));
 }
 
-/* 2048 -> "2 GB", 1536 -> "1536 MB" */
+/* 2048 -> "2 GB", 1536 -> "1536 MB": one piece (ltrPiece), so the RAM list does not read "MB 1536" in Arabic */
 QString ramText(int megabytes) {
-	return megabytes % 1024 == 0 ? QStringLiteral("%1 GB").arg(megabytes / 1024) : QStringLiteral("%1 MB").arg(megabytes);
+	return ltrPiece(megabytes % 1024 == 0 ? QStringLiteral("%1 GB").arg(megabytes / 1024)
+										  : QStringLiteral("%1 MB").arg(megabytes));
 }
 
-/* "3000", "3000 MB", "3 GB", "1.5 GB" -> MB; 0: not a size */
+/* "3000", "3000 MB", "3 GB", "1.5 GB" -> MB; 0: not a size (ltrPiece's isolates passed over) */
 int parseRam(const QString &text) {
 	static const QRegularExpression size(QStringLiteral("^\\s*([0-9]+(?:\\.[0-9]+)?)\\s*(mb|gb|m|g)?\\s*$"),
 			QRegularExpression::CaseInsensitiveOption);
-	const QRegularExpressionMatch m = size.match(text);
+	QString plain = text;
+	plain.remove(QChar(0x2066)).remove(QChar(0x2069));
+	const QRegularExpressionMatch m = size.match(plain);
 	if (!m.hasMatch()) return 0;
 	const double value = m.captured(1).toDouble();
 	const bool gigabytes = m.captured(2).startsWith(QLatin1Char('g'), Qt::CaseInsensitive);
 	return int(std::llround(gigabytes ? value * 1024 : value));
+}
+
+/* A length box's text as the Studio sets it, its current item the preset of that text (or none). An editable box left
+ * with a text that names an item other than its current one emits activated by itself (Qt's own, at the focus out):
+ * a window changed past the box (a span shown) was put back to the box's old length when a menu took the focus */
+void showLength(QComboBox *box, const QString &text) {
+	const QSignalBlocker quiet(box);
+	box->setCurrentIndex(box->findText(text));
+	box->setEditText(text);
 }
 
 /* a box for Window or Memory: the presets, or any length typed */
@@ -275,6 +291,43 @@ protected:
 	QSplitterHandle *createHandle() override { return new MeasureSplitHandle(orientation(), this); }
 };
 
+/* The Android proof's Chart only (ui_helpers.h), a throwaway: the rows of controls over the chart in a strip that
+ * scrolls sideways, as tall as they are, so the plot takes a phone's width (the rows need about 1400 px). The strip
+ * follows the rows' height when the trigger's row comes and goes */
+class SidewaysRows : public QScrollArea {
+public:
+	SidewaysRows() {
+		setFrameShape(QFrame::NoFrame);
+		setWidgetResizable(true);
+		setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+		setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	}
+	QSize sizeHint() const override {
+		const QSize rows = widget() ? widget()->sizeHint() : QSize();
+		return { rows.width(), rows.height() + horizontalScrollBar()->sizeHint().height() };
+	}
+	QSize minimumSizeHint() const override { return { 0, sizeHint().height() }; }
+
+protected:
+	bool eventFilter(QObject *watched, QEvent *event) override {
+		if (watched == widget() && event->type() == QEvent::LayoutRequest) updateGeometry();
+		return QScrollArea::eventFilter(watched, event);
+	}
+};
+
+/* the layout the rows go into, in the strip, under the tab's own */
+QVBoxLayout *sidewaysRows(QVBoxLayout *layout) {
+	auto *strip = new SidewaysRows;
+	auto *inside = new QWidget;
+	auto *rows = new QVBoxLayout(inside);
+	rows->setContentsMargins(0, 0, 0, 0);
+	rows->setSpacing(layout->spacing());
+	strip->setWidget(inside);
+	inside->installEventFilter(strip);
+	layout->addWidget(strip);
+	return rows;
+}
+
 } // namespace
 
 ChartTab::ChartTab(std::function<double()> clock, QWidget *parent, const QString &settingsGroup)
@@ -283,12 +336,14 @@ ChartTab::ChartTab(std::function<double()> clock, QWidget *parent, const QString
 	layout->setContentsMargins(0, 12, 0, 0);
 	layout->setSpacing(8);
 	/* two rows over the chart: the axes, then what to do */
-	layout->addLayout(buildAxesRow());
-	layout->addLayout(noteRow_);
-	layout->addLayout(buildActionsRow());
-	layout->addWidget(buildTriggerRow());
+	QVBoxLayout *rows = chartOnly() ? sidewaysRows(layout) : layout;
+	rows->addLayout(buildAxesRow());
+	rows->addLayout(noteRow_);
+	rows->addLayout(buildActionsRow());
+	rows->addWidget(buildTriggerRow());
 
 	chart_ = new ChartWidget;
+	if (chartOnly()) chart_->setMinimumHeight(CHART_ONLY_MIN_H);
 	/* the chart reads the clock at every frame; its zero, in wall-clock time, for the labels */
 	const qint64 epoch = QDateTime::currentMSecsSinceEpoch() - qint64(std::llround(clock() * 1000.0));
 	chart_->setClock(std::move(clock), epoch);
@@ -376,9 +431,11 @@ ChartView *ChartTab::view() const { return chart_->view(); }
 QHBoxLayout *ChartTab::buildAxesRow() {
 	/* the view (Window) and what is kept (Memory) */
 	window_ = lengthBox({ 1.0, 5.0, 10.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1800.0, 3600.0 });
+	window_->setObjectName(QStringLiteral("chartWindowBox"));
 	window_->setToolTip(tr("View: the time shown. Pick one or type any length: 45, 2.5 s, 500 ms, 3 min, 1 h.\n"
 			"Mouse wheel on the chart: zoom it (around the mouse when held)."));
 	memory_ = lengthBox({ 10.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1800.0, 3600.0, 7200.0 });
+	memory_->setObjectName(QStringLiteral("chartMemoryBox"));
 	memory_->setToolTip(tr("Memory depth: how much is kept, as on an oscilloscope. The view shows part of it;\n"
 			"drag the chart or the memory strip under it to look back, Live to follow now again."));
 
@@ -519,6 +576,7 @@ QHBoxLayout *ChartTab::buildActionsRow() {
 			"With the grid in divisions (windows under 1 s) the cursors keep their place on the grid while the wave "
 			"moves under them;\nShift while dragging snaps them to a tenth of a division."));
 	clearCursorsButton_ = new QPushButton(tr("Clear cursors"));
+	clearCursorsButton_->setToolTip(tr("Remove cursors A and B: the measurements cover the view again"));
 	measureButton_ = new QPushButton(tr("Measure"));
 	measureButton_->setObjectName(QStringLiteral("measure"));
 	measureButton_->setCheckable(true);
@@ -598,6 +656,14 @@ QHBoxLayout *ChartTab::buildActionsRow() {
 	hoverValues_->setCheckable(true);
 	hoverValues_->setToolTip(tr("The box of every line's value beside the mouse over the chart.\n"
 			"Off: the crosshair's line and its dots only (the box covers the cursors' tags)."));
+	/* a bin per device pixel: on a high-DPI screen a noisy line's every swing, at the scale's times the cost */
+	fineDetail_ = displayMenu->addAction(tr("Fine detail"));
+	fineDetail_->setObjectName(QStringLiteral("chartFineDetail"));
+	fineDetail_->setCheckable(true);
+	fineDetail_->setToolTip(tr("On a scaled screen (125 % and up), a line is drawn to the screen's own pixels: a fast or "
+			"noisy line shows every swing, on the screen and in Copy picture and Save picture alike.\n"
+			"It costs more drawing time: turn it off when a busy chart (many lines, fast streams) runs slow. At 100 % it "
+			"changes nothing."));
 	/* the time grid: clock times (moving with the data), a scope's fixed divisions, or each where it reads best */
 	displayMenu->addSeparator();
 	auto *gridTitle = new QWidgetAction(displayMenu);
@@ -678,6 +744,10 @@ QWidget *ChartTab::buildMeasurements() {
 	measures_->setItemDelegate(ltrCells(measures_)); /* names, numbers and units: "-3.000 V" in Arabic too */
 	measures_->setHorizontalHeaderLabels({ tr("Line"), tr("at A"), tr("at B"), tr("B − A"), tr("Min"), tr("Max"),
 			tr("Mean"), tr("RMS"), tr("Std dev"), tr("Peak-peak"), tr("Area ∫ dt"), tr("Area / 3600"), tr("Since Clear") });
+	measures_->horizontalHeaderItem(ColMean)->setToolTip(tr("The mean over the range, time-weighted: each value counts "
+			"for as long as it held"));
+	measures_->horizontalHeaderItem(ColRms)->setToolTip(tr("The root mean square over the range, time-weighted as the "
+			"mean: √(mean of value²)"));
 	measures_->horizontalHeaderItem(ColStd)->setToolTip(tr("The standard deviation over the range, time-weighted as the "
 			"mean: √(mean of (value − mean)²). The ripple on a line, whatever its level."));
 	measures_->horizontalHeaderItem(ColP2p)->setToolTip(tr("Peak to peak: Max − Min over the range"));
@@ -710,6 +780,8 @@ QWidget *ChartTab::buildMeasurements() {
 	measures_->verticalHeader()->setDefaultSectionSize(26);
 	measures_->setEditTriggers(QAbstractItemView::NoEditTriggers);
 	measures_->setSelectionMode(QAbstractItemView::ContiguousSelection);
+	clearSelectionOnEmpty(measures_); /* Qt clears the cells on a click below the rows, but keeps the current one */
+	keepCurrentInView(measures_);
 	measures_->setShowGrid(false);
 	measures_->setAlternatingRowColors(true);
 	measures_->setWordWrap(false);
@@ -725,10 +797,17 @@ void ChartTab::connectControls() {
 	ChartView *view = chart_->view();
 
 	/* the axes: typed or picked here, or changed on the chart with the mouse */
+	/* a box left without typing in it (only clicked in, or the focus taken by a menu) applies nothing: its text, set
+	 * when the view last changed through it, put back a window changed since (zoomed in a recording's window, shown
+	 * over a span), and the Memory's clipped it to the memory */
 	connect(window_, &QComboBox::activated, this, [this] { applyWindowText(); });
-	connect(window_->lineEdit(), &QLineEdit::editingFinished, this, &ChartTab::applyWindowText);
+	connect(window_->lineEdit(), &QLineEdit::editingFinished, this, [this] {
+		if (window_->lineEdit()->isModified()) applyWindowText();
+	});
 	connect(memory_, &QComboBox::activated, this, [this] { applyMemoryText(); });
-	connect(memory_->lineEdit(), &QLineEdit::editingFinished, this, &ChartTab::applyMemoryText);
+	connect(memory_->lineEdit(), &QLineEdit::editingFinished, this, [this] {
+		if (memory_->lineEdit()->isModified()) applyMemoryText();
+	});
 	connect(ram_, &QComboBox::activated, this, [this] { applyRamText(); });
 	connect(older_, &QComboBox::activated, this, [this] {
 		const bool summaries = older_->currentData().toBool();
@@ -759,11 +838,11 @@ void ChartTab::connectControls() {
 	});
 	connect(ram_->lineEdit(), &QLineEdit::editingFinished, this, &ChartTab::applyRamText);
 	connect(chart_, &ChartWidget::windowChangedByUser, this, [this](double seconds) {
-		window_->setEditText(secondsText(seconds));
+		showLength(window_, secondsText(seconds));
 		QSettings().setValue(settingKey("window"), seconds);
 	});
 	connect(view, &ChartView::memoryChanged, this, [this](double seconds) {
-		memory_->setEditText(secondsText(seconds));
+		showLength(memory_, secondsText(seconds));
 		QSettings().setValue(settingKey("memory"), seconds);
 	});
 	connect(yMode_, &QComboBox::activated, this, [this](int mode) {
@@ -895,6 +974,11 @@ void ChartTab::connectControls() {
 		chart_->view()->setTriggerInstant(on);
 		QSettings().setValue(settingKey("triggerInstantLine"), on);
 	});
+	connect(fineDetail_, &QAction::toggled, this, [this](bool on) {
+		chart_->view()->setFineDetail(on);
+		QSettings().setValue(settingKey("fineDetail"), on);
+		showDisplayState();
+	});
 	connect(hoverValues_, &QAction::toggled, this, [this](bool on) {
 		chart_->view()->setHoverValues(on);
 		QSettings().setValue(settingKey("hoverValues"), on);
@@ -960,18 +1044,18 @@ void ChartTab::connectControls() {
 void ChartTab::restoreSettings() {
 	QSettings settings;
 	chart_->setMemory(settings.value(settingKey("memory"), 60.0).toDouble());
-	memory_->setEditText(secondsText(chart_->memory()));
+	showLength(memory_, secondsText(chart_->memory()));
 	applyDrawing(settings.value(settingKey("drawing"), int(ChartView::Drawing::Auto)).toInt());
 	const int ram = settings.value(settingKey("ramMB"), ChartView::DEFAULT_RAM_MB).toInt();
 	chart_->view()->setRamBudget(std::clamp(ram, int(ChartView::MIN_RAM_MB), maxRamMB()));
-	ram_->setEditText(ramText(chart_->view()->ramBudget()));
+	showLength(ram_, ramText(chart_->view()->ramBudget()));
 	{
 		const bool summaries = settings.value(settingKey("fastOlder")).toString() != QLatin1String("kept");
 		older_->setCurrentIndex(summaries ? 0 : 1);
 		chart_->view()->setFastSummaries(summaries && !recording_);
 	}
 	chart_->setWindow(settings.value(settingKey("window"), 30.0).toDouble());
-	window_->setEditText(secondsText(chart_->window()));
+	showLength(window_, secondsText(chart_->window()));
 	smooth_->setChecked(settings.value(settingKey("smooth"), true).toBool());
 	chart_->setSmooth(smooth_->isChecked());
 	chart_->view()->setLaneScales(settings.value(settingKey("laneY")).toStringList());
@@ -995,6 +1079,8 @@ void ChartTab::restoreSettings() {
 	lanes_->setChecked(settings.value(settingKey("lanes"), false).toBool());
 	hoverValues_->setChecked(settings.value(settingKey("hoverValues"), true).toBool());
 	chart_->view()->setHoverValues(hoverValues_->isChecked());
+	fineDetail_->setChecked(settings.value(settingKey("fineDetail"), true).toBool());
+	chart_->view()->setFineDetail(fineDetail_->isChecked());
 	triggerInstant_->setChecked(settings.value(settingKey("triggerInstantLine"), true).toBool());
 	chart_->view()->setTriggerInstant(triggerInstant_->isChecked());
 	shortLock_->setChecked(settings.value(settingKey("autoShortWindows"), true).toBool());
@@ -1367,6 +1453,8 @@ void ChartTab::frame(const MathLines::Samples &samples) {
 
 void ChartTab::setValuesPerSecond(int perSecond) { chart_->setValuesPerSecond(perSecond); }
 
+void ChartTab::setPollInterval(double ms) { chart_->view()->setTotalGap(2 * ms / 1000); }
+
 /* shown: the measurements at once, with the lines plotted meanwhile (the timer only runs them while shown) */
 void ChartTab::setShown(bool shown) {
 	shown_ = shown;
@@ -1402,7 +1490,7 @@ QString ChartTab::infoText(int width) const {
 	};
 	if (width < 0) return joined();
 	const QFontMetrics metrics = chartInfo_->fontMetrics();
-	for (const Part drop : { PaintTime, Plotted, Delay, Fps, Drawer, Math, Fast, Count }) {
+	for (const Part drop : { PaintTime, Plotted, Delay, Fps, Drawer, Math, Fast }) { /* the count stays (refreshStatus) */
 		if (metrics.horizontalAdvance(joined()) <= width) break;
 		parts[drop].clear();
 	}
@@ -1447,7 +1535,13 @@ QWidget *ChartTab::buildTriggerRow() {
 	auto *validator = new QDoubleValidator(triggerLevel_);
 	validator->setLocale(QLocale::c());
 	triggerLevel_->setValidator(validator);
-	triggerLevel_->setFixedWidth(90);
+	/* as wide as a level of six digits with its sign and exponent ("-0.000123457", "-1.23457e+06"): 90 px cut them */
+	triggerLevel_->ensurePolished();
+	int levelRoom = 0;
+	for (const double widest : { -0.000888888, -8.88888e+88 })
+		levelRoom = std::max(levelRoom, triggerLevel_->fontMetrics().horizontalAdvance(ChartView::levelText(widest)));
+	const int levelFrame = triggerLevel_->style()->pixelMetric(QStyle::PM_DefaultFrameWidth, nullptr, triggerLevel_);
+	triggerLevel_->setFixedWidth(std::max(90, levelRoom + 2 * levelFrame + 4 + 6)); /* 2 px of QLineEdit's own a side */
 	triggerLevel_->setAlignment(Qt::AlignRight);
 	triggerLevel_->setToolTip(tr("The level, in the line's unit: a dashed line on the chart that can be dragged"));
 	triggerMode_ = new QComboBox;
@@ -1767,6 +1861,10 @@ void ChartTab::showHoldButton() {
 void ChartTab::refreshStatus() {
 	/* narrow: whole parts go (infoText), the count stays longest; all of it in the tooltip */
 	const QString info = shown_ ? infoText(chartInfo_->contentsRect().width()) : QString();
+	/* room for the count at least: at the narrowest window the buttons took the whole row and the line was empty */
+	const int least = shown_ ? chartInfo_->fontMetrics().horizontalAdvance(infoText(0)) + chartInfo_->width()
+			- chartInfo_->contentsRect().width() : 0;
+	if (chartInfo_->minimumWidth() != least) chartInfo_->setMinimumWidth(least);
 	chartInfo_->setText(info);
 	const QString tip = (shown_ ? infoText() + QStringLiteral("\n\n") : QString()) + infoTip();
 	if (chartInfo_->toolTip() != tip) chartInfo_->setToolTip(tip);
@@ -1942,12 +2040,12 @@ void ChartTab::applyWindowText() {
 	const int preset = window_->findText(window_->currentText());
 	double seconds = preset >= 0 ? window_->itemData(preset).toDouble() : parseSeconds(window_->currentText());
 	if (!(seconds > 0)) {
-		window_->setEditText(secondsText(chart_->window())); /* not a length: back to what is shown */
+		showLength(window_, secondsText(chart_->window())); /* not a length: back to what is shown */
 		return;
 	}
 	seconds = std::clamp(seconds, MIN_TYPED_WINDOW, ChartView::MAX_SPAN);
 	chart_->setWindow(seconds);
-	window_->setEditText(secondsText(seconds));
+	showLength(window_, secondsText(seconds));
 	QSettings().setValue(settingKey("window"), seconds);
 }
 
@@ -1992,9 +2090,10 @@ void ChartTab::applyDrawing(int choice) {
 
 QString ChartTab::displayState() const {
 	const QString onOff[] = { tr("off"), tr("on") };
-	return tr("Normalise %1 · Lanes %2 · Smooth %3 · Trigger %4 · Hover values %5 · drawn by the %6")
+	return tr("Normalise %1 · Lanes %2 · Smooth %3 · Trigger %4 · Hover values %5 · Fine detail %6 · drawn by the %7")
 			.arg(onOff[normalize_->isChecked()], onOff[lanes_->isChecked()], onOff[smooth_->isChecked()],
-					onOff[trigger_->isChecked()], onOff[hoverValues_->isChecked()], chart_->view()->drawingName());
+					onOff[trigger_->isChecked()], onOff[hoverValues_->isChecked()], onOff[fineDetail_->isChecked()],
+					chart_->view()->drawingName());
 }
 
 void ChartTab::showDisplayState() {
@@ -2021,23 +2120,23 @@ void ChartTab::applyRamText() {
 		QSettings().setValue(settingKey("ramMB"), chart_->view()->ramBudget());
 		watchFreeMemory(); /* the limit against the new RAM at once */
 	}
-	ram_->setEditText(ramText(chart_->view()->ramBudget()));
+	showLength(ram_, ramText(chart_->view()->ramBudget()));
 }
 
 void ChartTab::applyMemoryText() {
 	const int preset = memory_->findText(memory_->currentText());
 	const double seconds = preset >= 0 ? memory_->itemData(preset).toDouble() : parseSeconds(memory_->currentText());
 	if (!(seconds > 0)) {
-		memory_->setEditText(secondsText(chart_->memory()));
+		showLength(memory_, secondsText(chart_->memory()));
 		return;
 	}
 	chart_->setMemory(seconds);
-	memory_->setEditText(secondsText(chart_->memory()));
-	window_->setEditText(secondsText(chart_->window())); /* the view fits in the memory */
+	showLength(memory_, secondsText(chart_->memory()));
+	showLength(window_, secondsText(chart_->window())); /* the view fits in the memory */
 	QSettings().setValue(settingKey("memory"), chart_->memory());
 }
 
-void ChartTab::showYRange(bool save) {
+void ChartTab::showYRange(bool save, bool typed) {
 	/* Lanes: the current lane's range (saved with the lanes' ranges, chart/laneY); without, the plot's */
 	const ChartView *view = chart_->view();
 	const int lane = lanes_->isChecked() ? view->currentLane() : -1;
@@ -2045,8 +2144,10 @@ void ChartTab::showYRange(bool save) {
 	const bool log = lane >= 0 ? view->laneYLog(lane) : chart_->yLog();
 	const int mode = log ? YLog : manual ? YManual : YAuto;
 	if (yMode_->currentIndex() != mode) yMode_->setCurrentIndex(mode);
-	if (!yMin_->hasFocus()) yMin_->setText(yFieldShown(yMin_, lane >= 0 ? view->laneYLo(lane) : chart_->yLo(), manual));
-	if (!yMax_->hasFocus()) yMax_->setText(yFieldShown(yMax_, lane >= 0 ? view->laneYHi(lane) : chart_->yHi(), manual));
+	/* a box being typed in keeps its text, unless the typing was just taken: then it shows what was made of it (a min
+	 * above the max swapped, 12 and 12 as 12 and 13, a refused Log min), or leaving it applied the old text again */
+	if (typed || !yMin_->hasFocus()) yMin_->setText(yFieldShown(yMin_, lane >= 0 ? view->laneYLo(lane) : chart_->yLo(), manual));
+	if (typed || !yMax_->hasFocus()) yMax_->setText(yFieldShown(yMax_, lane >= 0 ? view->laneYHi(lane) : chart_->yHi(), manual));
 	/* Auto: the fields in grey, they only show what the chart does */
 	const QString look = manual ? QString() : QStringLiteral("color:%1").arg(Theme::colors().muted.name());
 	if (yMin_->styleSheet() != look) {
@@ -2068,7 +2169,7 @@ void ChartTab::applyYFields() {
 	double low = QLocale::c().toDouble(yMin_->text().trimmed(), &lowOk);
 	double high = QLocale::c().toDouble(yMax_->text().trimmed(), &highOk);
 	if (!lowOk || !highOk) {
-		showYRange();
+		showYRange(true, true);
 		return;
 	}
 	ChartView *view = chart_->view();
@@ -2081,7 +2182,7 @@ void ChartTab::applyYFields() {
 		if (low > high) std::swap(low, high);
 		if (high - low < 1e-12) high = view->laneYLog(lane) ? low * 10 : low + 1;
 		view->setLaneYManual(lane, low, high); /* refused on the Log scale at 0 or below: the fields back */
-		showYRange(false);
+		showYRange(false, true);
 		return;
 	}
 	const bool manual = !chart_->yAuto();
@@ -2091,7 +2192,7 @@ void ChartTab::applyYFields() {
 	if (low > high) std::swap(low, high);
 	if (high - low < 1e-12) high = chart_->yLog() ? low * 10 : low + 1;
 	chart_->setYManual(low, high); /* refused on the Log scale at 0 or below: the fields back to the range shown */
-	showYRange();
+	showYRange(true, true);
 }
 
 /* --------------------------------------------------------- the measurements */
@@ -2167,6 +2268,13 @@ void ChartTab::measureTick() {
 	if (keys != measuredKeys_ || measures_->rowCount() != lines.size() || measureKeyNow(keys) != lastMeasureKey_) {
 		updateMeasures();
 		return;
+	}
+	/* the line over the table too: its "totals since 14:03:12 (1 h 12 min)" goes on with the clock (it stood still on a
+	 * held view, the full measurements not run again) */
+	const QString info = measuredRangeText();
+	if (measureInfo_->text() != info) {
+		measureInfo_->setText(info);
+		measureInfoChanges_++;
 	}
 	const QString none = QStringLiteral("—");
 	for (int row = 0; row < lines.size(); row++) {
@@ -2299,8 +2407,8 @@ void ChartTab::showMeasureColumns() {
 
 void ChartTab::showSpan(double t0, double t1) {
 	chart_->view()->showSpan(t0, t1);
-	window_->setEditText(secondsText(chart_->window()));
-	memory_->setEditText(secondsText(chart_->memory()));
+	showLength(window_, secondsText(chart_->window()));
+	showLength(memory_, secondsText(chart_->memory()));
 }
 
 void ChartTab::showYControls() {
@@ -2313,7 +2421,8 @@ void ChartTab::showYControls() {
 	/* set only when they change: the info line's refresh calls this twice a second with Lanes on */
 	QStringList units;
 	for (int k = 0; lane >= 0 && k < view->laneCount(); k++) {
-		const QString unit = view->laneLabel(k).isEmpty() ? tr("no unit") : view->laneLabel(k);
+		/* a unit one piece (ltrPiece): in Arabic "°C" read "C°" */
+		const QString unit = view->laneLabel(k).isEmpty() ? tr("no unit") : ltrPiece(view->laneLabel(k));
 		units << (view->laneFolded(k) ? tr("%1 (folded)").arg(unit) : unit);
 	}
 	QStringList listed;
@@ -2671,8 +2780,26 @@ void ChartTab::drawMathLines() {
 		kept[i] = lines[i].active() && lines[i].fast() && store && store->def().name == fastMathDef(i).name
 				&& fastMathDrawn(i);
 	}
+	/* a polled math line drawn from the same formula and registers, under the same name and unit, stays as it is too:
+	 * changing one line wiped the others' samples */
+	const auto drawnFrom = [](const MathLine &line) {
+		QString from = line.formula;
+		for (RegKey input : line.inputs) from += QLatin1Char(' ') + QString::number(input);
+		return from;
+	};
+	QVector<bool> keptPolled(MathLines::MAX_DRAWN, false);
+	const QVector<ChartView::Info> shown = view->lines();
+	for (int i = 0; i < lines.size() && i < MathLines::MAX_DRAWN; i++) {
+		if (!lines[i].active() || lines[i].fast() || mathDrawnFrom_.value(i) != drawnFrom(lines[i])) continue;
+		for (const ChartView::Info &info : shown)
+			if (info.key == MathLines::chartKey(i) && info.name == QStringLiteral("ƒ %1").arg(lines[i].name)
+					&& info.unit == lines[i].unit)
+				keptPolled[i] = true;
+	}
 	for (int i = 0; i < MathLines::MAX_DRAWN; i++) {
+		if (keptPolled[i]) continue;
 		chart_->removeSeries(MathLines::chartKey(i));
+		mathDrawnFrom_.remove(i);
 		if (kept[i]) continue;
 		chart_->removeSeries(fastMathKey(i));
 		view->removeFastStream(MathLines::fastStream(i));
@@ -2682,7 +2809,7 @@ void ChartTab::drawMathLines() {
 	for (int i = 0; i < lines.size() && i < MathLines::MAX_DRAWN; i++) {
 		/* one cap for every line: a line the chart has no room for is not drawn (a formula that compiles again with
 		 * another map), the registers already on it stay */
-		if (kept[i] || !lines[i].active() || lineCount() >= RegisterModel::MAX_PLOTTED) continue;
+		if (kept[i] || keptPolled[i] || !lines[i].active() || lineCount() >= RegisterModel::MAX_PLOTTED) continue;
 		/* colours from the palette's end: the registers take them from its start */
 		const QColor color = palette[palette.size() - 1 - i % palette.size()];
 		const QString name = QStringLiteral("ƒ %1").arg(lines[i].name);
@@ -2691,6 +2818,7 @@ void ChartTab::drawMathLines() {
 			chart_->addSeries(fastMathKey(i), name, lines[i].unit, color);
 		} else {
 			chart_->addSeries(MathLines::chartKey(i), name, lines[i].unit, color);
+			mathDrawnFrom_[i] = drawnFrom(lines[i]);
 		}
 	}
 	applyFastFed(); /* a fast math line over a stopped stream: stopped with it */

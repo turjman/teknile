@@ -25,23 +25,29 @@
 #include <QTableView>
 #include <QTabWidget>
 #include <QTimer>
+#include <cstdlib>
 #include <optional>
+#ifdef Q_OS_ANDROID
+#include <QJniObject>
+#endif
 
 #include "model/fast_store.h"
 #include "ui/help_dialog.h"
 #include "ui/language.h"
 #include "ui/main_window.h"
 #include "ui/theme.h"
+#include "ui/ui_helpers.h"
 
 namespace {
 
 /* The command line, as what the window applies once it is shown. --help, --version and a bad
- * option end the program here (QCommandLineParser::process). */
+ * option end the program here, their text on the console or in a window of its own (showCommandLineText: Qt's
+ * message box had a proportional font and the program's whole path) */
 MainWindow::Startup parseCommandLine(const QApplication &app) {
 	QCommandLineParser parser;
 	parser.setApplicationDescription(QStringLiteral("EVRe register tool"));
-	parser.addHelpOption();
-	parser.addVersionOption();
+	const QCommandLineOption helpOption = parser.addHelpOption();
+	const QCommandLineOption versionOption = parser.addVersionOption();
 	const QCommandLineOption tcp(QStringLiteral("tcp"), QStringLiteral("Connect over TCP."),
 			QStringLiteral("host:port"));
 	const QCommandLineOption serial(QStringLiteral("serial"), QStringLiteral("Connect over a serial port."),
@@ -70,7 +76,19 @@ MainWindow::Startup parseCommandLine(const QApplication &app) {
 			QStringLiteral("Allow API clients to write the danger registers too."));
 	parser.addOptions({ tcp, serial, map, bus, plot, tab, interval, inFlight, record, connectAtStart, fastAtStart, api,
 			apiWrites, apiWritesDanger });
-	parser.process(app);
+	if (!parser.parse(app.arguments())) { /* as QCommandLineParser::process says it, with its exit code */
+		showCommandLineText(QStringLiteral("%1: %2\n").arg(QCoreApplication::applicationName(), parser.errorText()), true);
+		std::exit(1);
+	}
+	if (parser.isSet(versionOption)) {
+		showCommandLineText(QStringLiteral("%1 %2\n").arg(QCoreApplication::applicationName(),
+				QCoreApplication::applicationVersion()), false);
+		std::exit(0);
+	}
+	if (parser.isSet(helpOption) || parser.optionNames().contains(QStringLiteral("help-all"))) {
+		showCommandLineText(parser.helpText(), false);
+		std::exit(0);
+	}
 
 	MainWindow::Startup startup;
 	startup.tcp = parser.value(tcp);
@@ -234,6 +252,22 @@ void takeScreenshotsAndQuit(QWidget &window, const ScreenshotRequest &request) {
 	QApplication::quit();
 }
 
+#ifdef Q_OS_ANDROID
+/* An app on Android has no command line and no environment of its own: the proof's aids come as the start intent's
+ * extras (am start ... --ez chartOnly true --es perfLog <file>) and become the variables the desktop reads */
+void environmentFromIntent() {
+	const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+	const QJniObject intent = activity.callObjectMethod("getIntent", "()Landroid/content/Intent;");
+	if (!intent.isValid()) return;
+	const QJniObject chartOnly = QJniObject::fromString(QStringLiteral("chartOnly"));
+	if (intent.callMethod<jboolean>("getBooleanExtra", "(Ljava/lang/String;Z)Z", chartOnly.object<jstring>(), jboolean(false)))
+		qputenv("EVRE_CHART_ONLY", "1");
+	const QJniObject perfLog = intent.callObjectMethod("getStringExtra", "(Ljava/lang/String;)Ljava/lang/String;",
+			QJniObject::fromString(QStringLiteral("perfLog")).object<jstring>());
+	if (perfLog.isValid() && !perfLog.toString().isEmpty()) qputenv("EVRE_PERF_LOG", perfLog.toString().toUtf8());
+}
+#endif
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -245,6 +279,9 @@ int main(int argc, char **argv) {
 	 * (the system takes them back with the process), so a quit right after closing a big chart does not linger */
 	QObject::connect(&app, &QCoreApplication::aboutToQuit, [] { fast::hurryLettingGo(); });
 
+#ifdef Q_OS_ANDROID
+	environmentFromIntent();
+#endif
 	const MainWindow::Startup startup = parseCommandLine(app);
 	const ScreenshotRequest screenshot = screenshotRequestFromEnvironment();
 	if (screenshot.testRun) /* settings of its own, before anything reads them */

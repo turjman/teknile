@@ -2,10 +2,13 @@
 /* The sidebar at the left of the window: a column of cards, scrolled when the
  * window is not tall enough.
  *
- *  - Connection: TCP (host, port, a token for the map's login register) or
- *    a serial port (the ports found, the baud rate, the Link: USB CDC or a
- *    UART, told apart by the port's USB IDs or chosen); the slave address, the
- *    answer timeout, the requests in flight; Reconnect by itself; Connect,
+ *  - Connection: TCP (host, port, a token for the map's login register), a
+ *    serial port (the ports found, the baud rate, the Link: USB CDC or a
+ *    UART, told apart by the port's USB IDs or chosen), or Listen (the same
+ *    ports, and the Listen line: what can be heard on the port, or why not,
+ *    with a button when something can be done about it; "link/listen"); the
+ *    slave address, the answer timeout, the requests in flight (muted in
+ *    Listen: nothing is sent); Reconnect by itself; Connect (Listen, Stop),
  *    with the link's state (the pill) and the device's ID under it.
  *  - Devices on the link: one device (the map's) or a bus of several (BusPanel,
  *    ui/bus_panel.h).
@@ -13,7 +16,9 @@
  *    On a bus: the selected device's map.
  *  - Polling & recording: Poll and its interval, the poll rate reached (and,
  *    when it is slower than asked, why); Auto send and its rate (the device
- *    sends its read-only block by itself; one device only); Show values (how
+ *    sends its read-only block by itself; one device only; the rates its map
+ *    says it makes), and under it a note when what comes or what is asked is
+ *    not what was chosen; Show values (how
  *    often the numbers on screen change, value_pace.h); Record CSV, and Open
  *    recording beside it (a file, or one of the last ones).
  *  - Fast streams (Fast EVRe; only for a map with "streams"): each stream's Log tick (written beside a CSV recording
@@ -23,6 +28,9 @@
  *    as Auto send.
  *  - API server: Serve API, Network, Allow API writes (and the ⚠ registers).
  *  - Help and the theme, then the version.
+ *
+ * The title row ends with the fold button (FoldButton, at the window's edge in Arabic): the window folds the sidebar
+ * to a thin bar (SidebarDock, sidebar_dock.h), whose icons open it again at a card (showCard).
  *
  * The sidebar holds the choices and shows the states; the window does the
  * work. It reads the choices when it needs them (connecting, telling the
@@ -34,6 +42,7 @@
  * Auto send itself and the fast streams (they change the device) never are. */
 #pragma once
 
+#include <QElapsedTimer>
 #include <QScrollArea>
 #include <QString>
 
@@ -42,10 +51,12 @@
 
 class BusPanel;
 class ElidedLabel;
+class FoldButton;
 class LimitSpinBox;
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
+class QGridLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -73,6 +84,7 @@ public:
 
 	/* the connection card */
 	bool isTcp() const;
+	bool isListen() const;       /* Listen: the port is heard, not opened */
 	QString host() const;        /* without spaces around it */
 	quint16 port() const;
 	QString token() const;       /* empty: none */
@@ -110,7 +122,29 @@ public:
 	 * window, once the sidebar is in it, calls showDisconnected() */
 	void showDisconnected();
 	void showConnecting();
-	void showConnected(const QString &link);
+	void showAsking();                      /* Listen below administrator: Windows's prompt is open */
+	void showWaitingForPermission(const QString &port); /* a USB device on Android: its permission dialog is open */
+	/* note: a line the pill's tooltip adds under its text (the baud rate a USB CDC port ignores) */
+	void showConnected(const QString &link, const QString &note = QString());
+	/* the pill on its own tint, not the connected green: nothing is sent. link: listenLinkText; the port alone when it
+	 * does not fit: "Listening" stays, it is the state to know */
+	void showListening(const QString &link, const QString &port);
+	/* a listening link as the pill names it, one left-to-right piece: "COM13 · USB CDC", "COM13 · FTDI" */
+	static QString listenLinkText(const QString &port, const UsbTarget &target);
+	/* why Listen refuses this port, in the pill's words; empty: it does not */
+	static QString listenRefusal(const QString &port, const UsbPortState &state);
+	/* the status bar's and the polling card's "heard 120 req/s" */
+	static QString heardRateText(double requestsHz);
+	/* the signs of a capture that lost something, one sentence for the pill's tooltip and the Log; empty: none */
+	static QString lostCapturesText(const IoEngine::Stats &stats);
+	/* the Listen line for the port selected, as the system says it now: with nothing reaching the device while listening */
+	void showListenLine();
+	void showListenLine(const UsbPortState &state); /* the same from a lookup just made */
+	/* Listen is on or off: Poll, its interval and Serve API disabled, saying why */
+	void setListening(bool on);
+	/* a serial link as the pill names it, one left-to-right piece: "COM13 @ 115200" on a UART (baudLimited), where the
+	 * number is the link's speed, "COM13 · USB CDC" on USB CDC, where it is none */
+	static QString serialLinkText(const QString &port, qint32 baud, bool baudLimited);
 	/* the pill in red: why, always whole, on two lines (or more) when it does not fit on one; detail: the system's own
 	 * text, on the tooltip's second line */
 	void showLinkError(const QString &why, const QString &detail = QString());
@@ -131,10 +165,23 @@ public:
 	bool pollingOn() const;
 	double pollIntervalMs() const;       /* 0: as fast as possible */
 	int valuesPerSecond() const;         /* Show values: ValuePace::EVERY_FRAME (0) or per second */
-	/* Auto send: ticked, its rate (one of 8000 / IoEngine::autoSendDividers() Hz) */
+	/* Auto send: ticked, its rate (one of the list: the rates the map's device makes, evre::autoSendRatesFor) */
 	bool autoSendOn() const;
 	int autoSendHz() const;
-	void setAutoSendHz(int hz);          /* the nearest rate of the list */
+	/* the rate asked (saved, not written to the settings): the list shows it, or the nearest it has at or below */
+	void setAutoSendHz(int hz);
+	/* the list from the map's "auto_send" limits (MapProtocol() or a map without them: all 16 rates), the saved rate
+	 * shown as setAutoSendHz does, a note under the row while it is another; true when the list changed. Without
+	 * autoSendChanged: the window asks the engine again when Auto send is on */
+	bool setAutoSendLimits(const MapProtocol &protocol);
+	/* the rate the device was set to (after a UART's cap; 0: off or failed): what arrives is measured against it, and
+	 * on a UART (uartBaud, 0 otherwise) a lower one than chosen is said under the row, why its tooltip (the Log's) */
+	void setAutoSendTaken(int hz, qint32 uartBaud = 0, const QString &why = QString());
+	/* the measuring: under AUTO_SEND_SHARE of the rate for AUTO_SEND_SHORT_MS is said; nothing counts in the first
+	 * AUTO_SEND_SETTLE_MS after setAutoSendTaken */
+	static constexpr double AUTO_SEND_SHARE = 0.9;
+	static constexpr qint64 AUTO_SEND_SHORT_MS = 2000, AUTO_SEND_SETTLE_MS = 3000;
+	void shiftAutoSendClock(qint64 ms) { clockShiftMs_ += ms; } /* tests: the measuring's clock ms later */
 	void setAutoSendOn(bool on);         /* ticked or not, without autoSendChanged: the device's state, not a choice */
 	/* offered: the box can be ticked; why: when not, the tooltip says why (a bus, no CAP_AUTO_SEND) */
 	/* offered or not; why: the box's tooltip when not; shortWhy: a word or two the greyed rate list shows instead of a
@@ -173,6 +220,7 @@ public:
 	bool apiWrites() const;
 	bool apiDanger() const;
 	void showApiNotStarted(const QString &error); /* Serve API unticked again, and why */
+	void showApiStopped(const QString &why);      /* the same for a running API the engine stopped */
 	/* twice a second: the poll rate, the recording, the API's clients */
 	void showStats(const IoEngine::Stats &stats, bool connected);
 	/* why the polls are slower than asked, as the last showStats found it; empty: they are not. The window shows it in
@@ -183,8 +231,26 @@ public:
 
 	void themeChanged();
 
+	/* the cards, top to bottom as the thin bar's icons are (Language: the foot's language box) */
+	enum class Card { Connection, Devices, Map, Fast, Polling, Api, Language };
+	QWidget *cardWidget(Card card) const;
+	/* the card scrolled to the top of the sidebar (as far as it goes) and its edge lit a moment (LIT_MS); Language:
+	 * the box given the focus. A card not shown (Fast streams without streams) changes nothing */
+	void showCard(Card card);
+	static constexpr int LIT_MS = 1200;
+	FoldButton *foldButton() const { return foldButton_; } /* at the end of the title row */
+	/* the pill as shown last: its state ("idle", "busy", "ok", "listen", "error") and its whole text; the polling
+	 * card's rate line (the thin bar's dot says them) */
+	QString linkStateName() const { return pillState_; }
+	QString linkStateText() const { return pillText_; }
+	QString pollRateText() const;
+
 signals:
+	void foldClicked();            /* the fold button */
+	void linkShown();              /* the pill or the poll rate shown anew */
+	void cardsChanged();           /* a card shown or hidden (Fast streams, for a map with streams or without) */
 	void connectClicked();
+	void linkChoiceChanged();      /* TCP, Serial / USB or Listen chosen */
 	void refreshPortsClicked();
 	void slaveChanged(int slave);  /* the Slave box (one device: the user's choice; a bus sets it, disabled) */
 	void inFlightChanged();
@@ -217,6 +283,7 @@ private:
 	QWidget *buildSerialFields();
 	QVBoxLayout *buildRequestOptions(); /* slave, timeout, In flight */
 	QVBoxLayout *buildLinkState();      /* Connect, the pill, the device's ID */
+	void fitDeviceInfo();               /* the device line at least as tall as its lines need */
 	QWidget *buildBusCard();
 	QWidget *buildMapCard();
 	QWidget *buildPollingCard();
@@ -233,8 +300,19 @@ private:
 			const QString &toolTip = QString());
 	void elidePortLabels();              /* every port's label cut to the box's room (its whole text kept) */
 	void showSerialKind();               /* the Link row's Auto item and the port box's tooltip, for the port selected */
+	void fitKindBox();                   /* the Link box as wide as its widest short text */
+	void showBaudIgnored();              /* the Baud row faint, "the baud rate is not used" under, while Link means USB CDC */
+	void showLinkChoice();               /* the card for the segment chosen: Listen's line, In flight, what Connect reads */
+	void listenActionClicked();          /* the Listen line's button */
+	QString connectText() const;         /* Connect, or Listen */
+	void showHeard(const IoEngine::Stats &stats); /* the pill's tooltip, what is heard */
 	int savedInFlight(bool tcp) const;   /* In flight is kept per link type: TCP pipelines, a UART does not */
 	void showPollRate(const IoEngine::Stats &stats, bool connected);
+	void showSavedRate();                /* the list at the saved rate, or the nearest at or below; the note if moved */
+	void pickRate(int index);            /* a rate chosen: saved */
+	void watchAutoSend(bool running, double hz); /* a reading of the frames a second against the rate taken */
+	void showAutoSendNote();             /* the note under the Auto send row: the first of its three that applies */
+	qint64 autoSendNowMs() const;
 	QString slowPollReason(const IoEngine::Stats &stats) const; /* empty: not slower than asked */
 public:
 	/* the In flight that lets enough polls overlap for wantHz (0: as fast as possible) at this latency, never
@@ -244,15 +322,28 @@ private:
 	void showApiState(const IoEngine::Stats &stats);
 
 	/* the connection card */
-	QPushButton *tcpButton_, *serialButton_;
+	QPushButton *tcpButton_, *serialButton_, *listenButton_;
 	QStackedWidget *linkStack_;  /* the TCP fields or the serial ones */
 	QLineEdit *host_, *token_;
 	QSpinBox *port_;
 	QComboBox *serialPort_, *baud_;
 	QComboBox *serialKind_;      /* the Link row: Auto, USB CDC, UART */
+	QLabel *baudLabel_;
+	ElidedLabel *baudIgnored_;   /* "USB CDC: the baud rate is not used", close under the Baud box; hidden on a UART */
+	QGridLayout *serialRows_ = nullptr; /* Baud and Link */
+	QWidget *serialRowsBox_;     /* the same, hidden in Listen */
+	QWidget *listenBox_;         /* the Listen line, shown in Listen */
+	ElidedLabel *listenLine_;    /* what is listened to, or why not; wraps, never cut */
+	ElidedLabel *listenHint_;    /* a second line, when the state has one */
+	QPushButton *listenAction_;  /* opens the page or copies the commands; only when something can be done */
+	QLabel *inFlightLabel_, *inFlightRange_;
+	QString inFlightHelp_;       /* In flight's tooltip when not in Listen */
+	QString baudHelp_;           /* the Baud box's tooltip on a UART */
 	LimitSpinBox *slave_, *timeout_, *inFlight_;
 	QCheckBox *autoReconnect_;
 	QPushButton *connectButton_;
+	bool connectOffered_ = true; /* the button reads Connect or Listen, whichever the segment says: not Stop or Cancel */
+	bool listening_ = false;     /* Listen is on */
 	QPushButton *refreshButton_;  /* the serial ports looked for again */
 	/* the pill: one line, a long text cut in the middle, the whole of it in the tooltip; an error wraps, never cut */
 	ElidedLabel *linkState_;
@@ -270,7 +361,21 @@ private:
 	QCheckBox *autoSend_;
 	QComboBox *autoSendRate_;     /* the rates the device makes exactly, in Hz */
 	int rateIndex_ = 0;           /* the rate chosen: kept while the list shows why it is not offered */
+	int savedHz_ = 100;           /* the rate saved (poll/autoSendHz): the list may show a lower one, the map's */
+	bool autoSendLimited_ = false; /* the list is the map's limits', not all 16 */
 	QString rateHelp_;            /* the list's tooltip while offered (not offered: the reason) */
+	QString intervalHelp_;        /* the interval's tooltip when not in Listen */
+	/* the note under the Auto send row and what it is made of */
+	ElidedLabel *autoSendNote_;
+	QString movedNote_;           /* the list shows another rate than the saved one: the map's */
+	QString capNote_, capWhy_;    /* the UART set a lower rate than chosen, and the Log's sentence */
+	QString shortfall_, shortfallWhy_; /* fewer frames come than were asked for */
+	QString heardNote_;           /* Listen: "heard 100/s", the frames another program asked the device for */
+	QString listenText_, listenShorter_; /* the pill while listening, and what it shrinks to */
+	int takenHz_ = 0;             /* the rate the device was set to; 0: off */
+	QElapsedTimer autoSendClock_;
+	qint64 clockShiftMs_ = 0;     /* tests */
+	qint64 takenAtMs_ = 0, underSinceMs_ = -1;
 	QComboBox *valuePace_;        /* Show values */
 	QPushButton *recordButton_;
 	QPushButton *openRecording_;  /* its menu: Open a file…, the last recordings */
@@ -304,7 +409,13 @@ private:
 	/* the API card */
 	QCheckBox *apiServe_, *apiNetwork_, *apiWrites_, *apiDanger_;
 	QLabel *apiInfo_;
+	bool apiReasonShown_ = false; /* it says why the API is off, not that it is */
+	QString apiServeHelp_;        /* Serve API's tooltip when not listening */
+	QString apiWritesHelp_, apiDangerHelp_; /* the same for Allow API writes and its ⚠ */
 
+	FoldButton *foldButton_;
+	QWidget *cards_[7] = {};      /* by Card */
+	QString pillState_, pillText_;
 	QPushButton *themeButton_;
 	QComboBox *language_;         /* System, English, العربية: applied at the next start (language.h) */
 	QPushButton *restart_;        /* shown while the language chosen is not the one running */
