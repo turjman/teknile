@@ -17,7 +17,7 @@
  *             line says nothing; PhoneSession::sync gives them, at the values' pace), for the sheet's line and the rows'
  *             (TrendLine, told once a copy by trendsMoved); a ring per register, made at its first value, so the
  *             memory stays TREND_POINTS x 17 bytes a register at most; cleared with another map. Where no value came for
- *             longer than one takes to go stale (and TREND_GAP_MS), or the link was lost (breakTrends), the line breaks, as the chart's; after
+ *             longer than one takes to go stale (and TREND_GAP_MS, or the time a busy screen copied nothing), or the link was lost (breakTrends), the line breaks, as the chart's; after
  *             TREND_AFRESH_MS without one it starts anew: the gap would leave it no room
  *   series    the chart's line of a plotted register, as the index of the theme's colour the chart gave it
  *             (PhoneSession): the row wears that colour
@@ -92,6 +92,9 @@ public:
 	Q_INVOKABLE QString copy(int source) const;
 	/* a value read at `ms` (the engine's clock) into the register's trend; only a plottable plain number keeps one */
 	void sample(int source, qint64 ms, double value);
+	/* before a copy's samples: the time since the copy before. A screen busy for seconds copies late what was read all
+	 * the while: that is no gap in the values */
+	void beginSamples(qint64 sinceCopyMs) { sinceCopyMs_ = sinceCopyMs; }
 	/* the trend for the sheet: { points: [Qt.point(seconds before the newest, value)], min, max (numbers), minText,
 	 * maxText (as the value column writes them), seconds (the span), starts (the points a new piece begins with, after a
 	 * gap) }; empty under two points */
@@ -152,6 +155,7 @@ private:
 		bool broken = false;  /* the next one does */
 	};
 	QVector<Trend> trends_;
+	qint64 sinceCopyMs_ = 0;
 	bool sampled_ = false;  /* a value taken since the last endSamples() */
 	QHash<int, int> series_; /* the plotted registers' colours, by source row */
 };

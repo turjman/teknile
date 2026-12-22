@@ -3614,9 +3614,48 @@ void checkGateway() {
 		}, 8000);
 		QTest::qWait(2500);
 		const int anyBlank = blanksIn(texts()) - never;
+		if (!back || anyBlank || farthest(places, rowPlaces(phone)) > 0.6) bad << QStringLiteral("%1: back %2, blank %3").arg(name).arg(back).arg(anyBlank);
+		/* the lines broken: the row's, the tile's, the sheet's, the chart's */
+		const auto *tile = qobject_cast<TrendLine *>(within(pinTile(phone, "SUPPLY_V"), QStringLiteral("pinTrend")));
+		const qsizetype tileStarts = tile ? tile->starts().size() : -1;
+		revealRow(phone, regRow(phone, QStringLiteral("SUPPLY_V"))); /* its line is made in view alone */
+		const auto *row = qobject_cast<TrendLine *>(within(regRow(phone, QStringLiteral("SUPPLY_V")), QStringLiteral("rowTrend")));
+		const QVariantMap sheet = session->registerList()->trend(volt);
+		const qsizetype sheetStarts = sheet.value(QStringLiteral("starts")).toList().size();
+		if (!row || row->starts().size() != 1 || tileStarts != 1 || sheetStarts != 1)
+			bad << QStringLiteral("%1: the trends' pieces: the row %2, the tile %3, the sheet %4").arg(name).arg(row ? row->starts().size() : -1)
+						   .arg(tileStarts).arg(sheetStarts);
+		if (row && row->starts().size() == 1 && row->points().size() > row->starts()[0]) {
+			/* nothing of the line in the gap, in the picture */
+			/* the picture of these very points: the line goes on moving while a slow machine makes it */
+			QPointF from, to;
+			QImage image;
+			for (int i = 0; i < 20 && row->starts().size() == 1; ++i) {
+				const int made = row->made();
+				from = row->points()[row->starts()[0] - 1];
+				to = row->points()[row->starts()[0]];
+				image = phone.grab();
+				if (row->made() == made) break;
+			}
+			const qreal dpr = image.devicePixelRatio();
+			const QRectF gap(row->mapToScene(QPointF(from.x() + 3, 0)), row->mapToScene(QPointF(to.x() - 3, row->height())));
+			const QColor base = Phone::pixel(image, gap.topLeft() - QPointF(0, 3));
+			int drawn = 0;
+			for (int y = int(gap.top() * dpr); y < int(gap.bottom() * dpr); ++y)
+				for (int x = int(gap.left() * dpr); x < int(gap.right() * dpr); ++x) drawn += distance(image.pixelColor(x, y), base) > 60;
+			if (gap.width() < 8 || drawn) bad << QStringLiteral("%1: %2 pixels in the trend's gap of %3 dp").arg(name).arg(drawn).arg(gap.width());
+			seen << QStringLiteral("%1 (%2 dp gap)").arg(name).arg(std::lround(gap.width()));
+		}
+		ChartItem *chart = showChart(phone);
+		chart->setWindowSeconds(60); /* the gap in view on a slow PC too */
+		chartFrame(phone, chart, 3);
+		const int id = int(regKey(session->registers()->rows()[volt].def));
+		int gaps = 0;
+		for (const ChartData::Bin &bin : chart->bins(id)) gaps += bin.gap;
+		if (!chart->lanesShown() || gaps != 1) bad << QStringLiteral("%1: the chart's line in %2 pieces, lanes %3").arg(name).arg(gaps + 1).arg(chart->lanesShown());
 		if (session->recording()) {
 			/* no value of before the silence written as a new one: its cells are empty, the last filled one 4 s and more
-			 * before the next */
+			 * before the next. After the pictures: its word at the foot lies over a row in a low window */
 			session->stopRecord();
 			(void) QTest::qWaitFor([&] { return !session->recording(); }, 3000);
 			QFile csv(session->recordFile());
@@ -3638,37 +3677,6 @@ void checkGateway() {
 							   .arg(filled).arg(longest, 0, 'f', 2);
 			QFile::remove(session->recordFile());
 		}
-		if (!back || anyBlank || farthest(places, rowPlaces(phone)) > 0.6) bad << QStringLiteral("%1: back %2, blank %3").arg(name).arg(back).arg(anyBlank);
-		/* the lines broken: the row's, the tile's, the sheet's, the chart's */
-		const auto *tile = qobject_cast<TrendLine *>(within(pinTile(phone, "SUPPLY_V"), QStringLiteral("pinTrend")));
-		const qsizetype tileStarts = tile ? tile->starts().size() : -1;
-		revealRow(phone, regRow(phone, QStringLiteral("SUPPLY_V"))); /* its line is made in view alone */
-		const auto *row = qobject_cast<TrendLine *>(within(regRow(phone, QStringLiteral("SUPPLY_V")), QStringLiteral("rowTrend")));
-		const QVariantMap sheet = session->registerList()->trend(volt);
-		const qsizetype sheetStarts = sheet.value(QStringLiteral("starts")).toList().size();
-		if (!row || row->starts().size() != 1 || tileStarts != 1 || sheetStarts != 1)
-			bad << QStringLiteral("%1: the trends' pieces: the row %2, the tile %3, the sheet %4").arg(name).arg(row ? row->starts().size() : -1)
-						   .arg(tileStarts).arg(sheetStarts);
-		if (row && row->starts().size() == 1 && row->points().size() > row->starts()[0]) {
-			/* nothing of the line in the gap, in the picture */
-			const QPointF from = row->points()[row->starts()[0] - 1], to = row->points()[row->starts()[0]];
-			const QImage image = phone.grab();
-			const qreal dpr = image.devicePixelRatio();
-			const QRectF gap(row->mapToScene(QPointF(from.x() + 3, 0)), row->mapToScene(QPointF(to.x() - 3, row->height())));
-			const QColor base = Phone::pixel(image, gap.topLeft() - QPointF(0, 3));
-			int drawn = 0;
-			for (int y = int(gap.top() * dpr); y < int(gap.bottom() * dpr); ++y)
-				for (int x = int(gap.left() * dpr); x < int(gap.right() * dpr); ++x) drawn += distance(image.pixelColor(x, y), base) > 60;
-			if (gap.width() < 8 || drawn) bad << QStringLiteral("%1: %2 pixels in the trend's gap of %3 dp").arg(name).arg(drawn).arg(gap.width());
-			seen << QStringLiteral("%1 (%2 dp gap)").arg(name).arg(std::lround(gap.width()));
-		}
-		ChartItem *chart = showChart(phone);
-		chart->setWindowSeconds(60); /* the gap in view on a slow PC too */
-		chartFrame(phone, chart, 3);
-		const int id = int(regKey(session->registers()->rows()[volt].def));
-		int gaps = 0;
-		for (const ChartData::Bin &bin : chart->bins(id)) gaps += bin.gap;
-		if (!chart->lanesShown() || gaps != 1) bad << QStringLiteral("%1: the chart's line in %2 pieces, lanes %3").arg(name).arg(gaps + 1).arg(chart->lanesShown());
 		phone.tap(phone.item("tabRegisters"));
 		session->setPlot(volt, false);
 		session->setPin(volt, false);
@@ -6312,6 +6320,7 @@ void checkRowTrends() {
 	};
 	QTest::qWait(4000);
 	const TrendLine *supply = trendOf("SUPPLY_V");
+	(void) QTest::qWaitFor([&] { return supply && supply->points().size() >= 8; }, 8000); /* a cold app is busy for seconds */
 	const int points = supply ? int(supply->points().size()) : 0;
 	if (!supply || !supply->isVisible() || points < 8 || points > supply->width() / TrendLine::STEP + 2)
 		bad << QStringLiteral("SUPPLY_V: %1 points").arg(points);
@@ -6337,6 +6346,16 @@ void checkRowTrends() {
 	const int again = supply ? supply->made() - made : -1;
 	const int values = registers ? int(registers->trendCount(modelRow(session, QStringLiteral("SUPPLY_V"))) - samples) : -1;
 	if (again < 5 || again > values + 1) bad << QStringLiteral("made %1 times for %2 values").arg(again).arg(values);
+	/* the screen busy for 2.5 s, the values read all the while: no gap in them, so none in the line (at the start neither,
+	 * when a cold app is as busy) */
+	const auto breaks = [&] {
+		return registers ? int(registers->trend(modelRow(session, QStringLiteral("SUPPLY_V"))).value(QStringLiteral("starts")).toList().size()) : -1;
+	};
+	const int breaksBefore = breaks();
+	QThread::msleep(2500);
+	QTest::qWait(500);
+	if (breaksBefore != 0 || breaks() != 0)
+		bad << QStringLiteral("a busy screen: %1 breaks before, %2 after").arg(breaksBefore).arg(breaks());
 	/* scrolled away: still made only in view */
 	if (list) {
 		const double most = list->property("contentHeight").toDouble() - list->height();

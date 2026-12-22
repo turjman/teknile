@@ -588,6 +588,7 @@ private:
 	};
 	QVector<ChartLine> chartLines_; /* in the order they were plotted, also while there is no chart to show them */
 	bool restoring_ = false;        /* another map's lines go and come: nothing saved, no word about the limit */
+	qint64 copiedAtMs_ = 0;         /* the values' last copy, on valueClock_ */
 	QTimer windowTimer_;            /* a pinch's window saved once it rests */
 	double chartWindow_ = 0;        /* what it saves: at the end of the session the chart is gone before it */
 	QVector<std::shared_ptr<fast::Store>> stores_; /* by stream of the map */

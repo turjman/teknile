@@ -1378,6 +1378,8 @@ void PhoneSession::sync() {
 	const QStringList frames = engine_->takeFrames(dropped);
 	frames_->add(frames, dropped);
 	if (!valuePacer_.due(valueClock_.elapsed())) return;
+	const qint64 copiedAt = std::exchange(copiedAtMs_, valueClock_.elapsed());
+	list_->beginSamples(copiedAtMs_ - copiedAt);
 	QVector<RegValue> values;
 	quint64 generation = 0;
 	qint64 nowMs = 0;
