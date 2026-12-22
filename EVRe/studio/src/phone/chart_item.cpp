@@ -23,10 +23,14 @@ QVariant ChartTicks::data(const QModelIndex &index, int role) const {
 	const Tick &tick = ticks_[index.row()];
 	if (role == AtRole) return tick.at;
 	if (role == TextRole) return tick.text;
+	if (role == LowRole) return tick.low;
+	if (role == HighRole) return tick.high;
 	return {};
 }
 
-QHash<int, QByteArray> ChartTicks::roleNames() const { return { { AtRole, "at" }, { TextRole, "label" } }; }
+QHash<int, QByteArray> ChartTicks::roleNames() const {
+	return { { AtRole, "at" }, { TextRole, "label" }, { LowRole, "low" }, { HighRole, "high" } };
+}
 
 void ChartTicks::set(const QVector<Tick> &ticks) {
 	const int had = int(ticks_.size()), has = int(ticks.size());
@@ -43,7 +47,7 @@ void ChartTicks::set(const QVector<Tick> &ticks) {
 		if (first < 0) first = i;
 		last = i;
 	}
-	if (first >= 0) emit dataChanged(index(first), index(last), { AtRole, TextRole });
+	if (first >= 0) emit dataChanged(index(first), index(last), { AtRole, TextRole, LowRole, HighRole });
 	if (has > had) {
 		beginInsertRows(QModelIndex(), had, has - 1);
 		ticks_ = ticks;
@@ -91,35 +95,37 @@ void ChartLines::set(const QVector<Entry> &entries) {
 	}
 }
 
-/* ------------------------------------------------------------------ the cursors' readouts */
+/* ------------------------------------------------------------------ the lanes */
 
-int CursorReadouts::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(rows_.size()); }
+int ChartLanes::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(rows_.size()); }
 
-QVariant CursorReadouts::data(const QModelIndex &index, int role) const {
+QVariant ChartLanes::data(const QModelIndex &index, int role) const {
 	if (!index.isValid() || index.row() >= rows_.size()) return {};
 	const Row &row = rows_[index.row()];
 	switch (role) {
-	case IdRole: return row.id;
-	case NameRole: return row.name;
-	case ColourRole: return row.colour;
-	case AtARole: return row.atA;
-	case AtBRole: return row.atB;
-	case DeltaRole: return row.delta;
-	case MinRole: return row.min;
-	case MaxRole: return row.max;
-	case MeanRole: return row.mean;
+	case UnitRole: return row.unit;
+	case YRole: return row.y;
+	case HeightRole: return row.height;
+	case PlotYRole: return row.plotY;
+	case PlotHeightRole: return row.plotHeight;
+	case FoldedRole: return row.folded;
+	case YAutoRole: return row.yAuto;
+	case LowRole: return row.low;
+	case HighRole: return row.high;
+	case LinesRole: return QVariant::fromValue(row.lines);
 	default: return {};
 	}
 }
 
-QHash<int, QByteArray> CursorReadouts::roleNames() const {
-	return { { IdRole, "lineId" }, { NameRole, "name" }, { ColourRole, "colour" }, { AtARole, "atA" },
-		{ AtBRole, "atB" }, { DeltaRole, "delta" }, { MinRole, "min" }, { MaxRole, "max" }, { MeanRole, "mean" } };
+QHash<int, QByteArray> ChartLanes::roleNames() const {
+	return { { UnitRole, "unit" }, { YRole, "laneY" }, { HeightRole, "laneHeight" }, { PlotYRole, "plotY" },
+		{ PlotHeightRole, "plotHeight" }, { FoldedRole, "folded" }, { YAutoRole, "yAuto" }, { LowRole, "low" },
+		{ HighRole, "high" }, { LinesRole, "lines" } };
 }
 
-void CursorReadouts::set(const QVector<Row> &rows) {
+void ChartLanes::set(const QVector<Row> &rows) {
 	bool same = rows.size() == rows_.size();
-	for (qsizetype i = 0; same && i < rows.size(); ++i) same = rows[i].id == rows_[i].id;
+	for (qsizetype i = 0; same && i < rows.size(); ++i) same = rows[i].unit == rows_[i].unit && rows[i].lines == rows_[i].lines;
 	if (!same) {
 		beginResetModel();
 		rows_ = rows;
@@ -133,7 +139,7 @@ void CursorReadouts::set(const QVector<Row> &rows) {
 	}
 }
 
-/* ------------------------------------------------------------------ the Measure sheet's rows */
+/* ------------------------------------------------------------------ the Measure strip's rows */
 
 int MeasureRows::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(rows_.size()); }
 
@@ -144,6 +150,9 @@ QVariant MeasureRows::data(const QModelIndex &index, int role) const {
 	case IdRole: return row.id;
 	case NameRole: return row.name;
 	case ColourRole: return row.colour;
+	case AtARole: return row.atA;
+	case AtBRole: return row.atB;
+	case DeltaRole: return row.delta;
 	case MinRole: return row.min;
 	case MaxRole: return row.max;
 	case MeanRole: return row.mean;
@@ -155,8 +164,9 @@ QVariant MeasureRows::data(const QModelIndex &index, int role) const {
 }
 
 QHash<int, QByteArray> MeasureRows::roleNames() const {
-	return { { IdRole, "lineId" }, { NameRole, "name" }, { ColourRole, "colour" }, { MinRole, "min" }, { MaxRole, "max" },
-		{ MeanRole, "mean" }, { RmsRole, "rms" }, { StdRole, "std" }, { P2pRole, "p2p" } };
+	return { { IdRole, "lineId" }, { NameRole, "name" }, { ColourRole, "colour" }, { AtARole, "atA" }, { AtBRole, "atB" },
+		{ DeltaRole, "delta" }, { MinRole, "min" }, { MaxRole, "max" }, { MeanRole, "mean" }, { RmsRole, "rms" },
+		{ StdRole, "std" }, { P2pRole, "p2p" } };
 }
 
 void MeasureRows::set(const QVector<Row> &rows) {
@@ -285,12 +295,13 @@ ChartItem::ChartItem(QQuickItem *parent) : QQuickItem(parent) {
 	timeTicks_ = new ChartTicks(this);
 	valueTicks_ = new ChartTicks(this);
 	legend_ = new ChartLines(this);
-	readouts_ = new CursorReadouts(this);
+	laneModel_ = new ChartLanes(this);
 	measureRows_ = new MeasureRows(this);
 	measureTimer_ = new QTimer(this);
 	measureTimer_->setInterval(MEASURE_MS);
 	connect(measureTimer_, &QTimer::timeout, this, &ChartItem::updateMeasure);
 	epochMs_ = QDateTime::currentMSecsSinceEpoch(); /* no clock yet: a time 0 is now */
+	groupLanes();
 }
 
 /* a clock time as the desktop's time labels write it (chart_widget.cpp timeLabel), local time, Western digits */
@@ -383,7 +394,7 @@ void ChartItem::setCursors(double a, double b) {
 	cursorA_ = a;
 	cursorB_ = b;
 	emit cursorsChanged();
-	updateReadouts();
+	if (measuring_) updateMeasure(); /* at each step of a drag: the values at A and B follow the finger */
 	polish();
 }
 
@@ -400,7 +411,7 @@ ChartData::Stats ChartItem::cursorStats(int id) const {
 	return statsOver(*line, std::min(cursorA_, cursorB_), std::max(cursorA_, cursorB_), cursorA_, cursorB_);
 }
 
-/* ------------------------------------------------------------------ the Measure sheet */
+/* ------------------------------------------------------------------ the Measure strip */
 
 void ChartItem::setMeasuring(bool on) {
 	if (on == measuring_) return;
@@ -426,7 +437,8 @@ ChartData::Stats ChartItem::measureStats(int id) const {
 /* each shown line's min, max, mean, RMS, std dev and peak-peak over the range, written as the legend writes a value,
  * with its unit (the time-weighted statistics of statsOf, so an uneven poll does not tilt them); a value the line has
  * not there (no sample in the range; the mean, RMS and std dev where a fast line kept only its summaries): an em dash.
- * At most every MEASURE_MS, while the sheet is open: a cursor's drag changes the range at every frame */
+ * With both cursors placed the values at A and B and B - A too. Every MEASURE_MS while the strip is open, and when a
+ * cursor moves. The em dash: an en dash beside "B - A" read as one more minus, in Arabic most of all */
 void ChartItem::updateMeasure() {
 	++measureCount_;
 	QVector<MeasureRows::Row> rows;
@@ -442,6 +454,11 @@ void ChartItem::updateMeasure() {
 		row.id = line->id;
 		row.name = line->series.name;
 		row.colour = colourOf(*line);
+		if (cursorsOn()) {
+			row.atA = text(st.atA, true);
+			row.atB = text(st.atB, true);
+			row.delta = text(st.atB - st.atA, true);
+		}
 		row.min = text(st.min, st.ok);
 		row.max = text(st.max, st.ok);
 		row.mean = text(st.mean, samples);
@@ -456,32 +473,193 @@ void ChartItem::updateMeasure() {
 	emit measured();
 }
 
-/* each shown line's values at A and B and over A..B (the desktop's measurements, ChartView::stats), as the legend
- * writes a value; a value the line has not there (outside its samples, a fast line's summaries): an em dash (an en dash
- * beside "B - A" read as one more minus, in Arabic most of all) */
-void ChartItem::updateReadouts() {
-	QVector<CursorReadouts::Row> rows;
-	if (cursorsOn())
-		for (const auto &line : lines_) {
-			if (!line->shown) continue;
-			const ChartData::Stats st = cursorStats(line->id);
-			const QString unit = line->series.unit.isEmpty() ? QString() : QLatin1Char(' ') + line->series.unit;
-			const auto text = [&unit](double v, bool ok) {
-				return ok && std::isfinite(v) ? ChartData::number(v) + unit : QStringLiteral("\u2014");
-			};
-			CursorReadouts::Row row;
-			row.id = line->id;
-			row.name = line->series.name;
-			row.colour = colourOf(*line);
-			row.atA = text(st.atA, true);
-			row.atB = text(st.atB, true);
-			row.delta = text(st.atB - st.atA, true);
-			row.min = text(st.min, st.ok);
-			row.max = text(st.max, st.ok);
-			row.mean = text(st.mean, st.ok && !st.summaries);
+/* ------------------------------------------------------------------ the lanes in the item */
+
+void ChartItem::setLanes(bool on) {
+	if (on == lanes_) return;
+	lanes_ = on;
+	laneScroll_ = 0;
+	groupLanes();
+	updateLegend(false);
+	emit lanesChanged();
+	polish();
+}
+
+const ChartItem::Lane *ChartItem::laneOf(int id) const {
+	for (const Lane &lane : plots_)
+		for (int i : lane.lines)
+			if (lines_[size_t(i)]->id == id) return &lane;
+	return nullptr;
+}
+
+QRectF ChartItem::linePlot(int id) const {
+	const Lane *lane = laneOf(id);
+	return lane ? lane->plot : QRectF();
+}
+
+ChartData::Axes ChartItem::lineAxes(int id) const {
+	const Lane *lane = laneOf(id);
+	return lane ? lane->axes : axes_;
+}
+
+/* the plots: a lane per unit in the order the units came, each with its lines (lanes on), or the one plot with every
+ * line. After every change of the lines, their units or which are shown */
+void ChartItem::groupLanes() {
+	plots_.clear();
+	if (!lanesShown()) {
+		Lane whole;
+		for (int i = 0; i < int(lines_.size()); ++i) whole.lines << i;
+		whole.range = &range_;
+		plots_.push_back(whole);
+	} else {
+		for (int i = 0; i < int(lines_.size()); ++i) {
+			const QString &unit = lines_[size_t(i)]->series.unit;
+			auto lane = std::find_if(plots_.begin(), plots_.end(), [&unit](const Lane &l) { return l.unit == unit; });
+			if (lane == plots_.end()) {
+				Lane fresh;
+				fresh.unit = unit;
+				fresh.range = &laneRanges_[unit];
+				ChartLines *&legend = laneLegends_[unit];
+				if (!legend) legend = new ChartLines(this);
+				fresh.legend = legend;
+				plots_.push_back(fresh);
+				lane = plots_.end() - 1;
+			}
+			lane->lines << i;
+		}
+		for (Lane &lane : plots_)
+			lane.folded = std::none_of(lane.lines.cbegin(), lane.lines.cend(),
+					[this](int i) { return lines_[size_t(i)]->shown; });
+	}
+	linesDirty_ = true;
+	placeLanes();
+	tellLanes();
+}
+
+/* each plot's place in the item: without lanes the whole rect; with them stacked, the open ones of equal height. They
+ * share the room the folded ones leave; lower than LANE_MIN they would not hold two value labels, so then a whole
+ * number of them fills the room and the rest is scrolled to. Their edges on whole pixels, as the scroll at rest is */
+void ChartItem::placeLanes() {
+	if (!lanesShown()) {
+		plots_.front().plot = plot_;
+		laneContent_ = 0;
+		laneScroll_ = 0;
+		return;
+	}
+	const double room = plot_.height();
+	const int folded = int(std::count_if(plots_.cbegin(), plots_.cend(), [](const Lane &lane) { return lane.folded; }));
+	const int open = int(plots_.size()) - folded;
+	double height = open > 0 ? (room - folded * LANE_FOLDED) / open : 0;
+	if (open > 0 && height < LANE_MIN) height = std::max(LANE_MIN, room / std::max(1.0, std::floor(room / LANE_MIN)));
+	double y = 0;
+	for (Lane &lane : plots_) {
+		lane.top = std::round(y);
+		y += lane.folded ? LANE_FOLDED : height;
+		lane.height = std::round(y) - lane.top;
+	}
+	/* rounded up by a part of a pixel the last lane would ask for a scroll of nothing */
+	laneContent_ = y <= room + 0.5 ? std::min(std::round(y), room) : std::round(y);
+	laneScroll_ = std::clamp(laneScroll_, 0.0, std::max(0.0, laneContent_ - room));
+	for (Lane &lane : plots_)
+		lane.plot = QRectF(plot_.left(), plot_.top() + lane.top - laneScroll_ + LANE_HEAD, plot_.width(),
+				lane.folded ? 0 : std::max(0.0, lane.height - LANE_HEAD - LANE_FOOT));
+}
+
+/* the lanes told to QML, and the legends of units no longer on the chart let go (after the model: its rows held them) */
+void ChartItem::tellLanes() {
+	QVector<ChartLanes::Row> rows;
+	if (lanesShown())
+		for (const Lane &lane : plots_) {
+			ChartLanes::Row row;
+			row.unit = lane.unit;
+			row.y = plot_.top() + lane.top - laneScroll_;
+			row.height = lane.height;
+			row.plotY = lane.plot.top();
+			row.plotHeight = lane.plot.height();
+			row.folded = lane.folded;
+			row.yAuto = lane.range->automatic;
+			if (!row.yAuto) {
+				row.low = lane.range->lo;
+				row.high = lane.range->hi;
+			}
+			row.lines = lane.legend;
 			rows << row;
 		}
-	readouts_->set(rows);
+	laneModel_->set(rows);
+	for (auto it = laneLegends_.begin(); it != laneLegends_.end();) {
+		const bool there = std::any_of(rows.cbegin(), rows.cend(), [&it](const ChartLanes::Row &row) { return row.lines == it->second; });
+		if (!there) it->second->deleteLater();
+		it = there ? std::next(it) : laneLegends_.erase(it);
+	}
+	if (toldShown_ != lanesShown()) {
+		toldShown_ = lanesShown();
+		emit lanesShownChanged();
+	}
+	if (toldScroll_ == laneScroll_ && toldContent_ == laneContent_ && toldRoom_ == plot_.height()) return;
+	toldScroll_ = laneScroll_;
+	toldContent_ = laneContent_;
+	toldRoom_ = plot_.height();
+	emit laneLayoutChanged();
+}
+
+void ChartItem::setLaneScroll(double y) {
+	if (!std::isfinite(y)) return;
+	const double clamped = std::clamp(y, 0.0, std::max(0.0, laneContent_ - plot_.height()));
+	if (clamped == laneScroll_) return;
+	laneScroll_ = clamped;
+	placeLanes();
+	tellLanes();
+	polish();
+}
+
+double ChartItem::laneSnap(double y, int direction) const {
+	const double most = std::max(0.0, laneContent_ - plot_.height());
+	double best = std::clamp(y, 0.0, most);
+	double nearest = std::numeric_limits<double>::max();
+	for (const Lane &lane : plots_) {
+		const double top = std::min(lane.top, most);
+		if ((direction < 0 && top > y + 0.5) || (direction > 0 && top < y - 0.5)) continue;
+		if (std::fabs(top - y) < nearest) {
+			nearest = std::fabs(top - y);
+			best = top;
+		}
+	}
+	return best;
+}
+
+bool ChartItem::setLaneRange(const QString &unit, double lo, double hi) {
+	if (!std::isfinite(lo) || !std::isfinite(hi) || !(hi > lo)) return false;
+	Range &range = laneRanges_[unit];
+	range.automatic = false;
+	range.lo = lo;
+	range.hi = hi;
+	tellLanes();
+	polish();
+	return true;
+}
+
+void ChartItem::setLaneAuto(const QString &unit) {
+	Range &range = laneRanges_[unit];
+	if (range.automatic) return;
+	range.automatic = true;
+	range.held = false; /* the values in view at once, as setYAuto */
+	tellLanes();
+	polish();
+}
+
+bool ChartItem::laneAuto(const QString &unit) const {
+	const auto it = laneRanges_.find(unit);
+	return it == laneRanges_.end() || it->second.automatic;
+}
+
+double ChartItem::laneLow(const QString &unit) const {
+	const auto it = laneRanges_.find(unit);
+	return it == laneRanges_.end() ? 0 : it->second.lo;
+}
+
+double ChartItem::laneHigh(const QString &unit) const {
+	const auto it = laneRanges_.find(unit);
+	return it == laneRanges_.end() ? 1 : it->second.hi;
 }
 
 ChartItem::~ChartItem() = default;
@@ -512,18 +690,19 @@ void ChartItem::setLive(bool live) {
 }
 
 void ChartItem::setYAuto(bool on) {
-	if (on == yAuto_) return;
-	yAuto_ = on;
-	if (on) yHeld_ = false; /* Auto again: the values in view at once, not by a twentieth a frame from the manual range */
+	if (on == range_.automatic) return;
+	range_.automatic = on;
+	if (on) range_.held = false; /* Auto again: the values in view at once, not by a twentieth a frame from the manual range */
 	emit yAutoChanged();
 	polish();
 }
 
 bool ChartItem::setYRange(double lo, double hi) {
 	if (!std::isfinite(lo) || !std::isfinite(hi) || !(hi > lo)) return false;
-	yLo_ = lo;
-	yHi_ = hi;
+	range_.lo = lo;
+	range_.hi = hi;
 	setYAuto(false);
+	emit yRangeChanged();
 	polish();
 	return true;
 }
@@ -590,6 +769,7 @@ void ChartItem::addLine(std::unique_ptr<Line> line) {
 		had->series.unit = line->series.unit;
 		had->colourIndex = line->colourIndex;
 		colorsDirty_ = true;
+		groupLanes(); /* its unit may be another */
 		updateLegend(false);
 		update();
 		return;
@@ -597,7 +777,7 @@ void ChartItem::addLine(std::unique_ptr<Line> line) {
 	line->series.spread = int(lines_.size() % 8);
 	lines_.push_back(std::move(line));
 	++generation_;
-	linesDirty_ = true;
+	groupLanes();
 	updateLegend(true);
 	emit linesChanged();
 	polish();
@@ -608,7 +788,7 @@ void ChartItem::removeLine(int id) {
 	if (it == lines_.end()) return;
 	lines_.erase(it);
 	++generation_;
-	linesDirty_ = true;
+	groupLanes();
 	updateLegend(false);
 	emit linesChanged();
 	polish();
@@ -618,8 +798,9 @@ void ChartItem::removeAll() {
 	if (lines_.empty()) return;
 	lines_.clear();
 	++generation_;
-	linesDirty_ = true;
-	yHeld_ = false;
+	groupLanes();
+	range_.held = false;
+	for (auto &range : laneRanges_) range.second.held = false;
 	updateLegend(false);
 	emit linesChanged();
 	polish();
@@ -631,8 +812,9 @@ void ChartItem::setLineShown(int id, bool shown) {
 	line->shown = shown;
 	line->binned = ChartData::BinnedLine();
 	line->vertices.clear();
+	groupLanes(); /* a lane with none shown folds to its header */
 	updateLegend(false);
-	updateReadouts();
+	if (measuring_) updateMeasure();
 	polish();
 }
 
@@ -675,6 +857,12 @@ void ChartItem::updateLegend(bool values) {
 		entries << entry;
 	}
 	legend_->set(entries);
+	for (const Lane &lane : plots_) {
+		if (!lane.legend) continue;
+		QVector<ChartLines::Entry> own;
+		for (int i : lane.lines) own << entries[i];
+		lane.legend->set(own);
+	}
 }
 
 void ChartItem::clear() {
@@ -695,8 +883,10 @@ void ChartItem::clear() {
 		line->breakNext = false;
 	}
 	++generation_;
-	yHeld_ = false;
+	range_.held = false;
+	for (auto &range : laneRanges_) range.second.held = false;
 	updateLegend(false);
+	if (measuring_) updateMeasure();
 	polish();
 }
 
@@ -823,7 +1013,9 @@ void ChartItem::updatePlotRect() {
 			std::max(0.0, height() - topPad_ - BOTTOM_PAD));
 	if (plot != plot_) {
 		plot_ = plot;
+		placeLanes();
 		emit plotRectChanged();
+		tellLanes();
 	}
 	polish();
 }
@@ -844,56 +1036,91 @@ void ChartItem::frameTick() {
 	if (live_ && isVisible() && !lines_.empty()) polish();
 }
 
-/* the Y range of this frame: Auto grows at once and shrinks gently (a twentieth of the way a frame), as the
+/* a plot's Y range of this frame: Auto grows at once and shrinks gently (a twentieth of the way a frame), as the
  * desktop's; held, it stays */
-void ChartItem::updateYRange() {
+void ChartItem::updateYRange(Lane &lane) {
+	Range &range = *lane.range;
 	double lo = std::numeric_limits<double>::max(), hi = -lo;
 	/* a fast line's float channel may hold an infinity (fast::Store passes it on): such a range is left out, or the
 	 * ticks' loop never ended */
-	for (const auto &line : lines_)
-		if (line->shown && !line->binned.bins.isEmpty() && std::isfinite(line->binned.lo) && std::isfinite(line->binned.hi)
-				&& line->binned.lo <= line->binned.hi) {
-			lo = std::min(lo, line->binned.lo);
-			hi = std::max(hi, line->binned.hi);
+	for (int i : std::as_const(lane.lines)) {
+		const Line &line = *lines_[size_t(i)];
+		if (line.shown && !line.binned.bins.isEmpty() && std::isfinite(line.binned.lo) && std::isfinite(line.binned.hi)
+				&& line.binned.lo <= line.binned.hi) {
+			lo = std::min(lo, line.binned.lo);
+			hi = std::max(hi, line.binned.hi);
 		}
-	if (yAuto_ && lo <= hi) {
+	}
+	const double loBefore = range.lo, hiBefore = range.hi;
+	if (range.automatic && lo <= hi) {
 		double margin = (hi - lo) * 0.05;
 		if (margin <= 0) margin = std::max(std::fabs(hi) * 0.1, 0.5); /* a flat line: in the middle */
 		const double wantLo = lo - margin, wantHi = hi + margin;
 		if (!std::isfinite(wantLo) || !std::isfinite(wantHi)) {
 			/* a span past the doubles' range: kept as it was */
-		} else if (!yHeld_) {
-			yLo_ = wantLo;
-			yHi_ = wantHi;
-			yHeld_ = true;
+		} else if (!range.held) {
+			range.lo = wantLo;
+			range.hi = wantHi;
+			range.held = true;
 		} else {
-			yLo_ = wantLo < yLo_ ? wantLo : yLo_ + (wantLo - yLo_) * 0.05;
-			yHi_ = wantHi > yHi_ ? wantHi : yHi_ + (wantHi - yHi_) * 0.05;
+			range.lo = wantLo < range.lo ? wantLo : range.lo + (wantLo - range.lo) * 0.05;
+			range.hi = wantHi > range.hi ? wantHi : range.hi + (wantHi - range.hi) * 0.05;
 		}
 	}
-	if (!std::isfinite(yLo_) || !std::isfinite(yHi_)) { /* never kept: every later frame would be NaN */
-		yLo_ = 0;
-		yHi_ = 1;
-		yHeld_ = false;
+	if (!std::isfinite(range.lo) || !std::isfinite(range.hi)) { /* never kept: every later frame would be NaN */
+		range.lo = 0;
+		range.hi = 1;
+		range.held = false;
 	}
-	if (!(yHi_ > yLo_)) yHi_ = yLo_ + 1;
-	const bool moved = axes_.lo != yLo_ || axes_.hi != yHi_;
-	axes_.setRange(yLo_, yHi_, false);
-	if (moved) emit yRangeChanged();
+	if (!(range.hi > range.lo)) range.hi = range.lo + 1;
+	lane.axes = axes_;
+	lane.axes.rect = lane.plot;
+	lane.axes.setRange(range.lo, range.hi, false);
+	if (lane.range == &range_ && (loBefore != range.lo || hiBefore != range.hi)) emit yRangeChanged();
 }
 
-/* the grid at 1-2-5 steps in time and value, one device pixel wide on whole device pixels, and its labels */
-void ChartItem::makeTicks(QVector<float> &grid) {
+/* a plot's value labels: 1-2-5 steps, about one every 40 dp, six at most and two at least. A low lane may hold one such
+ * step alone, so the step goes finer until two labels fit, each its line's height from the next where it is drawn (kept
+ * between the plot's top and foot) */
+void ChartItem::makeValueTicks(const Lane &lane, QVector<ChartTicks::Tick> &values) {
+	const ChartData::Axes &axes = lane.axes;
+	const QRectF &plot = lane.plot;
+	if (plot.height() < 1 || !std::isfinite(axes.lo) || !std::isfinite(axes.hi)) return;
+	/* at most MAX_LOOP steps: a step under a value's precision (v + step == v) cannot spin either */
+	constexpr int MAX_LOOP = 64;
+	const double half = std::min(VALUE_LABEL_H, plot.height()) / 2;
+	const auto drawnAt = [&](double y) { return std::clamp(y, plot.top() + half, plot.bottom() - half); };
+	double step = niceStep((axes.hi - axes.lo) / std::clamp(int(plot.height() / 40), 2, MAX_TICKS_Y));
+	QVector<ChartTicks::Tick> kept;
+	for (int finer = 0; finer < 4 && std::isfinite(step) && step > 0; ++finer) {
+		QVector<ChartTicks::Tick> all;
+		int steps = 0;
+		for (double v = std::ceil(axes.lo / step) * step; v <= axes.hi + step * 1e-9 && steps < MAX_LOOP; v += step, ++steps) {
+			const double y = axes.y(v);
+			if (y >= plot.top() && y < plot.bottom()) all.push_back({ y, valueLabel(v, step), plot.top(), plot.bottom() });
+		}
+		QVector<ChartTicks::Tick> fits;
+		for (const ChartTicks::Tick &tick : std::as_const(all))
+			if (fits.isEmpty() || drawnAt(fits.last().at) - drawnAt(tick.at) >= VALUE_LABEL_H) fits << tick;
+		if (fits.size() > kept.size()) kept = fits;
+		if (kept.size() >= 2) break;
+		step = niceStep(step / 2);
+	}
+	values += kept;
+}
+
+/* the grid at 1-2-5 steps in time and value, one device pixel wide on whole device pixels, and its labels; in each plot
+ * of the item, cut where a lane is scrolled past the edge */
+void ChartItem::makeTicks() {
 	const double dpr = window() ? window()->effectiveDevicePixelRatio() : 1.0;
 	const double hair = 1 / dpr;
 	/* whole device pixels of the window, not of the item: it may sit at a fraction of one */
 	const QPointF at = mapToScene(QPointF(0, 0));
 	const auto snapX = [dpr, at](double x) { return std::floor((x + at.x()) * dpr + 1e-6) / dpr - at.x(); };
 	const auto snapY = [dpr, at](double y) { return std::floor((y + at.y()) * dpr + 1e-6) / dpr - at.y(); };
-	grid.clear();
+	grid_.clear();
 	QVector<ChartTicks::Tick> times, values;
-	/* at most MAX_LOOP steps each way: a step under a value's precision (v + step == v) cannot spin either */
-	constexpr int MAX_LOOP = 64;
+	constexpr int MAX_LOOP = 64; /* as makeValueTicks' */
 	/* clock times as the desktop's (17:50:50): the smallest step a clock reads well that leaves each label its width
 	 * and a gap to the next (each is centred on its line: the step in pixels is the room of one), and 90 dp at least
 	 * between two lines, so a narrower plot has fewer */
@@ -911,22 +1138,39 @@ void ChartItem::makeTicks(QVector<float> &grid) {
 			t += tStep, ++steps) {
 		const double x = snapX(axes_.x(t));
 		if (x < plot_.left() || x >= plot_.right()) continue;
-		rect(grid, x, plot_.top(), x + hair, plot_.bottom());
 		times.push_back({ x, clockText(t, tStep) });
 	}
-	const int yCount = std::clamp(int(plot_.height() / 40), 2, MAX_TICKS_Y);
-	const double vStep = niceStep((axes_.hi - axes_.lo) / yCount);
-	const bool valuesOk = std::isfinite(axes_.lo) && std::isfinite(axes_.hi) && std::isfinite(vStep) && vStep > 0;
-	steps = 0;
-	for (double v = std::ceil(axes_.lo / vStep) * vStep; valuesOk && v <= axes_.hi + vStep * 1e-9 && steps < MAX_LOOP;
-			v += vStep, ++steps) {
-		const double y = snapY(axes_.y(v));
-		if (y < plot_.top() || y >= plot_.bottom()) continue;
-		rect(grid, plot_.left(), y, plot_.right(), y + hair);
-		values.push_back({ y, valueLabel(v, vStep) });
+	for (const Lane &lane : plots_) {
+		const QRectF seen = lane.plot.intersected(plot_);
+		if (seen.isEmpty()) continue; /* folded, or scrolled out of view */
+		for (const ChartTicks::Tick &time : std::as_const(times)) rect(grid_, time.at, seen.top(), time.at + hair, seen.bottom());
+		const qsizetype first = values.size();
+		makeValueTicks(lane, values);
+		for (qsizetype i = first; i < values.size(); ++i) {
+			values[i].at = snapY(values[i].at);
+			if (values[i].at >= seen.top() && values[i].at < seen.bottom())
+				rect(grid_, seen.left(), values[i].at, seen.right(), values[i].at + hair);
+		}
 	}
 	timeTicks_->set(times);
 	valueTicks_->set(values);
+	/* the one plot's edge, a device pixel inside it; with lanes a line under each, from the value labels across: the
+	 * lanes read as plots of their own. None under the last one, the time labels are there, unless more lies below */
+	frame_.clear();
+	if (plot_.isEmpty()) return;
+	if (!lanesShown()) {
+		rect(frame_, plot_.left(), plot_.top(), plot_.right(), plot_.top() + hair);
+		rect(frame_, plot_.left(), plot_.bottom() - hair, plot_.right(), plot_.bottom());
+		rect(frame_, plot_.left(), plot_.top(), plot_.left() + hair, plot_.bottom());
+		rect(frame_, plot_.right() - hair, plot_.top(), plot_.right(), plot_.bottom());
+		return;
+	}
+	for (const Lane &lane : plots_) {
+		const double y = snapY(plot_.top() + lane.top + lane.height - laneScroll_ - hair);
+		const bool last = &lane == &plots_.back();
+		if (last || y < plot_.top() || y > plot_.bottom()) continue;
+		rect(frame_, LANE_LINE_LEFT, y, plot_.right(), y + hair);
+	}
 }
 
 void ChartItem::updatePolish() {
@@ -949,45 +1193,43 @@ void ChartItem::updatePolish() {
 		line->binned = std::move(fresh);
 		markPieces(*line);
 	}
-	updateYRange();
-	makeTicks(grid_);
-	/* the plot's edge, a device pixel inside it */
+	placeLanes();
+	for (Lane &lane : plots_) updateYRange(lane);
+	tellLanes();
+	makeTicks();
+	/* each line's triangles in its plot: a full column's min..max a band, the line through its first and last value; a
+	 * lane scrolled out of view has none */
 	const double hair = 1 / dpr;
-	frame_.clear();
-	if (!plot_.isEmpty()) {
-		rect(frame_, plot_.left(), plot_.top(), plot_.right(), plot_.top() + hair);
-		rect(frame_, plot_.left(), plot_.bottom() - hair, plot_.right(), plot_.bottom());
-		rect(frame_, plot_.left(), plot_.top(), plot_.left() + hair, plot_.bottom());
-		rect(frame_, plot_.right() - hair, plot_.top(), plot_.right(), plot_.bottom());
-	}
-	/* each line's triangles: a full column's min..max a band, the line through its first and last value */
-	const auto x = [this](double t) { return axes_.x(t); };
-	const auto y = [this](double v) { return axes_.y(v); };
-	for (auto &line : lines_) {
-		QVector<float> &out = line->vertices;
-		out.clear();
-		if (line->binned.bins.isEmpty() || plot_.isEmpty()) continue;
-		QVector<QRectF> bands;
-		QVector<qsizetype> breaks;
-		const QPolygonF poly = ChartData::toPolyline(line->binned.bins, axes_.columnSeconds(), x, y, &bands, LINE_WIDTH,
-				hair, &breaks);
-		out.reserve((bands.size() + poly.size()) * 12);
-		for (const QRectF &band : std::as_const(bands)) rect(out, band.left(), band.top(), band.right(), band.bottom());
-		/* piece by piece between the breaks (a fast line's gaps, a polled line's lost link): nothing across one; a piece
-		 * of one point a dot */
-		qsizetype start = 0;
-		for (qsizetype k = 0; k <= breaks.size(); ++k) {
-			const qsizetype end = k < breaks.size() ? breaks[k] : poly.size();
-			if (end - start == 1) segment(out, poly[start], poly[start], LINE_WIDTH);
-			for (qsizetype i = start + 1; i < end; ++i) segment(out, poly[i - 1], poly[i], LINE_WIDTH);
-			start = end;
+	for (const Lane &lane : plots_) {
+		const auto x = [&lane](double t) { return lane.axes.x(t); };
+		const auto y = [&lane](double v) { return lane.axes.y(v); };
+		const bool seen = !lane.plot.intersected(plot_).isEmpty();
+		for (int place : lane.lines) {
+			Line &line = *lines_[size_t(place)];
+			QVector<float> &out = line.vertices;
+			out.clear();
+			if (line.binned.bins.isEmpty() || !seen) continue;
+			QVector<QRectF> bands;
+			QVector<qsizetype> breaks;
+			const QPolygonF poly = ChartData::toPolyline(line.binned.bins, axes_.columnSeconds(), x, y, &bands, LINE_WIDTH,
+					hair, &breaks);
+			out.reserve((bands.size() + poly.size()) * 12);
+			for (const QRectF &band : std::as_const(bands)) rect(out, band.left(), band.top(), band.right(), band.bottom());
+			/* piece by piece between the breaks (a fast line's gaps, a polled line's lost link): nothing across one; a
+			 * piece of one point a dot */
+			qsizetype start = 0;
+			for (qsizetype k = 0; k <= breaks.size(); ++k) {
+				const qsizetype end = k < breaks.size() ? breaks[k] : poly.size();
+				if (end - start == 1) segment(out, poly[start], poly[start], LINE_WIDTH);
+				for (qsizetype i = start + 1; i < end; ++i) segment(out, poly[i - 1], poly[i], LINE_WIDTH);
+				start = end;
+			}
 		}
 	}
 	/* the legend's values: at their pace while live, at once for a view that moved by hand */
 	if (!live_ || !legendClock_.isValid() || legendClock_.elapsed() >= LEGEND_MS) {
 		legendClock_.start();
 		updateLegend(true);
-		updateReadouts();
 	}
 	const double ax = cursorAX(), bx = cursorBX();
 	const auto moved = [](double was, double now) { return std::isnan(was) != std::isnan(now) || (!std::isnan(now) && was != now); };
@@ -1002,46 +1244,57 @@ void ChartItem::updatePolish() {
 }
 
 /* on the render thread, the window's thread waiting: the triangles made by updatePolish into the nodes. The tree: the
- * grid, the plot's edge, then a clip of the plot holding a node per line */
+ * grid, the plot's edge (or the lines between the lanes), then a node holding a clip per plot (a lane's part in view)
+ * with a node per line in it */
 QSGNode *ChartItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
 	QSGNode *root = old;
 	if (!root) {
 		root = new QSGNode;
 		root->appendChildNode(flatNode(gridColor_));
 		root->appendChildNode(flatNode(frameColor_));
-		auto *clip = new QSGClipNode;
-		clip->setIsRectangular(true);
-		auto *clipGeometry = new QSGGeometry(QSGGeometry::defaultAttributes_Point2D(), 4);
-		clip->setGeometry(clipGeometry);
-		clip->setFlag(QSGNode::OwnsGeometry);
-		root->appendChildNode(clip);
-		colorsDirty_ = true;
+		root->appendChildNode(new QSGNode);
+		colorsDirty_ = linesDirty_ = true;
 	}
 	auto *gridNode = static_cast<QSGGeometryNode *>(root->childAtIndex(0));
 	auto *frameNode = static_cast<QSGGeometryNode *>(root->childAtIndex(1));
-	auto *clip = static_cast<QSGClipNode *>(root->childAtIndex(2));
+	QSGNode *plots = root->childAtIndex(2);
 	fill(gridNode, grid_);
 	fill(frameNode, frame_);
-	if (clip->clipRect() != plot_) {
-		clip->setClipRect(plot_);
-		QSGGeometry::updateRectGeometry(clip->geometry(), plot_);
-		clip->markDirty(QSGNode::DirtyGeometry);
+	if (linesDirty_) { /* other lines or other lanes: seldom, so the plots' nodes are made again */
+		while (QSGNode *last = plots->lastChild()) {
+			plots->removeChildNode(last);
+			delete last;
+		}
+		for (const Lane &lane : plots_) {
+			auto *clip = new QSGClipNode;
+			clip->setIsRectangular(true);
+			clip->setGeometry(new QSGGeometry(QSGGeometry::defaultAttributes_Point2D(), 4));
+			clip->setFlag(QSGNode::OwnsGeometry);
+			for (qsizetype i = 0; i < lane.lines.size(); ++i) clip->appendChildNode(flatNode(Qt::black));
+			plots->appendChildNode(clip);
+		}
 	}
-	/* a node per line, in the lines' order */
-	while (clip->childCount() > int(lines_.size())) {
-		QSGNode *last = clip->lastChild();
-		clip->removeChildNode(last);
-		delete last;
-	}
-	while (clip->childCount() < int(lines_.size())) clip->appendChildNode(flatNode(Qt::black));
 	if (colorsDirty_ || linesDirty_) {
 		recolor(gridNode, gridColor_);
 		recolor(frameNode, frameColor_);
-		for (int i = 0; i < int(lines_.size()); ++i)
-			recolor(static_cast<QSGGeometryNode *>(clip->childAtIndex(i)), colourOf(*lines_[size_t(i)]));
-		colorsDirty_ = linesDirty_ = false;
 	}
-	for (int i = 0; i < int(lines_.size()); ++i)
-		fill(static_cast<QSGGeometryNode *>(clip->childAtIndex(i)), lines_[size_t(i)]->vertices);
+	auto *clip = static_cast<QSGClipNode *>(plots->firstChild());
+	for (const Lane &lane : plots_) {
+		const QRectF seen = lane.plot.intersected(plot_);
+		if (linesDirty_ || clip->clipRect() != seen) {
+			clip->setClipRect(seen);
+			QSGGeometry::updateRectGeometry(clip->geometry(), seen);
+			clip->markDirty(QSGNode::DirtyGeometry);
+		}
+		auto *node = static_cast<QSGGeometryNode *>(clip->firstChild());
+		for (int i : lane.lines) {
+			const Line &line = *lines_[size_t(i)];
+			if (colorsDirty_ || linesDirty_) recolor(node, colourOf(line));
+			fill(node, line.vertices);
+			node = static_cast<QSGGeometryNode *>(node->nextSibling());
+		}
+		clip = static_cast<QSGClipNode *>(clip->nextSibling());
+	}
+	colorsDirty_ = linesDirty_ = false;
 	return root;
 }

@@ -43,6 +43,8 @@ const QString KEY_INTERVAL = QStringLiteral("phone/interval");
 const QString KEY_MAP = QStringLiteral("phone/map");
 const QString KEY_SCREEN_ON = QStringLiteral("android/keepScreenOn"); /* the plan's A-5 */
 const QString KEY_HINT_SEEN = QStringLiteral("phone/chartHintSeen");
+const QString KEY_CHART_LANES = QStringLiteral("phone/chartLanes");
+const QString KEY_CHART_TURNED = QStringLiteral("phone/chartTurned");
 /* + the map's device name, its slashes made underscores (a key's "/" is a group of the settings) */
 const QString KEY_FOLDS = QStringLiteral("phone/foldedGroups/");
 
@@ -75,6 +77,8 @@ PhoneSession::PhoneSession(QObject *parent)
 	intervalMs_ = settings.value(KEY_INTERVAL, 100).toInt();
 	keepScreenOn_ = settings.value(KEY_SCREEN_ON, true).toBool();
 	chartHintSeen_ = settings.value(KEY_HINT_SEEN, false).toBool();
+	chartLanes_ = settings.value(KEY_CHART_LANES, true).toBool();
+	chartTurned_ = settings.value(KEY_CHART_TURNED, false).toBool();
 	serviceTimer_.setInterval(1000);
 	connect(&serviceTimer_, &QTimer::timeout, this, &PhoneSession::updateSystem);
 	connect(this, &PhoneSession::linkChanged, this, &PhoneSession::updateSystem);
@@ -433,6 +437,20 @@ void PhoneSession::setChartHintSeen(bool seen) {
 	if (seen == chartHintSeen_) return;
 	chartHintSeen_ = seen;
 	QSettings().setValue(KEY_HINT_SEEN, seen);
+	emit settingsChanged();
+}
+
+void PhoneSession::setChartLanes(bool on) {
+	if (on == chartLanes_) return;
+	chartLanes_ = on;
+	QSettings().setValue(KEY_CHART_LANES, on);
+	emit settingsChanged();
+}
+
+void PhoneSession::setChartTurned(bool on) {
+	if (on == chartTurned_) return;
+	chartTurned_ = on;
+	QSettings().setValue(KEY_CHART_TURNED, on);
 	emit settingsChanged();
 }
 

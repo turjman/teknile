@@ -1,31 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 // The Chart screen (STUDIO.md 25.6): the plotted lines over time, drawn by the GPU from nodes of the chart's own
-// (ChartItem, chart_item.h), the time and value labels as Text over it. Above it: Live / Hold, the window (a button
-// with the window shown, its menu 10 s, 1 min, 5 min), Y (a button with the range shown: Auto, or a manual range from a
-// small sheet), Cursors, Measure, Clear, and Fast lines when the map has streams, as the desktop's combo boxes;
-// a line saying what a finger does. The legend over the plot's top, as the desktop's: a compact chip per line (its
-// colour, name and latest value in view with its unit, a "▾" for its menu: Hide / Show and Take off the chart; a tap
-// on the chip hides or shows the line), whole chips only: when they do not all fit, the first ones and a "+N" chip
-// that opens the Lines sheet, every line with its value, a switch to show it and its menu. Measure opens a sheet of
-// the desktop's measurements per line (min, max, mean, RMS, std dev, peak-peak) over the view, or over A -> B with
-// the cursors placed, at most four times a second; at the screen's foot upright, at its end across, the chart
-// usable beside it; its columns scroll sideways under the names. The time axis and the cursors say clock times
-// (17:50:50), as the desktop's. A pinch zooms the time, a drag looks back (and holds), a double tap goes live again.
-// Time runs left to right in Arabic too: the plot, its labels and the legend are never mirrored. The lines come from PhoneSession (the registers plotted on the
-// Registers screen, the fast channels chosen here); with none, the plot says how to plot one, with a button to the
-// Registers screen. Across (the phone's way for the Chart) the screen is the whole window (fullScreen, Main.qml hides
-// its header and tab bar): one 48 dp row of the controls and the legend over the plot, a button at its start (four
-// corners) brings the bars back (barsAsked), a dot on it in the link's colour; with the bars back the same button hides
-// them again. The controls are alone on their row: the legend is over the plot. Cursors (B.4): the Cursors button puts A and B where the lines have samples in view (a quarter and
-// three quarters of that span) and holds the view; each is dragged by its round handle (48 dp; A's at the plot's top,
-// B's at its foot); the readouts beside the plot (under it in portrait; scrolled, with a scroll bar and a fade at an
-// edge with more) give A's and B's times and B - A, and per line its values at A and B, B - A, and min, max and mean
-// over A..B (ChartItem's readouts: the desktop's statsOf; an em dash where a line has no value, "No samples between
-// A and B" where it has none at all). With demo (Main.qml's chartDemo) the chart's test feed draws 8 lines at 1,000 Hz (chart_demo.h).
+// (ChartItem, chart_item.h), the time and value labels as Text beside it. From top to foot:
+//   the bar      Live and Hold, the window (its length, its menu 10 s, 1 min, 5 min), then the icon buttons: Lanes, Cursors,
+//                Measure and more (the Y range, Clear, Fast lines when the map has streams). Across, where the screen is the
+//                whole window (fullScreen: Main.qml hides its rail), also the button that brings the tabs back (four corners,
+//                a dot in the link's colour), the turn button and Record; upright the turn button is over the plot's top
+//                end, and the header has Record.
+//   the plot     Lanes on (PhoneSession.chartLanes, the start's choice): a lane per unit, each its header line (LaneHeader:
+//                its lines' names and values, a tap opens a line's menu), its plot and its own Y range; more lanes than fit
+//                scroll by a drag up or down and rest at a lane's top, a slim bar at the end while there are more. Lanes
+//                off: one plot under the legend's row of chips (a tap hides or shows the line, the chevron opens its menu),
+//                whole chips only, "+N" for the rest, which opens the Lines sheet. Nothing is written over the curves.
+//   Measure      a strip under the plot (MeasureStrip), open with its button and with the cursors.
+// A pinch zooms the time, a drag looks back (and holds), a double tap goes live again; upright a line says so until a
+// finger has done one. The cursors: their button puts A and B where the lines have samples in view (a quarter and three
+// quarters of that span) and holds the view; a line in every lane's plot and a lettered tag in the time axis' row, by
+// which it is dragged (48 dp to the touch), so a tag never covers a curve or a value; two close tags stand side by side.
+// The turn button asks Android for landscape and gives it back (PhoneSession.chartTurned, Main.qml).
+// Time runs left to right in Arabic too: the plot, its labels and the lines' names are never mirrored. The lines come from
+// PhoneSession (the registers plotted on the Registers screen, the fast channels chosen here); with none, the plot says how
+// to plot one. With demo (Main.qml's chartDemo) the chart's test feed draws 8 lines at 1,000 Hz (chart_demo.h).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtQuick.Window
 import EVRe.Phone
 
 Item {
@@ -56,98 +55,96 @@ Item {
         return String(Number(seconds.toPrecision(3))) + " s"
     }
 
-    // landscape: the plot keeps three quarters of the height or more (the owner's phone, 760 x 384 dp beside its
-    // navigation buttons). The gesture line goes (it stays upright and in Help), the buttons are as narrow as their
-    // text (48 dp or more), the window and Y are one button each with their menu
+    // across: the bar on one row with all of it, the measure strip's rows lower, no line saying what a finger does
     readonly property bool wide: width > height
     readonly property bool rtl: Qt.application.layoutDirection === Qt.RightToLeft
-    // the legend's row over the plot: the chips drawn 28 high in it (their touch 48, into the plot's top)
+    // the legend's row over the one plot: the chips drawn 28 high in it (their touch 48, into the plot's top)
     readonly property real legendHeight: 34
-    readonly property alias measureSheet: measureSheet
     readonly property alias linesSheet: linesSheet
 
-    // a button of the controls: flat, in its row's middle; across, as narrow as its text allows (Material's are 64 dp
-    // at least) and 48 dp high (Material's 52: its face 40 and 6 above and under), 48 dp to the touch either way
-    component BarButton: Button {
-        Material.roundedScale: Material.SmallScale
-        flat: true
-        anchors.verticalCenter: parent.verticalCenter
-        topInset: screen.wide ? 4 : 6
-        bottomInset: screen.wide ? 4 : 6
-        implicitWidth: Math.max(screen.wide ? 48 : implicitBackgroundWidth + leftInset + rightInset,
-                                implicitContentWidth + leftPadding + rightPadding)
+    // the Measure strip under the plot: its button's, or opened by the cursors (it goes with them then)
+    property bool measureOpen: false
+    property bool openedByCursors: false
+    readonly property bool cursorsOn: chart.cursorsOn
+    onCursorsOnChanged: {
+        if (cursorsOn && !measureOpen) {
+            measureOpen = true
+            openedByCursors = true
+        } else if (!cursorsOn && openedByCursors) {
+            measureOpen = false
+        }
+    }
+    onMeasureOpenChanged: openedByCursors = false
+
+    // a lane's name, by its unit
+    function laneName(unit) { return unit.length > 0 ? unit : qsTr("no unit") }
+    // a Y range as its menus' item says it
+    function rangeText(automatic, lo, hi) {
+        return automatic ? qsTr("Y range: Auto") : qsTr("Y range: %1 to %2").arg(shortNumber(lo)).arg(shortNumber(hi))
     }
 
-    // a button that opens a menu or a sheet: its text and a drawn chevron (a phone's font may have no "▾")
-    component MenuButton: BarButton {
-        id: menuButton
-        property string label
-        text: label
-        rightPadding: screen.wide ? 6 : 8
-        contentItem: Item {
-            implicitWidth: menuLabel.implicitWidth + 2 + 16
-            implicitHeight: menuLabel.implicitHeight
-            Label {
-                id: menuLabel
-                objectName: "menuButtonLabel"
-                anchors.verticalCenter: parent.verticalCenter
-                x: menuButton.mirrored ? 18 : 0
-                text: menuButton.label
-                font: menuButton.font
-                color: PhoneTheme.text
+    // a button of the bar: a face 40 high in a 48 dp target, a rounded square; chosen, in the accent on its soft tone. With
+    // an icon alone it says what it does on a long press (a phone has no hover) and to a screen reader
+    component BarButton: AbstractButton {
+        id: barButton
+        property string iconKind: ""
+        property bool chosen: false
+        property bool boxed: iconKind.length === 0
+        property string tip: ""
+        readonly property color tone: !enabled ? PhoneTheme.muted : chosen ? PhoneTheme.accent : PhoneTheme.text
+        // 44 at the least; across there is room for 48
+        implicitWidth: iconKind.length > 0 ? (screen.wide ? 48 : 44) : Math.max(48, barLabel.implicitWidth + 24)
+        implicitHeight: 48
+        opacity: enabled ? 1 : 0.5
+        focusPolicy: Qt.NoFocus
+        Accessible.name: tip.length > 0 ? tip : text
+        ToolTip.visible: pressed && tip.length > 0
+        ToolTip.delay: 500
+        ToolTip.text: tip
+        background: Item {
+            Rectangle {
+                objectName: "barFace"
+                anchors.fill: parent
+                anchors.margins: barButton.boxed ? 0 : 2
+                anchors.topMargin: 4
+                anchors.bottomMargin: 4
+                radius: 8
+                color: barButton.chosen ? PhoneTheme.accentSoft : barButton.boxed ? PhoneTheme.surface2 : "transparent"
+                border.width: barButton.boxed ? 1 : 0
+                border.color: barButton.chosen ? PhoneTheme.accent : PhoneTheme.border
+                PressTint { pressed: barButton.pressed }
             }
+        }
+        contentItem: Item {
             PhoneIcon {
-                anchors.verticalCenter: parent.verticalCenter
-                x: menuButton.mirrored ? 0 : menuLabel.implicitWidth + 2
-                kind: "down"
-                size: 16
-                color: PhoneTheme.muted
+                objectName: "barIcon"
+                visible: barButton.iconKind.length > 0
+                anchors.centerIn: parent
+                kind: barButton.iconKind
+                color: barButton.tone
+            }
+            Label {
+                id: barLabel
+                objectName: "barLabel"
+                visible: barButton.iconKind.length === 0
+                anchors.centerIn: parent
+                text: barButton.text
+                color: barButton.tone
+                font.pixelSize: 14
+                font.weight: Font.Medium
             }
         }
     }
+
+    // the turn button: Android asked for landscape, or let go of (Main.qml binds the orientation)
+    function turn() { PhoneSession.chartTurned = !PhoneSession.chartTurned }
+    readonly property string turnTip: PhoneSession.chartTurned ? qsTr("Turn the chart back: as the phone is held")
+                                                               : qsTr("Turn the chart across")
 
     function showNotice(text) {
         noticeText.text = text
         notice.opacity = 1
         noticeTimer.restart()
-    }
-
-    // a readout: its label (translated, muted) and its value (a number and unit, left to right), one piece read as its
-    // text would be: a symbol's (A, B, B - A) left to right in every language ("B 5.11 V"), a word's in the
-    // language's direction (in Arabic the word at the right). The gap to the next pair (12) is on the side the pairs
-    // run to and far wider than the label's to its value (4), so a value is never read with the next pair's label.
-    component Pair: Item {
-        id: pair
-        property string label
-        property string value
-        property string valueName: "readoutValue"
-        property string labelName: "readoutLabel"
-        property bool symbol: false
-        readonly property bool rtl: Qt.application.layoutDirection === Qt.RightToLeft
-        objectName: "readoutPair"
-        implicitWidth: pairRow.implicitWidth + 12
-        implicitHeight: pairRow.implicitHeight
-        Row {
-            id: pairRow
-            objectName: "readoutPairRow"
-            x: pair.rtl ? 12 : 0
-            spacing: 4
-            LayoutMirroring.enabled: pair.rtl && !pair.symbol
-            Text {
-                objectName: pair.labelName
-                text: pair.label
-                color: PhoneTheme.muted
-                font.pixelSize: 12
-                anchors.baseline: valueText.baseline
-            }
-            Text {
-                id: valueText
-                objectName: pair.valueName
-                text: pair.value
-                color: PhoneTheme.text
-                font.pixelSize: 13
-            }
-        }
     }
 
     // the session feeds this chart (not the demo's: it has its own clock and lines)
@@ -157,179 +154,189 @@ Item {
         anchors.fill: parent
         spacing: 0
 
-        // the controls and the gesture line, one under the other (the legend is over the plot)
+        // the bar and, upright, the line saying what a finger does
         ColumnLayout {
             id: topRows
             objectName: "chartTop"
             Layout.fillWidth: true
             spacing: 0
 
-            // the controls: one row in landscape; in portrait the view's (Live / Hold, the window) over the lines'
-            // (Y, Clear, Fast lines), each group whole
-            Flow {
-                id: controls
+            Rectangle {
+                id: bar
                 objectName: "chartControls"
                 Layout.fillWidth: true
-                Layout.leftMargin: 8
-                Layout.rightMargin: 8
-                spacing: 0
-
+                implicitHeight: 49
+                color: PhoneTheme.surface
+                // the bar apart from the plot
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: 1
+                    color: PhoneTheme.border
+                }
+                // the view's buttons at the start, the tools at the end
                 Row {
                     id: viewGroup
-                    spacing: 2
-                    // across: the rail back, or away again (four corners in, or out); the link's
-                    // state a dot on it, as the header's pill would say it
-                    ToolButton {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 4
+                    // upright at 384 dp, in Arabic with a pinch's long window ("4.83 min"), the tools keep their 44
+                    spacing: screen.wide ? 4 : 2
+                    // across: the tabs back, or away again (four corners in, or out); the link's state a dot on it
+                    BarButton {
                         id: barsButton
                         objectName: "barsButton"
-                        // a press: a rounded square's flat tint, not Material's circle
-                        background: Item {
-                            implicitWidth: 48
-                            implicitHeight: 48
-                            PressTint {
-                                anchors.margins: 4
-                                radius: 8
-                                pressed: parent.parent ? parent.parent.down : false
-                            }
-                        }
                         visible: screen.wide
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 48
-                        height: 48
-                        Accessible.name: screen.fullScreen ? qsTr("Show the tabs") : qsTr("Hide the tabs")
-                        // said on a long press (a phone has no hover), and to a screen reader
-                        readonly property string tip: screen.fullScreen ? qsTr("Show the tabs and the link")
-                                                                        : qsTr("Hide the tabs: the chart on the whole screen")
-                        ToolTip.visible: pressed
-                        ToolTip.delay: 500
-                        ToolTip.text: tip
+                        iconKind: screen.fullScreen ? "shrink" : "expand"
+                        tip: screen.fullScreen ? qsTr("Show the tabs and the link")
+                                               : qsTr("Hide the tabs: the chart on the whole screen")
                         onClicked: screen.barsAsked(screen.fullScreen)
-                        contentItem: Item {
-                            PhoneIcon {
-                                objectName: "barsIcon"
-                                anchors.centerIn: parent
-                                kind: screen.fullScreen ? "shrink" : "expand"
-                                color: PhoneTheme.text
-                            }
-                            Rectangle {
-                                objectName: "barsLinkDot"
-                                visible: screen.fullScreen
-                                x: parent.width / 2 + 7
-                                y: parent.height / 2 - 13
-                                width: 9
-                                height: 9
-                                radius: 2.25
-                                border.width: 1.5
-                                border.color: PhoneTheme.bg
-                                color: PhoneSession.state === PhoneSession.Connected
-                                       ? (PhoneSession.linkTroubled ? PhoneTheme.warn : PhoneTheme.good)
-                                       : PhoneSession.state === PhoneSession.Closed ? PhoneTheme.bad
-                                       : PhoneSession.state === PhoneSession.Off ? PhoneTheme.muted : PhoneTheme.warn
-                            }
+                        Rectangle {
+                            objectName: "barsLinkDot"
+                            visible: screen.fullScreen
+                            x: parent.width / 2 + 7
+                            y: parent.height / 2 - 13
+                            width: 9
+                            height: 9
+                            radius: 2.25
+                            border.width: 1.5
+                            border.color: PhoneTheme.surface
+                            color: PhoneSession.state === PhoneSession.Connected
+                                   ? (PhoneSession.linkTroubled ? PhoneTheme.warn : PhoneTheme.good)
+                                   : PhoneSession.state === PhoneSession.Closed ? PhoneTheme.bad
+                                   : PhoneSession.state === PhoneSession.Off ? PhoneTheme.muted : PhoneTheme.warn
                         }
                     }
-                    // the buttons show what is chosen (checked, highlighted) and are no toggles: a tap on the one
-                    // chosen keeps it chosen
-                    // Live / Hold: the view follows now, or stays where it is
+                    // Live / Hold: the view follows now, or stays where it is. They show what is chosen and are no
+                    // toggles: a tap on the one chosen keeps it chosen
                     BarButton {
                         objectName: "liveButton"
                         text: qsTr("Live")
-                        checked: chart.live
-                        highlighted: chart.live
+                        chosen: chart.live
                         onClicked: chart.live = true
                     }
                     BarButton {
                         objectName: "holdButton"
-                        text: qsTr("Hold")
-                        checked: !chart.live
-                        highlighted: !chart.live
+                        iconKind: "pause"
+                        tip: qsTr("Hold")
+                        chosen: !chart.live
                         onClicked: chart.live = false
                     }
-                    // the groups apart
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 9
-                        height: 24
-                        color: "transparent"
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: 1
-                            height: 24
-                            color: PhoneTheme.border
-                        }
-                    }
                     // the window: its length now (a pinch's too), its menu the three lengths
-                    MenuButton {
+                    BarButton {
                         id: windowButton
                         objectName: "windowButton"
-                        label: screen.windowText(chart.windowSeconds)
-                        Accessible.name: qsTr("Window: %1").arg(label)
+                        text: screen.windowText(chart.windowSeconds)
+                        Accessible.name: qsTr("Window: %1").arg(text)
+                        implicitWidth: windowLabel.implicitWidth + 4 + 14 + 22
                         onClicked: windowMenu.openUnder(windowButton)
-                    }
-                }
-                Row {
-                    id: linesGroup
-                    spacing: 2
-                    height: viewGroup.height
-                    // apart from the view's group when beside it (on a row of its own, nothing to set apart)
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 13
-                        height: 24
-                        color: "transparent"
-                        opacity: linesGroup.y === viewGroup.y ? 1 : 0
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: 1
-                            height: 24
-                            color: PhoneTheme.border
+                        contentItem: Item {
+                            LayoutMirroring.enabled: false
+                            LayoutMirroring.childrenInherit: true
+                            Label {
+                                id: windowLabel
+                                objectName: "menuButtonLabel"
+                                x: 11
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: windowButton.text
+                                color: PhoneTheme.text
+                                font.pixelSize: 14
+                                font.weight: Font.Medium
+                            }
+                            PhoneIcon {
+                                x: windowLabel.x + windowLabel.width + 4
+                                anchors.verticalCenter: parent.verticalCenter
+                                kind: "down"
+                                size: 14
+                                color: PhoneTheme.muted
+                            }
                         }
-                    }
-                    // Y: Auto (the values in view) or the manual range, shown here; its sheet chooses (the desktop's
-                    // Y combo box)
-                    MenuButton {
-                        id: yButton
-                        objectName: "yButton"
-                        label: chart.yAuto ? qsTr("Y auto")
-                                           : qsTr("Y %1 to %2").arg(screen.shortNumber(chart.yLow))
-                                                               .arg(screen.shortNumber(chart.yHigh))
-                        onClicked: ySheet.openFor()
                     }
                 }
                 Row {
                     id: toolsGroup
-                    spacing: 2
-                    height: viewGroup.height
+                    objectName: "chartTools"
+                    anchors.right: parent.right
+                    anchors.rightMargin: screen.wide ? 8 : 2
+                    // a very narrow phone: the four a little closer than 44, never over the view's
+                    readonly property real room: bar.width - viewGroup.width - viewGroup.anchors.leftMargin - anchors.rightMargin - 2
+                    readonly property real iconWidth: screen.wide ? 48 : Math.min(44, room / 4)
+                    BarButton {
+                        objectName: "lanesButton"
+                        width: toolsGroup.iconWidth
+                        iconKind: "lanes"
+                        tip: PhoneSession.chartLanes ? qsTr("Lanes: a plot per unit (tap: one plot)")
+                                                     : qsTr("Lanes: one plot (tap: a plot per unit)")
+                        chosen: PhoneSession.chartLanes
+                        onClicked: PhoneSession.chartLanes = !PhoneSession.chartLanes
+                    }
                     // A and B on the view, or off it
                     BarButton {
                         objectName: "cursorsButton"
-                        text: qsTr("Cursors")
-                        checked: chart.cursorsOn
-                        highlighted: chart.cursorsOn
+                        width: toolsGroup.iconWidth
+                        iconKind: "cursors"
+                        tip: qsTr("Cursors")
+                        chosen: chart.cursorsOn
                         onClicked: chart.cursorsOn ? chart.clearCursors() : chart.placeCursors()
                     }
-                    // the desktop's measurements in a sheet (over the view, or A -> B with the cursors); a tap
-                    // again closes it
+                    // the desktop's measurements under the plot (over the view, or A to B with the cursors)
                     BarButton {
                         objectName: "measureButton"
-                        text: qsTr("Measure")
-                        visible: chart.lineCount > 0
-                        checked: measureSheet.visible
-                        highlighted: measureSheet.visible
-                        onClicked: measureSheet.visible ? measureSheet.close() : measureSheet.open()
+                        width: toolsGroup.iconWidth
+                        iconKind: "measure"
+                        tip: qsTr("Measure")
+                        enabled: chart.lineCount > 0
+                        chosen: measureStrip.visible
+                        onClicked: screen.measureOpen = !screen.measureOpen
                     }
                     BarButton {
-                        objectName: "chartClear"
-                        text: qsTr("Clear")
-                        visible: chart.lineCount > 0
-                        onClicked: chart.clear()
+                        id: moreButton
+                        objectName: "chartMore"
+                        width: toolsGroup.iconWidth
+                        iconKind: "more"
+                        tip: qsTr("More: the Y range, Clear")
+                        chosen: moreMenu.visible
+                        onClicked: moreMenu.openUnder(moreButton)
                     }
                     BarButton {
-                        id: fastButton
-                        objectName: "fastLinesButton"
-                        visible: PhoneSession.fastChannels.length > 0 && !screen.demo
-                        text: qsTr("Fast lines")
-                        onClicked: fastMenu.openUnder(fastButton)
+                        objectName: "turnButton"
+                        visible: screen.wide
+                        iconKind: "turn"
+                        tip: screen.turnTip
+                        chosen: PhoneSession.chartTurned
+                        onClicked: screen.turn()
+                    }
+                    // across the header, and Record in it, is away
+                    BarButton {
+                        id: recordButton
+                        objectName: "chartRecord"
+                        visible: screen.wide && !screen.demo
+                        boxed: true
+                        enabled: PhoneSession.recording || PhoneSession.connected
+                        text: PhoneSession.recording ? qsTr("Stop") : qsTr("Record")
+                        Accessible.name: PhoneSession.recording ? qsTr("Stop recording") : qsTr("Record")
+                        implicitWidth: recordRow.width + 24
+                        onClicked: PhoneSession.recording ? PhoneSession.stopRecord() : PhoneSession.startRecord()
+                        contentItem: Item {
+                            Row {
+                                id: recordRow
+                                anchors.centerIn: parent
+                                spacing: 8
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 12
+                                    height: 12
+                                    radius: 3
+                                    color: recordButton.enabled ? PhoneTheme.bad : PhoneTheme.muted
+                                }
+                                Label {
+                                    text: recordButton.text
+                                    color: recordButton.tone
+                                    font.pixelSize: 14
+                                    font.weight: Font.Medium
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -342,20 +349,15 @@ Item {
                 Layout.fillWidth: true
                 Layout.leftMargin: 16
                 Layout.rightMargin: 16
-                text: qsTr("Pinch: zoom the time · Drag: look back · Double tap: live")
+                Layout.topMargin: 6
+                text: chart.lanesOverflow
+                      ? qsTr("Pinch: zoom the time · Drag: look back, up: the next lanes · Double tap: live")
+                      : qsTr("Pinch: zoom the time · Drag: look back · Double tap: live")
                 color: PhoneTheme.muted
                 font.pixelSize: 12
                 wrapMode: Text.WordWrap
             }
         }
-
-        GridLayout {
-            id: plotAndReadouts
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            columns: screen.width > screen.height ? 2 : 1
-            rowSpacing: 0
-            columnSpacing: 0
 
         Item {
             id: plotArea
@@ -371,10 +373,13 @@ Item {
                 objectName: "chartItem"
                 anchors.fill: parent
                 gridColor: PhoneTheme.grid
-                frameColor: PhoneTheme.border
+                // the line between two lanes a control's edge (3:1 to the page, as the desktop's); a plot's frame fainter
+                frameColor: chart.lanesShown ? PhoneTheme.control : PhoneTheme.border
                 colours: PhoneTheme.series
-                // the legend's row over the plot, as the desktop's (its chips never over a line)
-                topPad: chart.lineCount > 0 ? screen.legendHeight : 8
+                lanes: PhoneSession.chartLanes
+                // over the one plot the legend's row (its chips never over a line); a lane has its header line of its own.
+                // Upright with no line: room for the turn button
+                topPad: chart.lanesShown ? 4 : chart.lineCount > 0 || !screen.wide ? screen.legendHeight : 8
             }
 
             // the legend over the plot's top, as the desktop's: a chip per line (its colour, name, latest value in view
@@ -383,20 +388,11 @@ Item {
             Item {
                 id: legendStrip
                 objectName: "legendStrip"
-                visible: chart.lineCount > 0
+                visible: chart.lineCount > 0 && !chart.lanesShown
                 // across the chart's whole width: over the value labels' column too (none is that high), so a narrow
-                // phone has room for one more chip. Not under the Measure sheet across (at the window's end: the right,
-                // the left in Arabic): the legend keeps to the plot beside it, so no chip lies under its edge cut
-                // mid-word ("SURE 0.620 bar"), and the "+N" counts the ones it leaves out
-                readonly property real sheetCover: measureSheet.side && measureSheet.visible
-                                                   ? measureSheet.width * measureSheet.position : 0
-                readonly property real chartLeft: chart.width >= 0 && screen.width >= 0 ? chart.mapToItem(null, 0, 0).x : 0
-                readonly property real coverStart: screen.rtl ? Math.max(0, sheetCover - chartLeft) : 0
-                readonly property real coverEnd: screen.rtl ? 0
-                    : Math.max(0, chartLeft + chart.width
-                                  - ((measureSheet.parent ? measureSheet.parent.width : chart.width) - sheetCover))
-                x: 8 + (coverStart > 0 ? coverStart + 8 : 0)
-                width: Math.max(0, chart.width - 16 - (coverStart > 0 ? coverStart + 8 : 0) - (coverEnd > 0 ? coverEnd + 8 : 0))
+                // phone has room for one more chip; upright the turn button at its end
+                x: 8
+                width: Math.max(0, chart.width - 16 - (turnUpright.visible ? 40 : 0))
                 height: screen.legendHeight
                 // the chips shown (the first `shown`), set by fit()
                 property int shown: 0
@@ -554,7 +550,7 @@ Item {
                                 ToolTip.visible: pressed
                                 ToolTip.delay: 500
                                 ToolTip.text: Accessible.name
-                                onClicked: chipMenu.openFor(chip.lineId, chip.name, chip.shown, chipMore)
+                                onClicked: chipMenu.openFor(chip.lineId, chip.name, chip.shown, chipMore, chip.unit)
                                 Rectangle {
                                     x: 48 - chip.chipArrowRoom
                                     y: 4
@@ -609,20 +605,54 @@ Item {
                     }
                 }
             }
-            // the value labels left of the plot, the time labels under it: Text over the item, kept inside the area
-            Repeater {
-                model: chart.valueTicks
-                Text {
-                    required property real at
-                    required property string label
-                    objectName: "valueLabel"
-                    text: label
-                    x: chart.plotRect.x - width - 6
-                    y: at - height / 2
-                    // under the legend's chips (their faces end 3 dp above the plot), never over one
-                    visible: x >= 0 && y >= (legendStrip.visible ? legendStrip.height - 3 : 0) && y + height <= plotArea.height
-                    color: PhoneTheme.muted
-                    font.pixelSize: 11
+            // the lanes' header lines and the value labels left of the plots: cut at the plots' ends only while the lanes
+            // move past them (at rest a lane is whole)
+            Item {
+                id: beside
+                objectName: "chartBeside"
+                width: plotArea.width
+                height: chart.plotRect.y + chart.plotRect.height
+                clip: chart.lanesOverflow
+                Repeater {
+                    model: chart.laneModel
+                    LaneHeader {
+                        id: laneHeader
+                        required property int index
+                        required property real laneY
+                        required property real laneHeight
+                        required property bool folded
+                        required property bool yAuto
+                        objectName: "laneHeader"
+                        x: chart.plotRect.x
+                        y: laneY
+                        // the turn button at the end of the line on top: any, once they scroll
+                        width: chart.plotRect.width - (turnUpright.visible && (index === 0 || chart.lanesOverflow) ? 34 : 0)
+                        height: folded ? 44 : 22
+                        touchHeight: Math.min(48, laneHeight)
+                        manual: !yAuto
+                        // out of view it takes no touch and is not drawn
+                        visible: laneY + laneHeight > chart.plotRect.y + 0.5 && laneY < beside.height - 0.5
+                        onMenuAsked: (id, name, shown, from) => chipMenu.openFor(id, name, shown, from, laneHeader.unit)
+                        onAllAsked: linesSheet.open()
+                        onRangeAsked: ySheet.openFor(laneHeader.unit)
+                    }
+                }
+                Repeater {
+                    model: chart.valueTicks
+                    Text {
+                        required property real at
+                        required property string label
+                        // its plot's top and foot: the label stays between them
+                        required property real low
+                        required property real high
+                        objectName: "valueLabel"
+                        text: label
+                        x: chart.plotRect.x - width - 6
+                        y: Math.max(low, Math.min(high - height, at - height / 2))
+                        visible: x >= 0 && y + height > chart.plotRect.y && y < beside.height
+                        color: PhoneTheme.muted
+                        font.pixelSize: 11
+                    }
                 }
             }
             Repeater {
@@ -630,14 +660,27 @@ Item {
                 Text {
                     required property real at
                     required property string label
+                    // a cursor's tag in this row: the label under it gives way (the strip says the cursors' times)
+                    function under(tag) { return !isNaN(tag) && Math.abs(at - tag) < width / 2 + 12 + 3 }
                     objectName: "timeLabel"
                     text: label
                     x: at - width / 2
-                    y: chart.plotRect.y + chart.plotRect.height + 4
-                    visible: x >= 0 && x + width <= plotArea.width
+                    y: chart.plotRect.y + chart.plotRect.height + 5
+                    visible: x >= 0 && x + width <= plotArea.width && !under(cursorTags.xA) && !under(cursorTags.xB)
                     color: PhoneTheme.muted
                     font.pixelSize: 11
                 }
+            }
+            // more lanes than fit: a slim bar at the end that stays, its length the part in view
+            Rectangle {
+                objectName: "laneBar"
+                visible: chart.lanesOverflow
+                x: plotArea.width - 7
+                y: chart.plotRect.y + chart.laneScroll / Math.max(1, chart.laneContentHeight) * chart.plotRect.height
+                width: 4
+                height: chart.plotRect.height / Math.max(1, chart.laneContentHeight) * chart.plotRect.height
+                radius: 1.5
+                color: laneDrag.active ? PhoneTheme.accent : PhoneTheme.control
             }
 
             // two fingers: the time zoomed by their spread, around the view's end
@@ -665,11 +708,8 @@ Item {
                 maximumPointCount: 1
                 yAxis.enabled: false
                 property real lastX: 0
-                // a cursor's handle keeps its finger: the view is not taken from it, nor moved under it. While the
-                // Measure sheet is open it takes nothing from an item either: the sheet lies over the plot, and the
-                // drag took the finger from its columns (they never scrolled, the chart panned and held)
-                grabPermissions: measureSheet.opened ? PointerHandler.ApprovesTakeOverByAnything
-                                                     : PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesTakeOverByAnything
+                // a cursor's handle keeps its finger: the view is not taken from it, nor moved under it
+                grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesTakeOverByAnything
                 onActiveChanged: {
                     lastX = 0
                     if (active && !screen.cursorDragging && !screen.demo) PhoneSession.chartHintSeen = true
@@ -680,6 +720,44 @@ Item {
                     lastX = activeTranslation.x
                 }
             }
+            // one finger up or down: the lanes scrolled, when more than fit; let go they rest at a lane's top, the next one
+            // on the drag's way
+            DragHandler {
+                id: laneDrag
+                objectName: "laneDrag"
+                target: null
+                minimumPointCount: 1
+                maximumPointCount: 1
+                xAxis.enabled: false
+                enabled: chart.lanesOverflow
+                property real lastY: 0
+                property real from: 0
+                grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesTakeOverByAnything
+                onActiveChanged: {
+                    laneRest.stop()
+                    if (active) {
+                        lastY = 0
+                        from = chart.laneScroll
+                        if (!screen.demo) PhoneSession.chartHintSeen = true
+                        return
+                    }
+                    const moved = chart.laneScroll - from
+                    laneRest.to = chart.laneSnap(chart.laneScroll, moved > 16 ? 1 : moved < -16 ? -1 : 0)
+                    laneRest.start()
+                }
+                onActiveTranslationChanged: {
+                    if (!active || screen.cursorDragging) return
+                    chart.laneScroll -= activeTranslation.y - lastY
+                    lastY = activeTranslation.y
+                }
+            }
+            NumberAnimation {
+                id: laneRest
+                target: chart
+                property: "laneScroll"
+                duration: PhoneSession.motion ? 180 : 0
+                easing.type: Easing.OutCubic
+            }
             TapHandler {
                 objectName: "chartTap"
                 onDoubleTapped: {
@@ -688,14 +766,27 @@ Item {
                 }
             }
 
-            // the cursors: a line over the plot and a handle to drag it, a rounded square with the cursor's letter (A's at
-            // the top, B's at the foot), 48 dp to the touch
+            // where the cursors' tags stand in the time axis' row: under their lines, or side by side when those are
+            // closer than two tags (A on the side its line is); NaN: off the view
+            QtObject {
+                id: cursorTags
+                readonly property real apart: 28
+                readonly property real a: chart.cursorAX
+                readonly property real b: chart.cursorBX
+                readonly property bool close: !isNaN(a) && !isNaN(b) && Math.abs(b - a) < apart
+                readonly property real middle: Math.max(chart.plotRect.x + apart / 2,
+                                                        Math.min(chart.plotRect.x + chart.plotRect.width - apart / 2, (a + b) / 2))
+                readonly property real side: b >= a ? 1 : -1
+                readonly property real xA: close ? middle - side * apart / 2 : a
+                readonly property real xB: close ? middle + side * apart / 2 : b
+            }
+            // the cursors: a line in each lane's plot (not over its header line) and a tag to drag it by, a rounded square
+            // with the cursor's letter, 48 dp to the touch
             Repeater {
                 id: cursorRepeater
                 model: 2
                 Item {
                     id: cursor
-                    readonly property Item handle: cursorHandle
                     required property int index
                     readonly property real cx: index === 0 ? chart.cursorAX : chart.cursorBX
                     objectName: index === 0 ? "cursorA" : "cursorB"
@@ -703,39 +794,67 @@ Item {
                     x: (isNaN(cx) ? 0 : cx) - 24
                     width: 48
                     height: plotArea.height
+                    // on whole device pixels: A's and B's of one width
+                    readonly property real lineWidth: Math.round(1.5 * Screen.devicePixelRatio) / Screen.devicePixelRatio
+                    readonly property real lineX: Math.round((cx - lineWidth / 2) * Screen.devicePixelRatio)
+                                                  / Screen.devicePixelRatio - x
                     Rectangle {
-                        x: 24 - 0.75
+                        objectName: "cursorLine"
+                        visible: !chart.lanesShown
+                        x: cursor.lineX
                         y: chart.plotRect.y
-                        width: 1.5
+                        width: cursor.lineWidth
                         height: chart.plotRect.height
                         color: PhoneTheme.accent
+                    }
+                    Repeater {
+                        model: chart.laneModel
+                        Rectangle {
+                            required property real plotY
+                            required property real plotHeight
+                            readonly property real seenTop: Math.max(plotY, chart.plotRect.y)
+                            readonly property real seenFoot: Math.min(plotY + plotHeight, chart.plotRect.y + chart.plotRect.height)
+                            objectName: "cursorLine"
+                            visible: seenFoot > seenTop
+                            x: cursor.lineX
+                            y: seenTop
+                            width: cursor.lineWidth
+                            height: Math.max(0, seenFoot - seenTop)
+                            color: PhoneTheme.accent
+                        }
                     }
                     Item {
                         id: cursorHandle
                         objectName: cursor.index === 0 ? "cursorHandleA" : "cursorHandleB"
+                        readonly property real tag: cursor.index === 0 ? cursorTags.xA : cursorTags.xB
+                        readonly property real other: cursor.index === 0 ? cursorTags.xB : cursorTags.xA
+                        // beside a close tag the touch goes the other way: each finger finds its own
+                        readonly property real near: isNaN(other) ? 48 : Math.abs(other - tag) / 2
+                        readonly property bool otherRight: other > tag || (other === tag && cursor.index === 0)
+                        readonly property real leftHalf: otherRight || near >= 24 ? Math.max(24, 48 - near) : near
+                        x: (isNaN(tag) ? 0 : tag) - cursor.x - leftHalf
                         width: 48
                         height: 48
-                        y: cursor.index === 0 ? chart.plotRect.y : chart.plotRect.y + chart.plotRect.height - 48
+                        y: plotArea.height - 48
                         Rectangle {
-                            anchors.centerIn: parent
+                            x: cursorHandle.leftHalf - 12
+                            y: 48 - 24 /* the axis row */ + 2
                             objectName: "cursorFace"
-                            width: 28
-                            height: 28
-                            radius: 7
+                            width: 24
+                            height: 20
+                            radius: 5
                             color: PhoneTheme.accent
-                            border.width: 2
-                            border.color: PhoneTheme.bg
                             Text {
                                 objectName: "cursorName"
                                 anchors.centerIn: parent
                                 text: cursor.index === 0 ? "A" : "B"
                                 color: PhoneTheme.bg
-                                font.pixelSize: 14
+                                font.pixelSize: 13
                                 font.bold: true
                             }
                         }
                         // a drag moves the cursor along the time, inside the plot (not the view: the chart's own drag);
-                        // the finger's place in the chart, less where it took the handle: the cursor does not jump
+                        // the finger's place in the chart, less where it took the tag: the cursor does not jump
                         DragHandler {
                             id: cursorDrag
                             objectName: cursor.index === 0 ? "cursorDragA" : "cursorDragB"
@@ -753,6 +872,40 @@ Item {
                                                                        centroid.scenePressPosition.y).x - cursor.cx
                             }
                             onCentroidChanged: if (active) chart.moveCursor(cursor.index, fingerX() - offset)
+                        }
+                    }
+                }
+            }
+
+            // upright: the turn button at the end of the first lane's header line (or the legend's row), over no curve;
+            // its touch 48 dp
+            AbstractButton {
+                id: turnUpright
+                objectName: "turnUpright"
+                visible: !screen.wide
+                x: plotArea.width - width
+                width: 48
+                height: 48
+                focusPolicy: Qt.NoFocus
+                Accessible.name: screen.turnTip
+                ToolTip.visible: pressed
+                ToolTip.delay: 500
+                ToolTip.text: screen.turnTip
+                onClicked: screen.turn()
+                contentItem: Item {
+                    Rectangle {
+                        x: 14
+                        y: chart.lanesShown ? 3 : 4
+                        width: 26
+                        height: 24
+                        radius: 5
+                        color: PhoneSession.chartTurned ? PhoneTheme.accentSoft : "transparent"
+                        PressTint { pressed: turnUpright.pressed }
+                        PhoneIcon {
+                            anchors.centerIn: parent
+                            kind: "turn"
+                            size: 20
+                            color: PhoneSession.chartTurned ? PhoneTheme.accent : PhoneTheme.text
                         }
                     }
                 }
@@ -795,159 +948,19 @@ Item {
             }
         }
 
-        // the cursors' readouts: the times, then per line its values at A and B and over A..B
-        Rectangle {
-            id: readoutPanel
-            objectName: "readoutPanel"
-            visible: chart.cursorsOn
-            readonly property bool beside: plotAndReadouts.columns === 2
-            Layout.fillWidth: !beside
-            Layout.fillHeight: beside
-            Layout.preferredWidth: beside ? 320 : -1
-            Layout.preferredHeight: beside ? -1 : Math.min(readoutColumn.implicitHeight + 16, screen.height * 0.4)
-            color: PhoneTheme.surface
-            // the panel apart from the plot
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: readoutPanel.beside ? undefined : parent.right
-                anchors.top: parent.top
-                anchors.bottom: readoutPanel.beside ? parent.bottom : undefined
-                width: 1
-                height: 1
-                color: PhoneTheme.border
-            }
-            Flickable {
-                id: readoutFlick
-                objectName: "readoutFlick"
-                anchors.fill: parent
-                anchors.margins: 8
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
-                clip: true
-                contentHeight: readoutColumn.implicitHeight
-                boundsBehavior: Flickable.StopAtBounds
-                // more rows than room: a scroll bar that stays (not only while moving), and a fade over each edge
-                // that has more, so a row cut by the edge reads as more to scroll, not as a cut text
-                readonly property bool overflows: contentHeight > height + 0.5
-                ScrollBar.vertical: readoutBar
-                ColumnLayout {
-                    id: readoutColumn
-                    width: readoutFlick.width
-                    spacing: 6
-                    Flow {
-                        objectName: "readoutTimes"
-                        Layout.fillWidth: true
-                        spacing: 2
-                        Pair { label: "A"; symbol: true; labelName: "cursorName"; valueName: "readoutTimeA"; value: chart.cursorAText }
-                        Pair { label: "B"; symbol: true; labelName: "cursorName"; valueName: "readoutTimeB"; value: chart.cursorBText }
-                        Pair { label: "B \u2212 A"; symbol: true; labelName: "cursorName"; valueName: "readoutSpan"; value: chart.cursorSpanText }
-                    }
-                    Repeater {
-                        model: chart.readouts
-                        ColumnLayout {
-                            id: readout
-                            required property int lineId
-                            required property string name
-                            required property color colour
-                            required property string atA
-                            required property string atB
-                            required property string delta
-                            required property string min
-                            required property string max
-                            required property string mean
-                            // no sample of the line at A, at B or between them (the cursors left where Clear took the
-                            // samples away): one muted line says so, not six dashes in a row
-                            readonly property bool empty: [atA, atB, delta, min, max, mean].every(t => t === "—")
-                            objectName: "readoutRow"
-                            Layout.fillWidth: true
-                            spacing: 2
-                            // the lines apart
-                            Rectangle {
-                                Layout.fillWidth: true
-                                implicitHeight: 1
-                                color: PhoneTheme.border
-                                opacity: 0.6
-                            }
-                            Row {
-                                spacing: 6
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 10
-                                    height: 10
-                                    radius: 2.5
-                                    color: readout.colour
-                                }
-                                Text {
-                                    objectName: "readoutName"
-                                    text: readout.name
-                                    color: PhoneTheme.text
-                                    font.pixelSize: 13
-                                    font.bold: true
-                                }
-                            }
-                            Text {
-                                objectName: "readoutEmpty"
-                                Layout.fillWidth: true
-                                visible: readout.empty
-                                text: qsTr("No samples between A and B")
-                                color: PhoneTheme.muted
-                                font.pixelSize: 13
-                                wrapMode: Text.Wrap
-                            }
-                            // the cursors' values on one row, the statistics on the next (each wraps on its own when
-                            // narrow): upright one flow put min and max beside B - A and left "mean" alone below
-                            Flow {
-                                objectName: "readoutAtCursors"
-                                Layout.fillWidth: true
-                                visible: !readout.empty
-                                spacing: 2
-                                Pair { label: "A"; symbol: true; labelName: "cursorName"; valueName: "readoutA"; value: readout.atA }
-                                Pair { label: "B"; symbol: true; labelName: "cursorName"; valueName: "readoutB"; value: readout.atB }
-                                Pair { label: "B \u2212 A"; symbol: true; labelName: "cursorName"; valueName: "readoutDelta"; value: readout.delta }
-                            }
-                            Flow {
-                                objectName: "readoutStats"
-                                Layout.fillWidth: true
-                                visible: !readout.empty
-                                spacing: 2
-                                Pair { label: qsTr("min"); valueName: "readoutMin"; value: readout.min }
-                                Pair { label: qsTr("max"); valueName: "readoutMax"; value: readout.max }
-                                Pair { label: qsTr("mean"); valueName: "readoutMean"; value: readout.mean }
-                            }
-                        }
-                    }
-                }
-            }
-            ScrollBar {
-                id: readoutBar
-                objectName: "readoutBar"
-                anchors.top: readoutFlick.top
-                anchors.bottom: readoutFlick.bottom
-                anchors.right: parent.right
-                anchors.rightMargin: 2
-                policy: readoutFlick.overflows ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-            }
-            Repeater {
-                model: 2 // the top's fade (more above) and the foot's (more below)
-                Rectangle {
-                    id: fade
-                    required property int index
-                    readonly property bool foot: index === 1
-                    readonly property color clear: Qt.rgba(PhoneTheme.surface.r, PhoneTheme.surface.g,
-                                                           PhoneTheme.surface.b, 0)
-                    objectName: foot ? "readoutFadeFoot" : "readoutFadeTop"
-                    anchors.left: readoutFlick.left
-                    anchors.right: readoutFlick.right
-                    y: foot ? readoutFlick.y + readoutFlick.height - height : readoutFlick.y
-                    height: 22
-                    visible: readoutFlick.overflows && (foot ? !readoutFlick.atYEnd : !readoutFlick.atYBeginning)
-                    gradient: Gradient {
-                        GradientStop { position: 0; color: fade.foot ? fade.clear : PhoneTheme.surface }
-                        GradientStop { position: 1; color: fade.foot ? PhoneTheme.surface : fade.clear }
-                    }
-                }
-            }
+        MeasureStrip {
+            id: measureStrip
+            objectName: "measureStrip"
+            Layout.fillWidth: true
+            visible: screen.measureOpen && chart.lineCount > 0
+            chart: screen.chart
+            wide: screen.wide
+            windowText: screen.windowText
         }
+        Binding {
+            target: chart
+            property: "measuring"
+            value: measureStrip.visible
         }
     }
 
@@ -958,7 +971,14 @@ Item {
         property int lineId: -1
         property string name: ""
         property bool shown: true
-        function openFor(id, name, shown, from) {
+        // its Y range: the lane's, by its unit, or the one plot's
+        property string unit: ""
+        property string rangeText: ""
+        function openFor(id, name, shown, from, unit) {
+            chipMenu.unit = unit
+            chipMenu.rangeText = chart.lanesShown
+                                 ? screen.rangeText(chart.laneAuto(unit), chart.laneLow(unit), chart.laneHigh(unit))
+                                 : screen.rangeText(chart.yAuto, chart.yLow, chart.yHigh)
             chipMenu.lineId = id
             chipMenu.name = name
             chipMenu.shown = shown
@@ -971,6 +991,12 @@ Item {
             onTriggered: chart.setLineShown(chipMenu.lineId, !chipMenu.shown)
         }
         MenuItem {
+            objectName: "chipMenuRange"
+            LayoutMirroring.enabled: chipMenu.rtl
+            text: chipMenu.rangeText
+            onTriggered: ySheet.openFor(chipMenu.unit)
+        }
+        MenuItem {
             objectName: "chipMenuUnplot"
             LayoutMirroring.enabled: chipMenu.rtl
             text: qsTr("Take off the chart")
@@ -981,15 +1007,13 @@ Item {
         }
     }
 
-    // a sheet's face, as the frame's sheet (FrameSheet.qml): rounded at the side it comes from, a handle
+    // a sheet's face, as the frame's sheet (FrameSheet.qml): rounded at its top, a handle
     component SheetFace: Rectangle {
-        property bool side: false
         color: PhoneTheme.surface
-        topLeftRadius: side ? 0 : 16
-        topRightRadius: side ? 0 : 16
+        topLeftRadius: 16
+        topRightRadius: 16
         border.color: PhoneTheme.border
         Rectangle {
-            visible: !parent.side
             anchors.horizontalCenter: parent.horizontalCenter
             y: 10
             width: 32
@@ -1090,6 +1114,7 @@ Item {
                         required property int lineId
                         required property string name
                         required property string value
+                        required property string unit
                         required property color colour
                         required property bool shown
                         objectName: "linesSheetRow"
@@ -1149,7 +1174,7 @@ Item {
                             Layout.preferredWidth: 48
                             Layout.preferredHeight: 48
                             Accessible.name: qsTr("More: Hide, Take off the chart")
-                            onClicked: chipMenu.openFor(lineRow.lineId, lineRow.name, lineRow.shown, lineMore)
+                            onClicked: chipMenu.openFor(lineRow.lineId, lineRow.name, lineRow.shown, lineMore, lineRow.unit)
                             contentItem: Item {
                                 PhoneIcon {
                                     anchors.centerIn: parent
@@ -1166,290 +1191,34 @@ Item {
         }
     }
 
-    // the desktop's measurements (its table under the chart): per line min, max, mean, RMS, std dev and peak-peak over
-    // the view, or over A -> B with both cursors placed (the title says which), at most four times a second
-    // (ChartItem::measureRows). Not modal: the chart stays live and its cursors can be dragged beside it. Upright at the
-    // screen's foot, across at its end; the columns scroll sideways under the names, which stay
-    Drawer {
-        id: measureSheet
-        objectName: "measureSheet"
-        readonly property bool side: screen.wide
-        edge: side ? (screen.rtl ? Qt.LeftEdge : Qt.RightEdge) : Qt.BottomEdge
-        modal: false
-        dim: false
-        // upright it is pulled down to close; across a sideways drag is the columns' (an interactive side drawer took it
-        // to drag itself, so the columns never scrolled and the chart beside panned and held): there its cross closes it
-        interactive: opened && !side
-        closePolicy: Popup.CloseOnEscape
-        width: side ? Math.min(460, (parent ? parent.width : 760) * 0.62) : (parent ? parent.width : 400)
-        // across, under the controls' row: Cursors, Hold and the rest stay in reach beside it
-        readonly property real underControls: topRows.mapToItem(null, 0, topRows.height).y
-        height: side ? (parent ? parent.height : 384) - underControls
-                     : Math.min(measureColumn.implicitHeight + 24 + 8, (parent ? parent.height : 800) * 0.5)
-        Binding on y {
-            when: measureSheet.side
-            value: measureSheet.underControls
+    // the bar's more: the Y range (the one plot's, the one lane's, or the sheet that has a choice of the lanes), Clear, and
+    // the fast lines when the map has streams
+    PhoneMenu {
+        id: moreMenu
+        objectName: "moreMenu"
+        MenuItem {
+            objectName: "yButton"
+            LayoutMirroring.enabled: moreMenu.rtl
+            // held, the range itself (an automatic one moves at every frame)
+            text: chart.lanesShown ? qsTr("Y range…")
+                  : chart.yAuto ? screen.rangeText(true, 0, 0) : screen.rangeText(false, chart.yLow, chart.yHigh)
+            onTriggered: ySheet.openFor("")
         }
-        onAboutToShow: {
-            measureTable.widths = [0, 0, 0, 0, 0, 0]
-            chart.measuring = true
+        MenuItem {
+            objectName: "chartClear"
+            LayoutMirroring.enabled: moreMenu.rtl
+            enabled: chart.lineCount > 0
+            text: qsTr("Clear")
+            onTriggered: chart.clear()
         }
-        onClosed: chart.measuring = false
-        enter: Transition {
-            NumberAnimation { duration: PhoneSession.motion ? 220 : 0; easing.type: Easing.OutCubic }
-        }
-        exit: Transition {
-            NumberAnimation { duration: PhoneSession.motion ? 220 : 0; easing.type: Easing.OutCubic }
-        }
-        background: SheetFace { side: measureSheet.side }
-        Flickable {
-            id: measureFlick
-            objectName: "measureFlick"
-            anchors.fill: parent
-            anchors.topMargin: measureSheet.side ? 8 : 24
-            contentHeight: measureColumn.implicitHeight
-            boundsBehavior: Flickable.StopAtBounds
-            clip: true
-            ScrollBar.vertical: ScrollBar {
-                policy: measureFlick.contentHeight > measureFlick.height + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-            }
-            ColumnLayout {
-                id: measureColumn
-                width: measureFlick.width
-                spacing: 4
-                LayoutMirroring.enabled: screen.rtl
-                LayoutMirroring.childrenInherit: true
-                SheetTitle {
-                    prefix: "measure"
-                    // the range's length a number and its unit: one piece left to right in every language
-                    text: chart.measureOverCursors
-                          ? qsTr("Measure: A to B (%1)").arg("\u2066" + screen.windowText(chart.measureSeconds) + "\u2069")
-                          : qsTr("Measure: the view (%1)").arg("\u2066" + screen.windowText(chart.measureSeconds) + "\u2069")
-                    onCloseAsked: measureSheet.close()
-                }
-                Label {
-                    objectName: "measureNote"
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 16
-                    Layout.rightMargin: 16
-                    text: chart.measureOverCursors ? qsTr("Between the cursors: drag A or B to change the range.")
-                                                   : qsTr("Over the time in view. Place the cursors to measure between them.")
-                    color: PhoneTheme.muted
-                    font.pixelSize: 13
-                    wrapMode: Text.Wrap
-                }
-                // the table: the names' column, then the values' columns in a view of their own that scrolls sideways
-                Item {
-                    id: measureTable
-                    objectName: "measureTable"
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 16
-                    // clear of the sheet's scroll bar, which stays when the rows are taller than the sheet
-                    Layout.rightMargin: 16
-                    Layout.topMargin: 4
-                    Layout.bottomMargin: 12
-                    implicitHeight: headerHeight + measureRepeater.count * rowHeight + 10
-                    readonly property real headerHeight: 30
-                    readonly property real rowHeight: 36
-                    readonly property var heads: [qsTr("Min"), qsTr("Max"), qsTr("Mean"), qsTr("RMS"), qsTr("Std dev"),
-                                                  qsTr("Peak-peak")]
-                    // each column's width: its widest text (head or value) and a gap, grown only while the sheet is
-                    // open, so the columns do not shift as the values change
-                    property var widths: [0, 0, 0, 0, 0, 0]
-                    property real nameWidth: 0
-                    function measureWidths() {
-                        let names = nameHead.implicitWidth + 8
-                        for (let r = 0; r < nameRepeater.count; ++r) {
-                            const cell = nameRepeater.itemAt(r)
-                            if (cell) names = Math.max(names, cell.implicitWidth)
-                        }
-                        if (names !== nameWidth) nameWidth = names
-                        const w = widths.slice()
-                        for (let c = 0; c < 6; ++c) {
-                            const head = headRepeater.itemAt(c)
-                            let most = head ? head.implicitWidth : 0
-                            for (let r = 0; r < measureRepeater.count; ++r) {
-                                const row = measureRepeater.itemAt(r)
-                                const cell = row ? row.cell(c) : null
-                                if (cell) most = Math.max(most, cell.implicitWidth)
-                            }
-                            w[c] = Math.max(w[c], Math.ceil(most) + 18)
-                        }
-                        let changed = false
-                        for (let c = 0; c < 6; ++c) changed = changed || w[c] !== widths[c]
-                        if (changed) widths = w
-                    }
-                    Connections {
-                        target: chart
-                        function onMeasured() { Qt.callLater(measureTable.measureWidths) }
-                    }
-                    // the names: the column that stays
-                    Column {
-                        id: nameColumn
-                        objectName: "measureNames"
-                        anchors.left: parent.left
-                        width: Math.min(Math.max(measureTable.nameWidth, 64), measureTable.width * 0.42)
-                        Text {
-                            id: nameHead
-                            objectName: "measureHeadName"
-                            // over the names, at their start (the right in Arabic)
-                            width: nameColumn.width
-                            horizontalAlignment: Text.AlignLeft
-                            height: measureTable.headerHeight
-                            verticalAlignment: Text.AlignVCenter
-                            text: qsTr("Line")
-                            color: PhoneTheme.muted
-                            font.pixelSize: 12
-                            font.bold: true
-                        }
-                        Repeater {
-                            id: nameRepeater
-                            model: chart.measureRows
-                            delegate: Item {
-                                id: nameCell
-                                required property string name
-                                required property color colour
-                                objectName: "measureNameCell"
-                                width: nameColumn.width
-                                implicitWidth: 16 + measureName.implicitWidth + 12
-                                height: measureTable.rowHeight
-                                Rectangle {
-                                    id: nameDot
-                                    anchors.left: parent.left
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 10
-                                    height: 10
-                                    radius: 2.5
-                                    color: nameCell.colour
-                                }
-                                Text {
-                                    id: measureName
-                                    objectName: "measureName"
-                                    anchors.left: nameDot.right
-                                    anchors.leftMargin: 6
-                                    width: parent.width - 16 - 8
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: nameCell.name
-                                    color: PhoneTheme.text
-                                    font.pixelSize: 13
-                                    font.bold: true
-                                    elide: Text.ElideRight
-                                    horizontalAlignment: Text.AlignLeft
-                                }
-                            }
-                        }
-                    }
-                    Flickable {
-                        id: valuesFlick
-                        objectName: "measureValues"
-                        anchors.left: nameColumn.right
-                        anchors.right: parent.right
-                        height: parent.height
-                        contentWidth: valuesColumn.width
-                        contentHeight: height
-                        flickableDirection: Flickable.HorizontalFlick
-                        boundsBehavior: Flickable.StopAtBounds
-                        clip: true
-                        readonly property bool overflows: contentWidth > width + 0.5
-                        // in Arabic the first column is at the right: the view starts there
-                        onContentWidthChanged: if (screen.rtl && !moving) contentX = Math.max(0, contentWidth - width)
-                        ScrollBar.horizontal: ScrollBar {
-                            objectName: "measureScrollBar"
-                            policy: valuesFlick.overflows ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-                        }
-                        Column {
-                            id: valuesColumn
-                            Row {
-                                objectName: "measureHeads"
-                                Repeater {
-                                    id: headRepeater
-                                    model: 6
-                                    Text {
-                                        required property int index
-                                        objectName: "measureHead"
-                                        width: measureTable.widths[index]
-                                        height: measureTable.headerHeight
-                                        verticalAlignment: Text.AlignVCenter
-                                        horizontalAlignment: Text.AlignRight
-                                        text: measureTable.heads[index]
-                                        color: PhoneTheme.muted
-                                        font.pixelSize: 12
-                                        font.bold: true
-                                    }
-                                }
-                            }
-                            Repeater {
-                                id: measureRepeater
-                                model: chart.measureRows
-                                delegate: Row {
-                                    id: valueRow
-                                    required property string min
-                                    required property string max
-                                    required property string mean
-                                    required property string rms
-                                    required property string std
-                                    required property string p2p
-                                    objectName: "measureRow"
-                                    readonly property var texts: [min, max, mean, rms, std, p2p]
-                                    function cell(c) { return cellRepeater.itemAt(c) }
-                                    Repeater {
-                                        id: cellRepeater
-                                        model: 6
-                                        Text {
-                                            required property int index
-                                            objectName: ["measureMin", "measureMax", "measureMean", "measureRms",
-                                                         "measureStd", "measureP2p"][index]
-                                            width: measureTable.widths[index]
-                                            height: measureTable.rowHeight
-                                            verticalAlignment: Text.AlignVCenter
-                                            horizontalAlignment: Text.AlignRight
-                                            text: valueRow.texts[index]
-                                            color: PhoneTheme.text
-                                            font.pixelSize: 13
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    // the rows apart, across both parts
-                    Repeater {
-                        model: measureRepeater.count
-                        Rectangle {
-                            required property int index
-                            x: 0
-                            y: measureTable.headerHeight + index * measureTable.rowHeight
-                            width: measureTable.width
-                            height: 1
-                            color: PhoneTheme.border
-                            opacity: 0.6
-                        }
-                    }
-                    // more columns than room: a fade over the values' edge with more
-                    Repeater {
-                        model: 2 // the start's fade (scrolled on) and the end's (more to come)
-                        Rectangle {
-                            id: columnFade
-                            required property int index
-                            readonly property bool end: index === 1
-                            readonly property bool onRight: end !== screen.rtl
-                            readonly property color clear: Qt.rgba(PhoneTheme.surface.r, PhoneTheme.surface.g,
-                                                                   PhoneTheme.surface.b, 0)
-                            objectName: end ? "measureFadeEnd" : "measureFadeStart"
-                            x: onRight ? valuesFlick.x + valuesFlick.width - width : valuesFlick.x
-                            width: 24
-                            height: measureTable.headerHeight + measureRepeater.count * measureTable.rowHeight
-                            visible: valuesFlick.overflows && (end ? (screen.rtl ? !valuesFlick.atXBeginning : !valuesFlick.atXEnd)
-                                                                   : (screen.rtl ? !valuesFlick.atXEnd : !valuesFlick.atXBeginning))
-                            gradient: Gradient {
-                                orientation: Gradient.Horizontal
-                                GradientStop { position: 0; color: columnFade.onRight ? columnFade.clear : PhoneTheme.surface }
-                                GradientStop { position: 1; color: columnFade.onRight ? PhoneTheme.surface : columnFade.clear }
-                            }
-                        }
-                    }
-                }
-            }
+        MenuItem {
+            objectName: "fastLinesButton"
+            LayoutMirroring.enabled: moreMenu.rtl
+            readonly property bool offered: PhoneSession.fastChannels.length > 0 && !screen.demo
+            visible: offered
+            height: offered ? implicitHeight : 0
+            text: qsTr("Fast lines")
+            onTriggered: fastMenu.openUnder(moreButton)
         }
     }
 
@@ -1507,7 +1276,8 @@ Item {
         }
         x: (screen.width - width) / 2
         y: 8
-        width: Math.min(screen.width - 32, 360)
+        // across both fields on one row: the soft keyboard leaves little height
+        width: Math.min(screen.width - 32, screen.wide ? 480 : 360)
         padding: 16
         // down from the top edge, where it stays; none when Android's animations are removed
         enter: Transition {
@@ -1519,11 +1289,28 @@ Item {
             NumberAnimation { property: "opacity"; from: 1; to: 0; duration: PhoneSession.motion ? 180 : 0 }
         }
         property string error: ""
-        function openFor() {
-            minField.text = screen.shortNumber(chart.yLow)
-            maxField.text = screen.shortNumber(chart.yHigh)
-            ySheet.error = ""
+        // with lanes: the lane whose range it is, by its unit
+        property bool lane: false
+        property string unit: ""
+        property bool automatic: true
+        // unit: a lane's; one that is not on the chart: the first lane
+        function openFor(unit) {
+            lane = chart.lanesShown
+            const units = laneChoices.units()
+            choose(units.includes(unit) || units.length === 0 ? unit : units[0])
             ySheet.open()
+        }
+        function choose(unit) {
+            ySheet.unit = unit
+            automatic = lane ? chart.laneAuto(unit) : chart.yAuto
+            minField.text = screen.shortNumber(lane ? chart.laneLow(unit) : chart.yLow)
+            maxField.text = screen.shortNumber(lane ? chart.laneHigh(unit) : chart.yHigh)
+            ySheet.error = ""
+        }
+        function setAuto() {
+            if (lane) chart.setLaneAuto(unit)
+            else chart.yAuto = true
+            ySheet.close()
         }
         function apply() {
             const loText = minField.text.trim().replace(",", "."), hiText = maxField.text.trim().replace(",", ".")
@@ -1532,7 +1319,7 @@ Item {
                 ySheet.error = qsTr("Type a number in both fields.")
                 return
             }
-            if (!chart.setYRange(lo, hi)) {
+            if (!(lane ? chart.setLaneRange(unit, lo, hi) : chart.setYRange(lo, hi))) {
                 ySheet.error = qsTr("Max must be above min.")
                 return
             }
@@ -1557,14 +1344,41 @@ Item {
             }
             Label {
                 Layout.fillWidth: true
-                text: qsTr("Auto follows the values in view. Or type a range: the value axis stays between these.")
+                visible: !(screen.wide && laneChoices.count > 1)
+                text: ySheet.lane && laneChoices.count === 1
+                      ? qsTr("Lane %1. Auto follows the values in view. Or type a range: the value axis stays between these.")
+                            .arg("\u2066" + screen.laneName(ySheet.unit) + "\u2069")
+                      : qsTr("Auto follows the values in view. Or type a range: the value axis stays between these.")
                 color: PhoneTheme.muted
                 font.pixelSize: 13
                 wrapMode: Text.WordWrap
             }
+            // more lanes than one: which lane's, by its unit
+            Flow {
+                objectName: "ySheetLanes"
+                Layout.fillWidth: true
+                visible: ySheet.lane && laneChoices.count > 1
+                spacing: 6
+                Repeater {
+                    id: laneChoices
+                    model: chart.laneModel
+                    function units() {
+                        const all = []
+                        for (let i = 0; i < count; ++i) all.push(itemAt(i).unit)
+                        return all
+                    }
+                    BarButton {
+                        required property string unit
+                        objectName: "ySheetLane"
+                        text: screen.laneName(unit)
+                        chosen: ySheet.unit === unit
+                        onClicked: ySheet.choose(unit)
+                    }
+                }
+            }
             GridLayout {
                 Layout.fillWidth: true
-                columns: 2
+                columns: screen.wide ? 4 : 2
                 columnSpacing: 12
                 Label {
                     text: qsTr("Min")
@@ -1611,11 +1425,8 @@ Item {
                     Material.roundedScale: Material.SmallScale
                     text: qsTr("Auto")
                     flat: true
-                    highlighted: chart.yAuto
-                    onClicked: {
-                        chart.yAuto = true
-                        ySheet.close()
-                    }
+                    highlighted: ySheet.automatic
+                    onClicked: ySheet.setAuto()
                 }
                 Item { Layout.fillWidth: true }
                 Button {
