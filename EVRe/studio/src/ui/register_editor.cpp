@@ -323,19 +323,18 @@ QWidget *RegisterEditor::buildGeneral() {
 	min_ = new QLineEdit;
 	max_ = new QLineEdit;
 	default_ = new QLineEdit;
-	/* short texts: the form is as wide as its widest one, and the window with it; the tooltips say the rest */
 	pastLimits_ = new QComboBox;
 	pastLimits_->setObjectName(QStringLiteral("pastLimits"));
-	pastLimits_->addItem(tr("refused (a host asks first)"), QStringLiteral("refuse"));
-	pastLimits_->addItem(tr("clamped by the device"), QStringLiteral("clamp"));
+	pastLimits_->addItem(tr("refused: the device refuses a value past them"), QStringLiteral("refuse"));
+	pastLimits_->addItem(tr("clamped: the device takes it and clamps it"), QStringLiteral("clamp"));
 	pastLimits_->setToolTip(tr("What the device does with a value past min or max (\"past_limits\"). Refused: hosts "
 			"ask before they send one, and a device with EVRe Guard refuses it (value refused, 15). Clamped: hosts "
 			"send it as it is, and EVRe Guard checks only that it is a number of the type"));
-	closed_ = new QCheckBox(tr("closed: only its named values"));
+	closed_ = new QCheckBox(tr("closed: only its value names and special values"));
 	closed_->setObjectName(QStringLiteral("closedSet"));
 	closed_->setToolTip(tr("\"closed\": a host writes only the register's value names, its special values and, for an "
 			"action, its idle value; a device with EVRe Guard refuses any other value (15), whatever min and max say"));
-	reservedZero_ = new QCheckBox(tr("reserved_zero: unused bits are 0"));
+	reservedZero_ = new QCheckBox(tr("reserved_zero: bits no field covers are 0"));
 	reservedZero_->setObjectName(QStringLiteral("reservedZero"));
 	reservedZero_->setToolTip(tr("\"reserved_zero\": the bits no bit field covers must be written 0; a device with EVRe "
 			"Guard refuses a value with one of them set (15). For a register with bit fields"));
