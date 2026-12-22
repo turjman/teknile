@@ -7,8 +7,7 @@
 // (a USB link's permission request is one too). Also the screen kept on while connected (A-5), the orientation a screen
 // asks for (A-16), the status bar in the app's colour, and the task moved to the background by a back at the root, on the activity's thread; a short buzz
 // (the view's haptic feedback, which follows the phone's touch feedback setting) and the animator scale (0: Remove
-// animations), and the app opened again for a new language (restart). Called by src/phone/phone_system.cpp and
-// src/phone/phone_language.cpp.
+// animations). Called by src/phone/phone_system.cpp.
 package com.teknile.evre;
 
 import android.app.Activity;
@@ -85,12 +84,17 @@ public final class EvreService extends Service {
         activity.runOnUiThread(() -> activity.setRequestedOrientation(orientation));
     }
 
-    // the status bar in the header's colour (it was the system theme's own, a bright blue), its icons dark on a light one
+    // the status bar in the header's colour (it was the system theme's own, a bright blue), its icons dark on a light one.
+    // Told at the start and at each change of the app's theme, so the next start's look is kept here too: the activity's
+    // theme (EvreApplication) and, on Android 12 and newer, the system's own picture of the start
     @SuppressWarnings("deprecation")
     public static void statusBar(Context context, final int color, final boolean darkIcons) {
         if (!(context instanceof Activity)) return;
         final Activity activity = (Activity) context;
+        EvreApplication.keepLight(activity, darkIcons);
         activity.runOnUiThread(() -> {
+            int theme = EvreApplication.themeOf(activity, darkIcons);
+            if (Build.VERSION.SDK_INT >= 31 && theme != 0) activity.getSplashScreen().setSplashScreenTheme(theme);
             Window window = activity.getWindow();
             window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
             window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
@@ -126,17 +130,6 @@ public final class EvreService extends Service {
             view.performHapticFeedback(Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM
                                                                    : HapticFeedbackConstants.VIRTUAL_KEY);
         });
-    }
-
-    // the app opened again (the drawer's Restart now, a new language): the launcher's activity started as a new task and
-    // this process ended, so the next one starts with the language chosen; the link's service ends with it
-    public static void restart(Context context) {
-        Context app = context.getApplicationContext();
-        Intent launch = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
-        if (launch == null || launch.getComponent() == null) return;
-        release(app);
-        app.startActivity(Intent.makeRestartActivityTask(launch.getComponent()));
-        Runtime.getRuntime().exit(0);
     }
 
     // the animator duration scale: 0 when the phone's animations are removed (Accessibility, or Developer options)

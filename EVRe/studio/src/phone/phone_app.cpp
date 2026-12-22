@@ -172,6 +172,14 @@ QQuickWindow *loadMain(QQmlApplicationEngine &engine, bool p9, QSize size, bool 
 				engine.retranslate();
 			});
 	}
+#ifdef Q_OS_ANDROID
+	/* until its first frame the window is a black surface: over it Qt keeps the start's picture, the theme's background
+	 * (AndroidManifest.xml, res/drawable/evre_start.xml), which goes when a frame has been shown */
+	if (window)
+		QObject::connect(window, &QQuickWindow::frameSwapped, window,
+				[] { QNativeInterface::QAndroidApplication::hideSplashScreen(0); },
+				Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
+#endif
 	if (window) window->installEventFilter(new BackKey(window));
 	if (window) window->installEventFilter(new NoRippleWave(window));
 	return window;

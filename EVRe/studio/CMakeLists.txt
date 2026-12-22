@@ -341,6 +341,8 @@ if(EVRE_PHONE)
         # the phone's window driven by QtTest (tests/phone_test.cpp, STUDIO.md 26.11)
         qt_add_executable(evre_phone_test tests/phone_test.cpp)
         target_link_libraries(evre_phone_test PRIVATE evre_phone_qml evre_phone_qmlplugin Qt6::Test)
+        # Android's own start in the theme's colours: the test compares android/res with them
+        target_compile_definitions(evre_phone_test PRIVATE EVRE_ANDROID_DIR="${CMAKE_CURRENT_SOURCE_DIR}/android")
         add_dependencies(evre_phone_test evre_maps evre_fake_fast) # the fast lines' check starts evre_fake_fast
         # a crash names its check and prints its stack with the functions' names (Linux)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

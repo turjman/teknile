@@ -1481,7 +1481,8 @@ Item {
         objectName: "chartNotice"
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 40
+        // over the Measure strip, not on its columns
+        anchors.bottomMargin: 40 + (measureStrip.visible ? measureStrip.height : 0)
         width: Math.min(parent.width - 32, noticeText.implicitWidth + 32)
         height: noticeText.implicitHeight + 20
         radius: 8
