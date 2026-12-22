@@ -5,7 +5,7 @@
 // is more to say: "not refreshed", the decoded text (the bit fields, a special value's name) or the error. While the
 // register is on the chart, a bar at the row's start in its line's colour, the trend in it too. A thin line under each
 // row; the screen's sections give the groups. A tap opens the register's sheet (its value large, its address, its
-// trend with numbers, Plot, Pin, Copy and Write). Across (compact, the Registers screen in landscape) a row is one line
+// trend with numbers, Plot, Pin, Copy and Write); a long press pins it over the list. Across (compact, the Registers screen in landscape) a row is one line
 // 42 high: what the second line says goes between the name and the trend, so five rows and their groups' headers show at
 // 760 x 384.
 // A changed value glows as on the desktop: the row tinted toward the accent and a bar at its very edge, fading over
@@ -48,6 +48,8 @@ Item {
     property bool foldMotion: false
 
     signal opened(int source)
+    // a long press: the screen pins the register, or unpins it
+    signal held(int source)
 
     objectName: "row_" + name
     implicitHeight: compact ? 42 : 48
@@ -248,7 +250,7 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            anchors.leftMargin: 16
+            anchors.leftMargin: 20
             height: 1
             color: PhoneTheme.border
         }
@@ -379,5 +381,6 @@ Item {
     TapHandler {
         id: tap
         onTapped: row.opened(row.source)
+        onLongPressed: row.held(row.source)
     }
 }

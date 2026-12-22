@@ -25,6 +25,9 @@
  *   registers     RegisterList, the Registers screen's rows over the RegisterModel; the values copied from the engine's
  *                 table by sync(), once a frame of the window (afterAnimating), at the desktop's pace (ui/valueRate);
  *                 Plot (setPlot) with the desktop's limit of lines and its message (notice)
+ *   pins          the registers pinned as tiles over the list (PinList, setPin), in the order they were pinned, PinList's
+ *                 MAX_PINS at most; kept per map as their keys (address and slave) in phone/pins/<the map's device name>
+ *                 and read again with the map
  *   the chart     the Chart screen's ChartItem (setChart, by ChartScreen.qml): a line per plotted register, in the
  *                 theme's next series colour as the desktop gives them (ChartTab::plotRegister), named and with its
  *                 unit; sync() hands it each poll's samples (engine takeSamples, as MainWindow::sync) on the engine's
@@ -70,6 +73,7 @@
 #include "phone/chart_item.h"
 #include "phone/frame_log.h"
 #include "phone/log_model.h"
+#include "phone/pin_list.h"
 #include "phone/port_list.h"
 #include "phone/register_list.h"
 #include "phone/phone_system.h"
@@ -125,6 +129,8 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(PortList *ports READ ports CONSTANT)
 	Q_PROPERTY(LogModel *log READ log CONSTANT)
 	Q_PROPERTY(RegisterList *registerList READ registerList CONSTANT)
+	Q_PROPERTY(PinList *pins READ pins CONSTANT)
+	Q_PROPERTY(bool pinHintSeen READ pinHintSeen WRITE setPinHintSeen NOTIFY settingsChanged)
 	Q_PROPERTY(bool connected READ connected NOTIFY linkChanged)
 	Q_PROPERTY(ChartItem *chart READ chart WRITE setChart NOTIFY chartChanged)
 	Q_PROPERTY(FrameLog *frames READ frames CONSTANT)
@@ -205,6 +211,7 @@ public:
 	PortList *ports() const { return ports_; }
 	LogModel *log() const { return log_; }
 	RegisterList *registerList() const { return list_; }
+	PinList *pins() const { return pins_; }
 	bool connected() const { return connected_; }
 	ChartItem *chart() const { return chart_; }
 	FrameLog *frames() const { return frames_; }
@@ -246,6 +253,9 @@ public:
 	Q_INVOKABLE void write(int row, const QString &text);
 	/* Plot: false when refused (a bytes register; the lines' limit, said by notice) */
 	Q_INVOKABLE bool setPlot(int row, bool on);
+	/* a register pinned over the list, or unpinned; false when refused (MAX_PINS, said by notice) */
+	Q_INVOKABLE bool setPin(int row, bool on);
+	Q_INVOKABLE bool pinned(int row) const { return pins_->contains(row); }
 	/* a stream's channel on the chart or off; false when refused (the chart's limit of lines, said by notice) */
 	Q_INVOKABLE bool setFastPlot(int stream, int channel, bool on);
 	/* the legend's Unplot: the line's register (or fast channel) off the chart */
@@ -269,6 +279,9 @@ public:
 	 * row goes to the plot for good (saved; Help keeps the gestures) */
 	bool chartHintSeen() const { return chartHintSeen_; }
 	void setChartHintSeen(bool seen);
+	/* the Registers screen's line about pinning ("Hold a register to pin it"), shown until the app closes, once (saved) */
+	bool pinHintSeen() const { return pinHintSeen_; }
+	void setPinHintSeen(bool seen);
 	/* the service's notification text while a link is wanted; empty: the service is not up */
 	QString serviceText() const { return serviceText_; }
 	bool screenKeptOn() const { return screenKeptOn_; }
@@ -334,6 +347,7 @@ private:
 	void onRecordStopped(const QString &file, quint64 rows);
 	void updateRecordTime();
 	void findUsbAgain();
+	void readPins();
 	void readRecents();
 	void saveRecents();
 	void noteRecent();
@@ -375,6 +389,7 @@ private:
 	PortList *ports_ = nullptr;
 	LogModel *log_ = nullptr;
 	RegisterList *list_ = nullptr;
+	PinList *pins_ = nullptr;
 	DeviceMap map_;
 	QString mapFile_, mapError_;
 	QStringList mapNames_, mapFiles_;
@@ -393,7 +408,7 @@ private:
 	QTimer serviceTimer_;        /* the notification's recording time, once a second */
 	QElapsedTimer recordClock_;
 	bool keepScreenOn_ = true;
-	bool chartHintSeen_ = false;
+	bool chartHintSeen_ = false, pinHintSeen_ = false;
 	QStringList foldedGroups_;
 	bool screenKeptOn_ = false;
 	bool motion_ = true;

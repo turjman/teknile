@@ -255,7 +255,7 @@ endif() # NOT ANDROID
 # Q_IMPORT_QML_PLUGIN); the program sets the Material style and loads Main.qml (phone_app.cpp)
 if(EVRE_PHONE)
     # the screens at the module's root (qrc:/qt/qml/EVRe/Phone/Main.qml), where they find each other by name
-    foreach(screen Main DrawerPage ConnectDrawer SettingsDrawer LinkPill RecordButton LogScreen MonitorScreen PhoneIcon HelpScreen PlaceholderScreen P9Screen RegistersScreen RegisterRow
+    foreach(screen Main DrawerPage ConnectDrawer SettingsDrawer LinkPill RecordButton LogScreen MonitorScreen PhoneIcon HelpScreen PlaceholderScreen P9Screen RegistersScreen RegisterRow PinTile
             RegisterSheet EmptyState ChartScreen PhoneMenu FilterChip FrameSheet)
         set_source_files_properties(src/phone/qml/${screen}.qml PROPERTIES QT_RESOURCE_ALIAS ${screen}.qml)
     endforeach()
@@ -281,6 +281,7 @@ if(EVRE_PHONE)
             src/phone/qml/P9Screen.qml
             src/phone/qml/RegistersScreen.qml
             src/phone/qml/RegisterRow.qml
+            src/phone/qml/PinTile.qml
             src/phone/qml/RegisterSheet.qml
             src/phone/qml/EmptyState.qml
             src/phone/qml/ChartScreen.qml
@@ -298,6 +299,7 @@ if(EVRE_PHONE)
             src/phone/log_model.h       src/phone/log_model.cpp
             src/phone/register_list.h   src/phone/register_list.cpp
             src/phone/trend_line.h      src/phone/trend_line.cpp
+            src/phone/pin_list.h        src/phone/pin_list.cpp
             src/phone/p9_proof.h        src/phone/p9_proof.cpp
             src/phone/phone_system.h    src/phone/phone_system.cpp
             src/phone/phone_help.h      src/phone/phone_help.cpp

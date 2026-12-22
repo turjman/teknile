@@ -3,7 +3,7 @@
 // drag handle and beside its close cross: the register's name, its address and group; its value large with its unit
 // (left to right in every language), "not refreshed" and "on the chart" when so, the decoded text (the bit fields, an
 // enum's name) or the error in red; a small line of its last values (RegisterList::trend, at most TREND_POINTS) with
-// their lowest and highest; Plot (or Take off the chart) and Copy, what they did said under them.
+// their lowest and highest; Plot (or Take off the chart), Pin (or Unpin) and Copy, what they did said under them.
 // A writable register then has the desktop's quick write: a field that starts with the value now (the number pad for
 // a number; an enum: the list of its values, one chosen), its unit and Write beside it; Enter writes too
 // (PhoneSession.write, the desktop's path). A value past the map's limits, or a register that moves something
@@ -37,6 +37,8 @@ Drawer {
     property string readBack: ""
     // what Plot or Copy did, or why not
     property string done: ""
+    // pinned over the list (PhoneSession.pins, looked at again when they change)
+    readonly property bool pinned: PhoneSession.pins.count >= 0 && PhoneSession.pinned(sheet.source)
     property bool doneOk: true
     readonly property bool canWrite: PhoneSession.connected && PhoneSession.writesEnabled
     readonly property bool writable: sheet.entry.writable === true
@@ -131,6 +133,12 @@ Drawer {
         }
         sheet.refresh()
     }
+    function togglePin() {
+        const on = !sheet.pinned
+        if (!PhoneSession.setPin(sheet.source, on)) return
+        sheet.done = on ? qsTr("%1 pinned at the top").arg(sheet.entry.name) : qsTr("%1 unpinned").arg(sheet.entry.name)
+        sheet.doneOk = true
+    }
     function copy() {
         const copied = PhoneSession.registerList.copy(sheet.source)
         if (copied.length > 0) {
@@ -214,12 +222,15 @@ Drawer {
         }
     }
 
-    // Plot and Copy: an outlined button, its drawn icon before its text, 48 high
+    // Plot, Pin and Copy: an outlined button, its drawn icon before its text, 48 high; the icon alone when the row has no
+    // room for the words (wordless)
     component SheetAction: AbstractButton {
         id: action
         property string glyph: "chart"
+        property bool wordless: false
         implicitHeight: 48
-        implicitWidth: actionRow.implicitWidth + 32
+        implicitWidth: actionRow.implicitWidth + 24
+        Accessible.name: text
         focusPolicy: Qt.NoFocus
         background: Rectangle {
             y: 4
@@ -245,7 +256,8 @@ Drawer {
                 }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, action.width - 32 - 26)
+                    visible: !action.wordless
+                    width: Math.min(implicitWidth, action.width - 16 - 26)
                     text: action.text
                     color: PhoneTheme.text
                     font.pixelSize: 14
@@ -533,8 +545,9 @@ Drawer {
                 Layout.topMargin: column.twoColumns ? 36 : 0
                 spacing: 10
 
-                // Plot and Copy, side by side
+                // Plot, Pin and Copy, side by side
                 RowLayout {
+                    id: actionsRow
                     Layout.fillWidth: true
                     spacing: 8
                     // Plot's room is that of its longer words from the start: the buttons do not move when it turns
@@ -552,19 +565,48 @@ Drawer {
                         font.weight: Font.Medium
                         text: qsTr("Copy")
                     }
+                    // Pin's too, the longer of its two words
+                    TextMetrics {
+                        id: pinRoom
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
+                        text: qsTr("Pin")
+                    }
+                    TextMetrics {
+                        id: unpinRoom
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
+                        text: qsTr("Unpin")
+                    }
+                    readonly property real beside: 18 + 8 + 24
+                    readonly property real plotWidth: sheet.entry.plottable === true
+                                                      ? Math.ceil(plotRoom.advanceWidth) + beside + spacing : 0
+                    readonly property real pinWidth: Math.ceil(Math.max(pinRoom.advanceWidth, unpinRoom.advanceWidth)) + beside
+                    readonly property real copyWidth: Math.ceil(copyRoom.advanceWidth) + beside
+                    // narrow (a phone 384 dp wide): Copy its two sheets alone, so no button's word is cut
+                    readonly property bool copyWordless: plotWidth + pinWidth + spacing + copyWidth > width
                     SheetAction {
                         objectName: "sheetPlot"
                         Layout.fillWidth: true
-                        Layout.preferredWidth: Math.ceil(plotRoom.advanceWidth) + 18 + 8 + 32
+                        Layout.preferredWidth: actionsRow.plotWidth
                         visible: sheet.entry.plottable === true
                         glyph: "chart"
                         text: sheet.entry.plotted === true ? qsTr("Take off the chart") : qsTr("Plot")
                         onClicked: sheet.togglePlot()
                     }
                     SheetAction {
-                        objectName: "sheetCopy"
+                        objectName: "sheetPin"
                         Layout.fillWidth: true
-                        Layout.preferredWidth: Math.ceil(copyRoom.advanceWidth) + 18 + 8 + 32
+                        Layout.preferredWidth: actionsRow.pinWidth
+                        glyph: "pin"
+                        text: sheet.pinned ? qsTr("Unpin") : qsTr("Pin")
+                        onClicked: sheet.togglePin()
+                    }
+                    SheetAction {
+                        objectName: "sheetCopy"
+                        Layout.fillWidth: !actionsRow.copyWordless
+                        Layout.preferredWidth: actionsRow.copyWordless ? 48 : actionsRow.copyWidth
+                        wordless: actionsRow.copyWordless
                         glyph: "copy"
                         text: qsTr("Copy")
                         onClicked: sheet.copy()

@@ -76,7 +76,10 @@ bool RegisterList::isStale(int source) const {
 }
 
 QVariant RegisterList::data(const QModelIndex &index, int role) const {
-	const int source = index.isValid() ? sourceRow(index.row()) : -1;
+	return value(index.isValid() ? sourceRow(index.row()) : -1, role);
+}
+
+QVariant RegisterList::value(int source, int role) const {
 	if (source < 0 || source >= model_->rows().size()) return {};
 	const RegisterModel::Row &row = model_->rows()[source];
 	const RegDef &def = row.def;
@@ -138,8 +141,10 @@ void RegisterList::forward(const QModelIndex &topLeft, const QModelIndex &bottom
 			if (model_->glow(source) > 0) rowRoles << GlowRole << DirectionRole;
 		}
 		if (source < stale_.size()) stale_[source] = isStale(source);
+		if (rowRoles.isEmpty()) continue;
+		emit registerChanged(source, rowRoles);
 		const int row = rowOf(source);
-		if (row < 0 || rowRoles.isEmpty()) continue;
+		if (row < 0) continue;
 		emit dataChanged(index(row), index(row), rowRoles);
 	}
 }
@@ -151,6 +156,7 @@ void RegisterList::checkStale() {
 		const bool stale = isStale(source);
 		if (stale == stale_[source]) continue;
 		stale_[source] = stale;
+		emit registerChanged(source, { StaleRole });
 		const int row = rowOf(source);
 		if (row >= 0) emit dataChanged(index(row), index(row), { StaleRole });
 	}
@@ -158,11 +164,10 @@ void RegisterList::checkStale() {
 
 QVariantMap RegisterList::entry(int source) const {
 	QVariantMap map;
-	const int row = rowOf(source);
-	if (row < 0) return map;
+	if (source < 0 || source >= model_->rows().size()) return map;
 	const QHash<int, QByteArray> names = roleNames();
 	for (auto it = names.constBegin(); it != names.constEnd(); ++it)
-		map.insert(QString::fromLatin1(it.value()), data(index(row), it.key()));
+		map.insert(QString::fromLatin1(it.value()), value(source, it.key()));
 	return map;
 }
 
@@ -245,6 +250,7 @@ bool RegisterList::trendLine(int source, int most, QVector<QPointF> &line) const
 void RegisterList::setSeries(int source, int index) {
 	if (index < 0) series_.remove(source);
 	else series_.insert(source, index);
+	emit registerChanged(source, { SeriesRole });
 	const int row = rowOf(source);
 	if (row >= 0) emit dataChanged(this->index(row), this->index(row), { SeriesRole });
 }

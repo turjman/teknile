@@ -68,6 +68,8 @@ public:
 	int rowCount(const QModelIndex &parent = QModelIndex()) const override;
 	QVariant data(const QModelIndex &index, int role) const override;
 	QHash<int, QByteArray> roleNames() const override;
+	/* one register's role by its row in RegisterModel, shown by the search or not (PinList's) */
+	QVariant value(int source, int role) const;
 
 	QString search() const { return search_; }
 	void setSearch(const QString &text);
@@ -100,6 +102,8 @@ signals:
 	void searchChanged();
 	void countChanged();
 	void trendsMoved();
+	/* a register's roles changed, shown by the search or not */
+	void registerChanged(int source, const QList<int> &roles);
 
 private:
 	void rebuild();

@@ -312,6 +312,8 @@ QObject *Phone::object(const char *name) const {
 
 QRectF sceneRect(const QQuickItem *item);
 QList<QQuickItem *> visibleNamed(QQuickItem *root, const QString &name);
+void holdPress(const Phone &phone, QPointF at, int ms, const std::function<void()> &during);
+bool pressBack(const Phone &phone);
 QQuickItem *within(QQuickItem *root, const QString &name);
 QPointF at(const QQuickItem *item, double x, double y);
 bool sheetOpen(const Phone &phone);
@@ -1220,6 +1222,10 @@ void checkTcpLink() {
 					"\"connected: ...\", the host saved").arg(link, pill));
 
 	const bool read = session && QTest::qWaitFor([&] { return session->deviceId() == 0x1001; }, 3000);
+	/* the page closes by itself once the link is up (checkConnectCloses): opened again to look at the link */
+	(void) QTest::qWaitFor([&] { return phone.drawerClosed(); }, 4000);
+	phone.settle();
+	phone.openDrawer();
 	const QString device = phone.text("deviceText");
 	check(read && device.startsWith(QStringLiteral("Device ID 0x1001 · protocol rev ")) && phone.item("deviceText")
 					&& phone.item("deviceText")->isVisible() && phone.text("deviceWarning").isEmpty()
@@ -2678,8 +2684,10 @@ void checkRecents() {
 		if (!up || session->port() != proxy.stand->port || session->mapFile() != usbMap)
 			bad << QStringLiteral("a tap: up %1, port %2, map %3").arg(up).arg(session ? session->port() : -1)
 						   .arg(session ? session->mapFile() : QString());
+		(void) QTest::qWaitFor([&] { return phone.drawerClosed(); }, 4000);
 		if (session) session->disconnectLink();
 		phone.settle();
+		phone.openDrawer();
 		again = recentRows(phone);
 		if (again != QStringList({ other, fake })) bad << QStringLiteral("not moved to the head");
 		/* the cross: the row goes, nothing connects */
@@ -2704,6 +2712,102 @@ void checkRecents() {
 	check(bad.isEmpty(), QStringLiteral("phone, Recent: the devices that answered, newest first (%1), five at most, kept for the "
 			"next start; a tap connects under the map it answered with, the cross forgets it, an address where nothing "
 			"answered is not there %2").arg(first.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
+}
+
+/* Connect closes by itself once a link asked for there is up, its green state seen first: a new address, a recent
+ * device and a USB one. It stays when it was opened with the link up, when the try fails (the reason in view), and when a
+ * link comes back by itself, after a loss or after a first try that failed */
+void checkConnectCloses() {
+	QStringList bad, seen;
+	QSettings().remove(QStringLiteral("phone/recents"));
+	const auto stays = [](const Phone &phone) {
+		QTest::qWait(2000);
+		return phone.drawerOpen();
+	};
+	/* how long the page stood after the link was up: -1, it did not close */
+	const auto closes = [&](const Phone &phone, const QString &what) {
+		if (!waitForState(phone.session(), PhoneSession::Connected)) {
+			bad << what + QStringLiteral(": not connected");
+			return;
+		}
+		QElapsedTimer since;
+		since.start();
+		QTest::qWait(300);
+		const QQuickItem *dot = phone.item("linkDot");
+		const bool green = phone.drawerOpen() && dot && dot->isVisible()
+				&& near(dot->property("color").value<QColor>(), themeColor(&ThemeColors::good), 2);
+		const bool closed = QTest::qWaitFor([&] { return phone.drawerClosed(); }, 4000);
+		seen << QStringLiteral("%1 in %2 ms").arg(what).arg(since.elapsed());
+		if (!green || !closed || !phone.session()->connected() || !phone.item("screenRegisters")->isVisible())
+			bad << QStringLiteral("%1: green seen %2, closed %3").arg(what).arg(green).arg(closed);
+		phone.settle();
+	};
+	{
+		OnThread<DroppingProxy> proxy;
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		if (session) session->setAutoReconnect(true);
+		phone.openDrawer();
+		phone.type("hostField", QStringLiteral("127.0.0.1"));
+		phone.type("portField", QString::number(proxy.stand->port));
+		phone.tap(phone.item("connectButton"));
+		closes(phone, QStringLiteral("a new address"));
+		(void) QTest::qWaitFor([&] { return session && session->deviceId() >= 0; }, 3000);
+		phone.openDrawer();
+		if (!stays(phone)) bad << QStringLiteral("opened with the link up, it closed");
+		/* lost and back by itself, the page open */
+		proxy.run([](DroppingProxy *stand) { stand->drop(); });
+		(void) waitForState(session, PhoneSession::Reconnecting, 3000);
+		if (!waitForState(session, PhoneSession::Connected) || !stays(phone)) bad << QStringLiteral("back by itself, it closed");
+		if (session) session->disconnectLink();
+		phone.settle();
+		phone.tap(phone.item("recentRow"));
+		closes(phone, QStringLiteral("a recent device"));
+		if (session) session->disconnectLink();
+	}
+	{
+		/* nothing listens: the reason stays, and with Reconnect by itself a later success is no longer the tap's */
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		for (const bool again : { false, true }) {
+			if (session) session->setAutoReconnect(again);
+			phone.openDrawer();
+			phone.type("hostField", QStringLiteral("127.0.0.1"));
+			phone.type("portField", QString::number(NOBODY_PORT));
+			phone.tap(phone.item("connectButton"));
+			const bool failed = waitForState(session, again ? PhoneSession::Reconnecting : PhoneSession::Closed, 8000);
+			const QString why = phone.text(again ? "linkDetail" : "linkText");
+			if (!failed || !stays(phone) || !phone.item("linkText")->isVisible() || !why.contains(QLatin1String("refused"), Qt::CaseInsensitive))
+				bad << QStringLiteral("a failed try: failed %1, \"%2\"").arg(failed).arg(why);
+			if (!again) phone.closeDrawer();
+		}
+		if (session) {
+			/* the same page still open, a try that is not a tap's comes through */
+			session->connectTcp(QStringLiteral("127.0.0.1"), FAKE_DEVICE_PORT, QString());
+			if (!waitForState(session, PhoneSession::Connected) || !stays(phone)) bad << QStringLiteral("a later try's link closed it");
+			session->disconnectLink();
+			session->setAutoReconnect(true);
+		}
+	}
+	FakeUsbBridge bridge;
+	bridge.list = { { USB_DEVICE, 0x0483, 0x5740, QString() } };
+	PhoneSession::setUsbBridgeForTests(&bridge);
+	{
+		Phone phone(PORTRAIT);
+		phone.openDrawer();
+		phone.tap(phone.item("portRow"));
+		(void) QTest::qWaitFor([&] { return bridge.opens == 1 && bridge.sink; }, 3000);
+		bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbAsking(); });
+		(void) waitForState(phone.session(), PhoneSession::Waiting, 3000);
+		bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbOpened(); });
+		closes(phone, QStringLiteral("a USB device"));
+		if (phone.session()) phone.session()->disconnectLink();
+	}
+	PhoneSession::setUsbBridgeForTests(nullptr);
+	QSettings().remove(QStringLiteral("phone/recents"));
+	check(bad.isEmpty(), QStringLiteral("phone, Connect closes by itself once a link asked for there is up, its green state "
+			"seen first (%1); it stays when opened with the link up, when the try fails, its reason in view, and when a link "
+			"comes back by itself %2").arg(seen.join(QStringLiteral(", ")), bad.join(QStringLiteral(" | "))));
 }
 
 /* A recent device that wants a token: the token is in no setting; a tap fills the address in, asks for the token by
@@ -5008,6 +5112,302 @@ void checkRowEnum() {
 	check(named && once && plain, QStringLiteral("phone, an enum's row: \"%1 (2)\" in the value's place, not said again under it "
 			"(%2, %3); 77, which has no name, as a number with a word under it (%4)").arg(wanted).arg(named).arg(once).arg(plain));
 	if (session) session->disconnectLink();
+}
+
+/* ---- the pinned registers' tiles */
+
+/* the tiles shown, by their registers' names, in the order they are drawn */
+QStringList pinTiles(const Phone &phone) {
+	QStringList names;
+	for (QQuickItem *text : visibleNamed(phone.item("pinTiles"), QStringLiteral("pinName")))
+		names << text->property("text").toString();
+	return names;
+}
+
+QQuickItem *pinTile(const Phone &phone, const char *reg) {
+	return within(phone.item("pinTiles"), QStringLiteral("pin_") + QLatin1String(reg));
+}
+
+/* a finger held on an item past a long press */
+void holdOn(const Phone &phone, QQuickItem *item) {
+	waitStill(phone, [&] { return item; });
+	if (item) holdPress(phone, at(item, item->width() / 2, item->height() / 2), 1000, {});
+	phone.settle(300);
+}
+
+/* Pinning: no pin, no tile and no empty space over the list; a long press on a row, or Pin in its sheet, puts the register
+ * in a tile over it, two side by side, in the order they were pinned, the row still in the list; the tile shows the
+ * row's value and a tap opens its sheet; they come back at the next start and belong to the map; a long press on the
+ * tile, or Unpin, takes it off */
+void checkPins() {
+	QStringList bad;
+	QSettings().setValue(QStringLiteral("phone/pinHintSeen"), true);
+	QTemporaryDir folder;
+	QFile in(phone::mapsFolder() + QStringLiteral("/example_device.json"));
+	QByteArray json = in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray();
+	json.replace("\"device\": \"Example device\"", "\"device\": \"Another device\"");
+	const QString otherMap = folder.filePath(QStringLiteral("another.json"));
+	QFile out(otherMap);
+	if (out.open(QIODevice::WriteOnly)) out.write(json);
+	out.close();
+	const auto flush = [](const Phone &phone) { /* the first group's header right under the bar */
+		const QQuickItem *bar = phone.item("registersBar");
+		return std::fabs(sceneRect(groupHeader(phone, QStringLiteral("Protocol"))).top() - sceneRect(bar).bottom()) <= 0.5
+				&& std::fabs(sceneRect(bar).top() - sceneRect(phone.item("screens")).top()) <= 0.5;
+	};
+	QString said, tile;
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = connectFake(phone);
+		phone.settle(500);
+		if (!pinTiles(phone).isEmpty() || !flush(phone)) bad << QStringLiteral("no pin: a tile or an empty space");
+		holdOn(phone, regRow(phone, QStringLiteral("SUPPLY_V")));
+		said = phone.text("registerNoticeText");
+		if (pinTiles(phone) != QStringList({ QStringLiteral("SUPPLY_V") }) || sheetOpen(phone))
+			bad << QStringLiteral("held: %1, the sheet %2").arg(pinTiles(phone).join(QLatin1Char(','))).arg(sheetOpen(phone));
+		const QRectF first = sceneRect(pinTile(phone, "SUPPLY_V")), bar = sceneRect(phone.item("registersBar"));
+		if (first.top() < sceneRect(phone.item("screens")).top() || first.bottom() > bar.top() + 0.5)
+			bad << QStringLiteral("the tile at %1..%2, the search from %3").arg(first.top()).arg(first.bottom()).arg(bar.top());
+		if (!regRow(phone, QStringLiteral("SUPPLY_V"))) bad << QStringLiteral("its row left the list");
+		/* in the sheet; two columns */
+		openSheet(phone, QStringLiteral("LED_MODE"));
+		const QString pin = phone.text("sheetPin");
+		phone.tap(phone.item("sheetPin"));
+		const QString unpin = phone.text("sheetPin"), done = phone.text("sheetDone");
+		closeSheet(phone);
+		search(phone, QString());
+		pressBack(phone); /* the search field's focus off */
+		if (phone.item("registerList")) phone.item("registerList")->forceActiveFocus();
+		phone.settle(400);
+		const QRectF second = sceneRect(pinTile(phone, "LED_MODE")), again = sceneRect(pinTile(phone, "SUPPLY_V"));
+		if (pin != QLatin1String("Pin") || unpin != QLatin1String("Unpin") || done != QLatin1String("LED_MODE pinned at the top")
+				|| pinTiles(phone) != QStringList({ QStringLiteral("SUPPLY_V"), QStringLiteral("LED_MODE") })
+				|| std::fabs(second.top() - again.top()) > 0.5 || std::fabs(second.width() - again.width()) > 0.5
+				|| second.left() < again.right())
+			bad << QStringLiteral("the sheet's Pin: %1, %2, \"%3\", tiles %4").arg(pin, unpin, done, pinTiles(phone).join(QLatin1Char(',')));
+		/* the row's texts, live */
+		const auto same = [&](const char *reg) {
+			return within(pinTile(phone, reg), QStringLiteral("pinValue"))->property("text").toString()
+					== session->registerList()->value(modelRow(session, QLatin1String(reg)),
+							QLatin1String(reg) == QLatin1String("LED_MODE") ? RegisterList::NamedRole : RegisterList::ValueRole).toString();
+		};
+		const QString was = within(pinTile(phone, "SUPPLY_V"), QStringLiteral("pinValue"))->property("text").toString();
+		QTest::qWait(1200);
+		tile = within(pinTile(phone, "SUPPLY_V"), QStringLiteral("pinValue"))->property("text").toString();
+		const auto *trend = qobject_cast<TrendLine *>(within(pinTile(phone, "SUPPLY_V"), QStringLiteral("pinTrend")));
+		if (was == tile || !same("LED_MODE") || !QTest::qWaitFor([&] { return same("SUPPLY_V"); }, 1000) || !trend || !trend->isVisible())
+			bad << QStringLiteral("the tile's value: %1 then %2").arg(was, tile);
+		phone.tap(pinTile(phone, "SUPPLY_V"));
+		if (!QTest::qWaitFor([&] { return sheetOpen(phone); }, 3000) || phone.text("sheetName") != QLatin1String("SUPPLY_V"))
+			bad << QStringLiteral("a tap on the tile: \"%1\"").arg(phone.text("sheetName"));
+		closeSheet(phone);
+		/* another map has its own */
+		if (session) {
+			session->disconnectLink();
+			session->loadMap(otherMap);
+			phone.settle(300);
+			if (session->pins()->count() != 0 || !pinTiles(phone).isEmpty()) bad << QStringLiteral("another map: the pins stayed");
+			session->loadMap(phone::mapsFolder() + QStringLiteral("/example_device.json"));
+		}
+	}
+	{
+		Phone phone(PORTRAIT);
+		phone.settle(400);
+		const double top = sceneRect(pinTile(phone, "SUPPLY_V")).top() - sceneRect(phone.item("screens")).top();
+		if (pinTiles(phone) != QStringList({ QStringLiteral("SUPPLY_V"), QStringLiteral("LED_MODE") }) || std::fabs(top - 10) > 0.5)
+			bad << QStringLiteral("the next start: %1, the first at %2").arg(pinTiles(phone).join(QLatin1Char(','))).arg(top);
+		holdOn(phone, pinTile(phone, "SUPPLY_V"));
+		if (pinTiles(phone) != QStringList({ QStringLiteral("LED_MODE") }))
+			bad << QStringLiteral("a tile held: %1, \"%2\", the sheet %3").arg(pinTiles(phone).join(QLatin1Char(',')),
+					phone.text("registerNoticeText")).arg(sheetOpen(phone));
+		holdOn(phone, pinTile(phone, "LED_MODE"));
+		if (!pinTiles(phone).isEmpty() || !flush(phone) || !QSettings().value(QStringLiteral("phone/pins/Example device")).isNull())
+			bad << QStringLiteral("the last unpinned: a tile, a space or a setting left");
+	}
+	QSettings().remove(QStringLiteral("phone/pinHintSeen"));
+	check(bad.isEmpty() && said == QLatin1String("SUPPLY_V pinned at the top"),
+			QStringLiteral("phone, pins: a long press on a row (\"%1\") or Pin in its sheet makes a tile over the list, two side by "
+					"side in the order pinned, live (%2), a tap opens the sheet; kept for the next start and for the map; held "
+					"again or Unpin it goes, no empty space without one %3").arg(said, tile, bad.join(QStringLiteral(" | "))));
+}
+
+/* The tiles scroll away with the list and the search stops at the top; while a search is typed they make room for it;
+ * eight at most, the ninth refused in words; a pin made at the list's top is in sight, one made further down moves no row */
+void checkPinsScroll() {
+	QStringList bad;
+	QSettings().setValue(QStringLiteral("phone/pinHintSeen"), true);
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = connectFake(phone);
+		QQuickItem *list = phone.item("registerList"), *bar = phone.item("registersBar");
+		const double top = sceneRect(phone.item("screens")).top();
+		QStringList names;
+		for (const char *reg : { "SUPPLY_V", "SUPPLY_I", "TEMPERATURE", "PRESSURE", "UPTIME", "STATE", "FAN_SPEED", "SETPOINT" }) {
+			names << QLatin1String(reg);
+			if (session && !session->setPin(modelRow(session, QLatin1String(reg)), true)) bad << QLatin1String(reg) + QStringLiteral(" refused");
+			phone.settle(80);
+		}
+		phone.settle(400);
+		if (pinTiles(phone) != names) bad << QStringLiteral("eight: %1").arg(pinTiles(phone).join(QLatin1Char(',')));
+		if (std::fabs(sceneRect(pinTile(phone, "SUPPLY_V")).top() - top - 10) > 0.5)
+			bad << QStringLiteral("at the top the first tile at %1").arg(sceneRect(pinTile(phone, "SUPPLY_V")).top() - top);
+		const bool refused = session && !session->setPin(modelRow(session, QStringLiteral("COUNTER")), true);
+		phone.settle(200);
+		if (!refused || phone.text("registerNoticeText") != QLatin1String("At most 8 registers pinned: unpin one first"))
+			bad << QStringLiteral("a ninth: \"%1\"").arg(phone.text("registerNoticeText"));
+		/* the bar between the tiles and the rows all the way, then at the top; no row is ever over it or between */
+		const double first = list ? list->property("originY").toDouble() - list->property("topMargin").toDouble() : 0;
+		for (double down = 0; list && down <= 560; down += 70) {
+			list->setProperty("contentY", first + down);
+			phone.settle(80);
+			const QRectF b = sceneRect(bar), last = sceneRect(pinTile(phone, "SETPOINT"));
+			const double want = std::max(top, last.bottom());
+			if (std::fabs(b.top() - want) > 0.6) bad << QStringLiteral("%1 down: the search at %2, not %3").arg(down).arg(b.top()).arg(want);
+			const QQuickItem *head = groupHeader(phone, QStringLiteral("Protocol"));
+			if (head && b.top() > top + 0.5 && std::fabs(sceneRect(head).top() - b.bottom()) > 0.6)
+				bad << QStringLiteral("%1 down: the rows from %2, the search's foot %3").arg(down).arg(sceneRect(head).top()).arg(b.bottom());
+		}
+		/* further down: another pin moves no row */
+		if (session) session->setPin(modelRow(session, QStringLiteral("SETPOINT")), false);
+		if (session) session->setPin(modelRow(session, QStringLiteral("FAN_SPEED")), false);
+		phone.settle(300);
+		const QQuickItem *row = regRow(phone, QStringLiteral("UPTIME"));
+		const double before = sceneRect(row).top();
+		if (session) session->setPin(modelRow(session, QStringLiteral("FAN_SPEED")), true);
+		phone.settle(300);
+		if (!row || std::fabs(sceneRect(regRow(phone, QStringLiteral("UPTIME"))).top() - before) > 0.6)
+			bad << QStringLiteral("a pin moved the rows from %1 to %2").arg(before).arg(sceneRect(regRow(phone, QStringLiteral("UPTIME"))).top());
+		/* a search: no tile, the field at the top, its matches right under it */
+		search(phone, QStringLiteral("SUPPLY"));
+		waitStill(phone, [&] { return regRow(phone, QStringLiteral("SUPPLY_V")); });
+		const QQuickItem *power = groupHeader(phone, QStringLiteral("Power & supply"));
+		if (!pinTiles(phone).isEmpty() || std::fabs(sceneRect(bar).top() - top) > 0.5 || !power
+				|| std::fabs(sceneRect(power).top() - sceneRect(bar).bottom()) > 0.6)
+			bad << QStringLiteral("a search: tiles %1, the field at %2, the matches from %3").arg(pinTiles(phone).size())
+						   .arg(sceneRect(bar).top()).arg(sceneRect(power).top());
+		search(phone, QString());
+		phone.settle(400);
+		if (pinTiles(phone).size() != 7) bad << QStringLiteral("the search cleared: %1 tiles").arg(pinTiles(phone).size());
+		if (session) {
+			for (const QString &name : std::as_const(names)) session->setPin(modelRow(session, name), false);
+			session->disconnectLink();
+		}
+	}
+	QSettings().remove(QStringLiteral("phone/pinHintSeen"));
+	check(bad.isEmpty(), QStringLiteral("phone, pins and the list: eight at most, a ninth refused in words; the tiles scroll away "
+			"with the list, the search between them and the rows stops at the top; a search has them make room; a pin made at "
+			"the top is in sight, further down it moves no row %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
+/* the tiles' look: two columns upright and four across, every text whole inside its tile (a long value shrunk, not cut),
+ * in English and Arabic; a plotted one's name in its line's colour (darker on the light theme), 4.5:1 or more in both */
+void checkPinTiles() {
+	QStringList bad, seen;
+	QSettings().setValue(QStringLiteral("phone/pinHintSeen"), true);
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (QSize size : { QSize(384, 832), PORTRAIT, QSize(760, 356) }) {
+			const bool across = size.width() > size.height(), rtl = code == QLatin1String("ar");
+			const QString where = QStringLiteral("%1 %2").arg(code, sizeText(size));
+			Phone phone(size);
+			PhoneSession *session = connectFake(phone);
+			for (const char *reg : { "UPTIME", "PRESSURE", "STATUS", "LED_MODE" })
+				if (session) session->setPin(modelRow(session, QLatin1String(reg)), true);
+			if (session) session->setPlot(modelRow(session, QStringLiteral("PRESSURE")), true);
+			QTest::qWait(2500);
+			const QRectF a = sceneRect(pinTile(phone, "UPTIME")), b = sceneRect(pinTile(phone, "PRESSURE")),
+						 c = sceneRect(pinTile(phone, "STATUS"));
+			const int columns = std::fabs(a.top() - c.top()) < 1 ? 4 : 2;
+			seen << QStringLiteral("%1: %2 columns, %3 x %4").arg(where).arg(columns).arg(a.width(), 0, 'f', 0).arg(a.height());
+			if (columns != (across ? 4 : 2) || (rtl ? a.left() < b.right() : a.right() > b.left())) bad << where + QStringLiteral(": the columns");
+			int texts = 0;
+			for (const QString &text : textsOutside(phone.window, texts)) bad << where + QStringLiteral(": ") + text;
+			for (const char *reg : { "UPTIME", "PRESSURE", "STATUS", "LED_MODE" }) {
+				const QQuickItem *tile = pinTile(phone, reg);
+				const QRectF face = sceneRect(tile).adjusted(8, 4, -8, -4);
+				const QQuickItem *value = within(const_cast<QQuickItem *>(tile), QStringLiteral("pinValue"));
+				const QQuickItem *unit = within(const_cast<QQuickItem *>(tile), QStringLiteral("pinUnit"));
+				const double end = value ? value->mapToScene(QPointF(value->property("contentWidth").toDouble(), 0)).x() : 0;
+				if (!value || value->property("truncated").toBool() || !face.contains(QPointF(end, sceneRect(value).center().y()))
+						|| (unit && !unit->property("text").toString().isEmpty()
+								&& (!face.contains(sceneRect(unit)) || sceneRect(unit).left() < end)))
+					bad << QStringLiteral("%1 %2: the value").arg(where, QLatin1String(reg));
+			}
+			if (session) {
+				for (const char *reg : { "UPTIME", "PRESSURE", "STATUS", "LED_MODE" }) session->setPin(modelRow(session, QLatin1String(reg)), false);
+				session->disconnectLink();
+			}
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	for (bool dark : { true, false }) {
+		QSettings().setValue(QStringLiteral("ui/dark"), dark);
+		Phone phone(PORTRAIT);
+		PhoneSession *session = connectFake(phone);
+		const QStringList regs{ QStringLiteral("SUPPLY_V"), QStringLiteral("SUPPLY_I"), QStringLiteral("PRESSURE"), QStringLiteral("SETPOINT") };
+		for (int i = 0; session && i < regs.size(); ++i) {
+			session->setPin(modelRow(session, regs[i]), true);
+			if (i < 3) session->setPlot(modelRow(session, regs[i]), true);
+		}
+		phone.settle(400);
+		for (int i = 0; i < regs.size(); ++i) {
+			const QColor name = within(pinTile(phone, regs[i].toLatin1().constData()), QStringLiteral("pinName"))->property("color").value<QColor>();
+			const int row = modelRow(session, regs[i]);
+			const QColor line = i < 3 ? session->chart()->lineColour(int(regKey(session->registers()->rows()[row].def)))
+									  : themeColor(&ThemeColors::muted);
+			const double ratio = contrast(name, Theme::colorsFor(dark).surface);
+			seen << QStringLiteral("%1 %2 %3:1").arg(regs[i], name.name()).arg(ratio, 0, 'f', 1);
+			/* the line's own colour, on the light theme a darker one of the same hue; every colour of the palette readable */
+			const bool own = dark || i == 3 ? near(name, line, 2) : std::abs(name.hslHue() - line.hslHue()) <= 3 && name.lightness() < line.lightness();
+			if (!own || ratio < 4.5) bad << seen.last();
+		}
+		for (const QColor &colour : Theme::colorsFor(dark).series) {
+			const double ratio = contrast(dark ? colour : colour.darker(140), Theme::colorsFor(dark).surface);
+			if (ratio < 4.5) bad << QStringLiteral("%1 %2: %3:1").arg(dark ? "dark" : "light", colour.name()).arg(ratio, 0, 'f', 1);
+		}
+		if (session) {
+			for (const QString &reg : regs) session->setPin(modelRow(session, reg), false);
+			session->disconnectLink();
+		}
+	}
+	QSettings().remove(QStringLiteral("ui/dark"));
+	QSettings().remove(QStringLiteral("phone/pinHintSeen"));
+	check(bad.isEmpty(), QStringLiteral("phone, the pins' tiles: two columns upright, four across, every text whole; a plotted one "
+			"in its line's colour, both themes (%1) %2").arg(seen.join(QStringLiteral(", ")), bad.join(QStringLiteral(" | "))));
+}
+
+/* the line about pinning: once, in the first run with values to pin, one quiet line over the rows; gone with the first
+ * pin, and not there at the next start */
+void checkPinHint() {
+	QSettings().remove(QStringLiteral("phone/pinHintSeen"));
+	bool offFirst = false, shown = false, slim = false, gone = false, never = false;
+	QString text;
+	{
+		Phone phone(PORTRAIT);
+		const QQuickItem *hint = phone.item("pinHint");
+		offFirst = hint && !hint->isVisible(); /* nothing to pin yet */
+		PhoneSession *session = connectFake(phone);
+		phone.settle(400);
+		hint = phone.item("pinHint");
+		shown = hint && hint->isVisible() && !hint->property("truncated").toBool();
+		text = phone.text("pinHint");
+		slim = hint && hint->height() <= 28 && sceneRect(hint).top() >= sceneRect(phone.item("registersBar")).bottom() - 0.5;
+		if (session) session->setPin(modelRow(session, QStringLiteral("SUPPLY_V")), true);
+		phone.settle(300);
+		gone = hint && !hint->isVisible();
+		if (session) session->setPin(modelRow(session, QStringLiteral("SUPPLY_V")), false);
+		if (session) session->disconnectLink();
+	}
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = connectFake(phone);
+		phone.settle(400);
+		never = phone.item("pinHint") && !phone.item("pinHint")->isVisible();
+		if (session) session->disconnectLink();
+	}
+	check(offFirst && shown && slim && gone && never && text == QLatin1String("Hold a register to pin it at the top"),
+			QStringLiteral("phone, the hint about pinning: \"%1\" on one line over the rows once connected (%2 %3 %4), gone with "
+					"the first pin (%5), not there at the next start (%6)").arg(text).arg(offFirst).arg(shown).arg(slim).arg(gone).arg(never));
 }
 
 /* a tap on a row opens its sheet: the value large with its unit, the address and group, the decoded text, its trend,
@@ -7860,6 +8260,21 @@ void saveScreenPictures(const QString &prefix) {
 				phone.openDrawer();
 				save(phone, "connected");
 				phone.closeDrawer();
+				for (const char *reg : { "SUPPLY_V", "SUPPLY_I", "TEMPERATURE", "LED_MODE" })
+					if (session) session->setPin(modelRow(session, QLatin1String(reg)), true);
+				phone.settle(500);
+				save(phone, "pins");
+				if (QQuickItem *list = phone.item("registerList"))
+					list->setProperty("contentY", list->property("originY").toDouble() - list->property("topMargin").toDouble() + 150);
+				phone.settle(400);
+				save(phone, "pinsdown");
+				for (const char *reg : { "SUPPLY_V", "SUPPLY_I", "TEMPERATURE", "LED_MODE" })
+					if (session) session->setPin(modelRow(session, QLatin1String(reg)), false);
+				phone.settle(300);
+				openSheet(phone, QStringLiteral("SUPPLY_V"));
+				save(phone, "sheet");
+				closeSheet(phone);
+				search(phone, QString());
 				if (session) session->startRecord();
 				QTest::qWait(1500);
 				save(phone, "recording");
@@ -8039,6 +8454,7 @@ int main(int argc, char **argv) {
 	RUN(checkMutedContrast);
 	RUN(checkConnectContrast);
 	RUN(checkRecents);
+	RUN(checkConnectCloses);
 	RUN(checkRecentToken);
 	RUN(checkRecentUsb);
 	RUN(checkOwnSettings);
@@ -8061,6 +8477,10 @@ int main(int argc, char **argv) {
 	RUN(checkRowTrends);
 	RUN(checkRowSeries);
 	RUN(checkRowEnum);
+	RUN(checkPins);
+	RUN(checkPinsScroll);
+	RUN(checkPinTiles);
+	RUN(checkPinHint);
 	RUN(checkRowSheet);
 	RUN(checkWriteByEnter);
 	RUN(checkTrendBounded);

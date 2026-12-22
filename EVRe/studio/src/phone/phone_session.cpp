@@ -47,14 +47,18 @@ const QString KEY_RECENTS = QStringLiteral("phone/recents"); /* a JSON list, no 
 const QString KEY_MAP = QStringLiteral("phone/map");
 const QString KEY_SCREEN_ON = QStringLiteral("android/keepScreenOn"); /* the plan's A-5 */
 const QString KEY_HINT_SEEN = QStringLiteral("phone/chartHintSeen");
+const QString KEY_PIN_HINT_SEEN = QStringLiteral("phone/pinHintSeen");
 /* + the map's device name, its slashes made underscores (a key's "/" is a group of the settings) */
 const QString KEY_FOLDS = QStringLiteral("phone/foldedGroups/");
+const QString KEY_PINS = QStringLiteral("phone/pins/");
 
-QString foldsKey(const QString &device) {
+QString mapKey(const QString &key, const QString &device) {
 	QString name = device;
 	name.replace(QLatin1Char('/'), QLatin1Char('_')).replace(QLatin1Char('\\'), QLatin1Char('_'));
-	return KEY_FOLDS + name;
+	return key + name;
 }
+
+QString foldsKey(const QString &device) { return mapKey(KEY_FOLDS, device); }
 
 const QString FIRST_MAP = QStringLiteral("example_device.json");
 
@@ -78,6 +82,7 @@ PhoneSession::PhoneSession(QObject *parent)
 	polling_ = settings.value(KEY_POLLING, true).toBool();
 	intervalMs_ = settings.value(KEY_INTERVAL, 100).toInt();
 	keepScreenOn_ = settings.value(KEY_SCREEN_ON, true).toBool();
+	pinHintSeen_ = settings.value(KEY_PIN_HINT_SEEN, false).toBool();
 	chartHintSeen_ = settings.value(KEY_HINT_SEEN, false).toBool();
 	readRecents();
 	/* a USB one plugged in or out: its row says so */
@@ -91,6 +96,7 @@ PhoneSession::PhoneSession(QObject *parent)
 	linkText_ = tr("Not connected");
 	deviceText_ = tr("Device ID not read yet");
 	list_ = new RegisterList(model_, this);
+	pins_ = new PinList(list_, this);
 	frames_ = new FrameLog(this);
 	/* the Monitor's sheet names the registers a frame covers: the map's (one device: the link's slave) */
 	frames_->setNamer([this](int slave, int addr, int count) {
@@ -261,12 +267,14 @@ bool PhoneSession::loadMap(const QString &file) {
 	mapFile_ = path;
 	mapError_.clear();
 	QSettings().setValue(KEY_MAP, path);
+	pins_->set({});
 	model_->setDefinitions({}); /* another map: nothing of the one before stays */
 	if (chart_) chart_->removeAll(); /* its fast lines too */
 	updatePlotLimit();
 	model_->setDefinitions(map_.regs);
 	foldedGroups_ = QSettings().value(foldsKey(map_.device)).toStringList();
 	emit foldsChanged();
+	readPins();
 	resetStreams();
 	addLog(LogModel::Info, tr("map loaded: %1 (%2 registers)").arg(QDir::toNativeSeparators(path)).arg(map_.regs.size()));
 	pushMap();
@@ -446,6 +454,43 @@ void PhoneSession::setChartHintSeen(bool seen) {
 	chartHintSeen_ = seen;
 	QSettings().setValue(KEY_HINT_SEEN, seen);
 	emit settingsChanged();
+}
+
+void PhoneSession::setPinHintSeen(bool seen) {
+	if (seen == pinHintSeen_) return;
+	pinHintSeen_ = seen;
+	QSettings().setValue(KEY_PIN_HINT_SEEN, seen);
+	emit settingsChanged();
+}
+
+/* the map's pins, by their keys: one the map no longer has is left out */
+void PhoneSession::readPins() {
+	QVector<int> sources;
+	const QVector<RegisterModel::Row> &rows = model_->rows();
+	for (const QString &key : QSettings().value(mapKey(KEY_PINS, map_.device)).toStringList())
+		for (int row = 0; row < rows.size() && sources.size() < PinList::MAX_PINS; ++row)
+			if (QString::number(regKey(rows[row].def)) == key && !sources.contains(row)) {
+				sources << row;
+				break;
+			}
+	pins_->set(sources);
+}
+
+bool PhoneSession::setPin(int row, bool on) {
+	if (row < 0 || row >= model_->rows().size()) return false;
+	if (on == pins_->contains(row)) return true;
+	if (on && pins_->count() >= PinList::MAX_PINS) {
+		emit notice(tr("At most %1 registers pinned: unpin one first").arg(PinList::MAX_PINS));
+		return false;
+	}
+	if (on) pins_->add(row);
+	else pins_->remove(row);
+	QStringList keys;
+	for (int source : pins_->sources()) keys << QString::number(regKey(model_->rows()[source].def));
+	QSettings settings;
+	if (keys.isEmpty()) settings.remove(mapKey(KEY_PINS, map_.device));
+	else settings.setValue(mapKey(KEY_PINS, map_.device), keys);
+	return true;
 }
 
 void PhoneSession::setOrientation(const QString &orientation) {

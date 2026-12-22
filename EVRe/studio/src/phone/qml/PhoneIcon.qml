@@ -2,7 +2,7 @@
 // The phone's small icons, drawn from rectangles on a grid of 24 (scaled to `size`): no icon font and no symbol
 // character, which a phone's font may not have ("☰" showed as a box on a Samsung phone). The tab bar's four
 // (registers, chart, monitor, log), the header's settings (two sliders), Connect's devices (usb: the plug's trident; network), the search field's magnifier and its clear cross, the register sheet's warning
-// and Copy (copy: two sheets), the chevrons (back and next: the Help and a register's row; down: the link's pill), the
+// and Copy (copy: two sheets), its Pin (a drawing pin), the chevrons (back and next: the Help and a register's row; down: the link's pill), the
 // Log's levels (info: a filled rounded square with an i; warn: a triangle with an exclamation mark; error: a filled
 // rounded square with a cross: their marks and the triangle tell a level without its colour too) and the Chart's full screen (expand: four corners out,
 // the bars hidden; shrink: four corners in, the bars back).
@@ -150,6 +150,18 @@ Item {
         Stroke { x1: 18.5; y1: 12; x2: 18.5; y2: 15 }
         Box { x1: 2; y1: 15.5; x2: 9; y2: 21.5 }
         Box { x1: 15; y1: 15.5; x2: 22; y2: 21.5 }
+    }
+    // pin: a drawing pin
+    Item {
+        anchors.fill: parent
+        visible: icon.kind === "pin"
+        Stroke { x1: 8; y1: 3.5; x2: 16; y2: 3.5 }
+        Stroke { x1: 9.5; y1: 3.5; x2: 9.5; y2: 9.5 }
+        Stroke { x1: 14.5; y1: 3.5; x2: 14.5; y2: 9.5 }
+        Stroke { x1: 9.5; y1: 9.5; x2: 6.5; y2: 13.5 }
+        Stroke { x1: 14.5; y1: 9.5; x2: 17.5; y2: 13.5 }
+        Stroke { x1: 6.5; y1: 13.5; x2: 17.5; y2: 13.5 }
+        Stroke { x1: 12; y1: 13.5; x2: 12; y2: 20.5 }
     }
     // search: a magnifier
     Item {
