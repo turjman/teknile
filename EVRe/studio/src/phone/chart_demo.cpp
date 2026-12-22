@@ -44,7 +44,9 @@ void ChartDemo::addLines() {
 		const QColor colour = colours_.isEmpty() ? QColor::fromHsv(k * 45, 200, 230) : colours_[k % colours_.size()].value<QColor>();
 		static const char *const names[LINES] = { "SINE", "NOISY_SINE", "SQUARE", "TRIANGLE", "SAWTOOTH", "NOISE", "CHIRP",
 			"RIPPLE" };
-		chart_->addLine(k, colour, QString::fromLatin1(names[k]), QStringLiteral("V"));
+		/* two lines a unit: four lanes with Lanes on */
+		static const char *const units[LINES] = { "V", "V", "A", "A", "W", "W", "\u00b0C", "\u00b0C" };
+		chart_->addLine(k, colour, QString::fromLatin1(names[k]), QString::fromUtf8(units[k]));
 	}
 	chart_->setClock([this] { return clock_.isValid() ? clock_.nsecsElapsed() / 1e9 : 0.0; });
 	chart_->setWindowSeconds(60);

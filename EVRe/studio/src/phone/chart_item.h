@@ -16,13 +16,21 @@
  *               with its unit, as the desktop's legend writes it: ChartData::number), the values at most LEGEND_MS
  *               apart (a number that changes at every frame cannot be read).
  *
- *   CursorReadouts  the cursors' readouts: a row per shown line, its values at A and B, B - A, and over A..B its min,
- *               max and mean (ChartData::statsOf, statsOfFast for a fast line, as the desktop's measurements), written
- *               as the legend writes a value, with the unit.
- *   MeasureRows the Measure sheet's table, as the desktop's measurements under its chart: a row per shown line, its
- *               min, max, mean, RMS, std dev and peak-peak over the view, or over A -> B when both cursors are placed
- *               (the same ChartData::statsOf / statsOfFast), taken while the sheet is open (measuring) every
- *               MEASURE_MS, so a live view's numbers change at most four times a second.
+ *   ChartLanes  the lanes' model (lanes on): a row per lane, a lane per unit in the order the units came, with where it
+ *               lies in the item now (y, height, the plot in it), its Y range and its lines (a ChartLines of its own):
+ *               QML draws the lane's header line from it.
+ *   MeasureRows the Measure strip's table, as the desktop's measurements under its chart: a row per shown line, its
+ *               min, max, mean, RMS, std dev and peak-peak over the view, or over A -> B when both cursors are placed,
+ *               with its values at A and B and B - A then (ChartData::statsOf, statsOfFast for a fast line), written
+ *               as the legend writes a value. Taken while the strip is open (measuring) every MEASURE_MS, so a live
+ *               view's numbers change at most four times a second, and at each step of a cursor's drag.
+ *
+ * Lanes (setLanes; off in this item, on by the screen's saved choice): one plot per unit, stacked, as the desktop's
+ * (STUDIO.md 7.12). A lane is a header line LANE_HEAD high (its lines' names and values, drawn by QML: nothing is
+ * written over the curves), its plot with a Y range of its own (automatic, or held by unit: setLaneRange), and a line
+ * under it. The lanes share the height; when they would be lower than LANE_MIN they are as high as lets a whole number
+ * of them fit, and scroll (scrollLanes; laneSnap says where a scroll comes to rest: at a lane's top, so none is left
+ * cut). A lane whose lines are all hidden is its header alone (LANE_FOLDED high). One time axis under them all.
  *
  * Cursors A and B (B.4): placeCursors() puts A and B at a quarter and three quarters of the span the shown lines have
  * samples in, in view (of the view when there are none), and holds the view;
@@ -56,6 +64,7 @@
 #include <atomic>
 #include <cmath>
 #include <functional>
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -67,11 +76,12 @@ class ChartTicks : public QAbstractListModel {
 	QML_UNCREATABLE("the chart's own")
 
 public:
-	enum Role { AtRole = Qt::UserRole + 1, TextRole };
+	enum Role { AtRole = Qt::UserRole + 1, TextRole, LowRole, HighRole };
 	struct Tick {
 		double at = 0; /* x (the time axis) or y (the value axis) in the item, logical pixels */
 		QString text;
-		bool operator==(const Tick &other) const { return at == other.at && text == other.text; }
+		double low = 0, high = 0; /* a value's label stays between these (its plot's top and foot) */
+		bool operator==(const Tick &o) const { return at == o.at && text == o.text && low == o.low && high == o.high; }
 	};
 
 	explicit ChartTicks(QObject *parent = nullptr) : QAbstractListModel(parent) {}
@@ -118,29 +128,34 @@ private:
 	QVector<Entry> entries_;
 };
 
-class CursorReadouts : public QAbstractListModel {
+class ChartLanes : public QAbstractListModel {
 	Q_OBJECT
 	QML_ELEMENT
 	QML_UNCREATABLE("the chart's own")
 
 public:
-	enum Role { IdRole = Qt::UserRole + 1, NameRole, ColourRole, AtARole, AtBRole, DeltaRole, MinRole, MaxRole, MeanRole };
+	enum Role { UnitRole = Qt::UserRole + 1, YRole, HeightRole, PlotYRole, PlotHeightRole, FoldedRole, YAutoRole, LowRole,
+		HighRole, LinesRole };
 	struct Row {
-		int id = 0;
-		QString name, atA, atB, delta, min, max, mean;
-		QColor colour;
+		QString unit;
+		double y = 0, height = 0;         /* in the item, the scroll taken off: outside the plot's rect when scrolled away */
+		double plotY = 0, plotHeight = 0; /* under the header (0 high: folded) */
+		bool folded = false;              /* every line of it hidden: its header alone */
+		bool yAuto = true;
+		double low = 0, high = 1;         /* a held range (yAuto off); not told while automatic: it moves at every frame */
+		ChartLines *lines = nullptr;
 		bool operator==(const Row &o) const {
-			return id == o.id && name == o.name && atA == o.atA && atB == o.atB && delta == o.delta && min == o.min
-					&& max == o.max && mean == o.mean && colour == o.colour;
+			return unit == o.unit && y == o.y && height == o.height && plotY == o.plotY && plotHeight == o.plotHeight
+					&& folded == o.folded && yAuto == o.yAuto && low == o.low && high == o.high && lines == o.lines;
 		}
 	};
 
-	explicit CursorReadouts(QObject *parent = nullptr) : QAbstractListModel(parent) {}
+	explicit ChartLanes(QObject *parent = nullptr) : QAbstractListModel(parent) {}
 	int rowCount(const QModelIndex &parent = QModelIndex()) const override;
 	QVariant data(const QModelIndex &index, int role) const override;
 	QHash<int, QByteArray> roleNames() const override;
 	const QVector<Row> &rows() const { return rows_; }
-	void set(const QVector<Row> &rows); /* the same lines: dataChanged by row; others: reset */
+	void set(const QVector<Row> &rows); /* the same units: dataChanged by row; others: reset */
 
 private:
 	QVector<Row> rows_;
@@ -152,14 +167,15 @@ class MeasureRows : public QAbstractListModel {
 	QML_UNCREATABLE("the chart's own")
 
 public:
-	enum Role { IdRole = Qt::UserRole + 1, NameRole, ColourRole, MinRole, MaxRole, MeanRole, RmsRole, StdRole, P2pRole };
+	enum Role { IdRole = Qt::UserRole + 1, NameRole, ColourRole, AtARole, AtBRole, DeltaRole, MinRole, MaxRole, MeanRole,
+		RmsRole, StdRole, P2pRole };
 	struct Row {
 		int id = 0;
-		QString name, min, max, mean, rms, std, p2p;
+		QString name, atA, atB, delta, min, max, mean, rms, std, p2p; /* atA, atB, delta: empty without the cursors */
 		QColor colour;
 		bool operator==(const Row &o) const {
-			return id == o.id && name == o.name && min == o.min && max == o.max && mean == o.mean && rms == o.rms
-					&& std == o.std && p2p == o.p2p && colour == o.colour;
+			return id == o.id && name == o.name && atA == o.atA && atB == o.atB && delta == o.delta && min == o.min
+					&& max == o.max && mean == o.mean && rms == o.rms && std == o.std && p2p == o.p2p && colour == o.colour;
 		}
 	};
 
@@ -188,6 +204,12 @@ class ChartItem : public QQuickItem {
 	Q_PROPERTY(QRectF plotRect READ plotRect NOTIFY plotRectChanged)
 	Q_PROPERTY(double topPad READ topPad WRITE setTopPad NOTIFY plotRectChanged)
 	Q_PROPERTY(int lineCount READ lineCount NOTIFY linesChanged)
+	Q_PROPERTY(bool lanes READ lanes WRITE setLanes NOTIFY lanesChanged)
+	Q_PROPERTY(bool lanesShown READ lanesShown NOTIFY lanesShownChanged)
+	Q_PROPERTY(ChartLanes *laneModel READ laneModel CONSTANT)
+	Q_PROPERTY(double laneScroll READ laneScroll WRITE setLaneScroll NOTIFY laneLayoutChanged)
+	Q_PROPERTY(double laneContentHeight READ laneContentHeight NOTIFY laneLayoutChanged)
+	Q_PROPERTY(bool lanesOverflow READ lanesOverflow NOTIFY laneLayoutChanged)
 	Q_PROPERTY(ChartTicks *timeTicks READ timeTicks CONSTANT)
 	Q_PROPERTY(ChartTicks *valueTicks READ valueTicks CONSTANT)
 	Q_PROPERTY(ChartLines *legend READ legend CONSTANT)
@@ -199,7 +221,6 @@ class ChartItem : public QQuickItem {
 	Q_PROPERTY(QString cursorAText READ cursorAText NOTIFY cursorsMoved)
 	Q_PROPERTY(QString cursorBText READ cursorBText NOTIFY cursorsMoved)
 	Q_PROPERTY(QString cursorSpanText READ cursorSpanText NOTIFY cursorsMoved)
-	Q_PROPERTY(CursorReadouts *readouts READ readouts CONSTANT)
 	Q_PROPERTY(bool measuring READ measuring WRITE setMeasuring NOTIFY measuringChanged)
 	Q_PROPERTY(MeasureRows *measureRows READ measureRows CONSTANT)
 	Q_PROPERTY(bool measureOverCursors READ measureOverCursors NOTIFY measured)
@@ -214,10 +235,15 @@ public:
 	static constexpr double LEFT_PAD = 52, RIGHT_PAD = 10, TOP_PAD = 8, BOTTOM_PAD = 24;
 	static constexpr int MAX_TICKS_X = 6, MAX_TICKS_Y = 6;
 	static constexpr int LEGEND_MS = 250; /* the legend's values at most this often (4 a second) */
-	static constexpr int MEASURE_MS = 250; /* the Measure sheet's numbers, as often */
+	static constexpr int MEASURE_MS = 250; /* the Measure strip's numbers, as often */
 	static constexpr double TIME_LABEL_PX = 11; /* the time labels' font size, as ChartScreen.qml draws them */
 	static constexpr double TIME_LABEL_GAP = 16; /* dp at least between two time labels */
 	static constexpr double TIME_LINE_SPACING = 90; /* dp at least between two time lines */
+	/* a lane, dp: its header line, the least height of all of it (room for two value labels in its plot), what is left
+	 * free under its plot, and its height with every line hidden (a touch target) */
+	static constexpr double LANE_HEAD = 22, LANE_MIN = 56, LANE_FOOT = 3, LANE_FOLDED = 44;
+	static constexpr double LANE_LINE_LEFT = 8; /* where the line between two lanes starts, under the value labels */
+	static constexpr double VALUE_LABEL_H = 14; /* a value label's line, dp: two labels never closer than this */
 
 	explicit ChartItem(QQuickItem *parent = nullptr);
 	~ChartItem() override;
@@ -226,7 +252,7 @@ public:
 	void setWindowSeconds(double seconds);
 	bool live() const { return live_; }
 	void setLive(bool live);
-	bool yAuto() const { return yAuto_; }
+	bool yAuto() const { return range_.automatic; }
 	void setYAuto(bool on);
 	QColor gridColor() const { return gridColor_; }
 	void setGridColor(const QColor &color);
@@ -241,16 +267,37 @@ public:
 	ChartTicks *timeTicks() const { return timeTicks_; }
 	ChartTicks *valueTicks() const { return valueTicks_; }
 	ChartLines *legend() const { return legend_; }
-	CursorReadouts *readouts() const { return readouts_; }
 	MeasureRows *measureRows() const { return measureRows_; }
 
-	/* the Measure sheet: open (measuring), its rows taken now and every MEASURE_MS; over A -> B with both cursors
+	/* the lanes: on (setLanes), and shown (on, with a line on the chart: with none the empty plot's grid); the model; the
+	 * scroll, px from the top, kept between the ends; the lanes' height all together; more of them than the plot shows */
+	bool lanes() const { return lanes_; }
+	void setLanes(bool on);
+	bool lanesShown() const { return lanes_ && !lines_.empty(); }
+	ChartLanes *laneModel() const { return laneModel_; }
+	double laneScroll() const { return laneScroll_; }
+	void setLaneScroll(double y);
+	double laneContentHeight() const { return laneContent_; }
+	bool lanesOverflow() const { return lanesShown() && laneContent_ > plot_.height() + 0.5; }
+	/* where a scroll at y comes to rest: the nearest lane's top; direction -1 or 1: the next one that way (a flick) */
+	Q_INVOKABLE double laneSnap(double y, int direction) const;
+	/* a lane's Y range by its unit: held between lo and hi (false when hi is not above lo), or automatic again */
+	Q_INVOKABLE bool setLaneRange(const QString &unit, double lo, double hi);
+	Q_INVOKABLE void setLaneAuto(const QString &unit);
+	Q_INVOKABLE bool laneAuto(const QString &unit) const;
+	Q_INVOKABLE double laneLow(const QString &unit) const;
+	Q_INVOKABLE double laneHigh(const QString &unit) const;
+	/* tests: where a line is drawn (its lane's plot, or the plot), and its value axis as last drawn */
+	QRectF linePlot(int id) const;
+	ChartData::Axes lineAxes(int id) const;
+
+	/* the Measure strip: open (measuring), its rows taken now and every MEASURE_MS; over A -> B with both cursors
 	 * placed, else over the view; the range's length in seconds */
 	bool measuring() const { return measuring_; }
 	void setMeasuring(bool on);
 	bool measureOverCursors() const { return measureCursors_; }
 	double measureSeconds() const { return measureSeconds_; }
-	/* tests: a line's statistics over the sheet's range, and how many times the sheet's rows were taken */
+	/* tests: a line's statistics over the strip's range, and how many times the strip's rows were taken */
 	ChartData::Stats measureStats(int id) const;
 	qint64 measureCount() const { return measureCount_; }
 	/* the clock's zero in wall-clock time, ms since the epoch: a time t of the chart is epochMs + t * 1000 */
@@ -273,7 +320,7 @@ public:
 	/* a cursor's handle dragged: which 0 (A) or 1 (B), x in the item, kept inside the plot */
 	Q_INVOKABLE void moveCursor(int which, double x);
 	void setCursors(double a, double b);
-	/* tests: a line's measurements over A..B as the readouts took them */
+	/* tests: a line's measurements over A..B as the strip took them */
 	ChartData::Stats cursorStats(int id) const;
 
 	/* the lines, for the session's feed (PhoneSession) and the demo: a line by its id, its samples in rising time (an
@@ -317,8 +364,8 @@ public:
 	double viewStart() const { return axes_.t0; }
 	double viewEnd() const { return axes_.t1; }
 	double columns() const { return axes_.columns; }
-	double yLow() const { return axes_.lo; }
-	double yHigh() const { return axes_.hi; }
+	double yLow() const { return range_.lo; } /* the plot's range without lanes */
+	double yHigh() const { return range_.hi; }
 	QVector<ChartData::Bin> bins(int id) const;
 	const ChartData::Series *series(int id) const; /* the line's samples (null: no such line) */
 	QColor lineColour(int id) const;
@@ -339,7 +386,10 @@ signals:
 	void cursorsChanged();
 	void cursorsMoved(); /* placed, dragged, or the view moved under them */
 	void measuringChanged();
-	void measured(); /* the Measure sheet's rows were taken */
+	void measured(); /* the Measure strip's rows were taken */
+	void lanesChanged();      /* on or off */
+	void lanesShownChanged();
+	void laneLayoutChanged(); /* the lanes' heights, their scroll, or how many */
 
 protected:
 	void updatePolish() override;
@@ -361,18 +411,38 @@ private:
 		QVector<qsizetype> pieceStarts;
 		bool breakNext = false;
 	};
+	/* a Y range: the plot's, or a lane's (kept by unit, so a unit that comes back finds its own) */
+	struct Range {
+		bool automatic = true, held = false; /* held: a range has been taken */
+		double lo = 0, hi = 1;
+	};
+	/* a plot of the item: a lane, or without lanes the only one (its unit empty, every line in it) */
+	struct Lane {
+		QString unit;
+		QVector<int> lines; /* their places in lines_ */
+		bool folded = false;
+		double top = 0, height = 0; /* in the lanes' stack, before the scroll */
+		QRectF plot;                /* in the item, the scroll taken off */
+		ChartData::Axes axes;       /* the time axis of all, its own rect and values */
+		Range *range = nullptr;
+		ChartLines *legend = nullptr;
+	};
 	Line *find(int id);
 	const Line *find(int id) const;
+	const Lane *laneOf(int id) const;
+	void groupLanes();
+	void placeLanes();
+	void tellLanes();
 	double now() const;
 	void trim(ChartData::Series &s);
 	void markPieces(Line &line);
-	void updateYRange();
-	void makeTicks(QVector<float> &grid);
+	void updateYRange(Lane &lane);
+	void makeTicks();
+	void makeValueTicks(const Lane &lane, QVector<ChartTicks::Tick> &values);
 	void frameTick(); /* after each frame while live and shown: the next one polished */
 	void addLine(std::unique_ptr<Line> line);
 	QColor colourOf(const Line &line) const;
 	void updateLegend(bool values);
-	void updateReadouts();
 	void updateMeasure();
 	void updatePlotRect();
 	ChartData::Stats statsOver(const Line &line, double t0, double t1, double a, double b) const;
@@ -381,9 +451,14 @@ private:
 	std::vector<std::unique_ptr<Line>> lines_;
 	std::function<double()> clock_;
 	double window_ = 60, viewEnd_ = 0, memory_ = MAX_WINDOW * 1.1 + 5, gapSeconds_ = 0;
-	bool live_ = true, yAuto_ = true;
-	double yLo_ = 0, yHi_ = 1;
-	bool yHeld_ = false; /* a range has been taken (yAuto) */
+	bool live_ = true, lanes_ = false;
+	Range range_;                        /* the plot's, without lanes */
+	std::map<QString, Range> laneRanges_; /* by unit; a map: a lane points at its own */
+	std::map<QString, ChartLines *> laneLegends_;
+	std::vector<Lane> plots_; /* the lanes, or the one plot */
+	double laneScroll_ = 0, laneContent_ = 0;
+	bool toldShown_ = false; /* what laneLayoutChanged said last */
+	double toldScroll_ = 0, toldContent_ = 0, toldRoom_ = 0;
 	QColor gridColor_ = Qt::gray, frameColor_ = Qt::darkGray;
 	QVariantList colours_;
 	QElapsedTimer legendClock_;
@@ -393,11 +468,12 @@ private:
 	std::atomic<qint64> polledBinned_{ 0 }, fastBinned_{ 0 };
 	qint64 polishes_ = 0;
 	double polishSeconds_ = 0;
-	QVector<float> grid_, frame_; /* the grid's triangles and the plot's edge, as a line's */
-	bool linesDirty_ = true, colorsDirty_ = true;
+	/* the grid's triangles and the plot's edge (with lanes the lines between them), as a line's */
+	QVector<float> grid_, frame_;
+	bool linesDirty_ = true, colorsDirty_ = true; /* linesDirty_: other lines or other lanes, the nodes made again */
 	ChartTicks *timeTicks_ = nullptr, *valueTicks_ = nullptr;
 	ChartLines *legend_ = nullptr;
-	CursorReadouts *readouts_ = nullptr;
+	ChartLanes *laneModel_ = nullptr;
 	MeasureRows *measureRows_ = nullptr;
 	bool measuring_ = false, measureCursors_ = false;
 	double measureSeconds_ = 0;

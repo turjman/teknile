@@ -895,7 +895,7 @@ const Topic PHONE_TOPICS[] = {
 <h2>Using the phone app</h2>
 <p>EVRe Studio on a phone: the desktop's engine and maps, four screens in the tab bar at the bottom: <b>Registers</b>,
 <b>Chart</b>, <b>Monitor</b> and <b>Log</b> (across, in a rail at the side, with the link's state, Record and Settings). The
-Chart and the Monitor turn the screen across; the Registers and the Log follow the way the phone is held. The other topics of this Help are the desktop's: where they speak of the sidebar, here
+Monitor turns the screen across; the others follow the way the phone is held. The other topics of this Help are the desktop's: where they speak of the sidebar, here
 it is the <b>Connect</b> and <b>Settings</b> pages; a click is a tap.</p>
 <p>At the top: the screen's name with the link's line under it (a tap opens <b>Connect</b>), <b>Record</b>, and
 <b>Settings</b> behind the two sliders.</p>
@@ -943,27 +943,32 @@ device. Writing needs <b>Allow writes</b> on, in Settings.</li>
 </ul>
 <h3>Chart</h3>
 <ul>
-<li>The lines: registers plotted from their sheet (a tap on a row, <b>Plot</b>), and with <b>Fast lines</b> (a map with
-streams) a stream's channels.</li>
-<li>Across, the chart has the whole screen: the rail with the tabs goes. The button with four corners at the start
-of its row brings it back (a dot on it shows the link's state: green connected, amber on the way, red lost); a tap
-again gives the chart the whole screen. Android's back brings it back too.</li>
-<li><b>Live</b> follows the newest samples, <b>Hold</b> keeps the view still. The window's button shows its length
-(<i>1 min</i>): a tap offers <b>10 s</b>, <b>1 min</b> or <b>5 min</b>.</li>
+<li>The lines: registers plotted from their sheet (a tap on a row, <b>Plot</b>), and with <b>Fast lines</b> in the
+<b>more</b> menu (three dots; a map with streams) a stream's channels.</li>
+<li><b>Live</b> follows the newest samples, <b>Hold</b> (two bars) keeps the view still. The window's button shows its
+length (<i>1 min</i>): a tap offers <b>10 s</b>, <b>1 min</b> or <b>5 min</b>. A long press on an icon says what it
+does.</li>
 <li>A <b>pinch</b> zooms the time, a <b>drag</b> looks back (and holds), a <b>double tap</b> goes live again. The
 times under the plot are clock times (<i>17:50:50</i>), as on the desktop.</li>
-<li>The <b>Y</b> button shows the range: <i>Y auto</i> fits the values in view. A tap opens a small sheet: a
-<b>Min</b> and a <b>Max</b> with <b>Apply</b>, or <b>Auto</b>.</li>
-<li>A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it.</li>
-<li>The legend over the plot: a chip per line with its latest value; a tap hides or shows the line, its <b>▾</b>
-offers <b>Take off the chart</b>. When the chips do not all fit, <b>+N</b> at the end lists every line, each with a
-switch to show it. <b>Clear</b> empties the chart.</li>
-<li><b>Measure</b> shows, per line, its min, max, mean, RMS, std dev and peak-peak over the view, or between A and B
-once the cursors are placed, as the desktop's table under its chart. The chart stays usable beside it; the columns
-scroll sideways when they do not fit.</li>
-<li><b>Cursors</b> puts A and B on the view and holds it; drag each by its handle, a rounded square with its letter (A's at
-the top, B's at the foot). Beside the plot (under it, upright): the times of A and B and B − A, and per line its values at A and B,
-B − A, and the min, max and mean between them. <b>Cursors</b> again takes them off.</li>
+<li><b>Lanes</b> (two boxes): a plot per unit, each with its own range, or one plot for every line. When the lanes do not
+all fit, drag them up or down; the bar at the end shows where you are.</li>
+<li>Over each lane its lines' names and values. A tap on a name offers <b>Hide</b>, the <b>Y range</b> and <b>Take off the
+chart</b>. In one plot they are chips: a tap hides or shows the line, the arrow opens the same menu. <b>+N</b> lists every
+line, each with a switch to show it.</li>
+<li>The <b>Y range</b> (from a line's menu, or the more menu): <b>Auto</b> fits the values in view; or a <b>Min</b> and a
+<b>Max</b> with <b>Apply</b>. A lane held so says <i>Manual</i>.</li>
+<li>The <b>turn button</b> (a phone half turned) puts the chart across, also when the phone's auto-rotate is off; a tap
+again gives it back.</li>
+<li>Across, the chart has the whole screen: the rail with the tabs goes. The button with four corners at the start
+of its row brings it back (a dot on it shows the link's state: green connected, amber on the way, red lost); a tap
+again gives the chart the whole screen. Android's back brings it back too. <b>Record</b> is at the row's end.</li>
+<li><b>Cursors</b> puts A and B on the view and holds it; drag each by its letter under the plot. <b>Cursors</b> again
+takes them off.</li>
+<li><b>Measure</b> (a ruler; it opens with the cursors too) shows a table under the plot. With the cursors: each line's
+values at A and B, B − A, and between them its min, max, mean, RMS, std dev and peak-peak; without them those over the
+view. Swipe the columns sideways for the rest.</li>
+<li>A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it. <b>Clear</b>, in the
+more menu, empties the chart.</li>
 </ul>
 <h3>Monitor and Log</h3>
 <ul>
@@ -991,9 +996,9 @@ and the sheets move; with Android's <i>Remove animations</i> on, they do not.</l
 </ul>
 <h3>Back</h3>
 <p>Android's back gesture closes what is open, a step at a time: a Help page to the list, the Help, a register's or a
-frame's sheet, Settings, Connect; on the Chart's whole screen it brings the tab bar back. With nothing open, while a link or a recording runs, the app goes to the background as with Home and
+frame's sheet, Settings, Connect; on the Chart it closes Measure, then brings the tabs back. With nothing open, while a link or a recording runs, the app goes to the background as with Home and
 both go on; with no link it closes the app.</p>
-<p>Only on the desktop: the Map editor, the Dump, Listen, the API, math lines, lanes, the trigger and notes.</p>
+<p>Only on the desktop: the Map editor, the Dump, Listen, the API, math lines, the trigger and notes.</p>
 )HTML") },
 };
 

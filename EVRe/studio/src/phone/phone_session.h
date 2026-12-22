@@ -139,6 +139,8 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(QVariantList fastChannels READ fastChannels NOTIFY fastChanged)
 	Q_PROPERTY(bool keepScreenOn READ keepScreenOn WRITE setKeepScreenOn NOTIFY settingsChanged)
 	Q_PROPERTY(bool chartHintSeen READ chartHintSeen WRITE setChartHintSeen NOTIFY settingsChanged)
+	Q_PROPERTY(bool chartLanes READ chartLanes WRITE setChartLanes NOTIFY settingsChanged)
+	Q_PROPERTY(bool chartTurned READ chartTurned WRITE setChartTurned NOTIFY settingsChanged)
 	Q_PROPERTY(QString serviceText READ serviceText NOTIFY systemChanged)
 	Q_PROPERTY(bool screenKeptOn READ screenKeptOn NOTIFY systemChanged)
 	Q_PROPERTY(QString orientation READ orientation WRITE setOrientation NOTIFY systemChanged)
@@ -282,6 +284,13 @@ public:
 	/* the Registers screen's line about pinning ("Hold a register to pin it"), shown until the app closes, once (saved) */
 	bool pinHintSeen() const { return pinHintSeen_; }
 	void setPinHintSeen(bool seen);
+	/* the Chart a lane per unit (on by default), or one plot: saved */
+	bool chartLanes() const { return chartLanes_; }
+	void setChartLanes(bool on);
+	/* the Chart turned across by its button, whichever way the phone is held (Main.qml asks Android for landscape while
+	 * it shows; off by default: as the phone is held). Saved: many phones have auto-rotate off */
+	bool chartTurned() const { return chartTurned_; }
+	void setChartTurned(bool on);
 	/* the service's notification text while a link is wanted; empty: the service is not up */
 	QString serviceText() const { return serviceText_; }
 	bool screenKeptOn() const { return screenKeptOn_; }
@@ -409,6 +418,7 @@ private:
 	QElapsedTimer recordClock_;
 	bool keepScreenOn_ = true;
 	bool chartHintSeen_ = false, pinHintSeen_ = false;
+	bool chartLanes_ = true, chartTurned_ = false;
 	QStringList foldedGroups_;
 	bool screenKeptOn_ = false;
 	bool motion_ = true;

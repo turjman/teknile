@@ -626,14 +626,6 @@ Double-click to edit</source>
         <translation>القرص: تكبير الزمن · السحب: الرجوع إلى الأقدم · النقر المزدوج: مباشر</translation>
     </message>
     <message>
-        <source>Y auto</source>
-        <translation>مدى Y تلقائي</translation>
-    </message>
-    <message>
-        <source>Y %1 to %2</source>
-        <translation>مدى Y من ⁦%1⁩ إلى ⁦%2⁩</translation>
-    </message>
-    <message>
         <source>Clear</source>
         <translation>مسح</translation>
     </message>
@@ -706,22 +698,6 @@ Double-click to edit</source>
         <translation>المؤشران</translation>
     </message>
     <message>
-        <source>min</source>
-        <translation>أدنى</translation>
-    </message>
-    <message>
-        <source>max</source>
-        <translation>أعلى</translation>
-    </message>
-    <message>
-        <source>mean</source>
-        <translation>متوسط</translation>
-    </message>
-    <message>
-        <source>No samples between A and B</source>
-        <translation>لا عينات بين A و B</translation>
-    </message>
-    <message>
         <source>No lines yet</source>
         <translation>لا خطوط بعد</translation>
     </message>
@@ -732,14 +708,6 @@ Double-click to edit</source>
     <message>
         <source>Tap a register on the Registers screen, then Plot.</source>
         <translation>يُرسم المسجّل من صفحته: لمسة عليه في شاشة المسجّلات، ثم «رسم».</translation>
-    </message>
-    <message>
-        <source>Show the tabs</source>
-        <translation>إظهار الألسنة</translation>
-    </message>
-    <message>
-        <source>Hide the tabs</source>
-        <translation>إخفاء الألسنة</translation>
     </message>
     <message>
         <source>Show the tabs and the link</source>
@@ -782,40 +750,48 @@ Double-click to edit</source>
         <translation>الخطوط: %1</translation>
     </message>
     <message>
-        <source>Measure: A to B (%1)</source>
-        <translation>القياسات: من A إلى B ‏(%1)</translation>
+        <source>no unit</source>
+        <translation>بلا وحدة</translation>
     </message>
     <message>
-        <source>Measure: the view (%1)</source>
-        <translation>القياسات: المعروض (%1)</translation>
+        <source>Y range: Auto</source>
+        <translation>مدى Y: تلقائي</translation>
     </message>
     <message>
-        <source>Between the cursors: drag A or B to change the range.</source>
-        <translation>بين المؤشرين: اسحب A أو B لتغيير المدى.</translation>
+        <source>Y range: %1 to %2</source>
+        <translation>مدى Y: من ⁦%1⁩ إلى ⁦%2⁩</translation>
     </message>
     <message>
-        <source>Over the time in view. Place the cursors to measure between them.</source>
-        <translation>على الزمن المعروض. ضع المؤشرين للقياس بينهما.</translation>
+        <source>Turn the chart back: as the phone is held</source>
+        <translation>إعادة المخطط: كما تمسك الهاتف</translation>
     </message>
     <message>
-        <source>Mean</source>
-        <translation>المتوسط</translation>
+        <source>Turn the chart across</source>
+        <translation>إدارة المخطط بالعرض</translation>
     </message>
     <message>
-        <source>RMS</source>
-        <translation>RMS</translation>
+        <source>Lanes: a plot per unit (tap: one plot)</source>
+        <translation>المسارات: رسم لكل وحدة (لمسة: رسم واحد)</translation>
     </message>
     <message>
-        <source>Std dev</source>
-        <translation>الانحراف المعياري</translation>
+        <source>Lanes: one plot (tap: a plot per unit)</source>
+        <translation>المسارات: رسم واحد (لمسة: رسم لكل وحدة)</translation>
     </message>
     <message>
-        <source>Peak-peak</source>
-        <translation>قمة–قمة</translation>
+        <source>More: the Y range, Clear</source>
+        <translation>المزيد: مدى Y، مسح</translation>
     </message>
     <message>
-        <source>Line</source>
-        <translation>الخط</translation>
+        <source>Pinch: zoom the time · Drag: look back, up: the next lanes · Double tap: live</source>
+        <translation>القرص: تكبير الزمن · السحب: الرجوع إلى الأقدم، وإلى أعلى: المسارات التالية · النقر المزدوج: مباشر</translation>
+    </message>
+    <message>
+        <source>Y range…</source>
+        <translation>مدى Y…</translation>
+    </message>
+    <message>
+        <source>Lane %1. Auto follows the values in view. Or type a range: the value axis stays between these.</source>
+        <translation>المسار %1. التلقائي يتبع القيم المعروضة. أو اكتب مدى: يبقى محور القيم بينهما.</translation>
     </message>
 </context>
 <context>
@@ -4793,7 +4769,7 @@ bytes أو f32، و&lt;i&gt;القيم&lt;/i&gt; مع تحديد عدة) علي�
 &lt;h2&gt;Using the phone app&lt;/h2&gt;
 &lt;p&gt;EVRe Studio on a phone: the desktop&apos;s engine and maps, four screens in the tab bar at the bottom: &lt;b&gt;Registers&lt;/b&gt;,
 &lt;b&gt;Chart&lt;/b&gt;, &lt;b&gt;Monitor&lt;/b&gt; and &lt;b&gt;Log&lt;/b&gt; (across, in a rail at the side, with the link&apos;s state, Record and Settings). The
-Chart and the Monitor turn the screen across; the Registers and the Log follow the way the phone is held. The other topics of this Help are the desktop&apos;s: where they speak of the sidebar, here
+Monitor turns the screen across; the others follow the way the phone is held. The other topics of this Help are the desktop&apos;s: where they speak of the sidebar, here
 it is the &lt;b&gt;Connect&lt;/b&gt; and &lt;b&gt;Settings&lt;/b&gt; pages; a click is a tap.&lt;/p&gt;
 &lt;p&gt;At the top: the screen&apos;s name with the link&apos;s line under it (a tap opens &lt;b&gt;Connect&lt;/b&gt;), &lt;b&gt;Record&lt;/b&gt;, and
 &lt;b&gt;Settings&lt;/b&gt; behind the two sliders.&lt;/p&gt;
@@ -4841,27 +4817,32 @@ device. Writing needs &lt;b&gt;Allow writes&lt;/b&gt; on, in Settings.&lt;/li&gt
 &lt;/ul&gt;
 &lt;h3&gt;Chart&lt;/h3&gt;
 &lt;ul&gt;
-&lt;li&gt;The lines: registers plotted from their sheet (a tap on a row, &lt;b&gt;Plot&lt;/b&gt;), and with &lt;b&gt;Fast lines&lt;/b&gt; (a map with
-streams) a stream&apos;s channels.&lt;/li&gt;
-&lt;li&gt;Across, the chart has the whole screen: the rail with the tabs goes. The button with four corners at the start
-of its row brings it back (a dot on it shows the link&apos;s state: green connected, amber on the way, red lost); a tap
-again gives the chart the whole screen. Android&apos;s back brings it back too.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Live&lt;/b&gt; follows the newest samples, &lt;b&gt;Hold&lt;/b&gt; keeps the view still. The window&apos;s button shows its length
-(&lt;i&gt;1 min&lt;/i&gt;): a tap offers &lt;b&gt;10 s&lt;/b&gt;, &lt;b&gt;1 min&lt;/b&gt; or &lt;b&gt;5 min&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;The lines: registers plotted from their sheet (a tap on a row, &lt;b&gt;Plot&lt;/b&gt;), and with &lt;b&gt;Fast lines&lt;/b&gt; in the
+&lt;b&gt;more&lt;/b&gt; menu (three dots; a map with streams) a stream&apos;s channels.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Live&lt;/b&gt; follows the newest samples, &lt;b&gt;Hold&lt;/b&gt; (two bars) keeps the view still. The window&apos;s button shows its
+length (&lt;i&gt;1 min&lt;/i&gt;): a tap offers &lt;b&gt;10 s&lt;/b&gt;, &lt;b&gt;1 min&lt;/b&gt; or &lt;b&gt;5 min&lt;/b&gt;. A long press on an icon says what it
+does.&lt;/li&gt;
 &lt;li&gt;A &lt;b&gt;pinch&lt;/b&gt; zooms the time, a &lt;b&gt;drag&lt;/b&gt; looks back (and holds), a &lt;b&gt;double tap&lt;/b&gt; goes live again. The
 times under the plot are clock times (&lt;i&gt;17:50:50&lt;/i&gt;), as on the desktop.&lt;/li&gt;
-&lt;li&gt;The &lt;b&gt;Y&lt;/b&gt; button shows the range: &lt;i&gt;Y auto&lt;/i&gt; fits the values in view. A tap opens a small sheet: a
-&lt;b&gt;Min&lt;/b&gt; and a &lt;b&gt;Max&lt;/b&gt; with &lt;b&gt;Apply&lt;/b&gt;, or &lt;b&gt;Auto&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it.&lt;/li&gt;
-&lt;li&gt;The legend over the plot: a chip per line with its latest value; a tap hides or shows the line, its &lt;b&gt;▾&lt;/b&gt;
-offers &lt;b&gt;Take off the chart&lt;/b&gt;. When the chips do not all fit, &lt;b&gt;+N&lt;/b&gt; at the end lists every line, each with a
-switch to show it. &lt;b&gt;Clear&lt;/b&gt; empties the chart.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Measure&lt;/b&gt; shows, per line, its min, max, mean, RMS, std dev and peak-peak over the view, or between A and B
-once the cursors are placed, as the desktop&apos;s table under its chart. The chart stays usable beside it; the columns
-scroll sideways when they do not fit.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Cursors&lt;/b&gt; puts A and B on the view and holds it; drag each by its handle, a rounded square with its letter (A&apos;s at
-the top, B&apos;s at the foot). Beside the plot (under it, upright): the times of A and B and B − A, and per line its values at A and B,
-B − A, and the min, max and mean between them. &lt;b&gt;Cursors&lt;/b&gt; again takes them off.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Lanes&lt;/b&gt; (two boxes): a plot per unit, each with its own range, or one plot for every line. When the lanes do not
+all fit, drag them up or down; the bar at the end shows where you are.&lt;/li&gt;
+&lt;li&gt;Over each lane its lines&apos; names and values. A tap on a name offers &lt;b&gt;Hide&lt;/b&gt;, the &lt;b&gt;Y range&lt;/b&gt; and &lt;b&gt;Take off the
+chart&lt;/b&gt;. In one plot they are chips: a tap hides or shows the line, the arrow opens the same menu. &lt;b&gt;+N&lt;/b&gt; lists every
+line, each with a switch to show it.&lt;/li&gt;
+&lt;li&gt;The &lt;b&gt;Y range&lt;/b&gt; (from a line&apos;s menu, or the more menu): &lt;b&gt;Auto&lt;/b&gt; fits the values in view; or a &lt;b&gt;Min&lt;/b&gt; and a
+&lt;b&gt;Max&lt;/b&gt; with &lt;b&gt;Apply&lt;/b&gt;. A lane held so says &lt;i&gt;Manual&lt;/i&gt;.&lt;/li&gt;
+&lt;li&gt;The &lt;b&gt;turn button&lt;/b&gt; (a phone half turned) puts the chart across, also when the phone&apos;s auto-rotate is off; a tap
+again gives it back.&lt;/li&gt;
+&lt;li&gt;Across, the chart has the whole screen: the rail with the tabs goes. The button with four corners at the start
+of its row brings it back (a dot on it shows the link&apos;s state: green connected, amber on the way, red lost); a tap
+again gives the chart the whole screen. Android&apos;s back brings it back too. &lt;b&gt;Record&lt;/b&gt; is at the row&apos;s end.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Cursors&lt;/b&gt; puts A and B on the view and holds it; drag each by its letter under the plot. &lt;b&gt;Cursors&lt;/b&gt; again
+takes them off.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Measure&lt;/b&gt; (a ruler; it opens with the cursors too) shows a table under the plot. With the cursors: each line&apos;s
+values at A and B, B − A, and between them its min, max, mean, RMS, std dev and peak-peak; without them those over the
+view. Swipe the columns sideways for the rest.&lt;/li&gt;
+&lt;li&gt;A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it. &lt;b&gt;Clear&lt;/b&gt;, in the
+more menu, empties the chart.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;Monitor and Log&lt;/h3&gt;
 &lt;ul&gt;
@@ -4889,14 +4870,14 @@ and the sheets move; with Android&apos;s &lt;i&gt;Remove animations&lt;/i&gt; on
 &lt;/ul&gt;
 &lt;h3&gt;Back&lt;/h3&gt;
 &lt;p&gt;Android&apos;s back gesture closes what is open, a step at a time: a Help page to the list, the Help, a register&apos;s or a
-frame&apos;s sheet, Settings, Connect; on the Chart&apos;s whole screen it brings the tab bar back. With nothing open, while a link or a recording runs, the app goes to the background as with Home and
+frame&apos;s sheet, Settings, Connect; on the Chart it closes Measure, then brings the tabs back. With nothing open, while a link or a recording runs, the app goes to the background as with Home and
 both go on; with no link it closes the app.&lt;/p&gt;
-&lt;p&gt;Only on the desktop: the Map editor, the Dump, Listen, the API, math lines, lanes, the trigger and notes.&lt;/p&gt;
+&lt;p&gt;Only on the desktop: the Map editor, the Dump, Listen, the API, math lines, the trigger and notes.&lt;/p&gt;
 </source>
         <translation>
 &lt;h2&gt;استخدام تطبيق الهاتف&lt;/h2&gt;
 &lt;p&gt;EVRe Studio على الهاتف: محرّك سطح المكتب وخرائطه، وأربع شاشات في شريط الألسنة أسفل الشاشة: &lt;b&gt;المسجّلات&lt;/b&gt;،
-و&lt;b&gt;المخطط&lt;/b&gt;، و&lt;b&gt;المراقبة&lt;/b&gt;، و&lt;b&gt;السجل&lt;/b&gt; (وبالعرض في شريط جانبي، مع حالة الوصلة والتسجيل والإعدادات). يدير المخطط والمراقبة الشاشة بالعرض، وتتبع المسجّلات والسجل اتجاه الهاتف كما تمسكه.
+و&lt;b&gt;المخطط&lt;/b&gt;، و&lt;b&gt;المراقبة&lt;/b&gt;، و&lt;b&gt;السجل&lt;/b&gt; (وبالعرض في شريط جانبي، مع حالة الوصلة والتسجيل والإعدادات). تدير المراقبة الشاشة بالعرض، وتتبع الشاشات الأخرى اتجاه الهاتف كما تمسكه.
 المواضيع الأخرى في هذه المساعدة مواضيع سطح المكتب: حيث تذكر الشريط الجانبي فهو هنا صفحتا &lt;b&gt;اتصال&lt;/b&gt; و&lt;b&gt;الإعدادات&lt;/b&gt;، والنقرة لمسة.&lt;/p&gt;
 &lt;p&gt;في الأعلى: اسم الشاشة وتحته سطر الوصلة (لمسة عليه تفتح &lt;b&gt;اتصال&lt;/b&gt;)، و&lt;b&gt;تسجيل&lt;/b&gt;، و&lt;b&gt;الإعدادات&lt;/b&gt; خلف
 المنزلقَين.&lt;/p&gt;
@@ -4942,27 +4923,32 @@ both go on; with no link it closes the app.&lt;/p&gt;
 &lt;/ul&gt;
 &lt;h3&gt;المخطط&lt;/h3&gt;
 &lt;ul&gt;
-&lt;li&gt;الخطوط: المسجّلات المرسومة من ورقتها (لمسة على صف، ثم &lt;b&gt;رسم&lt;/b&gt;)، ومع &lt;b&gt;الخطوط السريعة&lt;/b&gt; (خريطة فيها تدفقات) قنوات تدفق
-سريع.&lt;/li&gt;
-&lt;li&gt;بالعرض يأخذ المخطط الشاشة كلها: يختفي الشريط الجانبي بالألسنة. الزر ذو الزوايا الأربع في أول صفه يعيده
-(ونقطة عليه تُظهر حالة الوصلة: خضراء متصلة، وكهرمانية في الطريق، وحمراء مفقودة)؛ ولمسة أخرى تعطي المخطط الشاشة كلها.
-ورجوع أندرويد يعيده كذلك.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;مباشر&lt;/b&gt; يتابع أحدث العينات، و&lt;b&gt;تثبيت&lt;/b&gt; يُبقي العرض ساكنًا. زر النافذة يُظهر طولها
-(&lt;i&gt;⁦1&#xa0;min⁩&lt;/i&gt;): لمسة عليه تقدّم &lt;b&gt;⁦10&#xa0;s⁩&lt;/b&gt; أو &lt;b&gt;⁦1&#xa0;min⁩&lt;/b&gt; أو &lt;b&gt;⁦5&#xa0;min⁩&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;الخطوط: المسجّلات المرسومة من ورقتها (لمسة على صف، ثم &lt;b&gt;رسم&lt;/b&gt;)، ومع &lt;b&gt;الخطوط السريعة&lt;/b&gt; في قائمة
+&lt;b&gt;المزيد&lt;/b&gt; (النقاط الثلاث؛ خريطة فيها تدفقات) قنوات تدفق سريع.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;مباشر&lt;/b&gt; يتابع أحدث العينات، و&lt;b&gt;تثبيت&lt;/b&gt; (عمودان) يُبقي العرض ساكنًا. زر النافذة يُظهر طولها
+(&lt;i&gt;⁦1 min⁩&lt;/i&gt;): لمسة عليه تقدّم &lt;b&gt;⁦10 s⁩&lt;/b&gt; أو &lt;b&gt;⁦1 min⁩&lt;/b&gt; أو &lt;b&gt;⁦5 min⁩&lt;/b&gt;. والضغط المطوّل على أيقونة يقول
+ما تفعله.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;القرص&lt;/b&gt; يكبّر الزمن، و&lt;b&gt;السحب&lt;/b&gt; يرجع إلى الأقدم (ويثبّت العرض)، و&lt;b&gt;النقر المزدوج&lt;/b&gt; يعود إلى المباشر.
 والأزمنة تحت الرسم أوقات الساعة (&lt;i&gt;⁦17:50:50⁩&lt;/i&gt;)، كما في سطح المكتب.&lt;/li&gt;
-&lt;li&gt;زر &lt;b&gt;Y&lt;/b&gt; يُظهر المدى: &lt;i&gt;مدى Y تلقائي&lt;/i&gt; يلائم القيم المعروضة. ولمسة عليه تفتح ورقة صغيرة:
-&lt;b&gt;الأدنى&lt;/b&gt; و&lt;b&gt;الأعلى&lt;/b&gt; مع &lt;b&gt;تطبيق&lt;/b&gt;، أو &lt;b&gt;تلقائي&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;الوصلة المفقودة، أو مدة لم يملأها استطلاع، تترك فجوة في الخط: لا يُرسم شيء عبرها.&lt;/li&gt;
-&lt;li&gt;وسيلة الإيضاح فوق الرسم: شارة لكل خط بآخر قيمة له؛ لمسة عليها تُخفي الخط أو تُظهره، وعلامة &lt;b&gt;▾&lt;/b&gt; الخاصة بها
-تقدّم &lt;b&gt;إزالة من المخطط&lt;/b&gt;. وحين لا تتسع الشارات كلها تعرض &lt;b&gt;+N&lt;/b&gt; في آخرها كل الخطوط، لكلٍّ منها مفتاح لإظهاره.
-&lt;b&gt;مسح&lt;/b&gt; يُفرغ المخطط.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;القياسات&lt;/b&gt; تعرض لكل خط الأدنى والأعلى والمتوسط وRMS والانحراف المعياري وقمة–قمة على المعروض، أو بين A وB
-بعد وضع المؤشرين، كجدول سطح المكتب تحت مخططه. ويبقى المخطط قابلًا للاستخدام بجانبها؛ وتنزلق الأعمدة جانبيًا حين
-لا تتسع.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;المؤشران&lt;/b&gt; يضع A وB على العرض ويثبّته؛ اسحب كلًّا منهما من مقبضه، وهو مربعٌ مستدير الحواف يحمل حرفه (مقبض A في الأعلى، ومقبض B في
-الأسفل). بجانب الرسم (وتحته بالطول): زمنا A وB و⁦B&#xa0;−&#xa0;A⁩، ولكل خط قيمتاه عند A وB، و⁦B&#xa0;−&#xa0;A⁩، والأدنى
-والأعلى والمتوسط بينهما. &lt;b&gt;المؤشران&lt;/b&gt; مرة أخرى يزيلهما.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;المسارات&lt;/b&gt; (مربعان): رسم لكل وحدة، لكلٍّ منها مداه، أو رسم واحد لكل الخطوط. وحين لا تتسع المسارات كلها
+اسحبها إلى أعلى أو أسفل؛ والشريط في الطرف يُظهر موضعك.&lt;/li&gt;
+&lt;li&gt;فوق كل مسار أسماء خطوطه وقيمها. لمسة على اسم تقدّم &lt;b&gt;إخفاء&lt;/b&gt; و&lt;b&gt;مدى Y&lt;/b&gt; و&lt;b&gt;إزالة من
+المخطط&lt;/b&gt;. وفي الرسم الواحد هي شارات: لمسة تُخفي الخط أو تُظهره، والسهم يفتح القائمة نفسها. و&lt;b&gt;+N&lt;/b&gt; تعرض كل
+الخطوط، لكلٍّ منها مفتاح لإظهاره.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;مدى Y&lt;/b&gt; (من قائمة الخط، أو من قائمة المزيد): &lt;b&gt;تلقائي&lt;/b&gt; يلائم القيم المعروضة؛ أو &lt;b&gt;الأدنى&lt;/b&gt;
+و&lt;b&gt;الأعلى&lt;/b&gt; مع &lt;b&gt;تطبيق&lt;/b&gt;. والمسار المثبّت هكذا يقول &lt;i&gt;يدوي&lt;/i&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;زر الإدارة&lt;/b&gt; (هاتف نصف مُدار) يضع المخطط بالعرض، حتى حين يكون التدوير التلقائي في الهاتف مطفأ؛ ولمسة
+أخرى تعيده.&lt;/li&gt;
+&lt;li&gt;بالعرض يأخذ المخطط الشاشة كلها: يختفي الشريط الجانبي بالألسنة. الزر ذو الزوايا الأربع في أول صفه يعيده
+(ونقطة عليه تُظهر حالة الوصلة: خضراء متصلة، وكهرمانية في الطريق، وحمراء مفقودة)؛ ولمسة أخرى تعطي المخطط الشاشة كلها.
+ورجوع أندرويد يعيده كذلك. و&lt;b&gt;تسجيل&lt;/b&gt; في آخر الصف.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;المؤشران&lt;/b&gt; يضع A وB على العرض ويثبّته؛ اسحب كلًّا منهما من حرفه تحت الرسم. و&lt;b&gt;المؤشران&lt;/b&gt; مرة أخرى
+يزيلهما.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;القياسات&lt;/b&gt; (مسطرة؛ وتُفتح مع المؤشرين أيضًا) تعرض جدولًا تحت الرسم. مع المؤشرين: لكل خط قيمتاه عند
+A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمتوسط وRMS والانحراف المعياري وقمة–قمة؛ وبدونهما هذه على
+المعروض. اسحب الأعمدة جانبيًا لرؤية الباقي.&lt;/li&gt;
+&lt;li&gt;الوصلة المفقودة، أو مدة لم يملأها استطلاع، تترك فجوة في الخط: لا يُرسم شيء عبرها. و&lt;b&gt;مسح&lt;/b&gt;، في قائمة
+المزيد، يُفرغ المخطط.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;المراقبة والسجل&lt;/h3&gt;
 &lt;ul&gt;
@@ -4988,9 +4974,9 @@ both go on; with no link it closes the app.&lt;/p&gt;
 &lt;/ul&gt;
 &lt;h3&gt;الرجوع&lt;/h3&gt;
 &lt;p&gt;إيماءة الرجوع في أندرويد تغلق ما هو مفتوح، خطوةً خطوة: صفحة المساعدة إلى القائمة، ثم المساعدة، ثم ورقة المسجّل أو الإطار، ثم
-الإعدادات، ثم صفحة الاتصال؛ وفي الشاشة الكاملة للمخطط يعيد شريط الألسنة. وإن لم يكن شيء مفتوحًا والوصلة أو التسجيل قائمان، ينتقل التطبيق إلى الخلفية كما بزر الرئيسية ويستمر
+الإعدادات، ثم صفحة الاتصال؛ وفي المخطط يغلق القياسات، ثم يعيد الألسنة. وإن لم يكن شيء مفتوحًا والوصلة أو التسجيل قائمان، ينتقل التطبيق إلى الخلفية كما بزر الرئيسية ويستمر
 كلاهما؛ وبلا وصلة تُغلق التطبيق.&lt;/p&gt;
-&lt;p&gt;على سطح المكتب فقط: محرر الخريطة، وعرض الذاكرة، والاستماع، وواجهة API، والخطوط الرياضية، والمسارات، والقدح،
+&lt;p&gt;على سطح المكتب فقط: محرر الخريطة، وعرض الذاكرة، والاستماع، وواجهة API، والخطوط الرياضية، والقدح،
 والملاحظات.&lt;/p&gt;
 </translation>
     </message>
@@ -5110,6 +5096,25 @@ both go on; with no link it closes the app.&lt;/p&gt;
     <message>
         <source>the Studio is listening, and a client could send</source>
         <translation>الاستوديو يستمع، وقد يرسل أحد العملاء</translation>
+    </message>
+</context>
+<context>
+    <name>LaneHeader</name>
+    <message>
+        <source>%1: hide it, take it off the chart, its Y range</source>
+        <translation>%1: إخفاؤه، إزالته من المخطط، مدى Y الخاص به</translation>
+    </message>
+    <message>
+        <source>All lines: %1 more</source>
+        <translation>كل الخطوط: %1 أخرى</translation>
+    </message>
+    <message>
+        <source>The Y range is manual: change it</source>
+        <translation>مدى Y يدوي: تغييره</translation>
+    </message>
+    <message>
+        <source>Manual</source>
+        <translation>يدوي</translation>
     </message>
 </context>
 <context>
@@ -6870,6 +6875,49 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
 أسماء المسجّلات، الأعداد، + − * / ^، ( )، pi، وabs sqrt exp log log10 sin cos tan asin acos atan atan2(y,x) min(a,b) max(a,b) pow(a,b) floor ceil round sign clamp(x,lo,hi) bits(x,lsb,width) (حقل بتات).
 قنوات تدفق سريع (ADC.I_LOAD)، كلها من تدفق واحد: تُحسب لكل سجلّ منه، والمسجّل فيها يُثبَّت عند آخر قيمة استُطلعت.
 أمثلة: SUPPLY_V * SUPPLY_I (القدرة، W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5) + 32 · sqrt(X^2 + Y^2)</translation>
+    </message>
+</context>
+<context>
+    <name>MeasureStrip</name>
+    <message>
+        <source>Min</source>
+        <translation>الأدنى</translation>
+    </message>
+    <message>
+        <source>Max</source>
+        <translation>الأعلى</translation>
+    </message>
+    <message>
+        <source>Mean</source>
+        <translation>المتوسط</translation>
+    </message>
+    <message>
+        <source>RMS</source>
+        <translation>RMS</translation>
+    </message>
+    <message>
+        <source>Std dev</source>
+        <translation>الانحراف المعياري</translation>
+    </message>
+    <message>
+        <source>Peak-peak</source>
+        <translation>قمة–قمة</translation>
+    </message>
+    <message>
+        <source>No samples between A and B</source>
+        <translation>لا عينات بين A و B</translation>
+    </message>
+    <message>
+        <source>No samples in view</source>
+        <translation>لا عينات في المعروض</translation>
+    </message>
+    <message>
+        <source>A to B</source>
+        <translation>من A إلى B</translation>
+    </message>
+    <message>
+        <source>In view, %1</source>
+        <translation>المعروض، %1</translation>
     </message>
 </context>
 <context>

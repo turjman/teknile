@@ -35,7 +35,7 @@
  * (its trend, Plot, Copy, the quick write by Enter, the number pad), the trend's bounded ring, the pill's poll rate and
  * chevron, the slimmer header, the empty Log and the empty search with their one button, no group header over a row
  * while the list scrolls.
- * The cursors and the Monitor (B.4): placed by the Cursors button, A dragged by its handle, the readouts against
+ * The cursors and the Monitor (B.4): placed by the Cursors button, A dragged by its tag, the Measure strip against
  * statsOf; the fake device's frames, Pause, Clear, the empty state; texts in both languages and themes. Their pictures:
  * <prefix>_<en|ar>_<dark|light>_<cursors|cursors6|cursors6end|monitor|paused>_<portrait|landscape>.png.
  * The Chart screen's pictures too: <prefix>_<en|ar>_<dark|light>_chart_<empty|two|hidden|manual|ysheet|chipmenu|six|
@@ -46,6 +46,9 @@
  * finger held 1 s on each kind of item), the drawer's names wrapped, Restart now, the drawer at its top, the popups
  * read from the right in Arabic, the Monitor's "paused" whole, the Lines sheet's names at the start edge; its pictures
  * <prefix>_<en|ar>_<dark|light>_d11_<name>_<upright|across>.png (EVRE_PHONE_ONLY=partd: those alone).
+ * The redesigned Chart (lanes, the icon bar, upright and turned, the Measure strip under the plot): checkLanes to
+ * checkChartRecord, checkMeasureUnderPlot; its pictures <prefix>_<en|ar>_<dark|light>_r_<name>_<width>x<height>.png
+ * (EVRE_PHONE_ONLY=partr: those alone; EVRE_SHOT_CODES=en or ar: that language alone).
  *
  * Exit code: 0 all passed, 1 a check failed. */
 #include <QClipboard>
@@ -318,7 +321,9 @@ QQuickItem *within(QQuickItem *root, const QString &name);
 QPointF at(const QQuickItem *item, double x, double y);
 bool sheetOpen(const Phone &phone);
 void closeSheet(const Phone &phone);
+QList<QQuickItem *> visibleNamed(QQuickItem *root, const QString &name);
 QQuickItem *groupHeader(const Phone &phone, const QString &group);
+ChartItem *chartWithFedLines(const Phone &phone, int count);
 
 bool near(const QColor &a, const QColor &b, int tolerance = 6) {
 	return a.isValid() && std::abs(a.red() - b.red()) <= tolerance && std::abs(a.green() - b.green()) <= tolerance
@@ -364,6 +369,8 @@ QStringList latinTexts(QQuickWindow *window) {
 	/* the language list (each language in its own words), the links' names, and the chart's windows (a unit stays as it
 	 * is) */
 	static const QStringList kept{ QStringLiteral("English"), QStringLiteral("USB"), QStringLiteral("TCP"),
+		QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("B \u2212 A"), /* the cursors' letters */
+		QStringLiteral("RMS"), /* the same word in Arabic, as in the desktop's table */
 		QStringLiteral("10 s"), QStringLiteral("1 min"), QStringLiteral("5 min"), QStringLiteral("TX"), QStringLiteral("RX") };
 	/* the data shown as it is: the map's device name, a USB device's name and IDs; a register's name, group, value,
 	 * unit, decoded text, address and the device's error */
@@ -374,10 +381,10 @@ QStringList latinTexts(QQuickWindow *window) {
 		QStringLiteral("sheetError"), QStringLiteral("sheetTrendMin"), QStringLiteral("sheetTrendMax"), QStringLiteral("linkPillText"), QStringLiteral("linkPillRate"),
 		QStringLiteral("chipName"), QStringLiteral("chipValue"),
 		QStringLiteral("fastChannel"), QStringLiteral("frameTime"), QStringLiteral("frameDirection"),
-		QStringLiteral("frameBytes"), QStringLiteral("frameNote"), QStringLiteral("cursorName"), QStringLiteral("readoutName"),
-		QStringLiteral("readoutA"), QStringLiteral("readoutB"), QStringLiteral("readoutDelta"), QStringLiteral("readoutMin"),
-		QStringLiteral("readoutMax"), QStringLiteral("readoutMean"), QStringLiteral("readoutTimeA"),
-		QStringLiteral("readoutTimeB"), QStringLiteral("readoutSpan"), QStringLiteral("frameType"),
+		QStringLiteral("frameBytes"), QStringLiteral("frameNote"), QStringLiteral("cursorName"), QStringLiteral("laneName"), QStringLiteral("laneValue"),
+		QStringLiteral("measureName"), QStringLiteral("measureA"), QStringLiteral("measureB"), QStringLiteral("measureDelta"),
+		QStringLiteral("measureMin"), QStringLiteral("measureMax"), QStringLiteral("measureMean"), QStringLiteral("measureRms"),
+		QStringLiteral("measureStd"), QStringLiteral("measureP2p"), QStringLiteral("measureSpan"), QStringLiteral("frameType"),
 		QStringLiteral("frameSheetType"), QStringLiteral("frameSheetWhen"), QStringLiteral("frameFieldName"),
 		QStringLiteral("frameFieldBytes"), QStringLiteral("frameFieldMeaning"), QStringLiteral("menuButtonLabel") };
 	QStringList found;
@@ -672,6 +679,22 @@ void checkP9() {
 
 /* ---- the chart (B.3a): its own nodes on the GPU, the desktop's binning */
 
+/* the Chart's Lanes as the last user left them, for the windows made while it lives: off (one plot), or on, the start's
+ * choice */
+struct OnePlot {
+	explicit OnePlot(bool lanes = false) { QSettings().setValue(QStringLiteral("phone/chartLanes"), lanes); }
+	~OnePlot() { QSettings().remove(QStringLiteral("phone/chartLanes")); }
+};
+
+/* an item of the Chart bar's more menu tapped (the Y range, Clear, Fast lines) */
+void tapMore(const Phone &phone, const char *name) {
+	phone.tap(phone.item("chartMore"));
+	QObject *menu = phone.object("moreMenu");
+	(void) QTest::qWaitFor([&] { return menu && menu->property("opened").toBool(); }, 3000);
+	phone.tap(phone.item(name));
+	(void) QTest::qWaitFor([&] { return menu && !menu->property("visible").toBool(); }, 3000);
+}
+
 /* the Chart screen's chart, the screen shown */
 ChartItem *showChart(const Phone &phone) {
 	phone.tap(phone.item("tabChart"));
@@ -686,15 +709,17 @@ ChartItem *showFedChart(const Phone &phone) {
 	return chart;
 }
 
-/* the Chart screen's area under the legend (the plot and its labels), in the picture's pixels: the legend's chips,
- * over the plot's top, show the lines' colours */
+/* the Chart screen's area under the legend or the first lane's header line (the plot and its labels), in the picture's
+ * pixels: both show the lines' colours */
 QRectF areaInPicture(const Phone &phone, const QImage &image) {
 	const QQuickItem *area = phone.item("chartArea");
 	if (!area) return QRectF();
 	const qreal dpr = image.devicePixelRatio();
 	const QPointF at = area->mapToScene(QPointF(0, 0));
 	const QQuickItem *legend = phone.item("legendStrip");
-	const double under = legend && legend->isVisible() ? legend->y() + legend->height() : 0;
+	const QList<QQuickItem *> headers = visibleNamed(phone.item("chartArea"), QStringLiteral("laneHeader"));
+	const double under = legend && legend->isVisible() ? legend->y() + legend->height()
+			: !headers.isEmpty() ? headers.first()->y() + headers.first()->height() : 0;
 	return QRectF(at.x() * dpr, (at.y() + under) * dpr, area->width() * dpr, (area->height() - under) * dpr);
 }
 
@@ -773,6 +798,8 @@ void checkChartBins() {
 }
 
 void checkChartDrawn() {
+	for (bool lanes : { true, false }) {
+	const OnePlot kept(lanes);
 	Phone phone(LANDSCAPE);
 	ChartItem *chart = showFedChart(phone);
 	QVector<double> times, values;
@@ -786,7 +813,7 @@ void checkChartDrawn() {
 	const QImage image = phone.grab();
 	const qreal dpr = image.devicePixelRatio();
 	/* the plot in the picture's pixels; outside it by more than a pixel nothing of the line */
-	const QRectF plot = chart ? QRectF(chart->mapToScene(chart->plotRect().topLeft()), chart->plotRect().size()) : QRectF();
+	const QRectF plot = chart ? QRectF(chart->mapToScene(chart->linePlot(1).topLeft()), chart->linePlot(1).size()) : QRectF();
 	const QRectF device(plot.x() * dpr, plot.y() * dpr, plot.width() * dpr, plot.height() * dpr);
 	const QRectF room = device.adjusted(-1, -1, 1, 1);
 	/* the chart's area (the plot and its labels' room): the legend's chip above it shows the line's colour on purpose */
@@ -806,10 +833,12 @@ void checkChartDrawn() {
 	for (bool hit : std::as_const(column)) columnsHit += hit;
 	/* the line runs across the plot: nearly every column of it holds some of the line */
 	check(chart && inside > 0 && outside == 0 && columnsHit >= int(device.width() * 0.95),
-			QStringLiteral("phone, chart: a fed sine is drawn in its colour inside the plot and nowhere else in the chart's "
+			QStringLiteral("phone, chart (%6): a fed sine is drawn in its colour inside the plot and nowhere else in the chart's "
 					"area (dpr %1: "
 					"%2 pixels inside, in %3 of %4 columns; %5 outside)")
-					.arg(dpr).arg(inside).arg(columnsHit).arg(int(device.width())).arg(outside));
+					.arg(dpr).arg(inside).arg(columnsHit).arg(int(device.width())).arg(outside)
+					.arg(lanes ? "lanes" : "one plot"));
+	}
 }
 
 /* two fingers at the plot's middle, `from` apart, spread to `middle` apart (there `atMiddle` is called), then to `to`
@@ -881,6 +910,8 @@ void chooseWindow(const Phone &phone, int seconds) {
 }
 
 void checkChartPinch() {
+	for (bool lanes : { true, false }) {
+	const OnePlot kept(lanes);
 	Phone phone(LANDSCAPE);
 	ChartItem *chart = showChart(phone);
 	QQuickItem *area = phone.item("chartArea");
@@ -901,13 +932,16 @@ void checkChartPinch() {
 	const QString want = QString::number(after, 'g', 3) + QStringLiteral(" s");
 	check(chart && before == 60 && middle < 60 && ratio > 1.95 && ratio < 2.05 && chart->live() && oneMinute
 					&& !chosenAfter && shownBefore == QLatin1String("1 min") && shownAfter == want,
-			QStringLiteral("phone, chart: a pinch to twice the fingers' spread halves the window (%1 s, %2 s at 160 px "
+			QStringLiteral("phone, chart (") + QLatin1String(lanes ? "lanes" : "one plot") + QStringLiteral("): a pinch to twice the fingers' spread halves the window (%1 s, %2 s at 160 px "
 					"apart, %3 s at 320: %4 times shorter), the view stays live, the window's button says it (\"%5\", then "
 					"\"%6\") and its menu marks none of its lengths")
 					.arg(before).arg(middle, 0, 'f', 2).arg(after, 0, 'f', 2).arg(ratio, 0, 'f', 3).arg(shownBefore, shownAfter));
+	}
 }
 
 void checkChartDragAndLive() {
+	for (bool lanes : { true, false }) {
+	const OnePlot kept(lanes);
 	Phone phone(LANDSCAPE);
 	ChartItem *chart = showFedChart(phone);
 	QQuickItem *area = phone.item("chartArea");
@@ -929,14 +963,15 @@ void checkChartDragAndLive() {
 	/* the finger's 200 px less the drag threshold, in the window's seconds a pixel: back by about 2 s */
 	const double back = endBefore - endHeld, most = 200 / width * 10;
 	QQuickItem *hold = phone.item("holdButton");
-	const bool holdShown = hold && hold->property("checked").toBool();
+	const bool holdShown = hold && hold->property("chosen").toBool();
 	if (area) doubleTap(phone, area);
 	chartFrame(phone, chart);
 	const bool liveAgain = chart && chart->live() && chart->viewEnd() == 30.0;
 	check(liveBefore && held && back > most * 0.6 && back <= most * 1.01 && holdShown && liveAgain,
-			QStringLiteral("phone, chart: a drag to the right looks back and holds (the view's end %1 s -> %2 s, at most "
+			QStringLiteral("phone, chart (") + QLatin1String(lanes ? "lanes" : "one plot") + QStringLiteral("): a drag to the right looks back and holds (the view's end %1 s -> %2 s, at most "
 					"%3 s back; Hold marked), a double tap goes live again (end %4 s)")
 					.arg(endBefore).arg(endHeld, 0, 'f', 2).arg(most, 0, 'f', 2).arg(chart ? chart->viewEnd() : 0));
+	}
 }
 
 /* the grid's colour on a value tick between two time ticks, the background between ticks; both themes */
@@ -976,6 +1011,7 @@ QQuickItem *chip(const Phone &phone, const QString &name);
 /* in Arabic the screen is mirrored but the plot is not: value labels left of it, time labels in rising order left to
  * right, each under its grid line */
 void checkChartArabic() {
+	const OnePlot one; /* Lanes off: the legend's chips are the one plot's */
 	language::apply(*qApp, QStringLiteral("ar"));
 	{
 		Phone phone(LANDSCAPE);
@@ -3117,30 +3153,56 @@ void checkBarsFit() {
 			"connected and recording (%1) %2").arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
 }
 
-/* each tab's orientation (A-16): the Chart and the Monitor across, the Registers and the Log as the phone is held
- * (Android's unspecified: "any" here, the session's orientation ""), so going back from the Chart does not turn the
- * phone upright */
+/* each tab's orientation (A-16): the Monitor across; the Registers, the Log and the Chart as the phone is held (Android's
+ * unspecified: "any" here, the session's orientation ""), so going back from the Monitor does not turn the phone upright.
+ * The Chart's turn button (upright over the plot's top end, across in the bar): Android asked for landscape while the
+ * Chart shows, let go of on the Registers, asked again on the Chart, in a new window too (saved); a second tap lets go */
 void checkOrientation() {
 	FakeSystem system;
 	PhoneSession::setSystemBridgeForTests(&system);
-	QStringList seen;
-	bool ok = true;
+	QStringList seen, bad;
+	const auto last = [&] { return system.orientations.isEmpty() ? QStringLiteral("any") : system.orientations.constLast(); };
+	const auto expect = [&](const Phone &phone, const char *what, const char *want) {
+		seen << QStringLiteral("%1 %2").arg(QLatin1String(what), last());
+		const QString held = QLatin1String(want) == QLatin1String("any") ? QString() : QLatin1String(want);
+		if (last() != QLatin1String(want) || !phone.session() || phone.session()->orientation() != held) bad << seen.last();
+	};
 	{
 		Phone phone(PORTRAIT);
-		PhoneSession *session = phone.session();
-		const char *tabs[] = { "tabChart", "tabRegisters", "tabMonitor", "tabLog" };
-		const char *wanted[] = { "landscape", "any", "landscape", "any" };
-		for (int i = 0; i < 4; ++i) {
-			phone.tap(phone.item(tabs[i]));
-			const QString asked = system.orientations.isEmpty() ? QString() : system.orientations.constLast();
-			const QLatin1String held(i % 2 == 0 ? "landscape" : "");
-			seen << QStringLiteral("%1 %2").arg(QLatin1String(tabs[i]).mid(3), asked);
-			ok = ok && asked == QLatin1String(wanted[i]) && session && session->orientation() == held;
-		}
+		phone.tap(phone.item("tabChart"));
+		expect(phone, "Chart", "any");
+		phone.tap(phone.item("tabMonitor"));
+		expect(phone, "Monitor", "landscape");
+		phone.tap(phone.item("tabRegisters"));
+		expect(phone, "Registers", "any");
+		phone.tap(phone.item("tabLog"));
+		expect(phone, "Log", "any");
+		phone.tap(phone.item("tabChart"));
+		QQuickItem *turn = phone.item("turnUpright");
+		if (!turn || !turn->isVisible() || turn->width() < 47.5 || turn->height() < 47.5
+				|| (phone.item("turnButton") && phone.item("turnButton")->isVisible()))
+			bad << QStringLiteral("no turn button upright, or under 48 dp");
+		phone.tap(turn);
+		expect(phone, "Chart turned", "landscape");
+		phone.tap(phone.item("tabRegisters"));
+		expect(phone, "Registers", "any");
 	}
+	{
+		Phone across(QSize(760, 384));
+		across.tap(across.item("tabChart"));
+		expect(across, "Chart in a new window", "landscape");
+		QQuickItem *turn = across.item("turnButton");
+		const bool lit = turn && turn->isVisible() && turn->property("chosen").toBool() && !across.item("turnUpright")->isVisible();
+		if (!lit) bad << QStringLiteral("across the turn button not shown lit");
+		across.tap(turn);
+		expect(across, "turned back", "any");
+		if (QSettings().value(QStringLiteral("phone/chartTurned"), true).toBool()) bad << QStringLiteral("not saved");
+	}
+	QSettings().remove(QStringLiteral("phone/chartTurned"));
 	PhoneSession::setSystemBridgeForTests(nullptr);
-	check(ok, QStringLiteral("phone, orientation: each tab asks Android for its own: the Chart and the Monitor landscape, the "
-			"Registers and the Log any, as the phone is held (%1)").arg(seen.join(QStringLiteral(", "))));
+	check(bad.isEmpty(), QStringLiteral("phone, orientation: the Monitor asks Android for landscape, the Registers, the Log and "
+			"the Chart as the phone is held; the Chart's turn button asks for landscape, kept in a new window, and gives it "
+			"back (%1) %2").arg(seen.join(QStringLiteral(", ")), bad.join(QStringLiteral(" | "))));
 }
 
 bool helpOpen(const Phone &phone) {
@@ -3289,6 +3351,51 @@ void checkBackOrder() {
 					"back is left to Android, which leaves the app (%9)")
 					.arg(toList).arg(helpClosed).arg(drawerWasOpen).arg(drawerBack).arg(drawerClosed).arg(sheetWasOpen)
 					.arg(sheetBack).arg(sheetClosed).arg(leftToAndroid).arg(settingsBack));
+}
+
+/* a back on the Chart closes one thing, the topmost (the owner's phone: with the more menu open across, one back closed it
+ * and brought the rail back too). On the whole window, the cursors on and their strip open: each of the Chart's menus and
+ * sheets opened (the more menu, the window's list, a line's menu, the Y sheet, the Lines sheet, and a line's menu over
+ * that sheet), a back closes it alone: the strip, the cursors and the hidden rail as before. Then a back closes the strip
+ * (the cursors stay), the next brings the tabs back */
+void checkBackOnChart() {
+	QStringList seen, bad;
+	Phone phone(QSize(760, 384));
+	ChartItem *chart = chartWithFedLines(phone, 3);
+	phone.tap(phone.item("cursorsButton"));
+	const QQuickItem *strip = phone.item("measureStrip"), *rail = phone.item("navRail");
+	const auto shown = [&](const char *popup) { return phone.object(popup) && phone.object(popup)->property("visible").toBool(); };
+	const auto same = [&] { return strip && strip->isVisible() && rail && !rail->isVisible() && chart && chart->cursorsOn(); };
+	const auto backCloses = [&](const char *popup, const char *under = nullptr) {
+		const bool opened = QTest::qWaitFor([&] { return phone.object(popup) && phone.object(popup)->property("opened").toBool(); }, 3000);
+		const bool taken = pressBack(phone);
+		const bool closed = QTest::qWaitFor([&] { return !shown(popup); }, 3000);
+		phone.settle(200);
+		const bool stays = !under || shown(under);
+		seen << QLatin1String(popup);
+		if (!opened || !taken || !closed || !stays || !same())
+			bad << QStringLiteral("%1: opened %2, taken %3, closed %4, what is under it stays %5, the rest as before %6")
+					.arg(QLatin1String(popup)).arg(opened).arg(taken).arg(closed).arg(stays).arg(same());
+	};
+	phone.tap(phone.item("chartMore"));
+	backCloses("moreMenu");
+	phone.tap(phone.item("windowButton"));
+	backCloses("windowMenu");
+	phone.tap(phone.item("laneLine"));
+	backCloses("chipMenu");
+	tapMore(phone, "yButton");
+	backCloses("ySheet");
+	QObject *lines = phone.object("linesSheet");
+	if (lines) QMetaObject::invokeMethod(lines, "open");
+	(void) QTest::qWaitFor([&] { return lines && lines->property("opened").toBool(); }, 3000);
+	phone.tap(phone.item("linesSheetMore"));
+	backCloses("chipMenu", "linesSheet");
+	backCloses("linesSheet");
+	const bool stripFirst = pressBack(phone) && !strip->isVisible() && !rail->isVisible() && chart && chart->cursorsOn();
+	const bool thenTabs = pressBack(phone) && rail->isVisible();
+	if (!stripFirst || !thenTabs) bad << QStringLiteral("then the strip %1, then the tabs %2").arg(stripFirst).arg(thenTabs);
+	check(bad.isEmpty(), QStringLiteral("phone, back on the Chart: one back closes only the topmost (%1), then the strip, then "
+			"brings the tabs back %2").arg(seen.join(QStringLiteral(", ")), bad.join(QStringLiteral(" | "))));
 }
 
 /* the owner's phone (Android 16): connected, nothing open, one back finished the activity and the process with it, the
@@ -3571,6 +3678,14 @@ QQuickItem *chip(const Phone &phone, const QString &name) {
 	return found;
 }
 
+/* the lanes' header lines in view: the names of their lines, top to foot */
+QStringList laneNames(const Phone &phone) {
+	QStringList names;
+	for (const QQuickItem *name : visibleNamed(phone.item("chartArea"), QStringLiteral("laneName")))
+		names << name->property("text").toString();
+	return names;
+}
+
 int chipCount(const Phone &phone) {
 	int n = 0;
 	forEachItem(phone.item("legendStrip"), [&](QQuickItem *item) { n += item->objectName() == QLatin1String("legendChip"); });
@@ -3582,10 +3697,12 @@ struct Seen {
 	int pixels = 0, top = -1, bottom = -1, outside = 0;
 };
 
-QRectF plotInPicture(const ChartItem *chart, const QImage &image) {
+/* line: the plot that line is drawn in (its lane's); -1 the whole */
+QRectF plotInPicture(const ChartItem *chart, const QImage &image, int line = -1) {
 	if (!chart) return QRectF();
 	const qreal dpr = image.devicePixelRatio();
-	const QRectF plot(chart->mapToScene(chart->plotRect().topLeft()), chart->plotRect().size());
+	const QRectF rect = line < 0 ? chart->plotRect() : chart->linePlot(line);
+	const QRectF plot(chart->mapToScene(rect.topLeft()), rect.size());
 	return QRectF(plot.x() * dpr, plot.y() * dpr, plot.width() * dpr, plot.height() * dpr);
 }
 
@@ -3612,6 +3729,7 @@ Seen colourIn(const QImage &image, const QRectF &device, const QColor &colour, i
 /* the fake device's SUPPLY_V and SUPPLY_I plotted (B.2's Plot: the session's setPlot), polled, then the link closed
  * (its lines and samples stay) and the view held: the session's lines on the chart, binned as the desktop bins */
 void checkChartPlotted() {
+	const OnePlot one; /* Lanes off: the legend's chips are the one plot's */
 	Phone phone(LANDSCAPE);
 	PhoneSession *session = connectFake(phone);
 	ChartItem *chart = showChart(phone);
@@ -3663,6 +3781,7 @@ void checkChartPlotted() {
 /* a fed line's chip tapped: the line hidden (none of its colour in the plot, the chip's dot a ring), tapped again:
  * drawn again */
 void checkChartHide() {
+	const OnePlot one; /* Lanes off: the legend's chips are the one plot's */
 	Phone phone(LANDSCAPE);
 	ChartItem *chart = showFedChart(phone);
 	QVector<double> times, values;
@@ -3697,6 +3816,7 @@ void checkChartHide() {
 
 /* the chip's "..." menu: Take off the chart unplots the register, as the card's menu does */
 void checkChartUnplot() {
+	const OnePlot one; /* Lanes off: the legend's chips are the one plot's */
 	Phone phone(LANDSCAPE);
 	PhoneSession *session = phone.session();
 	ChartItem *chart = showChart(phone);
@@ -3732,6 +3852,7 @@ void checkChartUnplot() {
 
 /* Clear: every line's samples go, the lines stay */
 void checkChartClear() {
+	const OnePlot one; /* Lanes off: the legend's chips are the one plot's */
 	Phone phone(LANDSCAPE);
 	ChartItem *chart = showFedChart(phone);
 	QVector<double> times, values;
@@ -3742,7 +3863,7 @@ void checkChartClear() {
 	}
 	chartFrame(phone, chart);
 	const bool hadBins = chart && !chart->bins(1).isEmpty();
-	phone.tap(phone.item("chartClear"));
+	tapMore(phone, "chartClear");
 	chartFrame(phone, chart);
 	const QImage image = phone.grab();
 	const int pixels = colourIn(image, plotInPicture(chart, image), SINE_COLOUR).pixels;
@@ -3755,6 +3876,7 @@ void checkChartClear() {
 /* Y: Auto spans the values in view; off, the sheet's Min and Max hold the axis, and the line's rows move to where
  * those values put them */
 void checkChartYRange() {
+	const OnePlot one; /* Lanes off: the legend's chips are the one plot's */
 	Phone phone(LANDSCAPE);
 	ChartItem *chart = showFedChart(phone);
 	QVector<double> times, values; /* 0.5 .. 3.5 */
@@ -3784,9 +3906,9 @@ void checkChartYRange() {
 	/* Auto: the values in view and a twentieth of their span each side */
 	const bool spans = chart && std::fabs(chart->yLow() - (0.5 - 0.15)) < 0.02 && std::fabs(chart->yHigh() - (3.5 + 0.15)) < 0.02;
 	const bool autoRows = chart && rowsRight(autoSaid);
-	/* the Y button opens the sheet with the range drawn; Min 0 and Max 10 applied */
+	/* the more menu's Y range opens the sheet with the range drawn; Min 0 and Max 10 applied */
 	const QString autoText = phone.text("yButton");
-	phone.tap(phone.item("yButton"));
+	tapMore(phone, "yButton");
 	QObject *sheet = phone.object("ySheet");
 	const bool sheetOpen = sheet && sheet->property("opened").toBool();
 	const bool stillAuto = chart && chart->yAuto(); /* nothing applied yet */
@@ -3798,7 +3920,7 @@ void checkChartYRange() {
 	const bool manualRows = chart && rowsRight(manualSaid);
 	const QString rangeText = phone.text("yButton");
 	/* a max under the min is refused with a reason */
-	phone.tap(phone.item("yButton"));
+	tapMore(phone, "yButton");
 	phone.type("yMinField", QStringLiteral("5"));
 	phone.type("yMaxField", QStringLiteral("1"));
 	phone.tap(phone.item("ySheetApply"));
@@ -3807,9 +3929,9 @@ void checkChartYRange() {
 	phone.tap(phone.item("ySheetAuto"));
 	chartFrame(phone, chart, 3);
 	const bool autoAgain = chart && chart->yAuto() && chart->yHigh() < 4 && !phone.object("ySheet")->property("visible").toBool()
-			&& phone.text("yButton") == QLatin1String("Y auto");
-	check(autoOn && spans && autoRows && sheetOpen && stillAuto && manual && manualRows && autoText == QLatin1String("Y auto")
-					&& rangeText == QLatin1String("Y 0 to 10") && refused == QLatin1String("Max must be above min.") && autoAgain,
+			&& phone.text("yButton") == QLatin1String("Y range: Auto");
+	check(autoOn && spans && autoRows && sheetOpen && stillAuto && manual && manualRows && autoText == QLatin1String("Y range: Auto")
+					&& rangeText == QLatin1String("Y range: 0 to 10") && refused == QLatin1String("Max must be above min.") && autoAgain,
 			QStringLiteral("phone, chart Y: Auto spans the values in view (%1, the button \"%5\"), its sheet's Min 0 and Max 10 "
 					"hold it (%2; \"%3\"), a max under the min is refused (\"%4\"), the sheet's Auto spans the values again")
 					.arg(autoSaid, manualSaid, rangeText, refused, autoText));
@@ -3854,9 +3976,10 @@ void checkChartFast() {
 		}
 		const bool connected = waitForState(session, PhoneSession::Connected);
 		phone.settle(300);
-		QQuickItem *button = phone.item("fastLinesButton");
-		const bool offered = button && button->isVisible();
-		phone.tap(button);
+		const QQuickItem *button = phone.item("fastLinesButton");
+		const bool offered = button && button->property("offered").toBool() && button->height() >= 47.5;
+		tapMore(phone, "fastLinesButton");
+		phone.settle(300);
 		QStringList names;
 		QQuickItem *first = nullptr;
 		forEachItem(topItem(phone.window), [&](QQuickItem *item) {
@@ -3887,13 +4010,13 @@ void checkChartFast() {
 		const QVector<ChartData::Bin> phoneBins = chart ? chart->bins(id) : QVector<ChartData::Bin>();
 		phone.settle(300);
 		const QImage image = phone.grab();
-		const Seen seen = chart ? colourIn(image, plotInPicture(chart, image), chart->lineColour(id), 6,
+		const Seen seen = chart ? colourIn(image, plotInPicture(chart, image, id), chart->lineColour(id), 6,
 				areaInPicture(phone, image)) : Seen();
-		const QString chipName = chip(phone, QStringLiteral("ADC.I_LOAD")) ? QStringLiteral("ADC.I_LOAD") : QString();
+		const QString chipName = laneNames(phone).value(0);
 		check(started && loaded && connected && offered && names == QStringList{ QStringLiteral("ADC.I_LOAD (A)"),
 						QStringLiteral("ADC.V_BUS (V)") } && line && records > 20000 && s && s->fast
 						&& !phoneBins.isEmpty() && sameFastBins(phoneBins, fresh.bins) && seen.pixels > 200 && seen.outside == 0
-						&& !chipName.isEmpty(),
+						&& chipName == QLatin1String("ADC.I_LOAD"),
 				QStringLiteral("phone, fast lines: a map with a stream offers Fast lines (%1); a channel chosen switches the "
 						"stream on (%2 records from evre_fake_fast), its line binned as the desktop's binFast bins it (%3 "
 						"bins against %4) and drawn in its colour inside the plot (%5 pixels, %6 elsewhere in the chart's area)")
@@ -3928,6 +4051,7 @@ void checkChartEmpty() {
 
 /* both themes: a line in the theme's series colour, its chip on the surface with its name in the text colour */
 void checkChartLegendThemes() {
+	const OnePlot one; /* Lanes off: the legend's chips are the one plot's */
 	QStringList seen;
 	bool ok = true;
 	for (bool dark : { true, false }) {
@@ -3965,6 +4089,7 @@ void checkChartLegendThemes() {
  * lines (the legend at its start and at its end), a card's menu; both themes and languages, portrait and landscape:
  * <prefix>_<en|ar>_<dark|light>_chart_<case>_<portrait|landscape>.png */
 void saveChartPictures(const QString &prefix) {
+	const OnePlot one; /* the one plot and its legend; the lanes: saveChartRedesignPictures */
 	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
 		language::apply(*qApp, code);
 		for (bool dark : { true, false }) {
@@ -4076,20 +4201,35 @@ void dragItem(const Phone &phone, QQuickItem *on, double dx) {
 	QTest::qWait(80);
 }
 
-/* the readout row of a line, by its name */
-QQuickItem *readoutRow(const Phone &phone, const QString &name) {
+/* the Measure strip's cell of a line, by the line's name and the cell's (measureA, measureB, measureDelta, measureMin,
+ * measureMax, measureMean, measureRms, measureStd, measureP2p); null: no such line, or the column is not there */
+QQuickItem *stripCell(const Phone &phone, const QString &line, const char *part) {
+	int row = -1;
+	forEachItem(phone.item("measureStrip"), [&](QQuickItem *item) {
+		if (item->objectName() != QLatin1String("measureNameCell")) return;
+		const QQuickItem *label = within(item, QStringLiteral("measureName"));
+		if (label && label->property("text").toString() == line) row = item->property("index").toInt();
+	});
 	QQuickItem *found = nullptr;
-	forEachItem(phone.item("readoutPanel"), [&](QQuickItem *item) {
-		if (found || item->objectName() != QLatin1String("readoutRow")) return;
-		const QQuickItem *label = within(item, QStringLiteral("readoutName"));
-		if (label && label->property("text").toString() == name) found = item;
+	forEachItem(phone.item("measureStrip"), [&](QQuickItem *item) {
+		if (!found && row >= 0 && item->objectName() == QLatin1String(part) && item->property("index").toInt() == row) found = item;
 	});
 	return found;
 }
 
-QString readoutText(const Phone &phone, const QString &line, const char *part) {
-	const QQuickItem *item = within(readoutRow(phone, line), QLatin1String(part));
-	return item ? item->property("text").toString() : QString();
+/* its text; "": the line has no sample there (its row says so in place of the cells) */
+QString stripText(const Phone &phone, const QString &line, const char *part) {
+	const QQuickItem *cell = stripCell(phone, line, part);
+	return cell && cell->isVisible() ? cell->property("text").toString() : QString();
+}
+
+/* a Text's letters in the window: its own width, at the side it is aligned to */
+QRectF lettersOf(const QQuickItem *text) {
+	if (!text) return QRectF();
+	const QRectF r = sceneRect(text);
+	const double w = text->property("contentWidth").toDouble();
+	const int align = text->property("effectiveHorizontalAlignment").toInt();
+	return QRectF(align & Qt::AlignRight ? r.right() - w : r.left(), r.top(), w, r.height());
 }
 
 /* the samples of a line (times rising) in [t0, t1]: the first and the last there */
@@ -4103,7 +4243,8 @@ bool spanIn(const QVector<double> &times, double t0, double t1, double &first, d
 }
 
 /* the Cursors button: A at a quarter and B at three quarters of the samples in view (here the whole view), the view
- * held; both drawn there with their handles, 48 dp; a second tap takes them off */
+ * held; both drawn there with their tags in the time axis' row, 48 dp to the touch; the Measure strip opens with them; a
+ * second tap takes them off, and the strip */
 void checkCursorButtons() {
 	Phone phone(LANDSCAPE);
 	QVector<double> times, values;
@@ -4120,17 +4261,21 @@ void checkCursorButtons() {
 	const double drawnA = lineA ? lineA->mapToScene(QPointF(lineA->width() / 2, 0)).x() : -1;
 	const double wantX = t1 > t0 ? plotLeft + plotWidth * (wantA - t0) / (t1 - t0) : 0;
 	const bool drawn = lineA && lineA->isVisible() && std::fabs(drawnA - wantX) <= 1;
+	/* the tags in the time axis' row, under the plot: over no curve */
+	const double plotFoot = chart ? chart->mapToScene(chart->plotRect().bottomLeft()).y() : 0;
+	const QQuickItem *faceA = within(handleA, QStringLiteral("cursorFace")), *faceB = within(handleB, QStringLiteral("cursorFace"));
 	const bool handles = handleA && handleB && handleA->width() >= 47.5 && handleA->height() >= 47.5
-			&& handleB->width() >= 47.5 && handleB->isVisible()
-			&& handleA->mapToScene(QPointF(0, 0)).y() < handleB->mapToScene(QPointF(0, 0)).y();
-	const bool panel = phone.item("readoutPanel") && phone.item("readoutPanel")->isVisible();
+			&& handleB->width() >= 47.5 && handleB->isVisible() && faceA && faceB
+			&& sceneRect(faceA).top() >= plotFoot && sceneRect(faceB).top() >= plotFoot
+			&& std::fabs(sceneRect(faceA).center().x() - wantX) <= 1;
+	const bool panel = phone.item("measureStrip") && phone.item("measureStrip")->isVisible();
 	const double a = chart ? chart->cursorA() : 0, b = chart ? chart->cursorB() : 0;
 	phone.tap(phone.item("cursorsButton"));
-	const bool off = chart && !chart->cursorsOn() && !phone.item("readoutPanel")->isVisible();
+	const bool off = chart && !chart->cursorsOn() && !phone.item("measureStrip")->isVisible();
 	check(placed && drawn && handles && panel && off,
 			QStringLiteral("phone, cursors: the Cursors button puts A at a quarter and B at three quarters of the samples "
 					"in view (%1 s, %2 s; samples %3 .. %4 s) and holds it; A drawn there (x %5, want %6), the handles "
-					"48 dp, A's over B's; the readouts shown; a second tap takes them off")
+					"48 dp, their tags under the plot; the Measure strip opens with them; a second tap takes them and it off")
 					.arg(a, 0, 'f', 3).arg(b, 0, 'f', 3).arg(first, 0, 'f', 2).arg(last, 0, 'f', 2)
 					.arg(drawnA, 0, 'f', 1).arg(wantX, 0, 'f', 1));
 }
@@ -4167,8 +4312,8 @@ void checkCursorLateData() {
 	ChartItem *chart = chartWithLines(phone, 2, { 6, 7 }, { 10, 10 });
 	QStringList empty;
 	for (const QString &name : { QStringLiteral("SINE"), QStringLiteral("DOUBLE") })
-		for (const char *part : { "readoutA", "readoutB", "readoutDelta", "readoutMin", "readoutMax", "readoutMean" }) {
-			const QString text = readoutText(phone, name, part);
+		for (const char *part : { "measureA", "measureB", "measureDelta", "measureMin", "measureMax", "measureMean" }) {
+			const QString text = stripText(phone, name, part);
 			if (text.isEmpty() || text == QStringLiteral("\u2014")) empty << name + QLatin1Char(' ') + QLatin1String(part);
 		}
 	const double a = chart ? chart->cursorA() : 0, b = chart ? chart->cursorB() : 0;
@@ -4182,52 +4327,69 @@ void checkCursorLateData() {
 					.arg(a, 0, 'f', 3).arg(b, 0, 'f', 3).arg(empty.isEmpty() ? QStringLiteral("none") : empty.join(QStringLiteral(", "))));
 }
 
-/* a line's readout in two rows, upright and across, English and Arabic: A, B and B - A on the first, min, max and mean
- * on the next (upright one flow put min and max beside B - A and left "mean" alone on a row of its own) */
-void checkReadoutRowsSplit() {
-	QStringList seen;
-	bool ok = true;
+/* the strip as a table, upright and across, English and Arabic: a line's name and all its values on one row, the lines
+ * under each other; at rest whole columns and whole rows, none cut at the strip's end; each value under its head */
+void checkMeasureTable() {
+	QStringList seen, bad;
 	for (const char *code : { "en", "ar" }) {
 		language::apply(*qApp, QLatin1String(code));
-		for (QSize size : { PORTRAIT, LANDSCAPE }) {
+		for (QSize size : { QSize(384, 832), PORTRAIT, QSize(760, 354), QSize(844, 390) }) {
 			Phone phone(size);
-			ChartItem *chart = chartWithLines(phone, 2, { 0, 0 }, { 10, 10 });
+			chartWithLines(phone, 2, { 0, 0 }, { 10, 10 });
+			phone.settle(500);
+			const QString where = QLatin1String(code) + QLatin1Char(' ') + sizeText(size);
+			const QRectF view = sceneRect(phone.item("measureValues"));
+			double rowTop[2] = { 0, 0 };
+			int whole = 0, line = 0;
 			for (const QString &name : { QStringLiteral("SINE"), QStringLiteral("DOUBLE") }) {
-				QQuickItem *row = readoutRow(phone, name);
-				QRectF r[6];
-				int i = 0;
-				bool all = row != nullptr;
-				for (const char *part : { "readoutA", "readoutB", "readoutDelta", "readoutMin", "readoutMax", "readoutMean" }) {
-					const QQuickItem *item = within(row, QLatin1String(part));
-					all = all && item && item->isVisible();
-					r[i++] = item ? sceneRect(item) : QRectF();
+				for (const char *part : { "measureA", "measureB", "measureDelta", "measureMin", "measureMax", "measureMean",
+							 "measureRms", "measureStd", "measureP2p" }) {
+					const QQuickItem *cell = stripCell(phone, name, part);
+					const QRectF r = sceneRect(cell);
+					if (!cell || !cell->isVisible()) {
+						bad << where + QStringLiteral(": no ") + name + QLatin1Char(' ') + QLatin1String(part);
+						continue;
+					}
+					if (qstrcmp(part, "measureA") == 0) rowTop[line] = r.top();
+					if (std::fabs(r.top() - rowTop[line]) > 0.5) bad << where + QStringLiteral(": ") + QLatin1String(part) + QStringLiteral(" off its row");
+					const bool out = r.right() < view.left() + 0.5 || r.left() > view.right() - 0.5;
+					const bool in = r.left() >= view.left() - 0.5 && r.right() <= view.right() + 0.5;
+					if (!in && !out) bad << QStringLiteral("%1: %2 cut (%3..%4 in %5..%6)").arg(where, QLatin1String(part)).arg(r.left())
+							.arg(r.right()).arg(view.left()).arg(view.right());
+					if (in && line == 0) ++whole;
+					if (cell->property("contentWidth").toDouble() > r.width() + 0.5) bad << where + QStringLiteral(": a value wider than its column");
 				}
-				const auto same = [](const QRectF &a, const QRectF &b) { return std::fabs(a.top() - b.top()) <= 0.5; };
-				const bool fine = chart && all && same(r[0], r[1]) && same(r[0], r[2]) && same(r[3], r[4]) && same(r[3], r[5])
-						&& r[3].top() >= r[0].bottom() - 0.5;
-				seen << QStringLiteral("%1 %2 %3: A/B/B-A at %4, %5, %6; min/max/mean at %7, %8, %9").arg(QLatin1String(code),
-						sizeText(size), name).arg(r[0].top()).arg(r[1].top()).arg(r[2].top()).arg(r[3].top())
-						.arg(r[4].top()).arg(r[5].top());
-				ok = ok && fine;
+				++line;
 			}
+			if (rowTop[1] < rowTop[0] + 20) bad << where + QStringLiteral(": the lines not on rows of their own");
+			/* A, B and B - A at least: what the cursors are for */
+			if (whole < (size.width() > size.height() ? 5 : 3)) bad << QStringLiteral("%1: %2 whole columns").arg(where).arg(whole);
+			int texts = 0;
+			const QStringList outside = textsOutside(phone.window, texts);
+			if (!outside.isEmpty()) bad << where + QStringLiteral(": ") + outside.join(QStringLiteral(", "));
+			seen << QStringLiteral("%1: %2 columns").arg(where).arg(whole);
 		}
 	}
 	language::apply(*qApp, QStringLiteral("en"));
-	check(ok, QStringLiteral("phone, cursors: each line's readout in two rows, A, B and B - A on the first, min, max and "
-			"mean on the next, upright and across, English and Arabic (%1)").arg(seen.join(QStringLiteral("; "))));
+	check(bad.isEmpty(), QStringLiteral("phone, Measure strip: a table, each line's values on its row, whole columns only, "
+			"three or more upright and five or more across, no text cut, English and Arabic (%1) %2")
+			.arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
 }
 
 /* the cursors where a line has no sample (the owner's phone, after Clear: A and B before the line's first sample): its
- * readout is one muted line, "No samples between A and B", not six dashes; a line with a sample in the range keeps its
- * pairs. SINE from 6 s, DOUBLE from 7 s: A, B at 1 s and 3 s (neither has one), then at 1 s and 6.5 s (SINE has) */
+ * row is one muted text, "No samples between A and B", not dashes; a line with a sample in the range keeps its
+ * values. SINE from 6 s, DOUBLE from 7 s: A, B at 1 s and 3 s (neither has one), then at 1 s and 6.5 s (SINE has) */
 void checkCursorNoSamples() {
 	Phone phone(LANDSCAPE);
 	ChartItem *chart = chartWithLines(phone, 2, { 6, 7 }, { 10, 10 });
 	auto state = [&](const QString &name) {
-		QQuickItem *row = readoutRow(phone, name);
-		const QQuickItem *note = within(row, QStringLiteral("readoutEmpty"));
-		const QQuickItem *a = within(row, QStringLiteral("readoutA"));
-		if (!row || !note || !a) return QStringLiteral("missing");
+		const QQuickItem *note = nullptr, *a = stripCell(phone, name, "measureA");
+		forEachItem(phone.item("measureStrip"), [&](QQuickItem *item) {
+			if (item->objectName() != QLatin1String("measureNameCell")) return;
+			if (within(item, QStringLiteral("measureName"))->property("text").toString() == name)
+				note = within(item, QStringLiteral("measureEmpty"));
+		});
+		if (!note || !a) return QStringLiteral("missing");
 		const bool noteShown = note->isVisible() && note->property("text").toString().contains(QStringLiteral("No samples"));
 		const bool pairsShown = a->isVisible();
 		return noteShown && !pairsShown ? QStringLiteral("note") : !noteShown && pairsShown ? QStringLiteral("pairs")
@@ -4242,7 +4404,7 @@ void checkCursorNoSamples() {
 	check(sine1 == QLatin1String("note") && double1 == QLatin1String("note") && sine2 == QLatin1String("pairs")
 				  && double2 == QLatin1String("note"),
 			QStringLiteral("phone, cursors: a line with no sample at A, at B or between them reads \"No samples between A and "
-					"B\" (one muted line, not six dashes), a line with one keeps its pairs (A 1 s, B 3 s: SINE %1, DOUBLE %2; "
+					"B\" (one muted text, not a dash in each column), a line with one keeps its values (A 1 s, B 3 s: SINE %1, DOUBLE %2; "
 					"B at 6.5 s: SINE %3, DOUBLE %4)")
 					.arg(sine1, double1, sine2, double2));
 }
@@ -4264,65 +4426,56 @@ void dragUp(const Phone &phone, QQuickItem *on, double dy) {
 	(void) QTest::qWaitFor([on] { return !on->property("moving").toBool(); }, 3000);
 }
 
-/* the readouts never cut (the owner's landscape picture: the panel's last row cut through its letters at the foot): with
- * six lines, in landscape and in portrait, the readouts scroll: the content holds every row, a scroll bar stays shown,
- * a fade at the edge with more; each row is inside the visible part or reached by scrolling, and a finger scrolls the
- * last row fully into view */
+/* the strip's rows never cut: with six lines, across and upright, it shows whole rows (three across, five upright), a slim
+ * bar says there are more, a finger scrolls the last row whole into view under the heads, which stay */
 void checkCursorPanelScroll() {
 	QStringList seen;
 	bool ok = true;
-	for (QSize size : { LANDSCAPE, PORTRAIT }) {
+	for (QSize size : { LANDSCAPE, QSize(384, 832) }) {
 		Phone phone(size);
 		const QVector<double> from(6, 0.0), to(6, 10.0);
 		ChartItem *chart = chartWithLines(phone, 6, from, to);
 		phone.settle(300);
-		QQuickItem *flick = phone.item("readoutFlick"), *bar = phone.item("readoutBar");
-		QQuickItem *content = flick ? flick->property("contentItem").value<QQuickItem *>() : nullptr;
-		QList<QQuickItem *> rows;
-		forEachItem(phone.item("readoutPanel"), [&](QQuickItem *item) {
-			if (item->objectName() == QLatin1String("readoutRow") && item->isVisible()) rows << item;
-		});
-		std::sort(rows.begin(), rows.end(), [content](QQuickItem *x, QQuickItem *y) {
-			return x->mapToItem(content, QPointF(0, 0)).y() < y->mapToItem(content, QPointF(0, 0)).y();
-		});
-		const double height = flick ? flick->height() : 0, contentHeight = flick ? flick->property("contentHeight").toDouble() : 0;
-		double rowsHeight = 0;
-		int reachable = 0;
-		for (QQuickItem *row : rows) {
-			rowsHeight += row->height();
-			const double bottom = row->mapToItem(content, QPointF(0, row->height())).y();
-			if (bottom <= contentHeight + 0.5) ++reachable;
-		}
-		const bool overflows = contentHeight > height + 0.5;
-		const bool barShown = bar && bar->isVisible() && bar->property("policy").toInt() == Qt::ScrollBarAlwaysOn
-				&& bar->property("size").toDouble() < 1;
-		const bool footFade = phone.item("readoutFadeFoot") && phone.item("readoutFadeFoot")->isVisible();
-		for (int i = 0; i < 12 && flick && !flick->property("atYEnd").toBool(); ++i) dragUp(phone, flick, height * 0.6);
-		phone.settle(200);
-		const double contentY = flick ? flick->property("contentY").toDouble() : 0;
-		const double lastTop = rows.isEmpty() ? -1 : rows.last()->mapToItem(content, QPointF(0, 0)).y();
-		const double lastBottom = rows.isEmpty() ? -1 : lastTop + rows.last()->height();
-		const bool lastShown = !rows.isEmpty() && lastTop >= contentY - 0.5 && lastBottom <= contentY + height + 0.5;
-		const bool topFade = phone.item("readoutFadeTop") && phone.item("readoutFadeTop")->isVisible()
-				&& !phone.item("readoutFadeFoot")->isVisible();
-		const bool good = chart && rows.size() == 6 && contentHeight >= rowsHeight && reachable == rows.size() && overflows
-				&& barShown && footFade && lastShown && topFade;
-		seen << QStringLiteral("%1: %2 rows (%3 reachable), content %4 >= rows %5, room %6, bar %7, fade at the foot %8; "
-							   "scrolled to %9: the last row %10 .. %11 inside, the fade at the top %12")
-						.arg(size == LANDSCAPE ? "landscape" : "portrait").arg(rows.size()).arg(reachable)
-						.arg(contentHeight, 0, 'f', 0).arg(rowsHeight, 0, 'f', 0).arg(height, 0, 'f', 0).arg(barShown)
-						.arg(footFade).arg(contentY, 0, 'f', 0).arg(lastTop, 0, 'f', 0).arg(lastBottom, 0, 'f', 0).arg(topFade);
+		QQuickItem *view = phone.item("measureRowsView"), *bar = phone.item("measureRowsBar");
+		const QRectF room = sceneRect(view);
+		const auto rows = [&](QString &names) {
+			int whole = 0, cut = 0;
+			for (QQuickItem *cell : visibleNamed(view, QStringLiteral("measureNameCell"))) {
+				const QRectF r = sceneRect(cell);
+				const double top = room.top() + phone.item("measureStrip")->property("headHeight").toDouble();
+				if (r.bottom() <= top + 0.5 || r.top() >= room.bottom() - 0.5) continue;
+				if (r.top() >= top - 0.5 && r.bottom() <= room.bottom() + 0.5) {
+					++whole;
+					names += within(cell, QStringLiteral("measureName"))->property("text").toString() + QLatin1Char(' ');
+				} else {
+					++cut;
+				}
+			}
+			return cut == 0 ? whole : -cut;
+		};
+		QString before, after;
+		const int atFirst = rows(before);
+		const bool barShown = bar && bar->isVisible() && bar->height() < room.height() - 20;
+		const double barBefore = sceneRect(bar).top();
+		const double headBefore = sceneRect(phone.item("measureTitle")).top();
+		for (int i = 0; i < 6 && view && !view->property("atYEnd").toBool(); ++i) dragUp(phone, view, room.height() * 0.4);
+		phone.settle(400);
+		const int atEnd = rows(after);
+		const bool headStays = std::fabs(sceneRect(phone.item("measureTitle")).top() - headBefore) < 0.5;
+		const int want = size.width() > size.height() ? 3 : 5;
+		const bool good = chart && atFirst == want && atEnd == want && before.startsWith(QLatin1String("SINE"))
+				&& after.contains(QLatin1String("SIXTH")) && barShown && sceneRect(bar).top() > barBefore + 2 && headStays;
+		seen << QStringLiteral("%1: %2 rows (%3), then %4 (%5), bar %6, heads stay %7").arg(sizeText(size)).arg(atFirst)
+						.arg(before.trimmed()).arg(atEnd).arg(after.trimmed()).arg(barShown).arg(headStays);
 		ok = ok && good;
 	}
-	check(ok, QStringLiteral("phone, cursors: six lines' readouts scroll, never cut: the content holds every row, a scroll "
-			"bar stays shown, a fade at the edge with more, the last row scrolled fully into view (%1)")
-			.arg(seen.join(QStringLiteral("; "))));
+	check(ok, QStringLiteral("phone, Measure strip: six lines' rows scroll, whole at rest, never cut, a slim bar shown, the "
+			"last reached, the heads stay (%1)").arg(seen.join(QStringLiteral("; "))));
 }
 
-/* the pairs in both languages: each label beside its value as one piece, its own gap to the next pair; a symbol's pair
- * (A, B, B - A) left to right in Arabic too ("B 5.11 V", not "5.11 V B"), a word's (min) in the language's direction;
- * in Arabic the pairs run from the right (A's right of B's). A line with no value at B: an em dash, never an en dash
- * (beside "B - A" it read as one more minus) */
+/* the columns in both languages: the names at the start edge, A's column next to them, then B's, then B - A; a number and
+ * its unit left to right in Arabic too; the heads A and B with the cursors' times. A line with no value at B: an em dash,
+ * never an en dash (beside "B - A" it read as one more minus) */
 void checkCursorPairs() {
 	QStringList bad;
 	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
@@ -4332,45 +4485,28 @@ void checkCursorPairs() {
 		/* SINE 1 .. 4 s, DOUBLE 6 .. 9 s: they share no span, so A and B are put over 1 .. 9 s, SINE has no value at B */
 		ChartItem *chart = chartWithLines(phone, 2, { 1, 6 }, { 4, 9 });
 		phone.settle(300);
-		QQuickItem *row = readoutRow(phone, QStringLiteral("SINE"));
-		const auto x = [&](const char *name) {
-			const QQuickItem *item = within(row, QLatin1String(name));
-			return item ? item->mapToScene(QPointF(0, 0)).x() : -1.0;
-		};
-		const auto labelX = [&](const char *value) {
-			const QQuickItem *v = within(row, QLatin1String(value));
-			const QQuickItem *pairRow = v ? v->parentItem() : nullptr;
-			const QQuickItem *label = pairRow && !pairRow->childItems().isEmpty() ? pairRow->childItems().first() : nullptr;
-			return label ? label->mapToScene(QPointF(0, 0)).x() : -1.0;
-		};
-		if (!chart || !row) {
-			bad << code + QStringLiteral(": no readouts");
+		const QString name = QStringLiteral("SINE");
+		const auto x = [&](const char *part) { return sceneRect(stripCell(phone, name, part)).center().x(); };
+		const double names = sceneRect(phone.item("measureNames")).center().x();
+		if (!chart || !stripCell(phone, name, "measureA")) {
+			bad << code + QStringLiteral(": no strip");
 			continue;
 		}
-		for (const char *symbol : { "readoutA", "readoutB", "readoutDelta" })
-			if (!(labelX(symbol) < x(symbol))) bad << code + QStringLiteral(": ") + QLatin1String(symbol) + QStringLiteral(" not label first, left to right");
-		if (rtl ? !(labelX("readoutMin") > x("readoutMin")) : !(labelX("readoutMin") < x("readoutMin")))
-			bad << code + QStringLiteral(": min's label not at the language's start");
-		if (rtl ? !(x("readoutA") > x("readoutB")) : !(x("readoutA") < x("readoutB")))
-			bad << code + QStringLiteral(": the pairs not from the start edge");
-		const QString atB = readoutText(phone, QStringLiteral("SINE"), "readoutB");
-		const QString delta = readoutText(phone, QStringLiteral("SINE"), "readoutDelta");
+		const double order[] = { names, x("measureA"), x("measureB"), x("measureDelta"), x("measureMin") };
+		for (int i = 1; i < 5; ++i)
+			if (rtl ? !(order[i] < order[i - 1]) : !(order[i] > order[i - 1]))
+				bad << QStringLiteral("%1: column %2 not after the one before it").arg(code).arg(i);
+		const QString atB = stripText(phone, name, "measureB"), delta = stripText(phone, name, "measureDelta");
 		if (atB != QStringLiteral("\u2014") || delta != QStringLiteral("\u2014"))
 			bad << code + QStringLiteral(": no value reads \"%1\", \"%2\"").arg(atB, delta);
-		/* the gap between two pairs wider than a label's to its value */
-		const QQuickItem *bValue = within(row, QStringLiteral("readoutB"));
-		const QQuickItem *deltaValue = within(row, QStringLiteral("readoutDelta"));
-		if (bValue && deltaValue && bValue->parentItem() && deltaValue->parentItem()) {
-			const QRectF b = bValue->parentItem()->mapRectToScene(bValue->parentItem()->childrenRect());
-			const QRectF d = deltaValue->parentItem()->mapRectToScene(deltaValue->parentItem()->childrenRect());
-			const double gap = rtl ? b.left() - d.right() : d.left() - b.right();
-			if (std::fabs(b.top() - d.top()) < 1 && gap < 10) bad << code + QStringLiteral(": pairs %1 apart").arg(gap);
-		}
+		const QString timeA = phone.text("measureTimeA"), timeB = phone.text("measureTimeB");
+		if (timeA != chart->cursorAText() || timeB != chart->cursorBText() || timeA.isEmpty())
+			bad << code + QStringLiteral(": the heads' times \"%1\", \"%2\"").arg(timeA, timeB);
 	}
 	language::apply(*qApp, QStringLiteral("en"));
-	check(bad.isEmpty(), QStringLiteral("phone, cursors: each readout's label and value one piece, A, B and B - A left to "
-			"right in Arabic too, a word's label at the language's start, the pairs from the start edge, 10 dp and more "
-			"apart; no value an em dash (%1)").arg(bad.isEmpty() ? QStringLiteral("so in English and Arabic") : bad.join(QStringLiteral("; "))));
+	check(bad.isEmpty(), QStringLiteral("phone, Measure strip: the names at the start edge (the right in Arabic), then A, B and "
+			"B - A with their times, then the statistics; no value an em dash (%1)")
+			.arg(bad.isEmpty() ? QStringLiteral("so in English and Arabic") : bad.join(QStringLiteral("; "))));
 }
 
 /* a drag on A's handle moves A by the finger's time (its pixels in the view's seconds), B stays, the view stays */
@@ -4415,22 +4551,22 @@ void checkCursorReadouts() {
 		const ChartData::Stats got = chart->cursorStats(id);
 		const bool same = want.ok && got.ok && want.atA == got.atA && want.atB == got.atB && want.min == got.min
 				&& want.max == got.max && want.mean == got.mean;
-		const bool texts = readoutText(phone, name, "readoutA") == ChartData::number(want.atA) + unit
-				&& readoutText(phone, name, "readoutB") == ChartData::number(want.atB) + unit
-				&& readoutText(phone, name, "readoutDelta") == ChartData::number(want.atB - want.atA) + unit
-				&& readoutText(phone, name, "readoutMin") == ChartData::number(want.min) + unit
-				&& readoutText(phone, name, "readoutMax") == ChartData::number(want.max) + unit
-				&& readoutText(phone, name, "readoutMean") == ChartData::number(want.mean) + unit;
-		seen << QStringLiteral("%1: A %2, B %3, min %4, max %5, mean %6").arg(name, readoutText(phone, name, "readoutA"),
-				readoutText(phone, name, "readoutB"), readoutText(phone, name, "readoutMin"),
-				readoutText(phone, name, "readoutMax"), readoutText(phone, name, "readoutMean"));
+		const bool texts = stripText(phone, name, "measureA") == ChartData::number(want.atA) + unit
+				&& stripText(phone, name, "measureB") == ChartData::number(want.atB) + unit
+				&& stripText(phone, name, "measureDelta") == ChartData::number(want.atB - want.atA) + unit
+				&& stripText(phone, name, "measureMin") == ChartData::number(want.min) + unit
+				&& stripText(phone, name, "measureMax") == ChartData::number(want.max) + unit
+				&& stripText(phone, name, "measureMean") == ChartData::number(want.mean) + unit;
+		seen << QStringLiteral("%1: A %2, B %3, min %4, max %5, mean %6").arg(name, stripText(phone, name, "measureA"),
+				stripText(phone, name, "measureB"), stripText(phone, name, "measureMin"),
+				stripText(phone, name, "measureMax"), stripText(phone, name, "measureMean"));
 		ok = ok && same && texts;
 	}
-	const QString span = phone.text("readoutSpan");
-	const bool times_ = chart && phone.text("readoutTimeA") == chart->cursorAText() && !chart->cursorAText().isEmpty()
+	const QString span = phone.text("measureSpan");
+	const bool times_ = chart && phone.text("measureTimeA") == chart->cursorAText() && !chart->cursorAText().isEmpty()
 			&& span == ChartData::number(chart->cursorB() - chart->cursorA()) + QStringLiteral(" s");
 	check(ok && times_, QStringLiteral("phone, cursors: the readouts equal the desktop's statsOf over A..B, as the legend "
-			"writes a value (%1; A at %2, B - A %3)").arg(seen.join(QStringLiteral("; ")), phone.text("readoutTimeA"), span));
+			"writes a value (%1; A at %2, B - A %3)").arg(seen.join(QStringLiteral("; ")), phone.text("measureTimeA"), span));
 }
 
 /* the Monitor against the fake device: frames arrive (each its time, its direction, its bytes) while the screen shows;
@@ -4599,7 +4735,7 @@ void saveToolsPictures(const QString &prefix) {
 				phone.tap(phone.item("cursorsButton"));
 				phone.settle(800);
 				phone.grab().save(name + QStringLiteral("cursors6") + orient);
-				if (QQuickItem *flick = phone.item("readoutFlick")) {
+				if (QQuickItem *flick = phone.item("measureRowsView")) {
 					flick->setProperty("contentY", std::max(0.0, flick->property("contentHeight").toDouble() - flick->height()));
 					phone.settle(500);
 				}
@@ -4695,20 +4831,20 @@ void checkChartButtonsStay() {
 	ChartItem *chart = showChart(phone);
 	QQuickItem *live = phone.item("liveButton");
 	QQuickItem *minute = windowItem(phone, 60);
-	const bool before = live && live->property("checked").toBool() && minute && minute->property("checked").toBool();
+	const bool before = live && live->property("chosen").toBool() && minute && minute->property("checked").toBool();
 	phone.tap(minute);
 	phone.tap(live);
 	minute = windowItem(phone, 60);
 	phone.tap(minute);
 	minute = windowItem(phone, 60);
-	const bool after = live && live->property("checked").toBool() && minute && minute->property("checked").toBool()
+	const bool after = live && live->property("chosen").toBool() && minute && minute->property("checked").toBool()
 			&& chart && chart->live() && chart->windowSeconds() == 60;
 	if (QObject *menu = phone.object("windowMenu")) QMetaObject::invokeMethod(menu, "close");
 	phone.settle();
 	phone.tap(phone.item("holdButton"));
-	const bool holdShown = phone.item("holdButton")->property("checked").toBool() && !live->property("checked").toBool();
+	const bool holdShown = phone.item("holdButton")->property("chosen").toBool() && !live->property("chosen").toBool();
 	phone.tap(phone.item("holdButton"));
-	const bool holdStays = phone.item("holdButton")->property("checked").toBool() && chart && !chart->live();
+	const bool holdStays = phone.item("holdButton")->property("chosen").toBool() && chart && !chart->live();
 	check(before && after && holdShown && holdStays,
 			QStringLiteral("phone, chart: a tap on the chosen Live, 1 min or Hold keeps it chosen (they were toggles: the "
 					"chosen one went unmarked)"));
@@ -4744,84 +4880,81 @@ QRectF sceneRect(const QQuickItem *item) {
 	return item ? QRectF(item->mapToScene(QPointF(0, 0)), QSizeF(item->width(), item->height())) : QRectF();
 }
 
-/* the owner's phone across (2340 x 1080 px at 450 dpi): the window beside its navigation buttons is about 760 x 384 dp,
- * and the plot had about 40 % of it (the header, the tab bar, two rows of controls and the legend's row). Across the
- * Chart is the whole window now: at 760 x 384, 832 x 384, under the status bar (755 x 354) and at the test's landscape
- * size, in English and Arabic, with two lines: no header and no tab bar; the chart's area (the plot and its labels) at
- * least 75 % of the window's height; every button of the controls shows, inside the window, at least 48 x 48 dp, its
- * text whole, none over another or over the legend; the legend beside them with room for a chip, its first chip's
- * value showing inside it; no text cut or outside its parent; the gesture line hidden. Upright, the gesture line still
- * shows, with the header and the tab bar */
+/* the bar whole on every phone: at 760 x 384, 844 x 390, 755 x 354 (under the status bar) and 915 x 412 across, and at 384
+ * x 832 and 412 x 915 upright, English and Arabic, with a pinch's longest window text: every button shows, inside the
+ * window, 48 dp high and 44 wide at least (48 across), its word whole, none over another; the view's at the start, the
+ * tools at the end. Across the Chart is the whole window (no header nor tab bar, the chart's area at least 75 % of its
+ * height, no line saying what a finger does) with Record in the bar and the turn button; upright the header, the tab bar
+ * and the line show, and the turn button is over the plot */
 void checkChartLandscapeRoom() {
 	QStringList seen, bad;
 	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
 		language::apply(*qApp, code);
-		for (QSize size : { QSize(760, 384), QSize(832, 384), QSize(755, 354), LANDSCAPE }) {
+		const bool rtl = code == QLatin1String("ar");
+		for (QSize size : { QSize(760, 384), QSize(844, 390), QSize(755, 354), LANDSCAPE, QSize(384, 832), PORTRAIT }) {
+			QSettings().remove(QStringLiteral("phone/chartHintSeen")); /* an earlier check's drag on the plot saw it */
+			const bool across = size.width() > size.height();
 			Phone phone(size);
 			ChartItem *chart = chartWithFedLines(phone, 2);
+			if (chart) chart->setWindowSeconds(290); /* "4.83 min" */
 			phone.settle(300);
 			const QQuickItem *area = phone.item("chartArea");
 			const double share = area && phone.window ? area->height() / phone.window->height() : 0;
 			const QString where = QStringLiteral("%1 %2").arg(code, sizeText(size));
-			if (!chart || share < 0.75)
+			if (!chart || (across && share < 0.75))
 				bad << QStringLiteral("%1: the plot %2 % of the height").arg(where).arg(share * 100, 0, 'f', 1);
-			const QQuickItem *header = phone.item("header"), *tabs = phone.item("tabBar");
-			if (!header || !tabs || header->isVisible() || tabs->isVisible())
-				bad << QStringLiteral("%1: the header or the tab bar shows").arg(where);
-			QList<QRectF> taken;
+			for (const char *bar : { "header", "tabBar", "chartHint" })
+				if (!phone.item(bar) || phone.item(bar)->isVisible() == across)
+					bad << QStringLiteral("%1: %2 shown %3").arg(where, QLatin1String(bar)).arg(across);
+			QStringList names{ QStringLiteral("liveButton"), QStringLiteral("holdButton"), QStringLiteral("windowButton"),
+				QStringLiteral("lanesButton"), QStringLiteral("cursorsButton"), QStringLiteral("measureButton"),
+				QStringLiteral("chartMore") };
+			if (across) names = QStringList{ QStringLiteral("barsButton") } + names
+					+ QStringList{ QStringLiteral("turnButton"), QStringLiteral("chartRecord") };
 			QStringList widths;
-			for (const char *name : { "barsButton", "liveButton", "holdButton", "windowButton", "yButton", "cursorsButton",
-						 "measureButton", "chartClear" }) {
-				const QQuickItem *button = phone.item(name);
+			double before = rtl ? size.width() : 0;
+			for (const QString &name : std::as_const(names)) {
+				const QQuickItem *button = phone.item(name.toLatin1().constData());
 				const QRectF r = sceneRect(button);
-				const bool whole = button && button->property("implicitContentWidth").toDouble()
-						+ button->property("leftPadding").toDouble() + button->property("rightPadding").toDouble()
-						<= button->width() + 0.5;
-				bool over = false;
-				for (const QRectF &other : taken) over = over || other.intersected(r).width() > 0.5;
-				taken << r;
+				bool whole = true;
+				forEachItem(const_cast<QQuickItem *>(button), [&](QQuickItem *text) {
+					if (!text->inherits("QQuickText") || !text->isVisible()) return;
+					const QRectF t = lettersOf(text);
+					whole = whole && t.left() >= r.left() + 4 && t.right() <= r.right() - 4;
+				});
+				/* from the start edge on, none over the one before */
+				const bool after = rtl ? r.right() <= before + 0.5 : r.left() >= before - 0.5;
+				before = rtl ? r.left() : r.right();
 				widths << QString::number(r.width(), 'f', 0);
-				if (!button || !button->isVisible() || r.width() < 47.5 || r.height() < 47.5 || r.left() < -0.5
-						|| r.right() > size.width() + 0.5 || r.top() < -0.5 || !whole || over)
-					bad << QStringLiteral("%1: %2 %3 x %4 at %5 (text whole %6, over another %7)").arg(where, QLatin1String(name))
-							.arg(r.width()).arg(r.height()).arg(r.left()).arg(whole).arg(over);
+				if (!button || !button->isVisible() || r.width() < (across ? 47.5 : 43.5) || r.height() < 47.5 || r.left() < -0.5
+						|| r.right() > size.width() + 0.5 || !whole || !after)
+					bad << QStringLiteral("%1: %2 %3 x %4 at %5 (word whole %6, after the one before %7)").arg(where, name)
+							.arg(r.width()).arg(r.height()).arg(r.left()).arg(whole).arg(after);
+				/* an icon alone says its name */
+				if (button && phone.item(name.toLatin1().constData())->property("text").toString().isEmpty()
+						&& button->property("tip").toString().isEmpty())
+					bad << where + QStringLiteral(": no name on ") + name;
 			}
-			const QRectF legend = sceneRect(phone.item("legendStrip"));
-			for (const QRectF &r : taken)
-				if (r.intersected(legend).width() > 0.5 && r.intersected(legend).height() > 0.5)
-					bad << QStringLiteral("%1: a button over the legend").arg(where);
-			const QQuickItem *top = phone.item("chartTop");
-			const QQuickItem *firstValue = nullptr;
-			forEachItem(phone.item("legendStrip"), [&](QQuickItem *item) {
-				if (!firstValue && item->objectName() == QLatin1String("chipValue") && item->isVisible()) firstValue = item;
-			});
-			const QRectF value = sceneRect(firstValue);
-			if (legend.width() < 160 || !firstValue || !legend.adjusted(-0.5, -0.5, 0.5, 0.5).contains(value))
-				bad << QStringLiteral("%1: the legend %2 wide, its first value at %3..%4").arg(where)
-						.arg(legend.width()).arg(value.left()).arg(value.right());
+			/* the tools' faces a gap apart, Record's too */
+			double faceEnd = -1;
+			for (const QString &name : names.mid(names.indexOf(QStringLiteral("lanesButton")))) {
+				const QRectF face = sceneRect(within(phone.item(name.toLatin1().constData()), QStringLiteral("barFace")));
+				const double gap = faceEnd < 0 ? 4 : rtl ? faceEnd - face.right() : face.left() - faceEnd;
+				if (gap < 3.5) bad << QStringLiteral("%1: %2 %3 dp from the one before").arg(where, name).arg(gap);
+				faceEnd = rtl ? face.left() : face.right();
+			}
+			const QQuickItem *turn = phone.item("turnUpright");
+			if (!turn || turn->isVisible() == across) bad << where + QStringLiteral(": the turn button over the plot");
 			int texts = 0;
 			const QStringList outside = textsOutside(phone.window, texts);
 			if (!outside.isEmpty()) bad << where + QStringLiteral(": ") + outside.join(QStringLiteral(", "));
-			const QQuickItem *hint = phone.item("chartHint");
-			if (hint && hint->isVisible()) bad << QStringLiteral("%1: the gesture line shows").arg(where);
-			seen << QStringLiteral("%1: plot %2 of %3 (%4 %), buttons %5, legend %6 wide, rows above %7").arg(where)
-							.arg(area ? area->height() : 0).arg(size.height()).arg(share * 100, 0, 'f', 0)
-							.arg(widths.join(QLatin1Char('+'))).arg(legend.width(), 0, 'f', 0).arg(top ? top->height() : 0);
+			seen << QStringLiteral("%1: %2 %, %3").arg(where).arg(share * 100, 0, 'f', 0).arg(widths.join(QLatin1Char('+')));
 		}
-		QSettings().remove(QStringLiteral("phone/chartHintSeen")); /* an earlier check's drag on the plot saw it */
-		Phone upright(PORTRAIT);
-		chartWithFedLines(upright, 2);
-		const QQuickItem *hint = upright.item("chartHint");
-		const QQuickItem *header = upright.item("header"), *tabs = upright.item("tabBar"), *bars = upright.item("barsButton");
-		if (!hint || !hint->isVisible() || !header || !header->isVisible() || !tabs || !tabs->isVisible() || !bars
-				|| bars->isVisible())
-			bad << code + QStringLiteral(" portrait: the gesture line, the header or the tab bar hidden, or the bars button shown");
 	}
 	language::apply(*qApp, QStringLiteral("en"));
-	check(bad.isEmpty(), QStringLiteral("phone, chart across: the whole window, no header nor tab bar, the plot at least 75 % "
-			"of its height, every button of the controls shown whole and 48 dp to the touch, none over another or the "
-			"legend, the legend over the plot with its first value, no text cut, the gesture line upright only (%1) %2")
-			.arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
+	check(bad.isEmpty(), QStringLiteral("phone, the Chart's bar: every button shown whole and 48 dp high, none over another, "
+			"across (760 to 915 wide: the whole window, the plot 75 % of its height or more) and upright (384 and 412), "
+			"English and Arabic (%1) %2").arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
 }
 
 /* the bars back, discoverably: across, the bars button at the controls' start (four corners in, a tooltip, the link's
@@ -4835,7 +4968,7 @@ void checkChartFullScreen() {
 	const QQuickItem *header = phone.item("header"), *tabs = phone.item("tabBar"), *area = phone.item("chartArea");
 	const QQuickItem *rail = phone.item("navRail");
 	QQuickItem *bars = phone.item("barsButton");
-	QObject *icon = phone.object("barsIcon");
+	QObject *icon = within(bars, QStringLiteral("barIcon"));
 	const QQuickItem *dot = phone.item("barsLinkDot");
 	const auto full = [&] { return header && tabs && rail && !header->isVisible() && !tabs->isVisible() && !rail->isVisible(); };
 	const double fullWidth = area ? area->width() : 0;
@@ -4875,6 +5008,7 @@ void checkChartFullScreen() {
  * in English, its start at the button's start in Arabic); the face has an edge in the control colour, 3:1 or more to
  * the page, seen in the picture */
 void checkMenuInside() {
+	const OnePlot one; /* Lanes off: the legend's chips are the one plot's */
 	QStringList seen, bad;
 	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
 		language::apply(*qApp, code);
@@ -6649,6 +6783,7 @@ QList<QQuickItem *> shownChips(const Phone &phone) {
  * chip says how many (N the lines not shown), inside the row too; the "▾" of each chip 48 x 48 to the touch; the
  * chart's area at least 75 % of the window's height across; no text cut anywhere */
 void checkChartLegendOverPlot() {
+	const OnePlot one; /* Lanes off: the legend's chips are the one plot's */
 	QStringList seen, bad;
 	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
 		language::apply(*qApp, code);
@@ -6712,6 +6847,7 @@ void checkChartLegendOverPlot() {
 /* "+N" opens the Lines sheet: every line in order with its colour, name and the legend's value; its switch hides a line
  * (and shows it again), its "▾" opens the chip's menu; Android's back closes the sheet */
 void checkChartLinesSheet() {
+	const OnePlot one; /* Lanes off: the legend's chips are the one plot's */
 	Phone phone(QSize(760, 384));
 	ChartItem *chart = chartWithFedLines(phone, 6);
 	phone.tap(phone.item("legendMore"));
@@ -6759,25 +6895,14 @@ QStringList desktopMeasure(const ChartItem *chart, int id, double t0, double t1,
 	return out;
 }
 
-/* the Measure sheet's texts of a line, by its name: min, max, mean, RMS, std dev, peak-peak */
+/* the Measure strip's statistics of a line, by its name: min, max, mean, RMS, std dev, peak-peak */
 QStringList sheetMeasure(const Phone &phone, const QString &name) {
-	const QList<QQuickItem *> names = visibleNamed(topItem(phone.window), QStringLiteral("measureName"));
-	const QList<QQuickItem *> rows = visibleNamed(topItem(phone.window), QStringLiteral("measureRow"));
-	for (int i = 0; i < names.size() && i < rows.size(); ++i) {
-		if (names[i]->property("text").toString() != name) continue;
-		QStringList out;
-		for (const char *cell : { "measureMin", "measureMax", "measureMean", "measureRms", "measureStd", "measureP2p" }) {
-			const QQuickItem *text = within(rows[i], QLatin1String(cell));
-			out << (text ? text->property("text").toString() : QString());
-		}
-		return out;
-	}
-	return {};
+	QStringList out;
+	for (const char *cell : { "measureMin", "measureMax", "measureMean", "measureRms", "measureStd", "measureP2p" })
+		out << stripText(phone, name, cell);
+	return out.join(QString()).isEmpty() ? QStringList() : out;
 }
 
-/* Measure, as the desktop's table: the button opens its sheet (not modal: the chart stays live beside it), its title
- * says the view and its length; per line min, max, mean, RMS, std dev and peak-peak equal to the desktop's statsOf over
- * the view. The cursors placed: the title says A to B, the values are statsOf over A..B. Closed: no more measuring */
 /* the polling interval typed (the owner: 10 typed over 100 kept polling at 100 until another button was pressed): in
  * the drawer, connected, "4" then "40" typed into the interval's field at once (as a keyboard would, the field's focus
  * kept): nothing taken 300 ms later (not 4 on the way), 40 taken by itself once the typing rests; a text that is not
@@ -6814,53 +6939,86 @@ void checkIntervalTyped() {
 	}
 }
 
-/* the Measure sheet open across (part D's pictures: in Arabic a chip read "SURE 0.620 bar", its start under the sheet's
- * edge; in English TEMPERATURE's end): at 760 x 384 with six lines, English and Arabic, the sheet open at the window's
- * end, every chip shown and the "+N" lie beside it, none under it; at least one chip shown and "+N" the others */
-void checkLegendBesideSheet() {
+/* the lanes in view: their value labels, by lane (a label belongs to the lane whose plot holds its middle) */
+QVector<int> labelsPerLane(const Phone &phone, const ChartItem *chart, QStringList &bad) {
+	QVector<int> counts(chart->laneModel()->rows().size(), 0);
+	const QRectF view = QRectF(chart->mapToScene(chart->plotRect().topLeft()), chart->plotRect().size());
+	QList<QRectF> letters;
+	for (const QQuickItem *label : visibleNamed(phone.item("chartArea"), QStringLiteral("valueLabel"))) {
+		const QRectF r = sceneRect(label);
+		if (r.bottom() <= view.top() || r.top() >= view.bottom()) continue; /* scrolled out of view: clipped away */
+		letters << r;
+		for (int i = 0; i < counts.size(); ++i) {
+			const ChartLanes::Row &row = chart->laneModel()->rows()[i];
+			const double top = chart->mapToScene(QPointF(0, row.plotY)).y();
+			if (r.center().y() >= top && r.center().y() <= top + row.plotHeight) ++counts[i];
+		}
+	}
+	for (int i = 0; i < letters.size(); ++i)
+		for (int k = i + 1; k < letters.size(); ++k)
+			if (letters[i].intersected(letters[k]).height() > 2) bad << QStringLiteral("two value labels over each other at %1").arg(letters[i].top());
+	return counts;
+}
+
+/* Measure under the plot, not over it (its sheet covered the plot's live end): at 760 x 384 and 384 x 832, lanes and one
+ * plot, English and Arabic, live: the strip open, the plot keeps its width and its newest sample in view, the strip is
+ * under it from edge to edge and over nothing, the legend's chips shown are the same; the plot has its height back when
+ * the button closes it; Android's back closes it too and leaves the Chart */
+void checkMeasureUnderPlot() {
 	QStringList seen, bad;
 	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
 		language::apply(*qApp, code);
-		Phone phone(QSize(760, 384));
-		ChartItem *chart = chartWithFedLines(phone, 6);
-		if (chart) chart->setLive(false);
-		chartFrame(phone, chart, 3);
-		phone.tap(phone.item("measureButton"));
-		QObject *sheet = phone.object("measureSheet");
-		const bool opened = sheet && QTest::qWaitFor([&] { return sheet->property("opened").toBool(); }, 3000);
-		phone.settle(400);
-		const QRectF cover = sheet ? QRectF(sheet->property("x").toDouble(), sheet->property("y").toDouble(),
-												  sheet->property("width").toDouble(), sheet->property("height").toDouble())
-								   : QRectF();
-		const QList<QQuickItem *> chips = shownChips(phone);
-		QStringList under;
-		for (QQuickItem *chip : chips) {
-			const QRectF r = sceneRect(chip);
-			if (r.right() > cover.left() + 0.5 && r.left() < cover.right() - 0.5)
-				under << QStringLiteral("a chip %1..%2").arg(r.left(), 0, 'f', 1).arg(r.right(), 0, 'f', 1);
+		for (QSize size : { QSize(755, 354), QSize(760, 384), QSize(384, 832) }) {
+			for (bool lanes : { true, false }) {
+				const OnePlot kept(lanes);
+				Phone phone(size);
+				ChartItem *chart = chartWithFedLines(phone, 3);
+				if (!chart) continue;
+				const QString where = QStringLiteral("%1 %2 %3").arg(code, sizeText(size), lanes ? "lanes" : "one plot");
+				const QRectF before = chart->plotRect();
+				const int chipsBefore = int(shownChips(phone).size());
+				phone.tap(phone.item("measureButton"));
+				chartFrame(phone, chart, 3);
+				const QRectF strip = sceneRect(phone.item("measureStrip")), area = sceneRect(phone.item("chartArea"));
+				const QRectF after = chart->plotRect();
+				const double newest = chart->lineAxes(1).x(10.0); /* the lines end at 10 s, now */
+				if (!phone.item("measureStrip")->isVisible() || strip.top() < area.bottom() - 0.5 || strip.left() > 0.5
+						|| strip.right() < size.width() - 0.5)
+					bad << QStringLiteral("%1: the strip %2,%3 %4 x %5, the plot's area to %6").arg(where).arg(strip.left())
+							.arg(strip.top()).arg(strip.width()).arg(strip.height()).arg(area.bottom());
+				if (std::fabs(after.width() - before.width()) > 0.5 || after.height() > before.height() - 40 || !chart->live()
+						|| newest < after.right() - 2 || newest > after.right() + 1)
+					bad << QStringLiteral("%1: the plot %2 x %3 -> %4 x %5, the newest sample at %6 of %7").arg(where)
+							.arg(before.width()).arg(before.height()).arg(after.width()).arg(after.height()).arg(newest).arg(after.right());
+				if (int(shownChips(phone).size()) != chipsBefore) bad << where + QStringLiteral(": other chips");
+				/* the owner's phone across: the third lane was scrolled away while the strip listed its line */
+				if (lanes) {
+					const QVector<int> labels = labelsPerLane(phone, chart, bad);
+					if (chart->lanesOverflow() || labels.size() != 3 || *std::min_element(labels.cbegin(), labels.cend()) < 2)
+						bad << where + QStringLiteral(": the three lanes not whole in view, or without two value labels");
+				}
+				if (after.height() < size.height() * 0.3) bad << QStringLiteral("%1: the plot %2 high").arg(where).arg(after.height());
+				phone.tap(phone.item("measureButton"));
+				const bool closed = !phone.item("measureStrip")->isVisible() && chart->plotRect() == before;
+				phone.tap(phone.item("measureButton"));
+				const bool taken = pressBack(phone);
+				const bool byBack = taken && !phone.item("measureStrip")->isVisible()
+						&& phone.object("tabBar")->property("currentIndex").toInt() == 1;
+				if (!closed || !byBack) bad << QStringLiteral("%1: closed by its button %2, by a back %3").arg(where).arg(closed).arg(byBack);
+				seen << QStringLiteral("%1: %2 -> %3 high, the strip %4").arg(where).arg(before.height()).arg(after.height()).arg(strip.height());
+			}
 		}
-		QQuickItem *more = phone.item("legendMore");
-		const bool moreShown = more && more->isVisible();
-		if (moreShown) {
-			const QRectF r = sceneRect(more);
-			if (r.right() > cover.left() + 0.5 && r.left() < cover.right() - 0.5)
-				under << QStringLiteral("\"+N\" %1..%2").arg(r.left(), 0, 'f', 1).arg(r.right(), 0, 'f', 1);
-		}
-		const QString moreText = phone.text("legendMoreText");
-		const int notShown = 6 - int(chips.size());
-		seen << QStringLiteral("%1: sheet %2..%3, %4 chips and \"%5\"").arg(code).arg(cover.left(), 0, 'f', 1)
-						.arg(cover.right(), 0, 'f', 1).arg(chips.size()).arg(moreShown ? moreText : QString());
-		if (!opened || cover.isEmpty() || !under.isEmpty() || chips.isEmpty() || (notShown > 0) != moreShown
-				|| (moreShown && moreText != QStringLiteral("+%1").arg(notShown)))
-			bad << seen.last() + (under.isEmpty() ? QString() : QStringLiteral(", under the sheet: ") + under.join(QStringLiteral(", ")));
 	}
 	language::apply(*qApp, QStringLiteral("en"));
-	check(bad.isEmpty(), QStringLiteral("phone, legend beside the Measure sheet: across with six lines, the sheet open at the "
-										"window's end (English and Arabic), every chip shown and the \"+N\" beside it, none "
-										"under its edge; \"+N\" counts the others (%1) %2")
-								 .arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
+	check(bad.isEmpty(), QStringLiteral("phone, Measure under the plot: the plot lower, as wide, its live end in view, the strip "
+			"over nothing, lanes and one plot; its button and a back close it (%1) %2")
+			.arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
 }
 
+/* Measure, as the desktop's table: the button opens its strip, its head says the view and its length; per line min, max,
+ * mean, RMS, std dev and peak-peak equal to the desktop's statsOf over the view. The cursors placed: the head says A to B,
+ * the values are statsOf over A..B, with the values at A, at B and B - A before them; the strip stays when the cursors go
+ * (it was open before them). Closed: no more measuring */
 void checkChartMeasure() {
 	QStringList bad;
 	Phone phone(PORTRAIT);
@@ -6868,37 +7026,40 @@ void checkChartMeasure() {
 	if (chart) chart->setLive(false);
 	chartFrame(phone, chart, 3);
 	phone.tap(phone.item("measureButton"));
-	QObject *sheet = phone.object("measureSheet");
-	const bool opened = sheet && QTest::qWaitFor([&] { return sheet->property("opened").toBool(); }, 3000);
+	const QQuickItem *strip = phone.item("measureStrip");
+	const bool opened = strip && strip->isVisible();
 	QTest::qWait(400);
 	const QString viewTitle = phone.text("measureTitle");
 	const QStringList viewSine = sheetMeasure(phone, QStringLiteral("SINE")), viewDouble = sheetMeasure(phone, QStringLiteral("DOUBLE"));
 	const QStringList wantSine = chart ? desktopMeasure(chart, 1, chart->viewStart(), chart->viewEnd(), chart->viewStart(), chart->viewEnd()) : QStringList();
 	const QStringList wantDouble = chart ? desktopMeasure(chart, 2, chart->viewStart(), chart->viewEnd(), chart->viewStart(), chart->viewEnd()) : QStringList();
-	if (!opened || !chart || !chart->measuring()) bad << QStringLiteral("the sheet did not open");
-	if (!viewTitle.contains(QLatin1String("Measure: the view")) || !viewTitle.contains(QLatin1String("10 s")))
+	if (!opened || !chart || !chart->measuring()) bad << QStringLiteral("the strip did not open");
+	if (!viewTitle.contains(QLatin1String("In view")) || !viewTitle.contains(QLatin1String("10 s")))
 		bad << QStringLiteral("title \"%1\"").arg(viewTitle);
 	if (viewSine.isEmpty() || viewSine != wantSine || viewDouble != wantDouble)
 		bad << QStringLiteral("the view: SINE %1 (want %2), DOUBLE %3 (want %4)").arg(viewSine.join(QLatin1Char(',')),
 				wantSine.join(QLatin1Char(',')), viewDouble.join(QLatin1Char(',')), wantDouble.join(QLatin1Char(',')));
 	const QString viewText = viewSine.join(QStringLiteral(", "));
-	/* modal or dimmed, the chart beside it would be out of reach */
-	if (sheet && (sheet->property("modal").toBool() || sheet->property("dim").toBool())) bad << QStringLiteral("the sheet is modal");
+	if (stripCell(phone, QStringLiteral("SINE"), "measureA")) bad << QStringLiteral("a column at A without the cursors");
 	if (chart) chart->setCursors(2.0, 7.0);
 	QTest::qWait(600);
 	const QString cursorTitle = phone.text("measureTitle");
 	const QStringList abSine = sheetMeasure(phone, QStringLiteral("SINE"));
 	const QStringList wantAb = chart ? desktopMeasure(chart, 1, 2.0, 7.0, 2.0, 7.0) : QStringList();
-	if (!cursorTitle.contains(QLatin1String("Measure: A to B")) || !cursorTitle.contains(QLatin1String("5 s")))
+	if (cursorTitle != QLatin1String("A to B") || phone.text("measureSpan") != QLatin1String("5.00 s"))
 		bad << QStringLiteral("title with the cursors \"%1\"").arg(cursorTitle);
 	if (abSine.isEmpty() || abSine != wantAb)
 		bad << QStringLiteral("A to B: SINE %1 (want %2)").arg(abSine.join(QLatin1Char(',')), wantAb.join(QLatin1Char(',')));
-	phone.tap(phone.item("measureClose"));
-	const bool closed = sheet && QTest::qWaitFor([&] { return !sheet->property("visible").toBool(); }, 3000);
-	if (!closed || (chart && chart->measuring())) bad << QStringLiteral("the close cross did not close it, or it still measures");
-	check(bad.isEmpty(), QStringLiteral("phone, Measure: its sheet, not modal, per line min, max, mean, RMS, std dev and "
+	if (chart) chart->clearCursors();
+	phone.settle(300);
+	if (!strip || !strip->isVisible() || !phone.text("measureTitle").contains(QLatin1String("In view")))
+		bad << QStringLiteral("the strip went with the cursors, which had not opened it");
+	phone.tap(phone.item("measureButton"));
+	const bool closed = strip && !strip->isVisible();
+	if (!closed || (chart && chart->measuring())) bad << QStringLiteral("its button did not close it, or it still measures");
+	check(bad.isEmpty(), QStringLiteral("phone, Measure: its strip, per line min, max, mean, RMS, std dev and "
 			"peak-peak as the desktop's statsOf over the view (\"%1\": %2), then over A to B with the cursors (\"%3\": %4); "
-			"the cross closes it %5").arg(viewTitle, viewText, cursorTitle, abSine.join(QStringLiteral(", ")),
+			"its button closes it %5").arg(viewTitle, viewText, cursorTitle, abSine.join(QStringLiteral(", ")),
 			bad.join(QStringLiteral(" | "))));
 }
 
@@ -6913,8 +7074,6 @@ void checkChartMeasureRate() {
 	if (chart) chart->setWindowSeconds(10);
 	QTest::qWait(1500);
 	phone.tap(phone.item("measureButton"));
-	QObject *sheet = phone.object("measureSheet");
-	(void) QTest::qWaitFor([&] { return sheet && sheet->property("opened").toBool(); }, 3000);
 	const qint64 before = chart ? chart->measureCount() : 0;
 	QStringList seen;
 	QElapsedTimer clock;
@@ -6926,8 +7085,7 @@ void checkChartMeasureRate() {
 	}
 	const qint64 taken = chart ? chart->measureCount() - before : 0;
 	const double rate = taken / (clock.elapsed() / 1000.0);
-	if (sheet) QMetaObject::invokeMethod(sheet, "close");
-	(void) QTest::qWaitFor([&] { return sheet && !sheet->property("visible").toBool(); }, 3000);
+	phone.tap(phone.item("measureButton"));
 	const qint64 closedAt = chart ? chart->measureCount() : 0;
 	QTest::qWait(800);
 	const qint64 afterClose = chart ? chart->measureCount() - closedAt : -1;
@@ -6938,89 +7096,529 @@ void checkChartMeasureRate() {
 	if (session) session->disconnectLink();
 }
 
-/* the Measure sheet upright, where its six columns do not fit at 384 dp: they scroll sideways in a view of their own
- * with a scroll bar that stays, the names' column stays where it is while they scroll, the last column reached whole,
- * every head and value whole; English and Arabic (in Arabic the first column at the right, the view starting there).
- * Across, the sheet at the screen's end (the right; the left in Arabic), the plot beside it */
+/* the strip's columns that do not fit: a finger swipes them sideways, upright (384 dp) and across with the cursors on,
+ * English and Arabic: the names stay where they are, a slim bar stays shown and moves (rounded, 4 dp high, not Material's
+ * grey square one), the last column (peak-peak) is reached whole, at rest no column is cut, and the chart beside stays as
+ * it was (live, not panned) */
 void checkChartMeasureColumns() {
 	QStringList seen, bad;
 	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
 		language::apply(*qApp, code);
 		const bool rtl = code == QLatin1String("ar");
-		{
-			Phone phone(QSize(384, 832));
-			chartWithFedLines(phone, 2);
-			phone.tap(phone.item("measureButton"));
-			QObject *sheet = phone.object("measureSheet");
-			(void) QTest::qWaitFor([&] { return sheet && sheet->property("opened").toBool(); }, 3000);
-			QTest::qWait(600);
-			QQuickItem *values = phone.item("measureValues");
-			QQuickItem *bar = phone.item("measureScrollBar");
-			const QList<QQuickItem *> names = visibleNamed(topItem(phone.window), QStringLiteral("measureName"));
-			const QRectF nameBefore = names.isEmpty() ? QRectF() : sceneRect(names.first());
-			const double contentWidth = values ? values->property("contentWidth").toDouble() : 0;
-			const bool overflows = values && contentWidth > values->width() + 0.5;
-			const bool barShown = bar && bar->isVisible();
-			/* to the other end: the last column (Peak-peak) in view */
-			if (values) values->setProperty("contentX", rtl ? 0.0 : std::max(0.0, contentWidth - values->width()));
-			phone.settle(300);
-			const QRectF view = sceneRect(values);
-			const QList<QQuickItem *> heads = visibleNamed(values, QStringLiteral("measureHead"));
-			const QRectF last = heads.size() == 6 ? sceneRect(heads[5]) : QRectF(); /* Peak-peak, the sixth */
-			const QRectF nameAfter = names.isEmpty() ? QRectF() : sceneRect(names.first());
-			const bool lastWhole = !last.isEmpty() && last.left() >= view.left() - 0.5 && last.right() <= view.right() + 0.5;
-			const bool namesStay = !nameBefore.isEmpty() && std::fabs(nameBefore.left() - nameAfter.left()) < 0.5;
-			const bool namesSide = !nameBefore.isEmpty() && (rtl ? nameBefore.left() > view.right() - 0.5 : nameBefore.right() < view.left() + 0.5);
-			int texts = 0;
-			const QStringList outside = textsOutside(phone.window, texts);
-			if (!overflows || !barShown || !lastWhole || !namesStay || !namesSide || !outside.isEmpty())
-				bad << QStringLiteral("%1 upright: overflows %2 (%3 in %4), bar %5, last column whole %6, names stay %7 at the "
-									  "%8 %9, %10").arg(code).arg(overflows).arg(contentWidth).arg(view.width()).arg(barShown)
-							   .arg(lastWhole).arg(namesStay).arg(rtl ? "right" : "left").arg(namesSide)
-							   .arg(outside.join(QStringLiteral(", ")));
-			seen << QStringLiteral("%1 upright: the columns %2 wide in %3, the names %4 wide").arg(code).arg(contentWidth, 0, 'f', 0)
-							.arg(view.width(), 0, 'f', 0).arg(nameBefore.width(), 0, 'f', 0);
-		}
-		{
-			Phone phone(QSize(760, 384));
+		for (QSize size : { QSize(384, 832), QSize(760, 384) }) {
+			Phone phone(size);
 			ChartItem *chart = chartWithFedLines(phone, 2);
-			phone.tap(phone.item("measureButton"));
-			QObject *sheet = phone.object("measureSheet");
-			(void) QTest::qWaitFor([&] { return sheet && sheet->property("opened").toBool(); }, 3000);
-			QTest::qWait(500);
-			const QQuickItem *face = sheet ? sheet->property("background").value<QQuickItem *>() : nullptr;
-			const QRectF r = sceneRect(face);
-			const QRectF plot = chart ? QRectF(chart->mapToScene(chart->plotRect().topLeft()), chart->plotRect().size()) : QRectF();
-			const bool atEnd = rtl ? r.left() < 0.5 : r.right() > 760 - 0.5;
-			const double plotBeside = rtl ? plot.right() - r.right() : r.left() - plot.left();
-			if (!atEnd || r.width() > 760 * 0.65 || plotBeside < 200)
-				bad << QStringLiteral("%1 across: the sheet %2..%3, the plot beside it %4 wide").arg(code).arg(r.left())
-							   .arg(r.right()).arg(plotBeside);
-			seen << QStringLiteral("%1 across: the sheet %2..%3").arg(code).arg(r.left(), 0, 'f', 0).arg(r.right(), 0, 'f', 0);
-			/* a finger across the columns scrolls them and nothing else: the sheet stays open and the chart beside it
-			 * live (on the owner's phone the drawer took the drag, the columns stayed and the chart panned and held) */
-			QQuickItem *values = phone.item("measureValues");
-			const double width = values ? values->property("contentWidth").toDouble() : 0;
-			const bool overflows = values && width > values->width() + 0.5;
-			const double before = values ? values->property("contentX").toDouble() : 0;
-			const bool wasLive = chart && chart->live();
-			if (values) dragBy(phone, values, rtl ? 160 : -160);
-			phone.settle(300);
-			const double moved = values ? std::fabs(values->property("contentX").toDouble() - before) : 0;
-			/* to the other end, or 40 px when there is more: across the columns may overflow by a few px only */
-			const double room = std::max(0.0, width - (values ? values->width() : 0));
-			const bool open = sheet && sheet->property("opened").toBool();
-			if (!overflows || moved < std::min(40.0, room - 0.5) || !wasLive || !chart->live() || !open)
-				bad << QStringLiteral("%1 across, a finger on the columns: overflows %2, scrolled %3, chart live %4 -> %5, "
-									  "sheet open %6").arg(code).arg(overflows).arg(moved).arg(wasLive)
-							   .arg(chart && chart->live()).arg(open);
+			phone.tap(phone.item("cursorsButton"));
+			phone.tap(phone.item("liveButton"));
+			phone.settle(500);
+			const QString where = code + QLatin1Char(' ') + sizeText(size);
+			QQuickItem *values = phone.item("measureValues"), *bar = phone.item("measureColumnsBar");
+			const QList<QQuickItem *> names = visibleNamed(phone.item("measureStrip"), QStringLiteral("measureName"));
+			const QRectF view = sceneRect(values);
+			const QRectF nameBefore = names.isEmpty() ? QRectF() : sceneRect(names.first());
+			const bool barShown = bar && bar->isVisible() && std::fabs(bar->height() - 4) < 0.01
+					&& bar->property("radius").toDouble() > 0 && bar->width() < view.width() - 20;
+			const QRectF barBefore = sceneRect(bar);
+			const bool startsAtA = !sceneRect(stripCell(phone, QStringLiteral("SINE"), "measureA")).intersected(view).isEmpty();
+			const auto cut = [&] {
+				QStringList found;
+				for (const QQuickItem *column : visibleNamed(values, QStringLiteral("measureColumn"))) {
+					const QRectF r = sceneRect(column);
+					if (r.right() > view.left() + 0.5 && r.left() < view.right() - 0.5
+							&& (r.left() < view.left() - 0.5 || r.right() > view.right() + 0.5))
+						found << QStringLiteral("%1..%2").arg(r.left()).arg(r.right());
+				}
+				return found;
+			};
+			for (int i = 0; i < 4 && values; ++i) {
+				dragBy(phone, values, (rtl ? 1 : -1) * view.width() * 0.45);
+				(void) QTest::qWaitFor([&] { return !values->property("moving").toBool(); }, 3000);
+				phone.settle(100);
+				if (!cut().isEmpty()) bad << QStringLiteral("%1: at rest a column cut (%2)").arg(where, cut().join(QLatin1Char(' ')));
+			}
+			const QRectF last = sceneRect(stripCell(phone, QStringLiteral("SINE"), "measureP2p"));
+			const bool lastWhole = !last.isEmpty() && last.left() >= view.left() - 0.5 && last.right() <= view.right() + 0.5;
+			const QRectF nameAfter = names.isEmpty() ? QRectF() : sceneRect(names.first());
+			const bool barMoved = rtl ? sceneRect(bar).left() < barBefore.left() - 5 : sceneRect(bar).left() > barBefore.left() + 5;
+			const bool barAtEnd = rtl ? std::fabs(sceneRect(bar).left() - view.left()) < 2 : std::fabs(sceneRect(bar).right() - view.right()) < 2;
+			if (!barShown || !startsAtA || !lastWhole || !barMoved || !barAtEnd || nameBefore.isEmpty() || nameBefore != nameAfter
+					|| !chart || !chart->live())
+				bad << QStringLiteral("%1: bar %2 moved %3 to the end %4, starts at A %5, the last whole %6, the names stay %7, live %8")
+						.arg(where).arg(barShown).arg(barMoved).arg(barAtEnd).arg(startsAtA).arg(lastWhole).arg(nameBefore == nameAfter)
+						.arg(chart && chart->live());
+			seen << QStringLiteral("%1: %2 dp of columns in %3").arg(where)
+							.arg(values ? values->property("contentWidth").toDouble() : 0, 0, 'f', 0).arg(view.width(), 0, 'f', 0);
 		}
 	}
 	language::apply(*qApp, QStringLiteral("en"));
-	check(bad.isEmpty(), QStringLiteral("phone, Measure's columns: upright they scroll sideways under the names, which stay, "
-			"a scroll bar shown, the last reached whole, no text cut; across the sheet at the end, the plot beside it, a finger "
-			"scrolls the columns and leaves the chart live (%1) %2")
+	check(bad.isEmpty(), QStringLiteral("phone, Measure's columns: a finger swipes them under the names, which stay, whole at "
+			"rest, the last reached, a slim rounded bar shown; the chart stays live (%1) %2")
 			.arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
+}
+
+/* ---- the Chart in lanes (the redesign): a lane per unit, their scroll, ranges and header lines; the cursors' tags */
+
+/* `count` slow sines (0.3 Hz over 0 .. 10 s) in a 10 s view, line i (from 1) in unit i of V, A, bar, °C, rpm, %, Hz, W, of
+ * its own size, named as registers */
+ChartItem *chartWithUnits(const Phone &phone, int count, bool twoInFirst = false) {
+	ChartItem *chart = showFedChart(phone);
+	if (!chart) return nullptr;
+	static const char *const names[] = { "SUPPLY_V", "SUPPLY_I", "PRESSURE", "TEMPERATURE", "MOTOR_SPEED", "HUMIDITY", "GRID_F", "POWER" };
+	static const char *const units[] = { "V", "A", "bar", "°C", "rpm", "%", "Hz", "W" };
+	chart->setWindowSeconds(10);
+	const auto feed = [&](int id, int colour, const QString &name, const QString &unit, double size) {
+		QVector<double> times, values;
+		for (int k = 0; k <= 2000; ++k) {
+			times << k / 200.0;
+			values << size * (2.0 + 1.5 * std::sin(2 * M_PI * 0.3 * k / 200.0 + id));
+		}
+		chart->addThemedLine(id, colour, name, unit);
+		chart->appendSamples(id, times, values);
+	};
+	for (int i = 0; i < count && i < 8; ++i)
+		feed(i + 1, i, QString::fromLatin1(names[i]), QString::fromUtf8(units[i]), std::pow(3.0, i));
+	if (twoInFirst) feed(20, 7, QStringLiteral("BUS_V"), QStringLiteral("V"), 1);
+	chartFrame(phone, chart, 3);
+	phone.settle(300);
+	return chart;
+}
+
+/* Lanes, on from the start: four lines of three units give three lanes in the units' order, of equal height, a line
+ * between two; each header line has its lines' names and values as the legend writes them, over its plot; each line is
+ * drawn in its own lane alone, across its height (its own Y range), and nothing of a curve is under the header line's
+ * letters; two value labels or more in each. The Lanes button makes them one plot with the legend's chips, kept in a new
+ * window (phone/chartLanes); a second tap brings them back. Upright and across, dark and light */
+void checkLanes() {
+	QStringList seen, bad;
+	QSettings().remove(QStringLiteral("phone/chartLanes"));
+	for (QSize size : { QSize(384, 832), QSize(844, 390) })
+		for (bool dark : { true, false }) {
+			QSettings().setValue(QStringLiteral("ui/dark"), dark);
+			const ThemeColors colors = Theme::colorsFor(dark);
+			Phone phone(size);
+			ChartItem *chart = chartWithUnits(phone, 3, true);
+			if (!chart) continue;
+			const QString where = QStringLiteral("%1 %2").arg(sizeText(size), dark ? "dark" : "light");
+			const QVector<ChartLanes::Row> rows = chart->laneModel()->rows();
+			QStringList units;
+			for (const ChartLanes::Row &row : rows) units << row.unit;
+			if (units != QStringList{ QStringLiteral("V"), QStringLiteral("A"), QStringLiteral("bar") })
+				bad << where + QStringLiteral(": lanes ") + units.join(QLatin1Char(','));
+			if (laneNames(phone) != QStringList{ QStringLiteral("SUPPLY_V"), QStringLiteral("BUS_V"), QStringLiteral("SUPPLY_I"),
+						QStringLiteral("PRESSURE") })
+				bad << where + QStringLiteral(": header lines ") + laneNames(phone).join(QLatin1Char(','));
+			QStringList values, want;
+			for (const QQuickItem *value : visibleNamed(phone.item("chartArea"), QStringLiteral("laneValue")))
+				values << value->property("text").toString();
+			for (int id : { 1, 20, 2, 3 })
+				for (const ChartLines::Entry &entry : chart->legend()->entries())
+					if (entry.id == id) want << entry.value;
+			if (values != want || values.contains(QString())) bad << where + QStringLiteral(": values ") + values.join(QLatin1Char(','));
+			const QImage image = phone.grab();
+			const qreal dpr = image.devicePixelRatio();
+			QStringList heights;
+			for (int i = 0; i < rows.size(); ++i) {
+				heights << QString::number(rows[i].height);
+				if (std::fabs(rows[i].height - rows[0].height) > 1.01) bad << where + QStringLiteral(": lanes of other heights");
+				if (i > 0 && std::fabs(rows[i].y - rows[i - 1].y - rows[i - 1].height) > 0.01) bad << where + QStringLiteral(": a gap between lanes");
+				/* the line between two lanes, in a control's colour: at the lane's foot, in the labels' room too */
+				if (i + 1 < rows.size()) {
+					const QPointF foot = chart->mapToScene(QPointF(20, rows[i].y + rows[i].height));
+					bool found = false;
+					for (int dy = -3; dy <= 1; ++dy)
+						found = found || near(image.pixelColor(int(foot.x() * dpr), int(foot.y() * dpr) + dy), colors.control, 6);
+					if (!found) bad << QStringLiteral("%1: no line under lane %2").arg(where).arg(i);
+				}
+			}
+			/* each line's colour in its own lane's plot, over most of its height, and in no other */
+			for (int id : { 1, 2, 3 }) {
+				const QRectF own = plotInPicture(chart, image, id);
+				const Seen in = colourIn(image, own, chart->lineColour(id), 6);
+				if (in.pixels < 200 || in.bottom - in.top < own.height() * 0.8)
+					bad << QStringLiteral("%1: line %2: %3 pixels, %4 of %5 rows").arg(where).arg(id).arg(in.pixels).arg(in.bottom - in.top).arg(own.height());
+				for (int other : { 1, 2, 3 })
+					if (other != id && colourIn(image, plotInPicture(chart, image, other), chart->lineColour(id), 6).pixels > 0)
+						bad << QStringLiteral("%1: line %2 in line %3's lane").arg(where).arg(id).arg(other);
+			}
+			/* the header lines over the plots: their letters end where the plot starts */
+			for (const QQuickItem *name : visibleNamed(phone.item("chartArea"), QStringLiteral("laneName")))
+				for (const ChartLanes::Row &row : rows) {
+					const double top = chart->mapToScene(QPointF(0, row.plotY)).y();
+					const QRectF r = sceneRect(name);
+					if (r.bottom() > top + 0.5 && r.top() < top + row.plotHeight - 0.5) bad << where + QStringLiteral(": a name over a plot");
+				}
+			const QVector<int> labels = labelsPerLane(phone, chart, bad);
+			for (int n : labels)
+				if (n < 2) bad << QStringLiteral("%1: %2 value labels in a lane").arg(where).arg(n);
+			seen << QStringLiteral("%1: %2 high").arg(where, heights.join(QLatin1Char('+')));
+			if (size.width() > size.height() || !dark) continue;
+			/* one plot, kept, and back */
+			phone.tap(phone.item("lanesButton"));
+			chartFrame(phone, chart, 2);
+			phone.settle(300);
+			const bool one = !chart->lanesShown() && laneNames(phone).isEmpty() && chipCount(phone) == 4 && shownChips(phone).size() >= 1
+					&& chart->linePlot(1) == chart->plotRect() && chart->linePlot(3) == chart->plotRect();
+			Phone again(size);
+			ChartItem *second = chartWithUnits(again, 2);
+			const bool kept = second && !second->lanesShown();
+			again.tap(again.item("lanesButton"));
+			chartFrame(again, second, 2);
+			again.settle(300);
+			const bool back = second && second->lanesShown() && laneNames(again).size() == 2;
+			if (!one || !kept || !back) bad << QStringLiteral("the Lanes button: one plot %1, kept %2, back %3").arg(one).arg(kept).arg(back);
+		}
+	QSettings().remove(QStringLiteral("ui/dark"));
+	QSettings().remove(QStringLiteral("phone/chartLanes"));
+	check(bad.isEmpty(), QStringLiteral("phone, lanes: a lane per unit in the units' order, its lines' names and values over its "
+			"plot, each line in its own lane across its height, a line between two lanes, two value labels or more in each; the "
+			"Lanes button makes one plot, kept, and back (%1) %2").arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
+}
+
+/* a finger on the plot's middle dragged by (0, dy), still before it lifts */
+void dragLanes(const Phone &phone, const ChartItem *chart, double dy) {
+	static QPointingDevice *finger = QTest::createTouchDevice();
+	const QPointF c = chart->mapToScene(chart->plotRect().center());
+	QTest::touchEvent(phone.window, finger).press(0, c.toPoint(), phone.window.data());
+	QTest::qWait(20);
+	for (int i = 1; i <= 15; ++i) {
+		QTest::touchEvent(phone.window, finger).move(0, (c + QPointF(0, dy * i / 15)).toPoint(), phone.window.data());
+		QTest::qWait(16);
+	}
+	QTest::touchEvent(phone.window, finger).release(0, (c + QPointF(0, dy)).toPoint(), phone.window.data());
+	phone.settle(500);
+}
+
+/* more lanes than fit: eight units at 760 x 354 and, Measure open, at 384 x 832: no lane under LANE_MIN, two value labels
+ * in each in view, whole lanes at rest; a slim bar at the end; a finger dragged up scrolls and comes to rest at a lane's top,
+ * the last lane reached whole, a drag down goes back to the first; the view stays live meanwhile; a drag sideways still
+ * looks back and leaves the lanes where they are. Three units upright: nothing scrolls, no bar */
+void checkLanesScroll() {
+	QStringList seen, bad;
+	for (QSize size : { QSize(760, 354), QSize(384, 832) }) {
+		Phone phone(size);
+		ChartItem *chart = chartWithUnits(phone, 8);
+		if (!chart) continue;
+		if (size.height() > size.width()) phone.tap(phone.item("measureButton"));
+		chartFrame(phone, chart, 2);
+		const QString where = sizeText(size);
+		const auto look = [&](const char *when) {
+			const QVector<int> labels = labelsPerLane(phone, chart, bad);
+			const QVector<ChartLanes::Row> &rows = chart->laneModel()->rows();
+			const double top = chart->plotRect().top(), foot = chart->plotRect().bottom();
+			QStringList whole;
+			for (int i = 0; i < rows.size(); ++i) {
+				const ChartLanes::Row &row = rows[i];
+				if (row.height < ChartItem::LANE_MIN - 0.5) bad << QStringLiteral("%1: a lane %2 high").arg(where).arg(row.height);
+				const bool in = row.y >= top - 1 && row.y + row.height <= foot + 1;
+				if (!in && row.y + row.height > top + 1 && row.y < foot - 1)
+					bad << QStringLiteral("%1, %2: lane %3 cut").arg(where, QLatin1String(when)).arg(row.unit);
+				if (in && labels[i] < 2) bad << QStringLiteral("%1, %2: %3 value labels in lane %4").arg(where, QLatin1String(when)).arg(labels[i]).arg(row.unit);
+				if (in) whole << row.unit;
+			}
+			return whole;
+		};
+		const QStringList first = look("at first");
+		const QQuickItem *bar = phone.item("laneBar");
+		const bool barShown = bar && bar->isVisible() && std::fabs(bar->width() - 4) < 0.01 && chart->lanesOverflow();
+		const double barTop = bar ? bar->y() : 0;
+		/* a third of a lane up: to the next lane's top */
+		dragLanes(phone, chart, -chart->laneModel()->rows()[0].height * 0.6);
+		const QStringList second = look("one on");
+		for (int i = 0; i < 8; ++i) dragLanes(phone, chart, -chart->plotRect().height() * 0.45);
+		const QStringList last = look("at the end");
+		const bool barMoved = bar && bar->y() > barTop + 10;
+		const bool live = chart->live();
+		const double held = chart->laneScroll();
+		dragBy(phone, phone.item("chartArea"), 120);
+		const bool pans = !chart->live() && chart->laneScroll() == held;
+		chart->setLive(true);
+		for (int i = 0; i < 8; ++i) dragLanes(phone, chart, chart->plotRect().height() * 0.45);
+		const QStringList again = look("back");
+		if (!barShown || !barMoved || !live || !pans || first.value(0) != QLatin1String("V") || second.value(0) != QLatin1String("A")
+				|| last.last() != QLatin1String("W") || again != first || first.size() < 2)
+			bad << QStringLiteral("%1: bar %2 moved %3, live %4, sideways looks back %5").arg(where).arg(barShown).arg(barMoved).arg(live).arg(pans);
+		seen << QStringLiteral("%1: %2, then %3, at the end %4").arg(where, first.join(QLatin1Char(' ')), second.join(QLatin1Char(' ')), last.join(QLatin1Char(' ')));
+	}
+	Phone few(QSize(384, 832));
+	ChartItem *chart = chartWithUnits(few, 3);
+	if (!chart || chart->lanesOverflow() || few.item("laneBar")->isVisible()) bad << QStringLiteral("three lanes upright scroll");
+	check(bad.isEmpty(), QStringLiteral("phone, lanes that do not fit: at least %1 dp high with two value labels, whole at rest; a "
+			"drag up scrolls them a lane at a time to the last, down back to the first, the view still live, a slim bar at the "
+			"end; a drag sideways looks back (%2) %3").arg(ChartItem::LANE_MIN).arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
+}
+
+/* a lane's own Y range, by a tap on its line's name: the menu says it (Auto), its Y range opens the sheet at that lane,
+ * chosen among the units; 0 to 10 held there leaves the other lanes automatic; the lane then says "Manual", a tap on that
+ * opens the sheet at it again, whose Auto lets go; the same from the more menu, the lane chosen there */
+void checkLaneRange() {
+	QStringList bad;
+	Phone phone(QSize(384, 832));
+	ChartItem *chart = chartWithUnits(phone, 3);
+	if (!chart) return;
+	const auto spans = [&](int id) { /* the values of line id and a twentieth of their span each side */
+		const double size = std::pow(3.0, id - 1);
+		const ChartData::Axes axes = chart->lineAxes(id);
+		return std::fabs(axes.lo - size * (0.5 - 0.15)) < size * 0.05 && std::fabs(axes.hi - size * (3.5 + 0.15)) < size * 0.05;
+	};
+	if (!spans(1) || !spans(2) || !spans(3)) bad << QStringLiteral("a lane's automatic range is not its own line's");
+	const auto tapName = [&](const char *name) {
+		for (QQuickItem *line : visibleNamed(phone.item("chartArea"), QStringLiteral("laneLine")))
+			if (within(line, QStringLiteral("laneName"))->property("text").toString() == QLatin1String(name)) {
+				const QQuickItem *label = within(line, QStringLiteral("laneName"));
+				phone.tap(sceneRect(label).center());
+			}
+		phone.settle(300);
+	};
+	const auto chosen = [&] {
+		QString unit;
+		for (QQuickItem *lane : visibleNamed(topItem(phone.window), QStringLiteral("ySheetLane")))
+			if (lane->property("chosen").toBool()) unit += lane->property("text").toString();
+		return unit;
+	};
+	tapName("SUPPLY_I");
+	const QString autoText = phone.text("chipMenuRange");
+	phone.tap(phone.item("chipMenuRange"));
+	phone.settle(400);
+	const QString lane = chosen();
+	phone.type("yMinField", QStringLiteral("0"));
+	phone.type("yMaxField", QStringLiteral("10"));
+	phone.tap(phone.item("ySheetApply"));
+	chartFrame(phone, chart, 3);
+	phone.settle(400);
+	const bool held = !chart->laneAuto(QStringLiteral("A")) && chart->lineAxes(2).lo == 0 && chart->lineAxes(2).hi == 10
+			&& spans(1) && spans(3);
+	if (autoText != QLatin1String("Y range: Auto") || lane != QLatin1String("A") || !held)
+		bad << QStringLiteral("the menu \"%1\", the sheet's lane \"%2\", held %3").arg(autoText, lane).arg(held);
+	QList<QQuickItem *> tags = visibleNamed(phone.item("chartArea"), QStringLiteral("laneManual"));
+	tapName("SUPPLY_I");
+	if (tags.size() != 1 || phone.text("chipMenuRange") != QLatin1String("Y range: 0 to 10"))
+		bad << QStringLiteral("%1 lanes marked Manual, the menu \"%2\"").arg(tags.size()).arg(phone.text("chipMenuRange"));
+	pressBack(phone);
+	if (QObject *menu = phone.object("chipMenu")) QMetaObject::invokeMethod(menu, "close");
+	phone.settle(400);
+	if (!tags.isEmpty()) phone.tap(tags.first());
+	phone.settle(400);
+	const QString again = chosen();
+	phone.tap(phone.item("ySheetAuto"));
+	chartFrame(phone, chart, 3);
+	phone.settle(400);
+	if (again != QLatin1String("A") || !chart->laneAuto(QStringLiteral("A")) || !spans(2)
+			|| !visibleNamed(phone.item("chartArea"), QStringLiteral("laneManual")).isEmpty())
+		bad << QStringLiteral("the tag's sheet at \"%1\", Auto %2").arg(again).arg(chart->laneAuto(QStringLiteral("A")));
+	tapMore(phone, "yButton");
+	phone.settle(400);
+	const QString firstLane = chosen();
+	for (QQuickItem *choice : visibleNamed(topItem(phone.window), QStringLiteral("ySheetLane")))
+		if (choice->property("text").toString() == QLatin1String("bar")) phone.tap(choice);
+	phone.type("yMinField", QStringLiteral("-5"));
+	phone.type("yMaxField", QStringLiteral("50"));
+	phone.tap(phone.item("ySheetApply"));
+	chartFrame(phone, chart, 3);
+	if (firstLane != QLatin1String("V") || chart->lineAxes(3).lo != -5 || chart->lineAxes(3).hi != 50 || !spans(1))
+		bad << QStringLiteral("from the more menu: first \"%1\", bar's %2 to %3").arg(firstLane).arg(chart->lineAxes(3).lo).arg(chart->lineAxes(3).hi);
+	check(bad.isEmpty(), QStringLiteral("phone, a lane's Y range: its own values until one is held from its line's menu or the "
+			"more menu, the other lanes' untouched; it then says Manual, a tap there opens the sheet, Auto lets go %1")
+			.arg(bad.join(QStringLiteral(" | "))));
+}
+
+/* a line hidden from its name's menu: its lane is its header line alone (44 dp: a touch target), its name struck through,
+ * the other lanes taller; Show from the same place brings it back; Take off the chart takes the register and its lane off */
+void checkLaneHide() {
+	QStringList bad;
+	Phone phone(QSize(384, 832));
+	PhoneSession *session = phone.session();
+	ChartItem *chart = showChart(phone);
+	const int volt = modelRow(session, QStringLiteral("SUPPLY_V")), amp = modelRow(session, QStringLiteral("SUPPLY_I"));
+	if (!session || !chart || volt < 0 || amp < 0) return;
+	session->setPlot(volt, true);
+	session->setPlot(amp, true);
+	phone.settle(400);
+	const double before = chart->laneModel()->rows().value(1).height;
+	const auto menu = [&](const char *item) {
+		phone.tap(phone.item("laneLine"));
+		phone.settle(300);
+		phone.tap(phone.item(item));
+		phone.settle(500);
+	};
+	menu("chipMenuShow");
+	QVector<ChartLanes::Row> rows = chart->laneModel()->rows();
+	const QQuickItem *name = phone.item("laneName");
+	if (rows.size() != 2 || !rows[0].folded || rows[0].height != ChartItem::LANE_FOLDED || rows[1].height < before + 100 || !name
+			|| !name->property("font").value<QFont>().strikeOut())
+		bad << QStringLiteral("hidden: %1 lanes, %2 and %3 high (was %4)").arg(rows.size()).arg(rows.value(0).height)
+				.arg(rows.value(1).height).arg(before);
+	menu("chipMenuShow");
+	rows = chart->laneModel()->rows();
+	if (rows.size() != 2 || rows[0].folded || std::fabs(rows[1].height - before) > 1.01) bad << QStringLiteral("shown again: folded still");
+	menu("chipMenuUnplot");
+	rows = chart->laneModel()->rows();
+	if (session->registers()->rows()[volt].plot || rows.size() != 1 || rows[0].unit != QLatin1String("A") || laneNames(phone) != QStringList{ QStringLiteral("SUPPLY_I") })
+		bad << QStringLiteral("off the chart: %1 lanes").arg(rows.size());
+	session->setPlot(amp, false);
+	check(bad.isEmpty(), QStringLiteral("phone, a lane's line: a tap on its name opens its menu: Hide folds the lane to its header "
+			"line and gives the others its room, Show brings it back, Take off the chart takes the lane off %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
+/* the header lines on every width, English and Arabic: the lines of one unit (four, and one with a long name) side by side
+ * from the plot's left edge, left to right, whole; those that do not fit counted by "+N", which opens the Lines sheet; none
+ * under the turn button or past the plot; a value that grows and shrinks moves no name; every name's touch 48 dp high */
+void checkLaneHeaders() {
+	QStringList seen, bad;
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (QSize size : { QSize(384, 832), PORTRAIT, QSize(760, 384) }) {
+			Phone phone(size);
+			ChartItem *chart = showFedChart(phone);
+			if (!chart) continue;
+			chart->setWindowSeconds(10);
+			static const char *const names[] = { "SUPPLY_V", "BUS_V", "A_REGISTER_WITH_A_VERY_LONG_NAME_OF_ITS_OWN", "CELL_V" };
+			for (int i = 0; i < 4; ++i) {
+				chart->addThemedLine(i + 1, i, QString::fromLatin1(names[i]), QStringLiteral("V"));
+				chart->appendSamples(i + 1, { 0, 5, 10 }, { 1, 2, 3 });
+			}
+			chart->addThemedLine(9, 5, QString::fromLatin1(names[2]) + QStringLiteral("_TOO"), QStringLiteral("A"));
+			chart->appendSamples(9, { 0, 5, 10 }, { 1, 2, 3 });
+			chartFrame(phone, chart, 3);
+			phone.settle(500);
+			const QString where = code + QLatin1Char(' ') + sizeText(size);
+			const auto places = [&] {
+				QStringList out;
+				for (const QQuickItem *name : visibleNamed(phone.item("chartArea"), QStringLiteral("laneName")))
+					out << QStringLiteral("%1@%2").arg(name->property("text").toString()).arg(sceneRect(name).left(), 0, 'f', 1);
+				return out.join(QLatin1Char(' '));
+			};
+			const QRectF plot(chart->mapToScene(chart->plotRect().topLeft()), chart->plotRect().size());
+			const QQuickItem *turn = phone.item("turnUpright");
+			const QList<QQuickItem *> headers = visibleNamed(phone.item("chartArea"), QStringLiteral("laneHeader"));
+			int shown = 0;
+			for (int h = 0; h < headers.size(); ++h) {
+				double end = plot.left();
+				for (const QQuickItem *line : visibleNamed(headers[h], QStringLiteral("laneLine"))) {
+					const QRectF r = sceneRect(line);
+					if (h == 0) ++shown;
+					if (r.left() < end - 0.5 || r.right() > plot.right() + 0.5 || r.height() < 47.5)
+						bad << QStringLiteral("%1: a line at %2..%3, %4 high").arg(where).arg(r.left()).arg(r.right()).arg(r.height());
+					if (h == 0 && turn->isVisible() && r.right() > sceneRect(turn).left() + 14) bad << where + QStringLiteral(": under the turn button");
+					end = r.right();
+				}
+			}
+			const QQuickItem *more = phone.item("laneMore");
+			if (headers.size() != 2 || shown < 1 || shown > 3 || !more->isVisible() || phone.text("laneMoreText") != QStringLiteral("+%1").arg(4 - shown))
+				bad << QStringLiteral("%1: %2 of 4 lines, \"%3\"").arg(where).arg(shown).arg(phone.text("laneMoreText"));
+			int texts = 0;
+			const QStringList outside = textsOutside(phone.window, texts);
+			if (!outside.isEmpty()) bad << where + QStringLiteral(": ") + outside.join(QStringLiteral(", "));
+			/* the widest a value was has its room from then on */
+			chart->appendSamples(1, { 10.1 }, { -12345 });
+			chartFrame(phone, chart, 2);
+			phone.settle(500);
+			const QString at = places();
+			for (double v : { 0.0, -12345.0, 5.0 }) {
+				chart->appendSamples(1, { chart->viewEnd() + 0.1 }, { v });
+				chartFrame(phone, chart, 2);
+				phone.settle(350);
+				if (places() != at) bad << QStringLiteral("%1: the names moved (%2, was %3)").arg(where, places(), at);
+			}
+			seen << QStringLiteral("%1: %2 of 4 and %3").arg(where).arg(shown).arg(phone.text("laneMoreText"));
+			phone.tap(QPointF(sceneRect(more).center().x(), sceneRect(more).top() + 11));
+			const QObject *sheet = phone.object("linesSheet");
+			if (!sheet || !QTest::qWaitFor([&] { return sheet->property("opened").toBool(); }, 3000)) bad << where + QStringLiteral(": \"+N\" opened no sheet");
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	check(bad.isEmpty(), QStringLiteral("phone, a lane's header line: whole lines from the plot's left edge, left to right in Arabic "
+			"too, \"+N\" for the rest opens the Lines sheet, clear of the turn button, still while a value changes (%1) %2")
+			.arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
+}
+
+/* the cursors in lanes: a line in each lane's plot, none over a header line; their tags in the time axis' row under every
+ * plot, 6 dp or more from a time label and never over each other: apart, 5 px apart and crossed; each is dragged by its own tag then too */
+void checkCursorTags() {
+	QStringList bad;
+	for (QSize size : { QSize(384, 832), QSize(844, 390) }) {
+		Phone phone(size);
+		ChartItem *chart = chartWithUnits(phone, 3);
+		if (!chart) continue;
+		phone.tap(phone.item("cursorsButton"));
+		chartFrame(phone, chart, 2);
+		const QString where = sizeText(size);
+		const double perPixel = 10.0 / chart->plotRect().width();
+		const auto look = [&](const char *when) {
+			chartFrame(phone, chart, 2);
+			phone.settle(200);
+			const QRectF a = sceneRect(within(phone.item("cursorHandleA"), QStringLiteral("cursorFace")));
+			const QRectF b = sceneRect(within(phone.item("cursorHandleB"), QStringLiteral("cursorFace")));
+			const double foot = chart->mapToScene(chart->plotRect().bottomLeft()).y();
+			if (a.top() < foot || b.top() < foot || a.intersected(b).width() > 0.5 || a.left() < 0 || b.right() > size.width())
+				bad << QStringLiteral("%1 %2: the tags at %3,%4 and %5,%6 (the plots end at %7)").arg(where, QLatin1String(when))
+						.arg(a.left()).arg(a.top()).arg(b.left()).arg(b.top()).arg(foot);
+			for (const QQuickItem *label : visibleNamed(phone.item("chartArea"), QStringLiteral("timeLabel")))
+				if (sceneRect(label).adjusted(-5.9, 0, 5.9, 0).intersected(a).width() > 0
+						|| sceneRect(label).adjusted(-5.9, 0, 5.9, 0).intersected(b).width() > 0)
+					bad << QStringLiteral("%1 %2: a tag over, or closer than 6 dp to, \"%3\"").arg(where, QLatin1String(when), label->property("text").toString());
+			for (const char *cursor : { "cursorA", "cursorB" }) {
+				const QList<QQuickItem *> lines = visibleNamed(phone.item(cursor), QStringLiteral("cursorLine"));
+				if (lines.size() != 3) bad << QStringLiteral("%1 %2: %3 lines").arg(where, QLatin1String(when)).arg(lines.size());
+				for (int i = 0; i < lines.size() && i < 3; ++i) {
+					const ChartLanes::Row &row = chart->laneModel()->rows()[i];
+					if (std::fabs(lines[i]->y() - row.plotY) > 0.5 || std::fabs(lines[i]->height() - row.plotHeight) > 0.5)
+						bad << QStringLiteral("%1 %2: a cursor's line past its lane's plot").arg(where, QLatin1String(when));
+				}
+			}
+		};
+		look("placed");
+		/* a cursor through every time of the view: on each time label once */
+		for (double t = 0.2; t < 10; t += 1.1) {
+			chart->setCursors(t, 9.9);
+			look("moved");
+		}
+		for (double side : { 1.0, -1.0 }) {
+			chart->setCursors(5 - side * 2.5 * perPixel, 5 + side * 2.5 * perPixel);
+			look(side > 0 ? "5 px apart" : "crossed");
+			const double a = chart->cursorA(), b = chart->cursorB();
+			/* each by the outer half of its own tag's touch */
+			const QRectF tagA = sceneRect(within(phone.item("cursorHandleA"), QStringLiteral("cursorFace")));
+			static QPointingDevice *finger = QTest::createTouchDevice();
+			const QPointF from = tagA.center(), by(side > 0 ? -60 : 60, 0);
+			QTest::touchEvent(phone.window, finger).press(0, from.toPoint(), phone.window.data());
+			for (int i = 1; i <= 12; ++i) {
+				QTest::touchEvent(phone.window, finger).move(0, (from + by * i / 12).toPoint(), phone.window.data());
+				QTest::qWait(16);
+			}
+			QTest::touchEvent(phone.window, finger).release(0, (from + by).toPoint(), phone.window.data());
+			phone.settle(200);
+			if (chart->cursorB() != b || std::fabs(chart->cursorA() - a - by.x() * perPixel) > 3 * perPixel)
+				bad << QStringLiteral("%1: close, A's tag moved A by %2 s (want %3), B by %4").arg(where).arg(chart->cursorA() - a)
+						.arg(by.x() * perPixel).arg(chart->cursorB() - b);
+		}
+	}
+	check(bad.isEmpty(), QStringLiteral("phone, the cursors in lanes: a line in each lane's plot and none over a header line, the "
+			"tags under the plots, 6 dp or more from a time label and never over each other, close and crossed too, each dragged by its own %1")
+			.arg(bad.join(QStringLiteral(" | "))));
+}
+
+/* Record in the Chart's bar across, where the header is away: off while not connected; connected, a tap records, the button
+ * shows the time so far, a second tap stops */
+void checkChartRecord() {
+	Phone phone(QSize(760, 384));
+	QObject *off = phone.item("chartRecord");
+	showChart(phone);
+	const bool offAtFirst = off && !off->property("enabled").toBool();
+	PhoneSession *session = connectFake(phone);
+	showChart(phone);
+	phone.window->setProperty("chartBars", false);
+	phone.settle(300);
+	QQuickItem *record = phone.item("chartRecord");
+	const QString before = record ? record->property("text").toString() : QString();
+	phone.tap(record);
+	const bool runs = QTest::qWaitFor([&] { return session && session->recording(); }, 3000);
+	const QString during = record ? record->property("text").toString() : QString();
+	phone.tap(record);
+	const bool stopped = QTest::qWaitFor([&] { return session && !session->recording(); }, 3000);
+	check(offAtFirst && before == QLatin1String("Record") && runs && during.contains(QLatin1Char(':')) && stopped,
+			QStringLiteral("phone, Record across: in the Chart's bar, off while not connected (%1), a tap records (%2: \"%3\" -> "
+					"\"%4\"), a second stops (%5)").arg(offAtFirst).arg(runs).arg(before, during).arg(stopped));
+	if (session) session->disconnectLink();
 }
 
 /* A stand-in between the phone and the fake device that passes the bytes both ways, and while `stall` is on keeps the
@@ -7215,7 +7813,7 @@ void savePartCPictures(const QString &prefix) {
 				}
 				QTest::qWait(3000);
 				phone.grab().save(name + QStringLiteral("c9_six_%1.png").arg(form));
-				phone.tap(phone.item("legendMore"));
+				if (QObject *sheet = phone.object("linesSheet")) QMetaObject::invokeMethod(sheet, "open");
 				phone.settle(700);
 				phone.grab().save(name + QStringLiteral("c9_lines_%1.png").arg(form));
 				pressBack(phone);
@@ -7372,17 +7970,18 @@ void checkShapes() {
 		phone.tap(phone.item("cursorsButton"));
 		phone.settle(600);
 		walk(QStringLiteral("chart, cursors on"));
-		phone.tap(phone.item("legendMore"));
+		phone.tap(phone.item("chartMore"));
+		phone.settle(500);
+		walk(QStringLiteral("chart, the more menu"));
+		if (QObject *menu = phone.object("moreMenu")) QMetaObject::invokeMethod(menu, "close");
+		phone.settle(400);
+		if (QObject *sheet = phone.object("linesSheet")) QMetaObject::invokeMethod(sheet, "open");
 		phone.settle(600);
 		walk(QStringLiteral("Lines sheet"));
 		pressBack(phone);
-		phone.tap(phone.item("measureButton"));
-		phone.settle(800);
-		walk(QStringLiteral("Measure sheet"));
-		pressBack(phone);
-		phone.tap(phone.item("chipMore"));
+		phone.tap(phone.item("laneLine"));
 		phone.settle(500);
-		walk(QStringLiteral("a chip's menu"));
+		walk(QStringLiteral("a line's menu"));
 		if (QObject *menu = phone.object("chipMenu")) QMetaObject::invokeMethod(menu, "close");
 		phone.settle(400);
 		phone.tap(phone.item("cursorsButton"));
@@ -7749,8 +8348,10 @@ void checkPopupsMirrored() {
 		chartWithFedLines(phone, 2);
 		phone.tap(phone.item("windowButton"));
 		inspect(QStringLiteral("window menu"), phone.object("windowMenu"));
-		phone.tap(phone.item("chipMore"));
-		inspect(QStringLiteral("chip menu"), phone.object("chipMenu"));
+		phone.tap(phone.item("laneLine"));
+		inspect(QStringLiteral("line menu"), phone.object("chipMenu"));
+		phone.tap(phone.item("chartMore"));
+		inspect(QStringLiteral("more menu"), phone.object("moreMenu"));
 	}
 	PhoneSession::setUsbBridgeForTests(nullptr);
 	language::apply(*qApp, QStringLiteral("en"));
@@ -7866,6 +8467,7 @@ void checkConnectInSight() {
  * text grew, and back): across and upright, four lines, one of them alternating between a short text and a long one
  * ("0 V" and "-12345 V"); the chips shown, their places and widths stay the same through every change */
 void checkChipsStill() {
+	const OnePlot one; /* Lanes off: the legend's chips are the one plot's */
 	QStringList seen, bad;
 	for (QSize size : { QSize(760, 384), QSize(384, 832) }) {
 		Phone phone(size);
@@ -8194,7 +8796,7 @@ void savePartDPictures(const QString &prefix) {
 					if (session && more >= 0) session->setPlot(more, true);
 				}
 				QTest::qWait(2500);
-				phone.tap(phone.item("legendMore"));
+				if (QObject *sheet = phone.object("linesSheet")) QMetaObject::invokeMethod(sheet, "open");
 				phone.settle(700);
 				save(phone, "lines");
 				pressBack(phone);
@@ -8204,7 +8806,7 @@ void savePartDPictures(const QString &prefix) {
 				save(phone, "measure");
 				pressBack(phone);
 				phone.settle(500);
-				phone.tap(phone.item("chipMore"));
+				phone.tap(phone.item("laneLine"));
 				phone.settle(500);
 				save(phone, "chipmenu");
 				if (QObject *menu = phone.object("chipMenu")) QMetaObject::invokeMethod(menu, "close");
@@ -8309,6 +8911,92 @@ void saveScreenPictures(const QString &prefix) {
 		}
 	}
 	QSettings().remove(QStringLiteral("phone/recents"));
+}
+
+/* the redesigned Chart's pictures for the eye (not checks): <prefix>_<en|ar>_<dark|light>_r_<name>_<w>x<h>.png:
+ * lanes (three registers), cursors (with the Measure strip), columns (its last columns), view (Measure over the view),
+ * more, chipmenu, six, sixend (scrolled to the last lane), manual (a lane held), ysheet, plot (Lanes off), plotcursors,
+ * empty. EVRE_PHONE_ONLY=partr saves only these */
+void saveChartRedesignPictures(const QString &prefix) {
+	const QString codes = qEnvironmentVariable("EVRE_SHOT_CODES", QStringLiteral("en,ar"));
+	for (const QString &code : codes.split(QLatin1Char(','))) {
+		language::apply(*qApp, code);
+		for (bool dark : { true, false }) {
+			QSettings().setValue(QStringLiteral("ui/dark"), dark);
+			const QString name = QStringLiteral("%1_%2_%3_r_").arg(prefix, code, dark ? "dark" : "light");
+			for (QSize size : { QSize(384, 832), QSize(412, 915), QSize(760, 354), QSize(844, 390) }) {
+				Phone phone(size);
+				const auto save = [&](const char *what) {
+					phone.grab().save(name + QStringLiteral("%1_%2x%3.png").arg(QLatin1String(what)).arg(size.width()).arg(size.height()));
+				};
+				const auto closeMenu = [&](const char *menuName) {
+					QObject *menu = phone.object(menuName);
+					if (menu) QMetaObject::invokeMethod(menu, "close");
+					(void) QTest::qWaitFor([&] { return menu && !menu->property("visible").toBool(); }, 3000);
+					phone.settle(200);
+				};
+				ChartItem *chart = showChart(phone);
+				phone.settle(400);
+				save("empty");
+				PhoneSession *session = connectFake(phone);
+				if (session) session->setChartLanes(true);
+				chart = showChart(phone);
+				phone.window->setProperty("chartBars", false);
+				if (chart) chart->setWindowSeconds(10);
+				const auto plot = [&](std::initializer_list<const char *> regs) {
+					for (const char *reg : regs) {
+						const int row = modelRow(session, QLatin1String(reg));
+						if (session && row >= 0) session->setPlot(row, true);
+					}
+				};
+				plot({ "SUPPLY_V", "SUPPLY_I", "PRESSURE" });
+				QTest::qWait(9000);
+				save("lanes");
+				phone.tap(phone.item("cursorsButton"));
+				phone.settle(600);
+				save("cursors");
+				if (QQuickItem *columns = phone.item("measureValues")) QMetaObject::invokeMethod(columns, "positionViewAtEnd");
+				phone.settle(300);
+				save("columns");
+				phone.tap(phone.item("cursorsButton"));
+				phone.tap(phone.item("liveButton"));
+				phone.tap(phone.item("measureButton"));
+				phone.settle(900);
+				save("view");
+				phone.tap(phone.item("measureButton"));
+				phone.tap(phone.item("chartMore"));
+				phone.settle(400);
+				save("more");
+				closeMenu("moreMenu");
+				phone.tap(phone.item("laneName"));
+				phone.settle(400);
+				save("chipmenu");
+				closeMenu("chipMenu");
+				plot({ "TEMPERATURE", "SETPOINT", "MOTOR_SPEED" });
+				if (chart) (void) chart->setLaneRange(QStringLiteral("V"), 0, 30);
+				QTest::qWait(3000);
+				save("six");
+				if (chart) chart->setLaneScroll(1e6);
+				phone.settle(300);
+				save("sixend");
+				if (chart) chart->setLaneScroll(0);
+				phone.tap(phone.item("laneManual"));
+				phone.settle(700);
+				save("ysheet");
+				closeMenu("ySheet");
+				if (session) session->setChartLanes(false);
+				phone.settle(500);
+				save("plot");
+				phone.tap(phone.item("cursorsButton"));
+				phone.settle(600);
+				save("plotcursors");
+				if (session) {
+					session->setChartLanes(true);
+					session->disconnectLink();
+				}
+			}
+		}
+	}
 	QSettings().remove(QStringLiteral("ui/dark"));
 	language::apply(*qApp, QStringLiteral("en"));
 }
@@ -8375,6 +9063,11 @@ int main(int argc, char **argv) {
 	/* the screens' pictures alone (the header, Connect, Settings, the Registers) */
 	if (qEnvironmentVariable("EVRE_PHONE_ONLY") == QLatin1String("screens")) {
 		saveScreenPictures(qEnvironmentVariable("EVRE_PHONE_SHOT"));
+		return 0;
+	}
+	/* the redesigned Chart's pictures alone */
+	if (qEnvironmentVariable("EVRE_PHONE_ONLY") == QLatin1String("partr")) {
+		saveChartRedesignPictures(qEnvironmentVariable("EVRE_PHONE_SHOT"));
 		QSettings().clear();
 		return 0;
 	}
@@ -8427,7 +9120,14 @@ int main(int argc, char **argv) {
 	RUN(checkCursorReadouts);
 	RUN(checkCursorLateData);
 	RUN(checkCursorNoSamples);
-	RUN(checkReadoutRowsSplit);
+	RUN(checkMeasureTable);
+	RUN(checkLanes);
+	RUN(checkLanesScroll);
+	RUN(checkLaneRange);
+	RUN(checkLaneHide);
+	RUN(checkLaneHeaders);
+	RUN(checkCursorTags);
+	RUN(checkChartRecord);
 	RUN(checkCursorPanelScroll);
 	RUN(checkCursorPairs);
 	RUN(checkMonitorFrames);
@@ -8488,6 +9188,7 @@ int main(int argc, char **argv) {
 	RUN(checkHelpTopics);
 	RUN(checkHelpPhoneList);
 	RUN(checkBackOrder);
+	RUN(checkBackOnChart);
 	RUN(checkBackWhileOpening);
 	RUN(checkBackToBackground);
 	RUN(checkBackKeyboard);
@@ -8539,7 +9240,7 @@ int main(int argc, char **argv) {
 	RUN(checkLinesSheetNamesAtStart);
 	RUN(checkConnectInSight);
 	RUN(checkChipsStill);
-	RUN(checkLegendBesideSheet);
+	RUN(checkMeasureUnderPlot);
 	RUN(checkIntervalTyped);
 	RUN(checkGroupFolds);
 	RUN(checkFoldedFits);

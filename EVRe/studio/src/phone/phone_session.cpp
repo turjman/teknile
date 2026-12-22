@@ -48,6 +48,8 @@ const QString KEY_MAP = QStringLiteral("phone/map");
 const QString KEY_SCREEN_ON = QStringLiteral("android/keepScreenOn"); /* the plan's A-5 */
 const QString KEY_HINT_SEEN = QStringLiteral("phone/chartHintSeen");
 const QString KEY_PIN_HINT_SEEN = QStringLiteral("phone/pinHintSeen");
+const QString KEY_CHART_LANES = QStringLiteral("phone/chartLanes");
+const QString KEY_CHART_TURNED = QStringLiteral("phone/chartTurned");
 /* + the map's device name, its slashes made underscores (a key's "/" is a group of the settings) */
 const QString KEY_FOLDS = QStringLiteral("phone/foldedGroups/");
 const QString KEY_PINS = QStringLiteral("phone/pins/");
@@ -87,6 +89,8 @@ PhoneSession::PhoneSession(QObject *parent)
 	readRecents();
 	/* a USB one plugged in or out: its row says so */
 	connect(ports_, &PortList::countChanged, this, &PhoneSession::recentsChanged);
+	chartLanes_ = settings.value(KEY_CHART_LANES, true).toBool();
+	chartTurned_ = settings.value(KEY_CHART_TURNED, false).toBool();
 	serviceTimer_.setInterval(1000);
 	connect(&serviceTimer_, &QTimer::timeout, this, &PhoneSession::updateSystem);
 	connect(this, &PhoneSession::linkChanged, this, &PhoneSession::updateSystem);
@@ -492,6 +496,20 @@ bool PhoneSession::setPin(int row, bool on) {
 	else settings.setValue(mapKey(KEY_PINS, map_.device), keys);
 	buzz(); /* the long press taken, felt before the finger lifts */
 	return true;
+}
+
+void PhoneSession::setChartLanes(bool on) {
+	if (on == chartLanes_) return;
+	chartLanes_ = on;
+	QSettings().setValue(KEY_CHART_LANES, on);
+	emit settingsChanged();
+}
+
+void PhoneSession::setChartTurned(bool on) {
+	if (on == chartTurned_) return;
+	chartTurned_ = on;
+	QSettings().setValue(KEY_CHART_TURNED, on);
+	emit settingsChanged();
 }
 
 void PhoneSession::setOrientation(const QString &orientation) {

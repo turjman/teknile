@@ -511,13 +511,12 @@ ApplicationWindow {
             monitorScreen.sheet.close()
             return true
         }
-        if (showing(chartScreen.linesSheet)) {
-            chartScreen.linesSheet.close()
-            return true
-        }
-        if (showing(chartScreen.measureSheet)) {
-            chartScreen.measureSheet.close()
-            return true
+        // the Chart's menus and sheets, the topmost first
+        for (const popup of chartScreen.popups) {
+            if (showing(popup)) {
+                popup.close()
+                return true
+            }
         }
         if (showing(settings)) {
             settings.close()
@@ -525,6 +524,11 @@ ApplicationWindow {
         }
         if (showing(drawer)) {
             drawer.close()
+            return true
+        }
+        // the Chart's Measure strip, open under the plot
+        if (tabBar.currentIndex === 1 && chartScreen.measureOpen) {
+            chartScreen.measureOpen = false
             return true
         }
         // the Chart on the whole window: a back brings the rail back first
@@ -550,10 +554,12 @@ ApplicationWindow {
         value: PhoneTheme.surface
     }
 
-    // each screen's orientation (A-16): the Chart and the Monitor across; the Registers, the Log and the proof as the
-    // phone is held ("": Android's unspecified), so going back from the Chart no longer turns the phone upright (the
+    // each screen's orientation (A-16): the Monitor across, the Chart too while its turn button is on (a phone with
+    // auto-rotate off cannot be turned by hand); the Registers, the Log, the proof and the Chart else as the phone is
+    // held ("": Android's unspecified), so going back from the Chart no longer turns the phone upright (the
     // owner's phone: held across, a tap on Registers flipped it). Android turns the activity (PhoneSession, SystemBridge)
-    readonly property string wantedOrientation: !p9 && (tabBar.currentIndex === 1 || tabBar.currentIndex === 2)
+    readonly property string wantedOrientation: !p9 && (tabBar.currentIndex === 2
+                                                        || (tabBar.currentIndex === 1 && PhoneSession.chartTurned))
                                                 ? "landscape" : ""
     Binding {
         target: PhoneSession
