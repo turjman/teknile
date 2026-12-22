@@ -24,6 +24,7 @@ DrawerPage {
 
     edge: rtl ? Qt.RightEdge : Qt.LeftEdge
     title: qsTr("Connect")
+    choiceLists: [baudBox, mapBox]
     onAboutToShow: {
         PhoneSession.refreshPorts()
         // at its top every time (it kept the scroll it was left at)

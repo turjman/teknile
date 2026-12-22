@@ -162,6 +162,10 @@ PhoneSession::PhoneSession(QObject *parent)
 	startEngine();
 	reconnectTimer_.setSingleShot(true);
 	connect(&reconnectTimer_, &QTimer::timeout, this, &PhoneSession::retryConnect);
+	tellTimer_.setSingleShot(true);
+	connect(&tellTimer_, &QTimer::timeout, this, &PhoneSession::tellStale);
+	answerTimer_.setInterval(ANSWER_MS);
+	connect(&answerTimer_, &QTimer::timeout, this, &PhoneSession::lookForAnswer);
 	awaitTimer_.setInterval(AWAIT_MS);
 	connect(&awaitTimer_, &QTimer::timeout, this, &PhoneSession::lookForAwaited);
 	statsTimer_.setInterval(STATS_MS);
@@ -293,6 +297,7 @@ bool PhoneSession::loadMap(const QString &file) {
 				engine_->post([engine = engine_, i] { engine->setFastStream(i, false); });
 				break;
 			}
+	valuesOf_.clear(); /* the rows are new, empty */
 	restoring_ = true; /* the lines of the map before go from the chart, not from what is kept of them */
 	map_ = loaded;
 	mapFile_ = path;
@@ -351,7 +356,12 @@ void PhoneSession::pushPolling() {
 	engine_->post([engine = engine_, on, interval] { engine->setPolling(on, interval); });
 	updatePlotLimit();
 	updateStaleAfter();
+	if (connected_ && !tellTimer_.isActive()) tellStale();
+	rxAt_ = healthClock_.isValid() ? healthClock_.elapsed() : 0; /* its silence counts from here */
 }
+
+/* polling, a row is told of alone; with polling off every value grows old, and each row says so */
+void PhoneSession::tellStale() { list_->setTelling(polling_ ? RegisterList::WithNewer : RegisterList::All); }
 
 /* MainWindow::sampleRateHz without auto send: the polls a second asked for, or measured at "as fast as possible" */
 double PhoneSession::sampleRateHz() const {
@@ -856,7 +866,8 @@ void PhoneSession::connectLink() {
 	reconnectTimer_.stop();
 	loginStop_ = nullptr; /* a new try: its own login */
 	loginRequiredLogged_ = false;
-	connected_ = false;
+	connected_ = opened_ = false;
+	answerTimer_.stop();
 	clearHealth();
 	pushLinkOptions();
 	pushPolling();
@@ -914,7 +925,8 @@ void PhoneSession::disconnectLink() {
 	QSettings().setValue(KEY_DISCONNECTED, true); /* the next start does not connect by itself */
 	reconnectTimer_.stop();
 	engine_->post([engine = engine_] { engine->disconnectLink(); });
-	connected_ = false;
+	connected_ = opened_ = false;
+	answerTimer_.stop();
 	clearHealth();
 	linkDown();
 	markDeviceLost();
@@ -925,13 +937,65 @@ void PhoneSession::disconnectLink() {
 
 void PhoneSession::onOpened(const QString &link) {
 	if (!wantConnected_) return; /* stopped meanwhile */
-	connected_ = wasUp_ = true;
-	startTry_ = false;
-	lastFailure_.clear();
+	opened_ = true;
+	openedAs_ = link;
 	idTries_ = 0;
+	rxAtOpen_ = engine_->stats().master.rx;
+	silenceSaid_ = false;
+	sinceOpen_.start();
+	answerTimer_.start();
+	/* Android's dialog answered */
+	if (state_ == Waiting) {
+		if (wasUp_) setState(Reconnecting, [this] { return triesText(); });
+		else setState(Connecting, [device = usbDevice_] { return tr("Connecting to %1…").arg(device); });
+	}
+}
+
+/* open, nothing heard yet: a frame received, or a value read (the engine empties the table as a link opens) */
+void PhoneSession::lookForAnswer() {
+	if (!opened_ || connected_) {
+		answerTimer_.stop();
+		return;
+	}
+	bool heard = engine_->stats().master.rx > rxAtOpen_;
+	if (!heard) {
+		QVector<RegValue> values;
+		quint64 generation = 0;
+		qint64 nowMs = 0;
+		engine_->table().snapshot(values, generation, nowMs);
+		heard = generation == mapGeneration_
+				&& std::any_of(values.cbegin(), values.cend(), [](const RegValue &value) { return value.valid; });
+	}
+	if (heard) {
+		answered();
+		return;
+	}
+	if (silenceSaid_ || sinceOpen_.elapsed() < SILENT_MS) return;
+	silenceSaid_ = true;
+	const Words words = linkWords_;
+	setState(state_, words, [] { return tr("The link is open, but the device does not answer."); });
+	if (lastFailure_ != QLatin1String("silent"))
+		addLog(LogModel::Warning, tr("the link to %1 is open, but the device does not answer").arg(openedAs_));
+	lastFailure_ = QStringLiteral("silent");
+}
+
+/* the device's first answer on this link: it is up */
+void PhoneSession::answered() {
+	answerTimer_.stop();
+	const QString link = openedAs_;
+	connected_ = wasUp_ = true;
+	startTry_ = silent_ = false;
+	lastFailure_.clear();
 	clearHealth();
 	if (engine_) updateHealth(engine_->stats().master); /* the counters so far: a rise counts from here */
+	/* another device: its rows start empty, not with the last one's values */
+	const QString device = tcp_ ? QStringLiteral("%1:%2").arg(host_).arg(port_) : PortList::idsText(usbVid_, usbPid_);
+	for (int row = 0; device != valuesOf_ && row < model_->rows().size(); ++row)
+		model_->applyValue(row, QByteArray(), false, QString(), false, 0);
+	valuesOf_ = device;
 	model_->setLinkUp(true);
+	tellTimer_.start(int(lineGapSeconds() * 1000) + TELL_MS);
+	if (chart_) chart_->runClock();
 	syncTimer_.start();
 	addLog(LogModel::Info, tr("connected: %1").arg(link));
 	buzz();
@@ -945,7 +1009,8 @@ void PhoneSession::onOpened(const QString &link) {
  * 2 s) */
 void PhoneSession::onClosed(const QString &why, const QString &detail) {
 	const bool wasUp = connected_;
-	connected_ = false;
+	connected_ = opened_ = false;
+	answerTimer_.stop();
 	clearHealth();
 	linkDown();
 	if (!why.isEmpty()) {
@@ -985,7 +1050,17 @@ void PhoneSession::onClosed(const QString &why, const QString &detail) {
 void PhoneSession::onDeviceInfo(int, bool ok, quint16 id, quint16 status, const QString &err) {
 	idRead_ = 0;
 	/* the link is gone: the read was cancelled with it (Master::clear), which is no error of the device's */
-	if (!ok && !connected_) return;
+	if (!opened_) return;
+	if (!connected_) {
+		if (ok) answered();
+		else lookForAnswer(); /* a refusal is an answer too */
+	}
+	/* nothing at all yet: asked until it answers */
+	if (!connected_) {
+		setDevice(-1, [] { return tr("reading the device ID…"); });
+		idTimer_.start();
+		return;
+	}
 	/* no answer (a board still booting when the link came back): asked again, a refusal is the token's (loginNeeded) */
 	if (!ok && connected_ && idTries_ < ID_RETRIES && !err.contains(evre::errorName(3))) {
 		setDevice(-1, [] { return tr("reading the device ID…"); });
@@ -1013,8 +1088,8 @@ QString PhoneSession::mapWarning(quint16 id) const {
 
 /* a DEVICE_ID read again, as the engine reads it when the link opens; not once a token stopped the link */
 void PhoneSession::retryDeviceId() {
-	if (!connected_ || loginStop_) return;
-	++idTries_;
+	if (!opened_ || loginStop_) return;
+	if (connected_) ++idTries_; /* a silent link is asked as long as it takes */
 	idRead_ = nextRequest_++;
 	const quint64 id = idRead_;
 	const uint8_t slave = requestSlave(0, uint8_t(map_.slave));
@@ -1032,10 +1107,17 @@ void PhoneSession::linkDown() {
 	/* the chart's polled lines are not drawn across the time the link was away (a quick reconnect too): the samples
 	 * the engine still holds from before go on the chart first, the break after them */
 	syncChart();
-	if (chart_) chart_->breakLines();
+	if (chart_) {
+		chart_->breakLines();
+		chart_->stopClock();
+	}
+	tellTimer_.stop();
+	list_->setTelling(RegisterList::Nothing);
 	idTimer_.stop();
 	idRead_ = 0;
 	syncTimer_.stop();
+	silent_ = false;
+	list_->breakTrends();
 	model_->setLinkUp(false);
 }
 
@@ -1095,7 +1177,7 @@ QString PhoneSession::pillText() const {
 	switch (state_) {
 	case Waiting: return tr("Waiting for permission…");
 	case Connecting: return tr("Connecting…");
-	case Connected: return tr("Connected");
+	case Connected: return silent_ ? tr("No answer") : tr("Connected");
 	case Reconnecting: return triesText();
 	case Off:
 	case Closed: break;
@@ -1141,6 +1223,13 @@ void PhoneSession::updateHealth(const evre::Master::Stats &link) {
 		rise.errors = link.errors > lastCounts_.errors ? link.errors - lastCounts_.errors : 0;
 		rise.badFrames = link.badFrames > lastCounts_.badFrames ? link.badFrames - lastCounts_.badFrames : 0;
 		if (rise.timeouts + rise.errors + rise.badFrames > 0) troubles_ << rise;
+	}
+	if (link.rx != rxSeen_ || !connected_) rxAt_ = now;
+	rxSeen_ = link.rx;
+	const bool silent = connected_ && polling_ && now - rxAt_ >= SILENT_MS;
+	if (silent != silent_) {
+		silent_ = silent;
+		emit linkChanged();
 	}
 	lastCounts_.timeouts = link.timeouts;
 	lastCounts_.errors = link.errors;
@@ -1299,6 +1388,8 @@ void PhoneSession::sync() {
 		const RegValue &value = values[row];
 		if (copiedVersions_[row] == value.version) continue;
 		copiedVersions_[row] = value.version;
+		/* emptied for a new link, not read on it yet: the last value stays (greyed) until then */
+		if (!value.valid && value.error.isEmpty() && !value.unavailable) continue;
 		logLoginRequired(value.error);
 		model_->applyValue(row, value.raw, value.valid, value.error, value.unavailable,
 				value.valid ? nowMs - value.updatedMs : 0);

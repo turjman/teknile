@@ -41,6 +41,9 @@
  * in wall-clock time (epochMs, taken when the clock is set). The time step is the desktop's (1-2-5 under a second, then
  * 1, 2, 5, 10, 15, 30 s, 1, 2, 5, 10, 15, 30 min ...), with fewer labels while one would not keep a gap to the next.
  *
+ * While the link is down the clock stands (stopClock, runClock: PhoneSession): a live view stays on the last samples and
+ * its time axis with it, instead of sliding away from them; the link back, the view is at now again.
+ *
  * Fed from C++: addLine(id, colour, name, unit) with a colour of its own, or addThemedLine(id, index, ...) with the
  * theme's series colour `index` (colours, recoloured with the theme), a fast line with its stream's store and channel
  * (binned by ChartData::binFast through binViewSeries); appendSamples(id, times, values), removeLine(id), clear() (the
@@ -345,6 +348,10 @@ public:
 	 * from it (now less its time), or given (epochMs) */
 	void setClock(std::function<double()> clock);
 	void setClock(std::function<double()> clock, qint64 epochMs);
+	/* the clock held where it is, or let go (a new clock runs) */
+	void stopClock();
+	void runClock();
+	bool clockStopped() const { return std::isfinite(stoppedAt_); }
 	/* a polled line is broken where two samples lie further apart than this, seconds (0: never), as a fast line is
 	 * over lost records: no segment across a stretch no poll filled. The session gives the time a value goes stale */
 	void setGapSeconds(double seconds);
@@ -450,6 +457,7 @@ private:
 
 	std::vector<std::unique_ptr<Line>> lines_;
 	std::function<double()> clock_;
+	double stoppedAt_ = NAN;
 	double window_ = 60, viewEnd_ = 0, memory_ = MAX_WINDOW * 1.1 + 5, gapSeconds_ = 0;
 	bool live_ = true, lanes_ = false;
 	Range range_;                        /* the plot's, without lanes */
@@ -457,6 +465,8 @@ private:
 	std::map<QString, ChartLines *> laneLegends_;
 	std::vector<Lane> plots_; /* the lanes, or the one plot */
 	double laneScroll_ = 0, laneContent_ = 0;
+	QString topLane_; /* the lane scrolled to the top, by its unit: kept there as the item's height changes */
+	bool laneScrolled_ = false;
 	bool toldShown_ = false; /* what laneLayoutChanged said last */
 	double toldScroll_ = 0, toldContent_ = 0, toldRoom_ = 0;
 	QColor gridColor_ = Qt::gray, frameColor_ = Qt::darkGray;

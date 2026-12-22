@@ -44,9 +44,10 @@ void RegisterList::rebuild() {
 	for (int i = 0; i < shown_.size(); ++i) listRow_[shown_[i]] = i;
 	lit_.resize(rows.size());
 	stale_.resize(rows.size());
+	told_.resize(rows.size());
 	for (int i = 0; i < rows.size(); ++i) {
 		lit_[i] = rows[i].litMs;
-		stale_[i] = isStale(i);
+		(void) noteStale(i);
 	}
 	endResetModel();
 	emit countChanged(); /* the rows shown, or the map's (another map) */
@@ -98,6 +99,7 @@ QVariant RegisterList::value(int source, int role) const {
 		if (!showsError(source)) return QString();
 		return row.error.isEmpty() ? tr("the device refused this address") : row.error;
 	case StaleRole: return isStale(source);
+	case StaleToldRole: return told_.value(source) && isStale(source);
 	case PlottableRole: return def.canPlot();
 	case DangerRole: return def.danger;
 	case SourceRole: return source;
@@ -113,7 +115,7 @@ QVariant RegisterList::value(int source, int role) const {
 QHash<int, QByteArray> RegisterList::roleNames() const {
 	return { { NameRole, "name" }, { GroupRole, "group" }, { AddrRole, "addr" }, { ValueRole, "value" },
 		{ UnitRole, "unit" }, { DecodedRole, "decoded" }, { GlowRole, "glow" }, { DirectionRole, "direction" },
-		{ WritableRole, "writable" }, { PlottedRole, "plotted" }, { ErrorRole, "error" }, { StaleRole, "stale" },
+		{ WritableRole, "writable" }, { PlottedRole, "plotted" }, { ErrorRole, "error" }, { StaleRole, "stale" }, { StaleToldRole, "staleTold" },
 		{ PlottableRole, "plottable" }, { DangerRole, "danger" }, { SourceRole, "source" }, { NumericRole, "numeric" },
 		{ SeriesRole, "series" }, { NamedRole, "named" } };
 }
@@ -131,7 +133,7 @@ void RegisterList::forward(const QModelIndex &topLeft, const QModelIndex &bottom
 		if (spans(RegisterModel::ColName)) changed << NameRole << GroupRole << AddrRole << UnitRole << WritableRole
 				<< PlottableRole << DangerRole;
 		if (spans(RegisterModel::ColValue) || spans(RegisterModel::ColDecoded))
-			changed << ValueRole << DecodedRole << NamedRole << ErrorRole << StaleRole;
+			changed << ValueRole << DecodedRole << NamedRole << ErrorRole << StaleRole << StaleToldRole;
 	}
 	const bool valueSpan = spans(RegisterModel::ColValue);
 	for (int source = topLeft.row(); source <= bottomRight.row() && source < model_->rows().size(); ++source) {
@@ -140,7 +142,9 @@ void RegisterList::forward(const QModelIndex &topLeft, const QModelIndex &bottom
 			lit_[source] = model_->rows()[source].litMs;
 			if (model_->glow(source) > 0) rowRoles << GlowRole << DirectionRole;
 		}
-		if (source < stale_.size()) stale_[source] = isStale(source);
+		if (source < stale_.size())
+			for (int role : noteStale(source)) /* a glow's own repaint may be the first to see it */
+				if (!rowRoles.contains(role)) rowRoles << role;
 		if (rowRoles.isEmpty()) continue;
 		emit registerChanged(source, rowRoles);
 		const int row = rowOf(source);
@@ -159,13 +163,41 @@ void RegisterList::retranslate() {
 void RegisterList::checkStale() {
 	const int rows = int(std::min(model_->rows().size(), qsizetype(stale_.size())));
 	for (int source = 0; source < rows; ++source) {
-		const bool stale = isStale(source);
-		if (stale == stale_[source]) continue;
-		stale_[source] = stale;
-		emit registerChanged(source, { StaleRole });
+		const QList<int> changed = noteStale(source);
+		if (changed.isEmpty()) continue;
+		emit registerChanged(source, changed);
 		const int row = rowOf(source);
-		if (row >= 0) emit dataChanged(index(row), index(row), { StaleRole });
+		if (row >= 0) emit dataChanged(index(row), index(row), changed);
 	}
+}
+
+/* a row's stale state now, and whether it says it: the roles that changed */
+QList<int> RegisterList::noteStale(int source) {
+	const bool stale = isStale(source);
+	const bool told = stale && (told_[source] || telling_ == All || (telling_ == WithNewer && othersNewer(source)));
+	QList<int> changed;
+	if (stale != stale_[source]) changed << StaleRole;
+	if (told != told_[source]) changed << StaleToldRole;
+	stale_[source] = stale;
+	told_[source] = told;
+	return changed;
+}
+
+/* another register's value came after this one's had gone stale: the link answers, this row is left out */
+bool RegisterList::othersNewer(int source) const {
+	const qint64 since = model_->rows()[source].updatedMs + model_->staleAfterMs();
+	return std::any_of(model_->rows().cbegin(), model_->rows().cend(),
+			[since](const RegisterModel::Row &row) { return row.valid && row.updatedMs > since; });
+}
+
+void RegisterList::setTelling(Telling telling) {
+	if (telling == telling_) return;
+	telling_ = telling;
+	checkStale();
+}
+
+void RegisterList::breakTrends() {
+	for (Trend &trend : trends_) trend.broken = true;
 }
 
 QVariantMap RegisterList::entry(int source) const {
@@ -197,11 +229,15 @@ void RegisterList::sample(int source, qint64 ms, double value) {
 	if (trend.ms.isEmpty()) {
 		trend.ms.resize(TREND_POINTS);
 		trend.values.resize(TREND_POINTS);
+		trend.starts.resize(TREND_POINTS);
 	}
 	/* a clock that went back (another link's engine): the old values are of another time */
 	const int newest = (trend.head + trend.size - 1) % TREND_POINTS;
-	if (trend.size > 0 && ms < trend.ms[newest]) trend.head = trend.size = 0;
+	const qint64 since = trend.size > 0 ? ms - trend.ms[newest] : 0;
+	if (since < 0 || since > TREND_AFRESH_MS) trend.head = trend.size = 0;
 	const int at = (trend.head + trend.size) % TREND_POINTS;
+	trend.starts[at] = trend.size > 0 && (trend.broken || since > model_->staleAfterMs());
+	trend.broken = false;
 	trend.ms[at] = ms;
 	trend.values[at] = value;
 	if (trend.size < TREND_POINTS) trend.size++;
@@ -217,10 +253,11 @@ void RegisterList::endSamples() {
 }
 
 /* The groups' bounds are multiples of their size in the count of values ever read, not in the ring: a group keeps the
- * same values as the ring turns, so its mean holds and the line only moves on. The scale is the raw values', so a peak
+ * same values as the ring turns, so its mean holds and the line only moves on; a gap ends its group. The scale is the raw values', so a peak
  * inside a group reads a little under the top */
-bool RegisterList::trendLine(int source, int most, QVector<QPointF> &line) const {
+bool RegisterList::trendLine(int source, int most, QVector<QPointF> &line, QVector<int> &starts) const {
 	line.clear();
+	starts.clear();
 	if (source < 0 || source >= trends_.size() || trends_[source].size < 2) return false;
 	const Trend &trend = trends_[source];
 	double low = std::numeric_limits<double>::infinity(), high = -low;
@@ -239,6 +276,12 @@ bool RegisterList::trendLine(int source, int most, QVector<QPointF> &line) const
 	int in = 0;
 	for (int i = 0; i < trend.size; ++i) {
 		const int at = (trend.head + i) % TREND_POINTS;
+		if (i > 0 && trend.starts[at]) {
+			if (in > 0) line << QPointF(ms / in / span, sum / in / range);
+			ms = sum = 0;
+			in = 0;
+			starts << int(line.size());
+		}
 		ms += double(trend.ms[at]) - t0;
 		sum += trend.values[at] - low;
 		in++;
@@ -266,16 +309,18 @@ QVariantMap RegisterList::trend(int source) const {
 	if (source < 0 || source >= trends_.size() || trends_[source].size < 2) return map;
 	const Trend &trend = trends_[source];
 	const qint64 newest = trend.ms[(trend.head + trend.size - 1) % TREND_POINTS];
-	QVariantList points;
+	QVariantList points, starts;
 	double low = std::numeric_limits<double>::infinity(), high = -low;
 	for (int i = 0; i < trend.size; ++i) {
 		const int at = (trend.head + i) % TREND_POINTS;
 		points << QPointF((trend.ms[at] - newest) / 1000.0, trend.values[at]);
+		if (i > 0 && trend.starts[at]) starts << i;
 		low = std::min(low, trend.values[at]);
 		high = std::max(high, trend.values[at]);
 	}
 	const RegDef &def = model_->rows()[source].def;
 	map.insert(QStringLiteral("points"), points);
+	map.insert(QStringLiteral("starts"), starts);
 	map.insert(QStringLiteral("min"), low);
 	map.insert(QStringLiteral("max"), high);
 	map.insert(QStringLiteral("minText"), formatNumber(def, low));

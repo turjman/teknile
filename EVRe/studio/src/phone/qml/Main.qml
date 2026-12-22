@@ -55,16 +55,16 @@ ApplicationWindow {
     // the link's state as a tone, for the header's line and the rail's dot: connected, but with timeouts, error
     // answers or bad frames rising, the warning's tone (the drawer says why)
     readonly property string linkTone: PhoneSession.state === PhoneSession.Connected
-                                       ? (PhoneSession.linkTroubled ? "busy" : "good")
+                                       ? (PhoneSession.linkTroubled || PhoneSession.silent ? "busy" : "good")
                                        : PhoneSession.state === PhoneSession.Closed ? "bad"
                                        : PhoneSession.state === PhoneSession.Off ? "off" : "busy"
     // the link's line: the device's name (the map's) once connected, "Connected" when the device is not the map's; else
     // the state's words
     readonly property string linkName: PhoneSession.state === PhoneSession.Connected && PhoneSession.mapName.length > 0
-                                       && PhoneSession.deviceWarning.length === 0
+                                       && PhoneSession.deviceWarning.length === 0 && !PhoneSession.silent
                                        ? PhoneSession.mapName : PhoneSession.pillText
     readonly property bool showRate: PhoneSession.state === PhoneSession.Connected && PhoneSession.polling
-                                     && PhoneSession.pollHz > 0
+                                     && PhoneSession.pollHz > 0 && !PhoneSession.silent
 
     // the soft keyboard's top in the window's logical pixels (the window's height while it is hidden). Qt 6.8 gives
     // Android's keyboard rectangle in device pixels, hence the division. A test sets testKeyboardHeight to stand for
@@ -453,6 +453,7 @@ ApplicationWindow {
         }
 
         RegistersScreen {
+            id: registersScreen
             transform: Translate { x: screens.currentIndex === 0 ? screens.shift : 0 }
             objectName: "screenRegisters"
             perf: root.perf
@@ -517,7 +518,9 @@ ApplicationWindow {
             return true
         }
         if (showing(registerSheet)) {
-            registerSheet.close()
+            // a question asked in it first
+            if (registerSheet.question.length > 0) registerSheet.cancelQuestion()
+            else registerSheet.close()
             return true
         }
         if (showing(monitorScreen.sheet)) {
@@ -531,12 +534,16 @@ ApplicationWindow {
                 return true
             }
         }
-        if (showing(settings)) {
-            settings.close()
-            return true
+        // a page, its open list of choices first
+        for (const page of [settings, drawer]) {
+            if (showing(page)) {
+                if (!page.closeList()) page.close()
+                return true
+            }
         }
-        if (showing(drawer)) {
-            drawer.close()
+        // a search: every register again
+        if (tabBar.currentIndex === 0 && registersScreen.searching) {
+            registersScreen.clearSearch()
             return true
         }
         // the Chart's Measure strip, open under the plot

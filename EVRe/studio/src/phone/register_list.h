@@ -10,10 +10,15 @@
  *             (every 50 ms while a value fades) only when a new glow begins: the screen fades it by itself
  *   stale     a value not refreshed for a while (RegisterModel::setStaleAfterMs) is looked at every STALE_CHECK_MS, as
  *             time passes without a change
+ *             A row says "not refreshed" (StaleToldRole) only when it is the row's own affair (setTelling): others got
+ *             newer values meanwhile, or polling is off. When all of them grow old together, the link lost or silent, the
+ *             header says why, and no row changes its lines
  *   trend     the last TREND_POINTS values a plottable plain number was read with (no enum, bit fields or hex: their
  *             line says nothing; PhoneSession::sync gives them, at the values' pace), for the sheet's line and the rows'
  *             (TrendLine, told once a copy by trendsMoved); a ring per register, made at its first value, so the
- *             memory stays TREND_POINTS x 16 bytes a register at most; cleared with another map
+ *             memory stays TREND_POINTS x 17 bytes a register at most; cleared with another map. Where no value came for
+ *             the time one takes to go stale, or the link was lost (breakTrends), the line breaks, as the chart's; after
+ *             TREND_AFRESH_MS without one it starts anew: the gap would leave it no room
  *   series    the chart's line of a plotted register, as the index of the theme's colour the chart gave it
  *             (PhoneSession): the row wears that colour
  *
@@ -52,7 +57,8 @@ public:
 		WritableRole,  /* the map lets it be written */
 		PlottedRole,
 		ErrorRole,     /* why there is no value (the device's answer), empty when there is one */
-		StaleRole,     /* the value was not refreshed for a while */
+		StaleRole,     /* the value was not refreshed for a while: greyed */
+		StaleToldRole, /* ... and its row says so */
 		PlottableRole, /* a number the map lets plot */
 		DangerRole,    /* a write moves, powers or changes something: asked first */
 		SourceRole,    /* the row in RegisterModel */
@@ -62,6 +68,7 @@ public:
 	};
 	static constexpr int STALE_CHECK_MS = 250;
 	static constexpr int TREND_POINTS = 120;
+	static constexpr qint64 TREND_AFRESH_MS = 30000;
 
 	explicit RegisterList(RegisterModel *model, QObject *parent = nullptr);
 
@@ -85,13 +92,21 @@ public:
 	/* a value read at `ms` (the engine's clock) into the register's trend; only a plottable plain number keeps one */
 	void sample(int source, qint64 ms, double value);
 	/* the trend for the sheet: { points: [Qt.point(seconds before the newest, value)], min, max (numbers), minText,
-	 * maxText (as the value column writes them), seconds (the span) }; empty under two points */
+	 * maxText (as the value column writes them), seconds (the span), starts (the points a new piece begins with, after a
+	 * gap) }; empty under two points */
 	Q_INVOKABLE QVariantMap trend(int source) const;
 	/* the trend as a line of at most `most` points, 0 .. 1 across (the oldest at 0) and 0 .. 1 up (the lowest at 0), the
-	 * values averaged in groups; false: nothing to draw, under two values or all the same */
-	bool trendLine(int source, int most, QVector<QPointF> &line) const;
+	 * values averaged in groups, `starts` the points that begin a new piece; false: nothing to draw, under two values or all
+	 * the same */
+	bool trendLine(int source, int most, QVector<QPointF> &line, QVector<int> &starts) const;
 	/* how many values the trend was ever given: another number, a new value */
 	quint64 trendCount(int source) const { return source >= 0 && source < trends_.size() ? trends_[source].count : 0; }
+	/* the rows say which values were not refreshed: none that does not say it yet (Nothing); those that others got newer
+	 * values since (WithNewer); every one (All: polling is off) */
+	enum Telling { Nothing, WithNewer, All };
+	void setTelling(Telling telling);
+	/* the link was lost: each trend's next value begins a new piece of its line */
+	void breakTrends();
 	/* another language: the texts of every row again ("not available", why a value is not there) */
 	void retranslate();
 	/* a copy of the values is over (PhoneSession::sync): the rows' trends look at theirs */
@@ -111,7 +126,9 @@ private:
 	void rebuild();
 	void forward(const QModelIndex &topLeft, const QModelIndex &bottomRight, const QList<int> &roles);
 	void checkStale();
+	QList<int> noteStale(int source);
 	bool isStale(int source) const;
+	bool othersNewer(int source) const;
 	bool showsError(int source) const;
 
 	RegisterModel *model_;
@@ -121,13 +138,17 @@ private:
 	QVector<int> listRow_;  /* each source row's row here, -1 when the search hides it */
 	QVector<qint64> lit_;   /* each source row's glow start last signalled */
 	QVector<bool> stale_;   /* each source row's stale state last signalled */
+	QVector<bool> told_;    /* ... and whether its row says it */
+	Telling telling_ = Nothing;
 	QTimer staleTimer_;
 	/* a register's last values, oldest first from `head` round; empty until its first value */
 	struct Trend {
 		QVector<qint64> ms;
 		QVector<double> values;
+		QVector<bool> starts; /* the value begins a new piece of the line */
 		int head = 0, size = 0;
 		quint64 count = 0;
+		bool broken = false;  /* the next one does */
 	};
 	QVector<Trend> trends_;
 	bool sampled_ = false;  /* a value taken since the last endSamples() */

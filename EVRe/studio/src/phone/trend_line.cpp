@@ -67,7 +67,7 @@ void TrendLine::look() {
 void TrendLine::make() {
 	const int most = std::max(2, int(width() / STEP));
 	QVector<QPointF> line; /* 0 .. 1 across, 0 the lowest .. 1 the highest */
-	const bool varies = registers_ && registers_->trendLine(source_, most, line);
+	const bool varies = registers_ && registers_->trendLine(source_, most, line, starts_);
 	points_.clear();
 	const double inset = WIDTH / 2 + FEATHER, w = width() - 2 * inset, h = height() - 2 * inset;
 	if (varies && w > 0 && h > 0)
@@ -80,7 +80,7 @@ void TrendLine::make() {
 }
 
 /* a strip of three bands along the line: a feathered edge, the line, a feathered edge. At each point the bands' cut is
- * along the mean of the normals of the two segments that meet there */
+ * along the mean of the normals of the two segments that meet there. Between two pieces (starts_) nothing is drawn */
 QSGNode *TrendLine::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
 	const int n = int(points_.size());
 	if (n < 2) {
@@ -100,7 +100,10 @@ QSGNode *TrendLine::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
 		node->setFlag(QSGNode::OwnsMaterial);
 	}
 	QSGGeometry *geometry = node->geometry();
-	geometry->allocate(n * 4, (n - 1) * 18);
+	const auto joined = [&](int i) { return i >= 0 && i + 1 < n && !starts_.contains(i + 1); }; /* point i to the next */
+	int segments = 0;
+	for (int i = 0; i + 1 < n; ++i) segments += joined(i);
+	geometry->allocate(n * 4, segments * 18);
 	auto *vertices = geometry->vertexDataAsColoredPoint2D();
 	quint16 *indices = geometry->indexDataAsUShort();
 	/* premultiplied, as the scene graph blends */
@@ -115,7 +118,9 @@ QSGNode *TrendLine::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
 	};
 	const double inner = WIDTH / 2, outer = inner + FEATHER;
 	for (int i = 0; i < n; ++i) {
-		const QPointF before = normal(std::max(0, i - 1)), after = normal(std::min(n - 2, i));
+		const bool from = joined(i - 1), to = joined(i);
+		const QPointF before = from ? normal(i - 1) : to ? normal(i) : QPointF(0, 1);
+		const QPointF after = to ? normal(i) : before;
 		QPointF across = before + after;
 		const double length = std::hypot(across.x(), across.y());
 		across = length > 1e-6 ? across / length : after;
@@ -130,7 +135,7 @@ QSGNode *TrendLine::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
 		}
 	}
 	for (int i = 0; i + 1 < n; ++i)
-		for (int band = 0; band < 3; ++band) {
+		for (int band = 0; joined(i) && band < 3; ++band) {
 			const auto first = quint16(i * 4 + band);
 			for (const int step : { 0, 1, 4, 1, 5, 4 }) *indices++ = quint16(first + step);
 		}

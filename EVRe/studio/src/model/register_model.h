@@ -108,6 +108,7 @@ public:
 	void setColors(const Colors &colors) { colors_ = colors; }
 	/* a value older than this is shown greyed out: not refreshed */
 	void setStaleAfterMs(qint64 ms) { staleAfterMs_ = ms; }
+	qint64 staleAfterMs() const { return staleAfterMs_; }
 
 	int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : int(rows_.size()); }
 	int columnCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : ColCount; }

@@ -18,6 +18,7 @@ DrawerPage {
     edge: rtl ? Qt.LeftEdge : Qt.RightEdge
     prefix: "settings"
     title: qsTr("Settings")
+    choiceLists: [languageBox]
     property bool atWrites: false
     function openAtWrites() {
         atWrites = true
@@ -148,6 +149,7 @@ DrawerPage {
                     font.pixelSize: 16
                 }
                 DrawerPage.ChoiceBox {
+                    id: languageBox
                     objectName: "languageBox"
                     textName: "languageText"
                     Layout.fillWidth: true

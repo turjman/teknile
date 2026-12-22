@@ -18,6 +18,14 @@
  *   recent        the last devices that answered (their DEVICE_ID was read), newest first, RECENTS at most: a TCP address
  *                 or a USB device's IDs, with the map it answered under, so a tap brings both back (connectRecent).
  *                 Whether one wants a token is kept, the token never: it is asked for again. Saved in phone/recents
+ *   an answer     a link counts as up (Connected, green) once the device has answered something on it, not when it opens: a
+ *                 gateway, or adb's port forward, takes a connection whose device is off and closes it, or stays silent. Until
+ *                 then the state and its words stay what they were (Connecting, Reconnecting), and nothing is emptied; after
+ *                 SILENT_MS the drawer says that nothing answers. A link that was up and answers nothing for as long is
+ *                 `silent`: "No answer" in the header, amber
+ *   a lost link   the last values stay, greyed, in their rows (sync leaves a row alone that the engine emptied for the new
+ *                 link, until its first value), the rows' own "not refreshed" waits (RegisterList::setTelling), the chart
+ *                 stands still (ChartItem::stopClock): back, everything goes on in place. valuesKept: there are such values
  *   polling       on or off and its interval; the measured rate twice a second while connected
  *   link health   as the desktop's status bar, twice a second while connected (healthText: "Latency 0.8 ms · TX 271 ·
  *                 RX 271 · Timeouts 0 · Errors 0 · Bad frames 0", the engine's counters, evre::Master::Stats); while
@@ -129,6 +137,8 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(QVariantList recents READ recents NOTIFY recentsChanged)
 	Q_PROPERTY(bool autoReconnect READ autoReconnect WRITE setAutoReconnect NOTIFY settingsChanged)
 	Q_PROPERTY(bool connectAtStart READ connectAtStart WRITE setConnectAtStart NOTIFY settingsChanged)
+	Q_PROPERTY(bool valuesKept READ valuesKept NOTIFY linkChanged)
+	Q_PROPERTY(bool silent READ silent NOTIFY linkChanged)
 	Q_PROPERTY(QString waitingFor READ waitingFor NOTIFY linkChanged)
 	Q_PROPERTY(bool polling READ polling WRITE setPolling NOTIFY settingsChanged)
 	Q_PROPERTY(int intervalMs READ intervalMs WRITE setIntervalMs NOTIFY settingsChanged)
@@ -175,6 +185,9 @@ public:
 	static constexpr int TIMEOUT_MS = 500;           /* an answer's time, the desktop's default */
 	static constexpr int RECONNECT_LOST_MS = 500;    /* a link that was up: again soon */
 	static constexpr int RECONNECT_FAILED_MS = 2000; /* a try that failed: not faster than this */
+	static constexpr int TELL_MS = 1000;             /* past the time a value goes stale: a link up has polled every row */
+	static constexpr int SILENT_MS = 3000;           /* no answer for this long is said */
+	static constexpr int ANSWER_MS = 50;             /* a link just open: its first answer looked for this often */
 	static constexpr int AWAIT_MS = 1000;            /* a USB device waited for: looked for this often */
 	static constexpr int STATS_MS = 500;
 	static constexpr int RECORD_TIME_MS = 250; /* the Record button's time looked at: its second changes on time */
@@ -217,6 +230,10 @@ public:
 	void setAutoReconnect(bool on);
 	bool connectAtStart() const { return connectAtStart_; }
 	void setConnectAtStart(bool on);
+	/* values were read from the last link, for this map: they stay on the screens */
+	bool valuesKept() const { return !valuesOf_.isEmpty(); }
+	/* the link is up, polls go out, and nothing has come back for SILENT_MS */
+	bool silent() const { return silent_; }
 	/* the USB device the start waits for, by its name; empty: none */
 	QString waitingFor() const { return awaited_.name; }
 	bool polling() const { return polling_; }
@@ -398,6 +415,9 @@ private:
 	void connectLink();
 	void retryConnect();
 	void onOpened(const QString &link);
+	void lookForAnswer();
+	void answered();
+	void tellStale();
 	void onClosed(const QString &why, const QString &detail);
 	void onDeviceInfo(int device, bool ok, quint16 id, quint16 status, const QString &err);
 	void onRecordStarted(bool ok, const QString &err);
@@ -463,8 +483,18 @@ private:
 	QString linkText_, linkDetail_;
 	Words linkWords_, detailWords_;
 	bool wantConnected_ = false; /* Connect pressed and not Disconnect: tries go on while Reconnect by itself is on */
-	bool connected_ = false;
+	bool connected_ = false;     /* the link is open and has answered */
+	bool opened_ = false;        /* it is open */
+	QString openedAs_;           /* as the engine describes it */
+	quint64 rxAtOpen_ = 0;
+	QTimer answerTimer_;
+	QElapsedTimer sinceOpen_;
+	bool silenceSaid_ = false, silent_ = false;
+	quint64 rxSeen_ = 0;         /* the frames received, and when (healthClock_'s ms) they last grew */
+	qint64 rxAt_ = 0;
 	bool retrying_ = false;      /* a try by itself: not said again in the Log */
+	QString valuesOf_;           /* the device whose values the rows hold (its address or USB IDs); empty: none */
+	QTimer tellTimer_;           /* a link up: the rows may say "not refreshed" from its end on */
 	bool wasUp_ = false;         /* the link wanted has been up: it is reconnected to; else not reached yet */
 	QString lastFailure_;        /* why the last try failed: the same reason again is not said again in the Log */
 	bool startTry_ = false;      /* the start's own try, not up yet */

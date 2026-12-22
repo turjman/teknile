@@ -41,6 +41,9 @@ Drawer {
     readonly property bool pinned: PhoneSession.pins.count >= 0 && PhoneSession.pinned(sheet.source)
     property bool doneOk: true
     readonly property bool canWrite: PhoneSession.connected && PhoneSession.writesEnabled
+    // the write's row, once there, stays with the link lost: Write waits, what is typed too, and nothing moves
+    property bool writeShown: false
+    onCanWriteChanged: if (canWrite) writeShown = true
     readonly property bool writable: sheet.entry.writable === true
     // its line's colour on the chart, as its row has it; the accent while it has none
     readonly property color lineColour: sheet.entry.series >= 0
@@ -85,6 +88,7 @@ Drawer {
 
     function openFor(source) {
         sheet.source = source
+        sheet.writeShown = sheet.canWrite
         sheet.refresh()
         sheet.choices = PhoneSession.choices(source)
         const now = PhoneSession.editText(source)
@@ -124,6 +128,13 @@ Drawer {
         } else {
             sheet.send(text)
         }
+    }
+    // the question's Cancel, and a back while it is asked
+    function cancelQuestion() {
+        sheet.question = ""
+        sheet.answer = qsTr("Not written")
+        sheet.answerOk = false
+        sheet.waiting = false
     }
     function togglePlot() {
         const on = !sheet.entry.plotted
@@ -407,14 +418,14 @@ Drawer {
                     }
                     Row {
                         id: tags
-                        visible: sheet.entry.stale === true || sheet.entry.plotted === true
+                        visible: sheet.entry.staleTold === true || sheet.entry.plotted === true
                         spacing: 8
                         x: valueLine.tagsBeside ? (sheet.rtl ? valueRow.x - 12 - width : valueRow.width + 12)
                                                 : (sheet.rtl ? parent.width - width : 0)
                         y: valueLine.tagsBeside ? (valueText.implicitHeight - height) / 2 : valueText.implicitHeight + 10
                         Tag {
                             objectName: "sheetStaleTag"
-                            visible: sheet.entry.stale === true
+                            visible: sheet.entry.staleTold === true
                             color: PhoneTheme.warnSoft
                             text: qsTr("not refreshed")
                             textColor: PhoneTheme.warn
@@ -490,7 +501,12 @@ Drawer {
                             ctx.lineJoin = "round"
                             ctx.beginPath()
                             ctx.moveTo(xOf(points[0]), yOf(points[0]))
-                            for (let i = 1; i < points.length; ++i) ctx.lineTo(xOf(points[i]), yOf(points[i]))
+                            // broken where no value came, as the chart's lines
+                            const starts = sheet.trend.starts || []
+                            for (let i = 1; i < points.length; ++i) {
+                                if (starts.includes(i)) ctx.moveTo(xOf(points[i]), yOf(points[i]))
+                                else ctx.lineTo(xOf(points[i]), yOf(points[i]))
+                            }
                             ctx.stroke()
                             const last = points[points.length - 1]
                             ctx.fillStyle = sheet.lineColour
@@ -650,10 +666,11 @@ Drawer {
                         horizontalAlignment: Text.AlignLeft
                         visible: text.length > 0
                         text: {
+                            if (sheet.writeShown && !PhoneSession.connected) return qsTr("waits for the link")
                             const limits = sheet.source >= 0 ? PhoneSession.limitsText(sheet.source) : ""
                             return limits.length > 0 ? qsTr("The map's limits: %1").arg(limits) : ""
                         }
-                        color: PhoneTheme.muted
+                        color: sheet.writeShown && !PhoneSession.connected ? PhoneTheme.warn : PhoneTheme.muted
                         font.pixelSize: 13
                         elide: Text.ElideRight
                     }
@@ -664,7 +681,7 @@ Drawer {
                     objectName: "sheetBlocked"
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignLeft
-                    visible: sheet.writable && !sheet.canWrite
+                    visible: sheet.writable && !sheet.writeShown
                     text: !PhoneSession.connected ? qsTr("Not connected: connect in the Connect drawer first.")
                                                   : qsTr("Writes are off: turn on Allow writes in Settings.")
                     color: PhoneTheme.warn
@@ -675,7 +692,7 @@ Drawer {
                     objectName: "sheetConnect"
                     Material.roundedScale: Material.SmallScale
                     Layout.fillWidth: true
-                    visible: sheet.writable && !sheet.canWrite
+                    visible: sheet.writable && !sheet.writeShown
                     text: PhoneSession.connected ? qsTr("Open Settings") : qsTr("Open the Connect drawer")
                     highlighted: true
                     Material.accent: PhoneTheme.accentFill
@@ -690,7 +707,7 @@ Drawer {
                 Rectangle {
                     objectName: "sheetChoices"
                     Layout.fillWidth: true
-                    visible: sheet.writable && sheet.canWrite && sheet.choices.length > 0
+                    visible: sheet.writable && sheet.writeShown && sheet.choices.length > 0
                     implicitHeight: choiceColumn.implicitHeight + 2
                     radius: 12
                     color: "transparent"
@@ -769,7 +786,7 @@ Drawer {
                     id: writeRow
                     objectName: "sheetWriteRow"
                     Layout.fillWidth: true
-                    visible: sheet.writable && sheet.canWrite
+                    visible: sheet.writable && sheet.writeShown
                     spacing: 10
                     RowLayout {
                         Layout.fillWidth: true
@@ -807,7 +824,7 @@ Drawer {
                         Material.roundedScale: Material.SmallScale
                         Layout.preferredHeight: 56
                         Layout.minimumWidth: 96
-                        enabled: sheet.question.length === 0 && !sheet.waiting
+                        enabled: sheet.canWrite && sheet.question.length === 0 && !sheet.waiting
                         Material.accent: PhoneTheme.accentFill
                         highlighted: true
                         text: qsTr("Write")
@@ -881,12 +898,7 @@ Drawer {
                                 flat: true
                                 Material.foreground: PhoneTheme.text
                                 text: qsTr("Cancel")
-                                onClicked: {
-                                    sheet.question = ""
-                                    sheet.answer = qsTr("Not written")
-                                    sheet.answerOk = false
-                                    sheet.waiting = false
-                                }
+                                onClicked: sheet.cancelQuestion()
                             }
                         }
                     }

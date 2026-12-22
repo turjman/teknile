@@ -49,6 +49,7 @@ public:
 	/* for the tests: how often the line was made, and its points now (in the item) */
 	int made() const { return made_; }
 	const QVector<QPointF> &points() const { return points_; }
+	const QVector<int> &starts() const { return starts_; } /* the points that begin a new piece, after a gap */
 
 signals:
 	void sourceChanged();
@@ -73,4 +74,5 @@ private:
 	bool fresh_ = false;
 	int made_ = 0;
 	QVector<QPointF> points_;
+	QVector<int> starts_;
 };

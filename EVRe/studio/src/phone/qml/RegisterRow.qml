@@ -33,6 +33,8 @@ Item {
     required property bool plotted
     required property string error
     required property bool stale
+    // ... and the row says so: not while the link is down (the header does), so no row changes its lines then
+    required property bool staleTold
     required property int source
     required property string group
     required property int series
@@ -88,7 +90,7 @@ Item {
     readonly property bool failed: error.length > 0
     // an enum's name is the value itself: not said twice
     readonly property string more: named.length > 0 ? "" : decoded
-    readonly property bool secondLine: failed || stale || more.length > 0
+    readonly property bool secondLine: failed || staleTold || more.length > 0
     readonly property color seriesColour: series >= 0 && seriesColours.length > 0
                                           ? seriesColours[series % seriesColours.length] : PhoneTheme.accent
 
@@ -143,7 +145,7 @@ Item {
         spacing: 6
         Rectangle {
             objectName: "regStaleTag" + parent.suffix
-            visible: row.stale
+            visible: row.staleTold
             implicitWidth: staleText.implicitWidth + 12
             implicitHeight: 18
             radius: 5

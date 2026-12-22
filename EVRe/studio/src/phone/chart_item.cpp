@@ -479,6 +479,7 @@ void ChartItem::setLanes(bool on) {
 	if (on == lanes_) return;
 	lanes_ = on;
 	laneScroll_ = 0;
+	laneScrolled_ = false;
 	groupLanes();
 	updateLegend(false);
 	emit lanesChanged();
@@ -607,6 +608,12 @@ void ChartItem::setLaneScroll(double y) {
 	const double clamped = std::clamp(y, 0.0, std::max(0.0, laneContent_ - plot_.height()));
 	if (clamped == laneScroll_) return;
 	laneScroll_ = clamped;
+	laneScrolled_ = clamped > 0;
+	for (const Lane &lane : plots_)
+		if (lane.top + lane.height / 2 >= clamped) {
+			topLane_ = lane.unit;
+			break;
+		}
 	placeLanes();
 	tellLanes();
 	polish();
@@ -900,10 +907,22 @@ void ChartItem::setClock(std::function<double()> clock) {
 void ChartItem::setClock(std::function<double()> clock, qint64 epochMs) {
 	clock_ = std::move(clock);
 	epochMs_ = epochMs;
+	stoppedAt_ = NAN;
+	polish();
+}
+
+void ChartItem::stopClock() {
+	if (!clockStopped() && clock_) stoppedAt_ = clock_();
+}
+
+void ChartItem::runClock() {
+	if (!clockStopped()) return;
+	stoppedAt_ = NAN;
 	polish();
 }
 
 double ChartItem::now() const {
+	if (clockStopped()) return stoppedAt_;
 	if (clock_) return clock_();
 	double newest = 0;
 	bool any = false;
@@ -1012,8 +1031,17 @@ void ChartItem::updatePlotRect() {
 	const QRectF plot(LEFT_PAD, topPad_, std::max(0.0, width() - LEFT_PAD - RIGHT_PAD),
 			std::max(0.0, height() - topPad_ - BOTTOM_PAD));
 	if (plot != plot_) {
+		/* another height (the phone turned): scrolled lanes keep the one on top there, through every step of the layout */
+		const bool resized = plot.height() != plot_.height();
 		plot_ = plot;
 		placeLanes();
+		if (resized && laneScrolled_)
+			for (const Lane &lane : plots_)
+				if (lane.unit == topLane_) {
+					laneScroll_ = lane.top;
+					placeLanes();
+					break;
+				}
 		emit plotRectChanged();
 		tellLanes();
 	}
@@ -1033,7 +1061,7 @@ void ChartItem::itemChange(ItemChange change, const ItemChangeData &value) {
 }
 
 void ChartItem::frameTick() {
-	if (live_ && isVisible() && !lines_.empty()) polish();
+	if (live_ && isVisible() && !lines_.empty() && !clockStopped()) polish();
 }
 
 /* a plot's Y range of this frame: Auto grows at once and shrinks gently (a twentieth of the way a frame), as the

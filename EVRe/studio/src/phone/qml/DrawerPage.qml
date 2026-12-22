@@ -39,6 +39,17 @@ Drawer {
         NumberAnimation { duration: PhoneSession.motion ? 220 : 0; easing.type: Easing.OutCubic }
     }
 
+    // the page's lists of choices (ChoiceBox): a back closes an open one first
+    property var choiceLists: []
+    function closeList() {
+        for (const box of choiceLists) {
+            if (!box.popup.visible) continue
+            box.popup.close()
+            return true
+        }
+        return false
+    }
+
     // an item of the content scrolled into the view, `room` dp kept around it
     function show(item, room) {
         const top = item.mapToItem(flick.contentItem, 0, 0).y - room

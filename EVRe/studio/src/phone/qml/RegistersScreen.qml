@@ -5,7 +5,8 @@
 // link is up (PhoneSession.registerList, RegisterModel's values copied once a frame). A tap on a row opens the register's
 // sheet (Main.qml: its value, trend, Plot, Pin, Copy and Write). A search field at the top (the desktop's search: name,
 // description, group, unit or address), its magnifier and its clear cross drawn; how many registers show, quietly at the
-// list's foot. While no link is up a slim strip at the top says so, with a button to the Connect drawer; with no map, or
+// list's foot. While no link is up a slim strip over the list's foot says so, with a button to the Connect drawer; no row
+// moves for it, and the last values stay (greyed). With no map, or
 // a search that finds nothing, the screen says so with one button (the drawer, or clearing the search). What a sheet's
 // Plot, Pin or Copy did shows a moment at the bottom too.
 // Each group folds (the owner): its header, slim, with how many registers it holds, is a button with a drawn chevron at
@@ -59,6 +60,9 @@ Item {
         PhoneSession.setGroupFolded(group, screen.folds.indexOf(group) < 0)
     }
 
+    // a back clears a search first (Main.qml)
+    function clearSearch() { searchField.text = "" }
+
     signal connectAsked()
     signal sheetAsked(int source)
 
@@ -94,7 +98,7 @@ Item {
             }
         }
 
-        // the list, and over it the bar with the search (and the strip that says there is no link). Without tiles the bar
+        // the list, and over it the bar with the search (at its foot the strip that says there is no link). Without tiles the bar
         // stands over the list; with them it lies between the tiles and the rows and moves with both, until it stops at
         // the top: the tiles scroll away, the search stays at hand
         Item {
@@ -136,17 +140,17 @@ Item {
                 }
                 function toTop() { contentY = originY - topMargin }
                 // the phone turned: the rows are of another height then, so the list's place is kept by its first whole row
-                // in view, as far from the view's top as it was; at its top it stays there. Placed again at each step of
+                // in view, as far from the view's top as it was (in rows); at its top it stays there. Placed again at each step of
                 // the turn's layout, for as long as it takes; a finger ends that
                 property var kept: null
                 readonly property bool across: screen.wide
-                onAcrossChanged: hold()
+                onAcrossChanged: hold(across ? 48 : 42) // the rows' height before
                 // another language too: with the other direction the list is laid out again
                 Connections {
                     target: PhoneLanguage
-                    function onApplying() { list.hold() }
+                    function onApplying() { list.hold(list.across ? 42 : 48) }
                 }
-                function hold() {
+                function hold(rowHeight) {
                     if (scrolled < 4) {
                         kept = { index: -1, offset: 0 }
                     } else {
@@ -157,7 +161,7 @@ Item {
                             if (first === null || item.y < first.y) first = item
                         }
                         if (first === null) return
-                        kept = { index: screen.registers.rowOf(first.source), offset: first.y - contentY - under }
+                        kept = { index: screen.registers.rowOf(first.source), offset: (first.y - contentY - under) / rowHeight }
                     }
                     Qt.callLater(keepPlace)
                     keeping.restart()
@@ -184,7 +188,7 @@ Item {
                     if (!item) return
                     const under = screen.tiled ? topBar.height : 0
                     const last = Math.max(originY - topMargin, originY + contentHeight - height)
-                    contentY = Math.min(last, Math.max(originY - topMargin, item.y - under - kept.offset))
+                    contentY = Math.min(last, Math.max(originY - topMargin, item.y - under - kept.offset * item.height))
                 }
                 Connections {
                     target: screen.registers
@@ -233,7 +237,8 @@ Item {
                         anchors.leftMargin: 16
                         anchors.rightMargin: 16
                         height: 26
-                        visible: screen.hintDue && PhoneSession.connected && PhoneSession.pins.count === 0 && !screen.searching
+                        // once there, it stays with the link lost: it going would move the rows
+                        visible: screen.hintDue && (PhoneSession.connected || PhoneSession.valuesKept) && PhoneSession.pins.count === 0 && !screen.searching
                         verticalAlignment: Text.AlignVCenter
                         horizontalAlignment: Text.AlignLeft
                         text: qsTr("Hold a register to pin it at the top")
@@ -333,7 +338,7 @@ Item {
                 // how many registers show, quietly at the list's foot
                 footer: Item {
                     width: ListView.view.width
-                    height: screen.registers.count > 0 ? 56 : 0
+                    height: screen.registers.count > 0 ? Math.max(56, offline.height) : 0
                     Label {
                         objectName: "registerCount"
                         anchors.centerIn: parent
@@ -450,84 +455,104 @@ Item {
                             }
                         }
                     }
+                }
+            }
 
-                    // no link: a slim strip over the list saying so, and the way to the drawer
+            // no link: a slim strip over the list's foot saying so, and the way to the drawer. Over the list, which keeps its
+            // place under it (the footer has the strip's room, so the last row is never behind it): it comes and goes and
+            // no row moves. A link lost for a moment does not bring it: the header says that at once
+            Rectangle {
+                id: offline
+                objectName: "registersOffline"
+                readonly property bool trying: PhoneSession.state !== PhoneSession.Off && PhoneSession.state !== PhoneSession.Closed
+                readonly property bool due: !PhoneSession.connected && screen.registers.total > 0 && (!trying || tryingLong)
+                property bool tryingLong: false
+                Timer {
+                    interval: 2000
+                    running: !PhoneSession.connected && offline.trying
+                    onTriggered: offline.tryingLong = true
+                }
+                Connections {
+                    target: PhoneSession
+                    function onLinkChanged() { if (PhoneSession.connected) offline.tryingLong = false }
+                }
+                // at the start as it is, no fade
+                property bool settled: false
+                Component.onCompleted: Qt.callLater(() => offline.settled = true)
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                width: Math.min(parent.width, screen.columnWidth)
+                implicitHeight: Math.max(56, offlineRow.implicitHeight + 12)
+                opacity: due ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity {
+                    enabled: offline.settled && PhoneSession.motion
+                    NumberAnimation { duration: 180 }
+                }
+                color: PhoneTheme.surface
+                // apart from the rows it lies over
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    height: 1
+                    color: PhoneTheme.control
+                }
+                // a tap on it is not the row's under it
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: offline.due
+                }
+                RowLayout {
+                    id: offlineRow
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.leftMargin: 16
+                    anchors.rightMargin: 8
+                    spacing: 12
                     Rectangle {
-                        id: offline
-                        objectName: "registersOffline"
+                        objectName: "offlineDot"
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitWidth: 8
+                        implicitHeight: 8
+                        radius: 2
+                        color: offline.trying ? PhoneTheme.warn : PhoneTheme.muted
+                    }
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        Layout.maximumWidth: screen.columnWidth
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.topMargin: 4
-                        implicitHeight: Math.max(56, offlineRow.implicitHeight + 12)
-                        visible: !PhoneSession.connected && screen.registers.total > 0
-                        color: PhoneTheme.surface
-                        // apart from the rows under it: a line at its top and its foot
-                        Rectangle {
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            height: 1
-                            color: PhoneTheme.border
+                        spacing: 0
+                        Label {
+                            objectName: "offlineTitle"
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignLeft
+                            text: PhoneSession.pillText
+                            color: PhoneTheme.text
+                            font.pixelSize: 14
+                            font.weight: Font.Medium
+                            elide: Text.ElideRight
                         }
-                        Rectangle {
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.bottom: parent.bottom
-                            height: 1
-                            color: PhoneTheme.border
+                        Label {
+                            objectName: "offlineText"
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignLeft
+                            text: PhoneSession.waitingFor.length > 0
+                                  ? qsTr("Connects by itself once %1 is plugged in.").arg(PhoneSession.waitingFor)
+                                  : PhoneSession.valuesKept ? qsTr("The last values stay until the link is back.")
+                                                            : qsTr("The values show once the link is up.")
+                            color: PhoneTheme.muted
+                            font.pixelSize: 12
+                            wrapMode: Text.Wrap
                         }
-                        RowLayout {
-                            id: offlineRow
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.leftMargin: 16
-                            anchors.rightMargin: 8
-                            spacing: 12
-                            Rectangle {
-                                objectName: "offlineDot"
-                                Layout.alignment: Qt.AlignVCenter
-                                implicitWidth: 8
-                                implicitHeight: 8
-                                radius: 2
-                                color: PhoneTheme.muted
-                            }
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 0
-                                Label {
-                                    objectName: "offlineTitle"
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignLeft
-                                    text: qsTr("Not connected")
-                                    color: PhoneTheme.text
-                                    font.pixelSize: 14
-                                    font.weight: Font.Medium
-                                    elide: Text.ElideRight
-                                }
-                                Label {
-                                    objectName: "offlineText"
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignLeft
-                                    text: PhoneSession.waitingFor.length > 0
-                                          ? qsTr("Connects by itself once %1 is plugged in.").arg(PhoneSession.waitingFor)
-                                          : qsTr("The values show once the link is up.")
-                                    color: PhoneTheme.muted
-                                    font.pixelSize: 12
-                                    wrapMode: Text.Wrap
-                                }
-                            }
-                            Button {
-                                objectName: "registersConnect"
-                                Material.roundedScale: Material.SmallScale
-                                Layout.preferredHeight: 48
-                                text: qsTr("Connect…")
-                                highlighted: true
-                                Material.accent: PhoneTheme.accentFill
-                                onClicked: screen.connectAsked()
-                            }
-                        }
+                    }
+                    Button {
+                        objectName: "registersConnect"
+                        Material.roundedScale: Material.SmallScale
+                        Layout.preferredHeight: 48
+                        text: qsTr("Connect…")
+                        highlighted: true
+                        Material.accent: PhoneTheme.accentFill
+                        onClicked: screen.connectAsked()
                     }
                 }
             }
@@ -558,7 +583,8 @@ Item {
         objectName: "registerNotice"
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 16
+        // over the strip and its button, not on them
+        anchors.bottomMargin: offline.visible ? offline.height + 8 : 16
         width: Math.min(parent.width - 32, noticeText.implicitWidth + 32)
         height: noticeText.implicitHeight + 28
         radius: 8
