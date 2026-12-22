@@ -4938,7 +4938,8 @@ void checkChartLandscapeRoom() {
 			/* the tools' faces a gap apart, Record's too */
 			double faceEnd = -1;
 			for (const QString &name : names.mid(names.indexOf(QStringLiteral("lanesButton")))) {
-				const QRectF face = sceneRect(within(phone.item(name.toLatin1().constData()), QStringLiteral("barFace")));
+				const QRectF face = sceneRect(within(phone.item(name.toLatin1().constData()),
+						name == QLatin1String("chartRecord") ? QStringLiteral("recordFace") : QStringLiteral("barFace")));
 				const double gap = faceEnd < 0 ? 4 : rtl ? faceEnd - face.right() : face.left() - faceEnd;
 				if (gap < 3.5) bad << QStringLiteral("%1: %2 %3 dp from the one before").arg(where, name).arg(gap);
 				faceEnd = rtl ? face.left() : face.right();
