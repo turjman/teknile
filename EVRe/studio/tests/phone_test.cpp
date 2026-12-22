@@ -353,6 +353,7 @@ QStringList latinTexts(QQuickWindow *window) {
 	 * is) */
 	static const QStringList kept{ QStringLiteral("English"), QStringLiteral("USB"), QStringLiteral("TCP"),
 		QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("B \u2212 A"), /* the cursors' letters */
+		QStringLiteral("RMS"), /* the same word in Arabic, as in the desktop's table */
 		QStringLiteral("10 s"), QStringLiteral("1 min"), QStringLiteral("5 min"), QStringLiteral("TX"), QStringLiteral("RX") };
 	/* the data shown as it is: the map's device name, a USB device's name and IDs; a register's name, group, value,
 	 * unit, decoded text, address and the device's error */
