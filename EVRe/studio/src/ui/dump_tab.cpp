@@ -18,6 +18,7 @@
 #include <algorithm>
 
 #include "model/register_model.h"
+#include "ui/elided_combo.h"
 #include "ui/elided_label.h"
 
 namespace {
@@ -37,7 +38,7 @@ DumpTab::DumpTab(RegisterModel *model, QWidget *parent) : QWidget(parent), model
 	connect(model_, &RegisterModel::glowOnChanged, view_, &DumpView::setGlowOn);
 
 	deviceLabel_ = mutedLabel(tr("Device"));
-	device_ = new QComboBox;
+	device_ = new ElidedComboBox;
 	device_->setObjectName(QStringLiteral("dumpDevice"));
 	device_->setToolTip(tr("The device whose reads the Dump shows: one device at a time"));
 	deviceLabel_->hide();

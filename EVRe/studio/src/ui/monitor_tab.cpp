@@ -19,6 +19,7 @@
 #include "evre/frame.h"
 #include "evre/registers.h"
 #include "model/register_model.h"
+#include "ui/elided_combo.h"
 #include "ui/limit_spin_box.h"
 #include "ui/ui_helpers.h"
 
@@ -32,7 +33,7 @@ MonitorTab::MonitorTab(const RegisterModel *model, QWidget *parent) : QWidget(pa
 	slave_->setLimits(0, 255);
 	slave_->setValue(1);
 	slave_->setSpecialValueText(tr("0 (broadcast)"));
-	device_ = new QComboBox;
+	device_ = new ElidedComboBox;
 	device_->setObjectName(QStringLiteral("monitorDevice"));
 	device_->setToolTip(slaveHelp);
 	device_->hide();

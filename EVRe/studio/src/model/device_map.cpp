@@ -166,6 +166,11 @@ QString formatValue(const RegDef &def, const QByteArray &raw) {
 	return formatNumber(def, decodeNumber(def, raw));
 }
 
+QString wholeValue(const RegDef &def, const QByteArray &raw) {
+	if (def.type != RegType::Bytes || raw.size() < def.size) return formatValue(def, raw);
+	return QString::fromLatin1(raw.toHex(' ').toUpper());
+}
+
 QString specialName(const RegDef &def, double shown) {
 	for (const SpecialValue &special : def.special)
 		if (sameShown(shown, special.value)) return special.name;

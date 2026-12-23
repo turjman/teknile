@@ -143,7 +143,7 @@ Item {
                                                                : qsTr("Turn the chart across")
 
     function showNotice(text) {
-        noticeText.text = text
+        noticeText.text = PhoneTheme.breakable(text)
         notice.opacity = 1
         noticeTimer.restart()
     }

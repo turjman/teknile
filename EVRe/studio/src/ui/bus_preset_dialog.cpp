@@ -10,6 +10,7 @@
 #include <QPushButton>
 #include <algorithm>
 
+#include "ui/elided_combo.h"
 #include "ui/elided_label.h"
 #include "ui/ui_helpers.h"
 
@@ -19,7 +20,7 @@ BusPresetDialog::BusPresetDialog(const QVector<RegDef> &registers, const BusPres
 	name_ = new QLineEdit(start.name);
 	name_->setObjectName(QStringLiteral("presetName"));
 	name_->setPlaceholderText(tr("how the Broadcast menu lists it, e.g. Stop all"));
-	register_ = new QComboBox;
+	register_ = new ElidedComboBox;
 	register_->setObjectName(QStringLiteral("presetRegister"));
 	for (const RegDef &def : registers_)
 		register_->addItem(QStringLiteral("%1  (%2)").arg(def.name, addrText(def.addr)), def.name);

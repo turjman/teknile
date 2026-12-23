@@ -93,6 +93,7 @@ Drawer {
         sheet.choices = PhoneSession.choices(source)
         const now = PhoneSession.editText(source)
         valueField.text = now
+        valueField.cursorPosition = 0 // a long one from its start
         sheet.chosen = now
         sheet.numberPad = sheet.entry.numeric === true && sheet.choices.length === 0 && !/^\s*0[xXbB]/.test(now)
         sheet.question = ""
@@ -333,7 +334,7 @@ Drawer {
                             // the one place that says all of a long name: on as many lines as it takes, broken after a
                             // "_" where it can be
                             readonly property string name: sheet.entry.name || ""
-                            text: name.length > 24 ? name.replace(/_/g, "_\u200B") : name
+                            text: PhoneTheme.breakable(name)
                             color: PhoneTheme.text
                             font.pixelSize: name.length > 24 ? 17 : 20
                             font.weight: Font.Medium
@@ -641,7 +642,10 @@ Drawer {
                     Layout.fillWidth: true
                     Layout.topMargin: -4
                     horizontalAlignment: Text.AlignLeft
-                    text: sheet.done
+                    // many bytes copied: three lines of them
+                    maximumLineCount: 3
+                    elide: Text.ElideRight
+                    text: PhoneTheme.breakable(sheet.done)
                     color: sheet.doneOk ? PhoneTheme.muted : PhoneTheme.warn
                     font.pixelSize: 13
                     wrapMode: Text.Wrap
@@ -734,7 +738,7 @@ Drawer {
                                 readonly property bool picked: sheet.chosen === modelData.value
                                 objectName: "sheetChoice_" + modelData.value
                                 width: choiceColumn.width
-                                height: 48
+                                height: Math.max(48, choiceText.implicitHeight + 12)
                                 // the first and the last row rounded as the list's frame: a chosen row's tint stays inside it
                                 topLeftRadius: index === 0 ? 11 : 0
                                 topRightRadius: index === 0 ? 11 : 0
@@ -759,6 +763,7 @@ Drawer {
                                     visible: choice.picked
                                 }
                                 Label {
+                                    id: choiceText
                                     anchors.left: parent.left
                                     anchors.right: tick.left
                                     anchors.leftMargin: 16
@@ -886,7 +891,7 @@ Drawer {
                             objectName: "sheetQuestionText"
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignLeft
-                            text: sheet.question
+                            text: PhoneTheme.breakable(sheet.question)
                             color: PhoneTheme.text
                             font.pixelSize: 15
                             wrapMode: Text.Wrap
@@ -948,7 +953,7 @@ Drawer {
                             objectName: "sheetAnswer"
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignLeft
-                            text: sheet.answer
+                            text: PhoneTheme.breakable(sheet.answer)
                             color: sheet.waiting ? PhoneTheme.muted : sheet.answerOk ? PhoneTheme.good : PhoneTheme.bad
                             font.pixelSize: 15
                             wrapMode: Text.Wrap

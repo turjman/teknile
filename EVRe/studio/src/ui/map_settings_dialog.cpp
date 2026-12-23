@@ -20,6 +20,7 @@
 
 #include "evre/registers.h"
 #include "model/map_document.h"
+#include "ui/elided_combo.h"
 #include "ui/theme.h"
 #include "ui/ui_helpers.h"
 
@@ -278,11 +279,11 @@ QWidget *MapSettingsDialog::buildStreams() {
 	streamRate_ = new QLineEdit;
 	streamRate_->setObjectName(QStringLiteral("streamRate"));
 	streamRate_->setToolTip(tr("The samples a second the device is built for"));
-	streamEnable_ = new QComboBox;
+	streamEnable_ = new ElidedComboBox;
 	streamEnable_->setObjectName(QStringLiteral("streamEnable"));
 	streamEnable_->setEditable(true);
 	streamEnable_->setToolTip(tr("A writable register: 1 starts the stream, 0 stops it. Empty: the device sends by itself"));
-	streamRateReg_ = new QComboBox;
+	streamRateReg_ = new ElidedComboBox;
 	streamRateReg_->setObjectName(QStringLiteral("streamRateReg"));
 	streamRateReg_->setEditable(true);
 	streamRateReg_->setToolTip(tr("A register whose value is the rate the device is set to now. Empty: the rate above"));

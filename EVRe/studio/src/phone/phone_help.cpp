@@ -20,8 +20,10 @@ QStringList PhoneHelp::titles() const {
 }
 
 QString PhoneHelp::page(int index, bool dark) const {
-	const QString html = help::phonePage(index, Theme::colorsFor(dark));
-	if (html.isEmpty() || QGuiApplication::layoutDirection() != Qt::RightToLeft) return html;
+	QString html = help::phonePage(index, Theme::colorsFor(dark));
+	/* the code blocks wrapped: a line longer than the phone made the whole page slide sideways under the finger */
+	if (html.isEmpty() || QGuiApplication::layoutDirection() != Qt::RightToLeft)
+		return html.replace(QLatin1String("<pre style='"), QLatin1String("<pre style='white-space:pre-wrap; "));
 	/* right to left: each block so, the code blocks left to right (HelpDialog::showTopic), carried by the HTML */
 	QTextDocument document;
 	document.setHtml(html);
@@ -29,6 +31,7 @@ QString PhoneHelp::page(int index, bool dark) const {
 	for (QTextBlock block = document.begin(); block.isValid(); block = block.next()) {
 		QTextBlockFormat format = block.blockFormat();
 		format.setLayoutDirection(format.nonBreakableLines() ? Qt::LeftToRight : Qt::RightToLeft);
+		format.setNonBreakableLines(false);
 		cursor.setPosition(block.position());
 		cursor.setBlockFormat(format);
 	}

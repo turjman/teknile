@@ -81,6 +81,7 @@ signals:
 
 private:
 	void rebuild(); /* the controls for the register: its name, its named values, the bit view */
+	void fitTitle(); /* the register's name in the room beside the controls */
 	void refresh(); /* the controls follow its value, and whether a write can go */
 	void rebuildBulk(); /* several selected: their title, the names they share, the list of them */
 	void refreshBulk(); /* their values in the list, the box on the value they share, whether a write can go */
@@ -102,6 +103,7 @@ private:
 	bool connected_ = false;
 
 	QLabel *name_, *hint_;
+	QString titled_, titleMark_; /* the name in the title and the mark after it; empty: several selected */
 	QLineEdit *value_;
 	QComboBox *namedValues_;
 	QPushButton *write_;

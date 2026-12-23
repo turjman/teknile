@@ -14,7 +14,8 @@ ScrollBar {
     minimumSize: 0.08
     padding: 3
     implicitWidth: 10
-    background: null
+    // an empty one: Material's motion of the bar's opacity looks for it
+    background: Item {}
     contentItem: Rectangle {
         objectName: "slimBar"
         implicitWidth: 4

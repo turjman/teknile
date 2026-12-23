@@ -35,6 +35,7 @@
 
 #include "model/map_document.h"
 #include "model/map_export.h"
+#include "ui/elided_combo.h"
 #include "ui/elided_label.h"
 #include "ui/map_table_model.h"
 #include "ui/register_editor.h"
@@ -150,7 +151,7 @@ MapEditorTab::MapEditorTab(MapDocument *doc, QWidget *parent) : QWidget(parent),
 	/* one line: cut to its room ("...") with the whole of it in the tooltip, so a long list of devices moves nothing */
 	bannerText_ = new ElidedLabel;
 	bannerText_->setObjectName(QStringLiteral("mapDevicesText"));
-	liveDevice_ = new QComboBox;
+	liveDevice_ = new ElidedComboBox;
 	liveDevice_->setObjectName(QStringLiteral("liveDevice"));
 	liveDevice_->setToolTip(tr("The device whose values the form's live line shows: every device listed has this map"));
 	auto *bannerRow = new QHBoxLayout(banner_);
@@ -258,7 +259,7 @@ void MapEditorTab::buildToolbar() {
 	connect(settings, &QPushButton::clicked, this, &MapEditorTab::mapSettingsRequested);
 
 	auto *row = new QHBoxLayout;
-	row->addWidget(search_, 1);
+	row->addWidget(search_, 20); /* the room there is goes to the search first */
 	row->addSpacing(8);
 	for (QPushButton *button : { add, duplicate, remove, undoButton_, redoButton_ }) row->addWidget(button);
 	row->addStretch(1);
@@ -319,6 +320,9 @@ void MapEditorTab::buildIssues() {
 	issuesTitle_->setObjectName(QStringLiteral("muted"));
 	issues_ = new QListWidget;
 	issues_->setObjectName(QStringLiteral("mapIssues"));
+	issues_->setWordWrap(true); /* a long one on more lines: beside the editor its end lay out of view */
+	issues_->setResizeMode(QListView::Adjust);
+	issues_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 	clearSelectionOnEmpty(issues_);
 	keepCurrentInView(issues_);
 	connect(issues_, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {

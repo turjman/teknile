@@ -87,7 +87,8 @@ Item {
                 font.features: { "tnum": 1 }
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 13
-                elide: Text.ElideRight
+                // a number's exponent stays: "-1.23…" of -1.23e+30 read as another number
+                elide: tile.named.length === 0 && /e[+-]\d+$/.test(tile.value) ? Text.ElideMiddle : Text.ElideRight
             }
             Label {
                 id: unitText

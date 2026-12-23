@@ -53,6 +53,7 @@
 #endif
 
 #include "ui/chart_widget.h"
+#include "ui/elided_combo.h"
 #include "ui/elided_label.h"
 #include "ui/event_log.h"
 #include "ui/math_line_dialog.h"
@@ -1520,7 +1521,7 @@ QWidget *ChartTab::buildTriggerRow() {
 	auto *rowWidget = new TriggerRow;
 	triggerRow_ = rowWidget;
 	triggerRow_->setObjectName(QStringLiteral("triggerRow"));
-	triggerLine_ = new QComboBox;
+	triggerLine_ = new ElidedComboBox;
 	triggerLine_->setObjectName(QStringLiteral("triggerLine"));
 	triggerLine_->setToolTip(tr("The line watched: a register, a math line or a fast line on the chart"));
 	/* shown while no line in the list is chosen (the one watched gone from the chart, or no line plotted) */

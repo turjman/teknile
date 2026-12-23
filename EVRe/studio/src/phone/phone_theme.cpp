@@ -3,6 +3,7 @@
 #include "phone/phone_theme.h"
 
 #include <QFontDatabase>
+#include <QRegularExpression>
 #include <QSettings>
 #include <cmath>
 
@@ -45,4 +46,17 @@ QVariantList PhoneTheme::series() const {
 	QVariantList list;
 	for (const QColor &color : colors_.series) list.append(color);
 	return list;
+}
+
+QString PhoneTheme::breakable(const QString &text) {
+	static const QRegularExpression longName(QStringLiteral("\\S{25,}"));
+	QString out;
+	qsizetype end = 0;
+	for (auto it = longName.globalMatch(text); it.hasNext();) {
+		const QRegularExpressionMatch match = it.next();
+		out += QStringView(text).mid(end, match.capturedStart() - end);
+		out += match.captured().replace(QLatin1Char('_'), QStringLiteral("_\u200B"));
+		end = match.capturedEnd();
+	}
+	return out + QStringView(text).mid(end);
 }

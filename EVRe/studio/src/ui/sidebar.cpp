@@ -41,6 +41,7 @@
 #include "evre/usb_bridge.h"
 #endif
 #include "ui/bus_panel.h"
+#include "ui/elided_combo.h"
 #include "ui/elided_label.h"
 #include "ui/fold_button.h"
 #include "ui/language.h"
@@ -256,7 +257,7 @@ QWidget *Sidebar::buildTcpFields() {
 }
 
 QWidget *Sidebar::buildSerialFields() {
-	serialPort_ = new QComboBox;
+	serialPort_ = new ElidedComboBox;
 	serialPort_->setObjectName(QStringLiteral("serialPort"));
 	/* a long label (a board names its port after its product) never widens the sidebar: it is cut to the box with
 	 * "…", whole in the tooltip and in the list opened, which opens as wide as its longest label */

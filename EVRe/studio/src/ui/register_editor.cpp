@@ -28,6 +28,7 @@
 #include <cmath>
 
 #include "model/map_document.h"
+#include "ui/elided_combo.h"
 #include "ui/elided_label.h"
 #include "ui/field_editor.h"
 #include "ui/name_table.h"
@@ -308,7 +309,7 @@ QWidget *RegisterEditor::buildGeneral() {
 	write_->addItem(tr("normal"), QStringLiteral("normal"));
 	write_->addItem(tr("action: does something, reads back idle"), QStringLiteral("action"));
 	write_->addItem(tr("w1c: a 1 written clears that bit"), QStringLiteral("w1c"));
-	group_ = new QComboBox;
+	group_ = new ElidedComboBox;
 	group_->setEditable(true);
 	desc_ = new QLineEdit;
 	persist_ = new QCheckBox(tr("persist: kept across a reset"));

@@ -231,6 +231,8 @@ qint64 decodeRaw(const RegDef &def, const QByteArray &raw);
 inline quint64 bitMask(int width) { return width >= 64 ? ~0ULL : (1ULL << width) - 1; }
 /* the value column: number with sensible digits, enum name, or hex for bytes */
 QString formatValue(const RegDef &def, const QByteArray &raw);
+/* the value whole, to edit or to copy: every byte of a bytes register, whose column shows the first 24 and "…" */
+QString wholeValue(const RegDef &def, const QByteArray &raw);
 /* a shown value as the value column writes it: the register's decimals, or as many as it needs */
 QString formatNumber(const RegDef &def, double shown);
 /* the decoded column: a special value's name, the enum name, or the fields "MODE=run  READY" */

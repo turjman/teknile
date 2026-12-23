@@ -255,8 +255,8 @@ QVariant RegisterModel::data(const QModelIndex &index, int role) const {
 	case Qt::CheckStateRole: return checkState(row, column);
 	case Qt::DisplayRole: return displayText(row, column);
 	case Qt::EditRole:
-		/* the value to edit: the number itself, never a placeholder */
-		if (column == ColValue) return row.valid ? formatValue(row.def, row.raw) : QString();
+		/* the value to edit: the number itself (all of the bytes), never a placeholder */
+		if (column == ColValue) return row.valid ? wholeValue(row.def, row.raw) : QString();
 		return displayText(row, column);
 	case Qt::ToolTipRole:
 		if (column == ColPlot && !row.def.isNumeric()) return tr("Not plotted: a bytes register is not a number");

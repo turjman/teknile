@@ -27,6 +27,7 @@
 
 #include "model/map_document.h"
 #include "model/register_model.h"
+#include "ui/elided_combo.h"
 #include "ui/quick_write_panel.h"
 #include "ui/theme.h"
 #include "ui/ui_helpers.h"
@@ -141,7 +142,7 @@ QHBoxLayout *RegistersTab::buildToolbar() {
 	search_->setClearButtonEnabled(true);
 	connect(search_, &QLineEdit::textChanged, filter_, &RegisterFilter::setText);
 
-	device_ = new QComboBox;
+	device_ = new ElidedComboBox;
 	device_->setObjectName(QStringLiteral("registersDevice"));
 	device_->setToolTip(tr("The device whose registers the table shows. All devices: every device's, so a search "
 			"finds a register on each of them (D1_SPEED, D2_SPEED, …)"));
@@ -390,12 +391,12 @@ void RegistersTab::addRowActions(QMenu &menu, int row) {
 	/* the values when the menu opened; several: a line each, the name and the value apart by a tab */
 	QString copied;
 	if (!several) {
-		copied = reg.valid ? formatValue(reg.def, reg.raw) : QString();
+		copied = reg.valid ? wholeValue(reg.def, reg.raw) : QString();
 	} else {
 		QStringList lines;
 		for (const int r : rows) {
 			const RegisterModel::Row &each = model_->rows()[r];
-			lines << each.def.name + QLatin1Char('\t') + (each.valid ? formatValue(each.def, each.raw) : QString());
+			lines << each.def.name + QLatin1Char('\t') + (each.valid ? wholeValue(each.def, each.raw) : QString());
 		}
 		copied = lines.join(QLatin1Char('\n'));
 	}

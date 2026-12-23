@@ -24,6 +24,7 @@
 #include "model/register_model.h"
 #include "ui/bit_view.h"
 #include "ui/bulk_write_dialog.h"
+#include "ui/elided_combo.h"
 #include "ui/fold_button.h"
 #include "ui/ui_helpers.h"
 
@@ -83,8 +84,9 @@ QuickWritePanel::QuickWritePanel(const RegisterModel *model, QWidget *parent) : 
 	value_ = new QLineEdit;
 	value_->setObjectName(QStringLiteral("qwValue"));
 	value_->setPlaceholderText(tr("value, 0x1F, 0b101, or a name"));
+	value_->setMinimumWidth(120);
 	value_->setMaximumWidth(260);
-	namedValues_ = new QComboBox;
+	namedValues_ = new ElidedComboBox;
 	namedValues_->setObjectName(QStringLiteral("qwEnum"));
 	namedValues_->setMinimumWidth(160);
 	namedValues_->setMaximumWidth(360);
@@ -159,6 +161,7 @@ QuickWritePanel::QuickWritePanel(const RegisterModel *model, QWidget *parent) : 
 	layout->addLayout(titleRow);
 	layout->addWidget(body_);
 	setFolded(QSettings().value(QStringLiteral("ui/quickWriteFolded"), false).toBool());
+	onResized(this, [this] { fitTitle(); });
 
 	connect(write_, &QPushButton::clicked, this, &QuickWritePanel::writeTyped);
 	connect(value_, &QLineEdit::returnPressed, this, &QuickWritePanel::writeTyped);
@@ -241,7 +244,9 @@ void QuickWritePanel::rebuild() {
 	show();
 	const RegDef def = model_->rows()[row_].def;
 	const QString dangerMark = def.danger ? QStringLiteral(" ⚠") : QString();
-	name_->setText(tr("Write <b>%1</b>%2").arg(def.name.toHtmlEscaped(), dangerMark));
+	titled_ = def.name;
+	titleMark_ = dangerMark;
+	fitTitle();
 	value_->clear();
 	/* the range the map gives, in the box until something is typed */
 	QString range;
@@ -267,6 +272,24 @@ void QuickWritePanel::rebuild() {
 	refresh();
 }
 
+/* the register's name in the title: cut in its middle when the controls need the room (the box to type in shrank to a few
+ * letters beside a long name), whole in the tooltip */
+void QuickWritePanel::fitTitle() {
+	if (titled_.isEmpty()) return;
+	const auto title = [this](const QString &name) { return tr("Write <b>%1</b>%2").arg(name.toHtmlEscaped(), titleMark_); };
+	QFont bold = name_->font();
+	bold.setBold(true);
+	const QFontMetrics metrics(bold);
+	const int words = QFontMetrics(name_->font()).horizontalAdvance(tr("Write <b>%1</b>%2").remove(QStringLiteral("<b>"))
+			.remove(QStringLiteral("</b>")).arg(QString(), titleMark_));
+	const QMargins margins = layout()->contentsMargins();
+	const int taken = margins.left() + margins.right() + fold_->width() + (controls_->isHidden() ? 0 : controls_->sizeHint().width()) + 16;
+	const int room = std::max(metrics.averageCharWidth() * 14, width() - taken - words);
+	const QString shown = metrics.elidedText(titled_, Qt::ElideMiddle, room);
+	name_->setText(title(shown));
+	name_->setToolTip(shown == titled_ ? QString() : titled_);
+}
+
 /* the names: special values first (in shown units), then the enum's */
 void QuickWritePanel::fillNamedValues(const RegDef &def) {
 	namedValues_->clear();
@@ -288,6 +311,8 @@ void QuickWritePanel::rebuildBulk() {
 			return;
 		}
 	show();
+	titled_.clear(); /* no name to fit */
+	name_->setToolTip(QString());
 	const RegDef first = model_->rows()[rows_.first()].def;
 	bool danger = false, shared = true;
 	for (const int row : std::as_const(rows_)) {
@@ -376,7 +401,7 @@ void QuickWritePanel::refreshBulk() {
 				: model_->data(model_->index(rows_[i], RegisterModel::ColValue), Qt::DisplayRole).toString();
 		if (targets_->item(i, 1)->text() != shown) targets_->item(i, 1)->setText(shown);
 		allRead = allRead && row.valid;
-		if (row.valid && !values.contains(formatValue(row.def, row.raw))) values << formatValue(row.def, row.raw);
+		if (row.valid && !values.contains(wholeValue(row.def, row.raw))) values << wholeValue(row.def, row.raw);
 	}
 	const bool typed = value_->isModified() && !value_->text().isEmpty();
 	if (!typed) {
