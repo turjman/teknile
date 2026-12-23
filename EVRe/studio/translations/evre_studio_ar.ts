@@ -626,10 +626,6 @@ Double-click to edit</source>
         <translation>القرص: تكبير الزمن · السحب: الرجوع إلى الأقدم · النقر المزدوج: مباشر</translation>
     </message>
     <message>
-        <source>Clear</source>
-        <translation>مسح</translation>
-    </message>
-    <message>
         <source>Fast lines</source>
         <translation>الخطوط السريعة</translation>
     </message>
@@ -754,14 +750,6 @@ Double-click to edit</source>
         <translation>بلا وحدة</translation>
     </message>
     <message>
-        <source>Y range: Auto</source>
-        <translation>مدى Y: تلقائي</translation>
-    </message>
-    <message>
-        <source>Y range: %1 to %2</source>
-        <translation>مدى Y: من ⁦%1⁩ إلى ⁦%2⁩</translation>
-    </message>
-    <message>
         <source>Turn the chart back: as the phone is held</source>
         <translation>إعادة المخطط: كما تمسك الهاتف</translation>
     </message>
@@ -786,10 +774,6 @@ Double-click to edit</source>
         <translation>القرص: تكبير الزمن · السحب: الرجوع إلى الأقدم، وإلى أعلى: المسارات التالية · النقر المزدوج: مباشر</translation>
     </message>
     <message>
-        <source>Y range…</source>
-        <translation>مدى Y…</translation>
-    </message>
-    <message>
         <source>Lane %1. Auto follows the values in view. Or type a range: the value axis stays between these.</source>
         <translation>المسار %1. التلقائي يتبع القيم المعروضة. أو اكتب مدى: يبقى محور القيم بينهما.</translation>
     </message>
@@ -800,6 +784,22 @@ Double-click to edit</source>
     <message>
         <source>Turn on</source>
         <translation>تشغيل</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>من ⁦%1⁩ إلى ⁦%2⁩</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 من %2</translation>
+    </message>
+    <message>
+        <source>Clear the chart</source>
+        <translation>مسح المخطط</translation>
+    </message>
+    <message>
+        <source>Time shown</source>
+        <translation>الزمن المعروض</translation>
     </message>
 </context>
 <context>
@@ -2117,6 +2117,13 @@ It costs more drawing time: turn it off when a busy chart (many lines, fast stre
     </message>
 </context>
 <context>
+    <name>ChoiceBox</name>
+    <message>
+        <source>Close</source>
+        <translation>إغلاق</translation>
+    </message>
+</context>
+<context>
     <name>ConnectDrawer</name>
     <message>
         <source>Connect</source>
@@ -2159,10 +2166,6 @@ It costs more drawing time: turn it off when a busy chart (many lines, fast stre
         <translation>الخريطة</translation>
     </message>
     <message>
-        <source>Open…</source>
-        <translation>فتح…</translation>
-    </message>
-    <message>
         <source>Forget %1</source>
         <translation>نسيان %1</translation>
     </message>
@@ -2201,6 +2204,10 @@ It costs more drawing time: turn it off when a busy chart (many lines, fast stre
     <message>
         <source>%1 wants its token, which is never kept: type it, then Connect.</source>
         <translation>يطلب %1 رمز دخوله، وهو لا يُحفظ أبدًا: اكتبه ثم اضغط اتصال.</translation>
+    </message>
+    <message>
+        <source>Open a file…</source>
+        <translation>فتح ملف…</translation>
     </message>
 </context>
 <context>
@@ -4792,7 +4799,7 @@ board ignores the baud rate.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Recent&lt;/b&gt;: the last devices that answered, five at most; a tap connects with the map they had, the cross takes one
 off the list. A device that wants a token asks for it each time: the token is never stored.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;New address&lt;/b&gt;: the &lt;b&gt;host&lt;/b&gt; and &lt;b&gt;port&lt;/b&gt; of the device or its gateway, the &lt;b&gt;token&lt;/b&gt; when the device asks
-for one, the map (&lt;b&gt;Open…&lt;/b&gt; chooses another &lt;code&gt;.json&lt;/code&gt;), then &lt;b&gt;Connect&lt;/b&gt;.&lt;/li&gt;
+for one, the map (&lt;b&gt;Open a file…&lt;/b&gt;, under its list, chooses another &lt;code&gt;.json&lt;/code&gt;), then &lt;b&gt;Connect&lt;/b&gt;.&lt;/li&gt;
 &lt;li&gt;Connected, the line turns green with the device&apos;s name and the polls a second (&lt;i&gt;Example device · 48 Hz&lt;/i&gt;), and the
 page shows the link: the device&apos;s ID and its health, as the desktop&apos;s status bar (the latency, the frames sent and
 received, the timeouts, the error answers and the bad frames), and &lt;b&gt;Disconnect&lt;/b&gt;. While timeouts or errors rise the
@@ -4854,8 +4861,8 @@ takes them off.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Measure&lt;/b&gt; (a ruler; it opens with the cursors too) shows a table under the plot. With the cursors: each line&apos;s
 values at A and B, B − A, and between them its min, max, mean, RMS, std dev and peak-peak; without them those over the
 view. Swipe the columns sideways for the rest.&lt;/li&gt;
-&lt;li&gt;A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it. &lt;b&gt;Clear&lt;/b&gt;, in the
-more menu, empties the chart.&lt;/li&gt;
+&lt;li&gt;A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it. &lt;b&gt;Clear the
+chart&lt;/b&gt;, in the more menu, empties it.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;Monitor and Log&lt;/h3&gt;
 &lt;ul&gt;
@@ -4905,7 +4912,7 @@ both go on; with no link it closes the app.&lt;/p&gt;
 &lt;li&gt;&lt;b&gt;الأخيرة&lt;/b&gt;: آخر الأجهزة التي أجابت، خمسة على الأكثر؛ لمسة تتصل بالخريطة التي كانت لها، وعلامة التقاطع تزيل
 الجهاز من القائمة. والجهاز الذي يطلب رمز دخول يسأل عنه كل مرة: لا يُحفظ الرمز أبدًا.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;عنوان جديد&lt;/b&gt;: &lt;b&gt;المضيف&lt;/b&gt; و&lt;b&gt;المنفذ&lt;/b&gt; للجهاز أو لبوابته، و&lt;b&gt;رمز الدخول&lt;/b&gt; حين يطلبه الجهاز، والخريطة
-(&lt;b&gt;فتح…&lt;/b&gt; يختار ملف &lt;code&gt;.json&lt;/code&gt; آخر)، ثم &lt;b&gt;اتصال&lt;/b&gt;.&lt;/li&gt;
+(&lt;b&gt;فتح ملف…&lt;/b&gt;، تحت قائمتها، يختار ملف &lt;code&gt;.json&lt;/code&gt; آخر)، ثم &lt;b&gt;اتصال&lt;/b&gt;.&lt;/li&gt;
 &lt;li&gt;عند الاتصال يخضرّ السطر ويحمل اسم الجهاز وعدد الاستطلاعات في الثانية (&lt;i&gt;⁦Example device · 48 Hz⁩&lt;/i&gt;)، وتعرض
 الصفحة الوصلة: معرّف الجهاز وصحتها كشريط الحالة في سطح المكتب (زمن الاستجابة، والإطارات المرسلة والمستقبلة، والمهلات،
 وردود الخطأ، والإطارات التالفة)، و&lt;b&gt;قطع الاتصال&lt;/b&gt;. وما دامت المهلات أو الأخطاء تتزايد يصفرّ السطر وتقول الصفحة السبب؛
@@ -4966,8 +4973,8 @@ both go on; with no link it closes the app.&lt;/p&gt;
 &lt;li&gt;&lt;b&gt;القياسات&lt;/b&gt; (مسطرة؛ وتُفتح مع المؤشرين أيضًا) تعرض جدولًا تحت الرسم. مع المؤشرين: لكل خط قيمتاه عند
 A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمتوسط وRMS والانحراف المعياري وقمة–قمة؛ وبدونهما هذه على
 المعروض. اسحب الأعمدة جانبيًا لرؤية الباقي.&lt;/li&gt;
-&lt;li&gt;الوصلة المفقودة، أو مدة لم يملأها استطلاع، تترك فجوة في الخط: لا يُرسم شيء عبرها. و&lt;b&gt;مسح&lt;/b&gt;، في قائمة
-المزيد، يُفرغ المخطط.&lt;/li&gt;
+&lt;li&gt;الوصلة المفقودة، أو مدة لم يملأها استطلاع، تترك فجوة في الخط: لا يُرسم شيء عبرها. و&lt;b&gt;مسح المخطط&lt;/b&gt;، في قائمة
+المزيد، يُفرغه.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;المراقبة والسجل&lt;/h3&gt;
 &lt;ul&gt;
@@ -9848,6 +9855,10 @@ Right-click the table to remove them again.</source>
     <message>
         <source>Connect to the last device when the app opens</source>
         <translation>الاتصال بآخر جهاز عند فتح التطبيق</translation>
+    </message>
+    <message>
+        <source>As the phone&apos;s</source>
+        <translation>كلغة الهاتف</translation>
     </message>
 </context>
 <context>

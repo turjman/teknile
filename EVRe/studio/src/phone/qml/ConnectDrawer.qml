@@ -427,8 +427,11 @@ DrawerPage {
                     }
                     DrawerPage.Note { text: qsTr("A USB CDC board ignores the baud rate.") }
                 }
-                DrawerPage.ChoiceBox {
+                ChoiceBox {
                     id: baudBox
+                    title: qsTr("Baud rate")
+                    note: qsTr("A USB CDC board ignores the baud rate.")
+                    tiles: true
                     objectName: "baudBox"
                     Layout.preferredWidth: 136
                     model: PhoneSession.baudRates
@@ -530,8 +533,13 @@ DrawerPage {
                     color: PhoneTheme.muted
                     font.pixelSize: 13
                 }
-                DrawerPage.ChoiceBox {
+                ChoiceBox {
                     id: mapBox
+                    title: qsTr("Map")
+                    // each map's file, without its folder
+                    notes: PhoneSession.mapFiles.map(file => String(file).replace(/^.*[\/\\]/, ""))
+                    footText: qsTr("Open a file…")
+                    onFootAsked: mapDialog.open()
                     objectName: "mapBox"
                     textName: "mapText"
                     Layout.fillWidth: true
@@ -539,14 +547,6 @@ DrawerPage {
                     currentIndex: PhoneSession.mapFiles.indexOf(PhoneSession.mapFile)
                     displayText: PhoneSession.mapName
                     onActivated: index => PhoneSession.loadMap(PhoneSession.mapFiles[index])
-                }
-                Button {
-                    objectName: "openMap"
-                    Material.roundedScale: Material.SmallScale
-                    text: qsTr("Open…")
-                    flat: true
-                    Material.foreground: PhoneTheme.accent
-                    onClicked: mapDialog.open()
                 }
             }
             DrawerPage.Note {

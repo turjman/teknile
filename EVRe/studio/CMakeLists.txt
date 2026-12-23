@@ -257,7 +257,7 @@ endif() # NOT ANDROID
 if(EVRE_PHONE)
     # the screens at the module's root (qrc:/qt/qml/EVRe/Phone/Main.qml), where they find each other by name
     foreach(screen Main DrawerPage ConnectDrawer SettingsDrawer LinkPill RecordButton LogScreen MonitorScreen PhoneIcon HelpScreen PlaceholderScreen P9Screen RegistersScreen RegisterRow PinTile
-            RegisterSheet SlimScrollBar EmptyState ChartScreen LaneHeader MeasureStrip PhoneMenu FilterChip FrameSheet)
+            RegisterSheet SlimScrollBar EmptyState ChartScreen LaneHeader MeasureStrip PhoneMenu MenuRow MenuLine ChoiceBox SheetFace FilterChip FrameSheet)
         set_source_files_properties(src/phone/qml/${screen}.qml PROPERTIES QT_RESOURCE_ALIAS ${screen}.qml)
     endforeach()
     qt_add_library(evre_phone_qml STATIC)
@@ -291,6 +291,10 @@ if(EVRE_PHONE)
             src/phone/qml/MeasureStrip.qml
             src/phone/qml/MonitorScreen.qml
             src/phone/qml/PhoneMenu.qml
+            src/phone/qml/MenuRow.qml
+            src/phone/qml/MenuLine.qml
+            src/phone/qml/ChoiceBox.qml
+            src/phone/qml/SheetFace.qml
             src/phone/qml/FilterChip.qml
             src/phone/qml/FrameSheet.qml
             src/phone/qml/PressTint.qml

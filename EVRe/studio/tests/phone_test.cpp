@@ -416,7 +416,8 @@ QStringList latinTexts(QQuickWindow *window) {
 		QStringLiteral("measureMin"), QStringLiteral("measureMax"), QStringLiteral("measureMean"), QStringLiteral("measureRms"),
 		QStringLiteral("measureStd"), QStringLiteral("measureP2p"), QStringLiteral("measureSpan"), QStringLiteral("frameType"),
 		QStringLiteral("frameSheetType"), QStringLiteral("frameSheetWhen"), QStringLiteral("frameFieldName"),
-		QStringLiteral("frameFieldBytes"), QStringLiteral("frameFieldMeaning"), QStringLiteral("menuButtonLabel") };
+		QStringLiteral("frameFieldBytes"), QStringLiteral("frameFieldMeaning"), QStringLiteral("menuButtonLabel"),
+		QStringLiteral("chipMenuName"), QStringLiteral("chipMenuValue"), QStringLiteral("choiceText"), QStringLiteral("choiceNote") };
 	QStringList found;
 	forEachItem(topItem(window), [&](QQuickItem *item) {
 		if (!item->inherits("QQuickText") || !item->isVisible() || data.contains(item->objectName())) return;
@@ -687,6 +688,13 @@ struct OnePlot {
 	explicit OnePlot(bool lanes = false) { QSettings().setValue(QStringLiteral("phone/chartLanes"), lanes); }
 	~OnePlot() { QSettings().remove(QStringLiteral("phone/chartLanes")); }
 };
+
+/* a menu's row as a person reads it: its words, and what it is set to at its other end ("Y range: Auto") */
+QString rowSays(const Phone &phone, const char *name) {
+	const QObject *row = phone.object(name);
+	const QString value = row ? row->property("value").toString() : QString();
+	return value.isEmpty() ? phone.text(name) : phone.text(name) + QStringLiteral(": ") + value;
+}
 
 /* an item of the Chart bar's more menu tapped (the Y range, Clear, Fast lines) */
 void tapMore(const Phone &phone, const char *name) {
@@ -5107,7 +5115,7 @@ void checkChartYRange() {
 	const bool spans = chart && std::fabs(chart->yLow() - (0.5 - 0.15)) < 0.02 && std::fabs(chart->yHigh() - (3.5 + 0.15)) < 0.02;
 	const bool autoRows = chart && rowsRight(autoSaid);
 	/* the more menu's Y range opens the sheet with the range drawn; Min 0 and Max 10 applied */
-	const QString autoText = phone.text("yButton");
+	const QString autoText = rowSays(phone, "yButton");
 	tapMore(phone, "yButton");
 	QObject *sheet = phone.object("ySheet");
 	const bool sheetOpen = sheet && sheet->property("opened").toBool();
@@ -5118,7 +5126,7 @@ void checkChartYRange() {
 	chartFrame(phone, chart, 3);
 	const bool manual = chart && !chart->yAuto() && chart->yLow() == 0 && chart->yHigh() == 10;
 	const bool manualRows = chart && rowsRight(manualSaid);
-	const QString rangeText = phone.text("yButton");
+	const QString rangeText = rowSays(phone, "yButton");
 	/* a max under the min is refused with a reason */
 	tapMore(phone, "yButton");
 	phone.type("yMinField", QStringLiteral("5"));
@@ -5129,7 +5137,7 @@ void checkChartYRange() {
 	phone.tap(phone.item("ySheetAuto"));
 	chartFrame(phone, chart, 3);
 	const bool autoAgain = chart && chart->yAuto() && chart->yHigh() < 4 && !phone.object("ySheet")->property("visible").toBool()
-			&& phone.text("yButton") == QLatin1String("Y range: Auto");
+			&& rowSays(phone, "yButton") == QLatin1String("Y range: Auto");
 	check(autoOn && spans && autoRows && sheetOpen && stillAuto && manual && manualRows && autoText == QLatin1String("Y range: Auto")
 					&& rangeText == QLatin1String("Y range: 0 to 10") && refused == QLatin1String("Max must be above min.") && autoAgain,
 			QStringLiteral("phone, chart Y: Auto spans the values in view (%1, the button \"%5\"), its sheet's Min 0 and Max 10 "
@@ -5188,6 +5196,10 @@ void checkChartFast() {
 			if (!first) first = item;
 		});
 		phone.tap(first);
+		/* the sheet stays, for another channel */
+		const bool stays = phone.object("fastMenu") && phone.object("fastMenu")->property("opened").toBool();
+		if (QObject *sheet = phone.object("fastMenu")) QMetaObject::invokeMethod(sheet, "close");
+		(void) QTest::qWaitFor([&] { return !phone.object("fastMenu")->property("visible").toBool(); }, 3000);
 		const int id = PhoneSession::fastLineId(0, 0);
 		const bool line = chart && chart->hasLine(id);
 		if (chart) chart->setWindowSeconds(10);
@@ -5213,7 +5225,7 @@ void checkChartFast() {
 		const Seen seen = chart ? colourIn(image, plotInPicture(chart, image, id), chart->lineColour(id), 6,
 				areaInPicture(phone, image)) : Seen();
 		const QString chipName = laneNames(phone).value(0);
-		check(started && loaded && connected && offered && names == QStringList{ QStringLiteral("ADC.I_LOAD (A)"),
+		check(started && loaded && connected && offered && stays && names == QStringList{ QStringLiteral("ADC.I_LOAD (A)"),
 						QStringLiteral("ADC.V_BUS (V)") } && line && records > 20000 && s && s->fast
 						&& !phoneBins.isEmpty() && sameFastBins(phoneBins, fresh.bins) && seen.pixels > 200 && seen.outside == 0
 						&& chipName == QLatin1String("ADC.I_LOAD"),
@@ -8604,7 +8616,7 @@ void checkLaneRange() {
 		return unit;
 	};
 	tapName("SUPPLY_I");
-	const QString autoText = phone.text("chipMenuRange");
+	const QString autoText = rowSays(phone, "chipMenuRange");
 	phone.tap(phone.item("chipMenuRange"));
 	phone.settle(400);
 	const QString lane = chosen();
@@ -8619,8 +8631,8 @@ void checkLaneRange() {
 		bad << QStringLiteral("the menu \"%1\", the sheet's lane \"%2\", held %3").arg(autoText, lane).arg(held);
 	QList<QQuickItem *> tags = visibleNamed(phone.item("chartArea"), QStringLiteral("laneManual"));
 	tapName("SUPPLY_I");
-	if (tags.size() != 1 || phone.text("chipMenuRange") != QLatin1String("Y range: 0 to 10"))
-		bad << QStringLiteral("%1 lanes marked Manual, the menu \"%2\"").arg(tags.size()).arg(phone.text("chipMenuRange"));
+	if (tags.size() != 1 || rowSays(phone, "chipMenuRange") != QLatin1String("Y range: 0 to 10"))
+		bad << QStringLiteral("%1 lanes marked Manual, the menu \"%2\"").arg(tags.size()).arg(rowSays(phone, "chipMenuRange"));
 	pressBack(phone);
 	if (QObject *menu = phone.object("chipMenu")) QMetaObject::invokeMethod(menu, "close");
 	phone.settle(400);
@@ -9493,8 +9505,9 @@ QRectF menuItemText(QQuickItem *menuItem) {
 			const double w = item->property("contentWidth").toDouble();
 			const QRectF r = sceneRect(item);
 			/* the text as laid out in its item: at its right with right alignment */
-			const bool right = (item->property("effectiveHorizontalAlignment").toInt() & Qt::AlignRight) != 0;
-			found = QRectF(right ? r.right() - w : r.left(), r.top(), w, r.height());
+			const int side = item->property("effectiveHorizontalAlignment").toInt();
+			found = QRectF((side & Qt::AlignRight) != 0 ? r.right() - w : (side & Qt::AlignHCenter) != 0 ? r.center().x() - w / 2 : r.left(),
+					r.top(), w, r.height());
 		}
 	});
 	return found;
@@ -9518,9 +9531,14 @@ void checkPopupsMirrored() {
 			int items = 0, wrong = 0;
 			forEachItem(topItem(phone.window), [&](QQuickItem *item) {
 				if (!item->inherits("QQuickMenuItem") || !item->isVisible()) return;
-				const QRectF r = sceneRect(item), t = menuItemText(item);
+				const QRectF r = sceneRect(item);
+				QRectF t = menuItemText(item);
 				if (t.isEmpty()) return;
 				++items;
+				/* a square of a few side by side: its words in its middle */
+				if (std::fabs((t.left() - r.left()) - (r.right() - t.right())) <= 2 && r.width() < 130) return;
+				/* its icon is a part of it: from the icon's edge */
+				if (const QQuickItem *icon = within(item, QStringLiteral("menuRowIcon")); icon && icon->isVisible()) t = t.united(sceneRect(icon));
 				const double left = t.left() - r.left(), right = r.right() - t.right();
 				if (rtl ? right >= left : left >= right) ++wrong;
 			});
@@ -9557,6 +9575,216 @@ void checkPopupsMirrored() {
 	language::apply(*qApp, QStringLiteral("en"));
 	check(bad.isEmpty(), QStringLiteral("phone, popups: in Arabic the ComboBoxes' lists and the menus read from the right, in "
 										"English from the left (%1) %2").arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
+}
+
+/* The menus' look (the owner: icons, and small separate lines between the rows): a line's menu says which line it is (its
+ * colour, its name, its value as the header writes it) and that line is lit while the menu is open; every row has an icon
+ * and is 48 dp or more, a thin line from edge to edge over each but a menu's first; what takes the line off is red; the
+ * time shown is three squares side by side, one lit, the first at the reading side. A list of choices is a sheet at the
+ * window's foot: one choice ticked on its soft tone, a thin line over each, a map's file under its name and Open a file
+ * as the last row; the baud rates in squares, all in view upright. English and Arabic, dark and light, upright, across and
+ * on a small phone; no text cut */
+void checkMenuLook() {
+	QStringList bad;
+	int menus = 0;
+	FakeUsbBridge bridge;
+	bridge.list = { { USB_DEVICE, 0x0483, 0x5740, QString() } };
+	PhoneSession::setUsbBridgeForTests(&bridge);
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		const bool rtl = code == QLatin1String("ar");
+		for (QSize size : { QSize(384, 832), QSize(760, 356), QSize(320, 640) }) {
+			for (const bool dark : { (size.height() == 356) == rtl }) { /* each look in both languages, each size in both looks */
+				QSettings().setValue(QStringLiteral("ui/dark"), dark);
+				const ThemeColors colors = Theme::colorsFor(dark);
+				QImage picture; /* the menu open now */
+				const QString where = QStringLiteral("%1 %2 %3").arg(code, dark ? QStringLiteral("dark") : QStringLiteral("light"), sizeText(size));
+				Phone phone(size);
+				const auto wrong = [&](const QString &what) { bad << where + QStringLiteral(": ") + what; };
+				const auto opened = [&](QObject *popup) {
+					const bool open = popup && QTest::qWaitFor([&] { return popup->property("opened").toBool(); }, 3000);
+					phone.settle(200);
+					++menus;
+					picture = phone.grab();
+					return open;
+				};
+				const auto closeIt = [&](QObject *popup) {
+					if (!popup) return;
+					QMetaObject::invokeMethod(popup, "close");
+					(void) QTest::qWaitFor([&] { return !popup->property("visible").toBool(); }, 3000);
+				};
+				const auto cut = [&](const QString &what) {
+					int seen = 0;
+					const QStringList out = textsOutside(phone.window, seen);
+					if (!out.isEmpty()) wrong(what + QStringLiteral(" cut: ") + out.join(QLatin1Char(' ')));
+				};
+				/* a thin line over the row, as wide as it, seen in the picture against the row's face */
+				const auto lined = [&](QQuickItem *row, const QString &what, bool wanted) {
+					const QQuickItem *line = within(row, QStringLiteral("menuLine"));
+					const bool drawn = line && line->isVisible();
+					if (drawn != wanted) return wrong(what + (wanted ? QStringLiteral(": no line over it") : QStringLiteral(": a line over the first")));
+					if (!wanted) return;
+					const QRectF l = sceneRect(line), r = sceneRect(row);
+					const QColor on = Phone::pixel(picture, QPointF(l.center().x(), l.top() + 0.5));
+					const QColor under = Phone::pixel(picture, QPointF(l.center().x(), l.top() + 5));
+					if (std::fabs(l.left() - r.left()) > 1 || std::fabs(l.right() - r.right()) > 1 || std::fabs(l.top() - r.top()) > 1
+							|| l.height() > 1.01 || contrast(on, under) < 1.25)
+						wrong(what + QStringLiteral(": its line %1 on %2, %3 of %4 wide").arg(on.name(), under.name()).arg(l.width()).arg(r.width()));
+				};
+				const auto rows = [&](const QStringList &names) {
+					for (int i = 0; i < names.size(); ++i) {
+						QQuickItem *row = phone.item(names[i].toLatin1().constData());
+						if (!row || !row->isVisible()) { wrong(names[i] + QStringLiteral(" not shown")); continue; }
+						const QQuickItem *icon = within(row, QStringLiteral("menuRowIcon"));
+						if (row->height() < 47.5 || !icon || !icon->isVisible()) wrong(names[i] + QStringLiteral(": low, or no icon"));
+						lined(row, names[i], !row->property("first").toBool());
+					}
+				};
+				chartWithFedLines(phone, 2);
+				QQuickItem *lane = phone.item("laneLine");
+				phone.tap(lane);
+				if (!opened(phone.object("chipMenu"))) wrong(QStringLiteral("a line's menu did not open"));
+				rows({ QStringLiteral("chipMenuShow"), QStringLiteral("chipMenuRange"), QStringLiteral("chipMenuUnplot") });
+				if (!lane || phone.text("chipMenuName") != lane->property("name").toString() || phone.text("chipMenuValue").isEmpty()
+						|| phone.text("chipMenuValue") != lane->property("value").toString()
+						|| phone.item("chipMenuDot")->property("color").value<QColor>() != lane->property("colour").value<QColor>())
+					wrong(QStringLiteral("the menu's head \"%1 %2\"").arg(phone.text("chipMenuName"), phone.text("chipMenuValue")));
+				const QObject *header = phone.item("laneHeader");
+				if (!header || header->property("menuLine").toInt() != lane->property("lineId").toInt()) wrong(QStringLiteral("the line is not lit"));
+				const QQuickItem *off = within(phone.item("chipMenuUnplot"), QStringLiteral("menuRowText"));
+				if (!off || off->property("color").value<QColor>() != colors.bad) wrong(QStringLiteral("Take off the chart is not red"));
+				cut(QStringLiteral("a line's menu"));
+				closeIt(phone.object("chipMenu"));
+				if (header && header->property("menuLine").toInt() != -1) wrong(QStringLiteral("the line stays lit"));
+
+				phone.tap(phone.item("chartMore"));
+				if (!opened(phone.object("moreMenu"))) wrong(QStringLiteral("the more menu did not open"));
+				rows({ QStringLiteral("yButton"), QStringLiteral("chartClear") });
+				cut(QStringLiteral("the more menu"));
+				closeIt(phone.object("moreMenu"));
+
+				phone.tap(phone.item("windowButton"));
+				if (!opened(phone.object("windowMenu"))) wrong(QStringLiteral("the time's menu did not open"));
+				const QRectF ten = sceneRect(phone.item("window10")), one = sceneRect(phone.item("window60")), five = sceneRect(phone.item("window300"));
+				const bool order = rtl ? ten.left() >= one.right() && one.left() >= five.right() : ten.right() <= one.left() && one.right() <= five.left();
+				int lit = 0;
+				for (const char *name : { "window10", "window60", "window300" }) {
+					const QQuickItem *face = within(phone.item(name), QStringLiteral("menuRowFace"));
+					lit += face && face->property("color").value<QColor>().alpha() > 0;
+				}
+				const QRectF face = sceneRect(phone.object("windowMenu")->property("background").value<QQuickItem *>());
+				if (!order || lit > 1 || ten.height() < 47.5 || !face.contains(ten) || !face.contains(five) || std::fabs(ten.top() - five.top()) > 0.5)
+					wrong(QStringLiteral("the time's squares: order %1, %2 lit, %3..%4 in %5..%6").arg(order).arg(lit).arg(std::min(ten.left(), five.left()))
+									.arg(std::max(ten.right(), five.right())).arg(face.left()).arg(face.right()));
+				cut(QStringLiteral("the time's menu"));
+				closeIt(phone.object("windowMenu"));
+
+				const auto list = [&](const char *name, int choices, bool tiles) {
+					phone.reveal(phone.item(name));
+					phone.tap(phone.item(name));
+					QObject *box = phone.object(name);
+					QObject *popup = box ? box->property("popup").value<QObject *>() : nullptr;
+					const QString what = QLatin1String(name);
+					if (!opened(popup)) return wrong(what + QStringLiteral(" did not open"));
+					const QRectF sheet = sceneRect(popup->property("background").value<QQuickItem *>());
+					if (std::fabs(sheet.bottom() - phone.window->height()) > 1 || sheet.top() < 20)
+						wrong(what + QStringLiteral(": the sheet %1..%2").arg(sheet.top()).arg(sheet.bottom()));
+					int seen = 0, picked = 0;
+					for (QQuickItem *choice : visibleNamed(topItem(phone.window), QStringLiteral("choiceItem"))) {
+						++seen;
+						const QQuickItem *onIt = within(choice, QStringLiteral("choiceFace")), *tick = within(choice, QStringLiteral("choiceTick"));
+						if (onIt && onIt->property("color").value<QColor>().alpha() > 0) picked += tiles || (tick && tick->isVisible());
+						if (choice->height() < 47.5) wrong(what + QStringLiteral(": a low row"));
+						if (!tiles && sceneRect(choice).bottom() < sheet.bottom() - 60) lined(choice, what, true);
+					}
+					/* a list longer than a low window scrolls: the ones out of view are not made */
+					if (picked != 1 || (size.height() > 600 ? seen != choices : seen < 2)) wrong(what + QStringLiteral(": %1 choices, %2 picked").arg(seen).arg(picked));
+					cut(what);
+					if (what == QLatin1String("mapBox")) {
+						const QQuickItem *foot = phone.item("choiceFoot");
+						const QString file = visibleNamed(topItem(phone.window), QStringLiteral("choiceNote")).isEmpty() ? QString()
+								: visibleNamed(topItem(phone.window), QStringLiteral("choiceNote")).first()->property("text").toString();
+						if (!foot || !file.endsWith(QLatin1String(".json")) || file.contains(QLatin1Char('/')))
+							wrong(QStringLiteral("the maps' file \"%1\"").arg(file));
+					}
+					closeIt(popup);
+				};
+				phone.window->setProperty("chartBars", true); /* across, the chart alone hides the rail and its way to Connect */
+				phone.settle(300);
+				phone.openDrawer();
+				list("mapBox", int(phone.session()->mapNames().size()), false);
+				list("baudBox", int(phone.session()->baudRates().size()), true);
+				phone.closeDrawer();
+				phone.openSettings();
+				list("languageBox", 3, false);
+				phone.closeSettings();
+			}
+		}
+	}
+	PhoneSession::setUsbBridgeForTests(nullptr);
+	QSettings().remove(QStringLiteral("ui/dark"));
+	language::apply(*qApp, QStringLiteral("en"));
+	check(bad.isEmpty(), QStringLiteral("phone, the menus' look: an icon and a thin line per row, a line's menu says its line, the "
+			"time in squares, the lists of choices as sheets at the foot (%1 opened) %2").arg(menus).arg(bad.mid(0, 12).join(QStringLiteral(" | "))));
+}
+
+/* pictures of every menu, for the eye (EVRE_PHONE_SHOT with EVRE_PHONE_ONLY=menus) */
+void saveMenuPictures(const QString &prefix) {
+	FakeUsbBridge bridge;
+	bridge.list = { { USB_DEVICE, 0x0483, 0x5740, QString() } };
+	PhoneSession::setUsbBridgeForTests(&bridge);
+	for (const QString &code : qEnvironmentVariable("EVRE_SHOT_CODES", QStringLiteral("en,ar")).split(QLatin1Char(','))) {
+		language::apply(*qApp, code);
+		for (bool dark : { true, false }) {
+			QSettings().setValue(QStringLiteral("ui/dark"), dark);
+			for (QSize size : { QSize(384, 832), QSize(760, 356) }) {
+				Phone phone(size);
+				PhoneSession *session = connectFake(phone);
+				const auto save = [&](const char *what, QObject *popup) {
+					(void) QTest::qWaitFor([&] { return popup && popup->property("opened").toBool(); }, 3000);
+					phone.settle(300);
+					phone.grab().save(QStringLiteral("%1_%2_%3_%4_%5.png").arg(prefix, code, dark ? "dark" : "light",
+							size.width() > 500 ? "across" : "up", QLatin1String(what)));
+					if (popup) QMetaObject::invokeMethod(popup, "close");
+					(void) QTest::qWaitFor([&] { return !popup || !popup->property("visible").toBool(); }, 3000);
+					phone.settle(200);
+				};
+				showChart(phone);
+				for (const char *reg : { "SUPPLY_V", "SUPPLY_I", "PRESSURE" }) session->setPlot(modelRow(session, QLatin1String(reg)), true);
+				QTest::qWait(3000);
+				phone.tap(phone.item("laneLine"));
+				save("line", phone.object("chipMenu"));
+				phone.tap(phone.item("windowButton"));
+				save("time", phone.object("windowMenu"));
+				phone.tap(phone.item("chartMore"));
+				save("more", phone.object("moreMenu"));
+				session->loadMap(phone::mapsFolder() + QStringLiteral("/example_fast.json"));
+				session->setFastPlot(0, 0, true);
+				phone.settle(300);
+				tapMore(phone, "fastLinesButton");
+				save("fast", phone.object("fastMenu"));
+				session->setFastPlot(0, 0, false);
+				session->loadMap(phone::mapsFolder() + QStringLiteral("/example_device.json"));
+				session->disconnectLink();
+				(void) waitForState(session, PhoneSession::Off, 3000);
+				phone.window->setProperty("chartBars", true);
+				phone.settle(300);
+				phone.openDrawer();
+				for (const char *name : { "mapBox", "baudBox" }) {
+					phone.reveal(phone.item(name));
+					phone.tap(phone.item(name));
+					save(name, phone.object(name)->property("popup").value<QObject *>());
+				}
+				phone.closeDrawer();
+				phone.openSettings();
+				phone.reveal(phone.item("languageBox"));
+				phone.tap(phone.item("languageBox"));
+				save("language", phone.object("languageBox")->property("popup").value<QObject *>());
+				phone.closeSettings();
+			}
+		}
+	}
+	PhoneSession::setUsbBridgeForTests(nullptr);
 }
 
 /* The Monitor's "paused" whole or not at all: upright the TX and RX chips (six digits' room) leave it too little and it
@@ -9642,7 +9870,7 @@ void checkConnectInSight() {
 			const QRectF row = sceneRect(phone.item("portRow")), button = sceneRect(phone.item("connectButton"));
 			const bool beside = across == (std::max(row.left(), button.left()) >= std::min(row.right(), button.right()) - 0.5);
 			for (const char *name : { "portRow", "baudBox", "recentRow", "hostField", "portField", "tokenField", "mapBox",
-						 "openMap", "connectButton" }) {
+						 "connectButton" }) {
 				/* across the third row may be under the foot: the first Recent is what is asked */
 				const QRectF r = sceneRect(phone.item(name));
 				if (r.isEmpty() || !view.adjusted(-0.5, -0.5, 0.5, 0.5).contains(r) || r.height() < 47.5)
@@ -10537,6 +10765,12 @@ int main(int argc, char **argv) {
 		return 0;
 	}
 
+	/* the menus' pictures alone */
+	if (qEnvironmentVariable("EVRE_PHONE_ONLY") == QLatin1String("menus")) {
+		saveMenuPictures(qEnvironmentVariable("EVRE_PHONE_SHOT"));
+		QSettings().clear();
+		return 0;
+	}
 	/* part D's pictures alone */
 	if (qEnvironmentVariable("EVRE_PHONE_ONLY") == QLatin1String("partd")) {
 		savePartDPictures(qEnvironmentVariable("EVRE_PHONE_SHOT"));
@@ -10737,6 +10971,7 @@ int main(int argc, char **argv) {
 	RUN(checkSwitchRowsWrap);
 	RUN(checkDrawerOpensAtTop);
 	RUN(checkPopupsMirrored);
+	RUN(checkMenuLook);
 	RUN(checkMonitorPausedWhole);
 	RUN(checkLinesSheetNamesAtStart);
 	RUN(checkConnectInSight);

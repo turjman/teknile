@@ -1696,6 +1696,7 @@ QVariantList PhoneSession::fastChannels() const {
 			list << QVariantMap{ { QStringLiteral("stream"), i }, { QStringLiteral("channel"), c },
 				{ QStringLiteral("name"), map_.streams[i].name + QLatin1Char('.') + channel.name },
 				{ QStringLiteral("unit"), channel.unit },
+				{ QStringLiteral("colour"), chart_ ? chart_->lineColour(fastLineId(i, c)) : QColor() },
 				{ QStringLiteral("plotted"), streamOn_.value(i) && chart_ && chart_->hasLine(fastLineId(i, c)) } };
 		}
 	return list;

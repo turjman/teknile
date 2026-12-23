@@ -17,10 +17,13 @@ Item {
     required property var lines
     required property string unit
     property bool manual: false
+    // the line whose menu is open, lit under it (-1: none)
+    property int menuLine: -1
     // how far down a tap counts: into the lane's plot, not into the next lane
     property real touchHeight: 44
 
-    signal menuAsked(int lineId, string name, bool shown, Item from)
+    // line: the entry itself, whose value and colour the menu shows
+    signal menuAsked(int lineId, string name, bool shown, Item from, Item line)
     signal allAsked()
     signal rangeAsked()
 
@@ -94,7 +97,7 @@ Item {
                 focusPolicy: Qt.NoFocus
                 Accessible.name: qsTr("%1: hide it, take it off the chart, its Y range").arg(name)
                 onNaturalChanged: Qt.callLater(header.fit)
-                onClicked: header.menuAsked(lineId, name, shown, under)
+                onClicked: header.menuAsked(lineId, name, shown, under, entry)
                 TextMetrics {
                     id: valueMetrics
                     font: valueText.font
@@ -106,7 +109,9 @@ Item {
                         width: Math.min(parent.width + 8, valueText.x + valueText.implicitWidth + 8)
                         height: header.height
                         radius: 5
-                        color: "transparent"
+                        color: header.menuLine === entry.lineId ? PhoneTheme.accentSoft : "transparent"
+                        border.width: header.menuLine === entry.lineId ? 1 : 0
+                        border.color: PhoneTheme.accent
                         PressTint { pressed: entry.pressed }
                     }
                 }
