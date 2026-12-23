@@ -25,10 +25,12 @@
   <a href="#try-it-in-two-minutes">Try it</a> ·
   <a href="#download">Download</a> ·
   <a href="#evre-studio">EVRe Studio</a> ·
+  <a href="#on-your-phone">Phone app</a> ·
   <a href="#the-protocol-in-one-screen">The protocol</a> ·
   <a href="#your-device-in-20-lines">Your device</a> ·
   <a href="#from-python-matlab-labview-or-a-terminal">Python and CLI</a> ·
   <a href="#documentation">Docs</a> ·
+  <a href="https://teknile.com/learn/">Tutorials</a> ·
   <a href="SECURITY.md#code-signing-policy">Code signing policy</a>
 </p>
 
@@ -117,8 +119,8 @@ The Windows files are not code-signed yet: Windows SmartScreen may say it does n
 | Part | What it is |
 |---|---|
 | **[EVRe&nbsp;protocol](EVRe/docs/PROTOCOL.md)** | A small single-master register protocol: frames, function codes, CRC-16/X-25, the register model, a reserved bank for the protocol's own registers, messages, errors, broadcast, device-initiated streaming (auto send), test vectors and a conformance checklist. |
-| **[Device&nbsp;library](EVRe/lib/)** | `EVRe.h` and `EVRe.cpp`: the device side in two files, with a port note for newlib on Cortex-M7. |
-| **[EVRe&nbsp;Studio](EVRe/studio/)** | The desktop tool (C++17, Qt 6, Windows and Linux): live registers, safe writes, the chart, measurements and analysis, recordings, a map editor with exports, several devices on one bus, Listen (what another program says to a USB device), and an API for other programs. A phone app (Android, Qt Quick) with the Registers, the Chart, the Monitor and the Log. |
+| **[Device&nbsp;library](EVRe/lib/)** | `EVRe.h` and `EVRe.cpp`, version 1.1: the device side in two files, with a port note for newlib on Cortex-M7. Optional beside it, **EVRe Guard** (`guard/`): a login, and checks that refuse a value the map does not allow before it is stored; and `fast/`, for sample streams. |
+| **[EVRe&nbsp;Studio](EVRe/studio/)** | The desktop tool (C++17, Qt 6, Windows and Linux): live registers, safe writes, the chart, measurements and analysis, recordings, a map editor with exports, several devices on one bus, Listen (what another program says to a USB device), and an API for other programs. A [phone app](#on-your-phone) (Android, Qt Quick) with the Registers, the Chart, the Monitor and the Log. |
 | **[Map&nbsp;format](EVRe/studio/docs/MAP_FORMAT.md)** | `evre-map/1`: one JSON file describes a device's registers for every tool, with a [JSON Schema](EVRe/studio/docs/evre-map-1.schema.json). Overlays change a base map in a small file of their own. |
 | **[Command&nbsp;line](EVRe/studio/cli/)** | `evre`: validate and export maps, read, dump, watch, write, broadcast, check a device against its map and record a fast stream, from a terminal or CI. `evre-sim`: any map served as a device over TCP. |
 | **[Python&nbsp;package](EVRe/studio/python/)** | A device by register name with its map, standard library only; a bus of devices too. |
@@ -329,6 +331,32 @@ A JSON map tells the Studio what the device holds; the Studio does the rest.
 - Fast: all device I/O on its own thread with a high-resolution poll clock, registers merged into block reads,
   pipelined requests. About 4000 polls a second against the fast test device on the same computer.
 
+### On your phone
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="EVRe/docs/assets/pictures/phone-registers-dark.png">
+    <img src="EVRe/docs/assets/pictures/phone-registers-light.png" alt="The phone app: SUPPLY_V, SUPPLY_I, TEMPERATURE and PRESSURE pinned as large tiles over the list of registers, each with a small live line" width="250">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="EVRe/docs/assets/pictures/phone-chart-dark.png">
+    <img src="EVRe/docs/assets/pictures/phone-chart-light.png" alt="The phone app's chart: three lanes, volts, amperes and bar, each with its own scale over one time axis" width="250">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="EVRe/docs/assets/pictures/phone-cursors-dark.png">
+    <img src="EVRe/docs/assets/pictures/phone-cursors-light.png" alt="Cursors A and B on the phone's chart, and under it the table with each line's value at A, at B and the difference" width="250">
+  </picture>
+  <br>
+  <em>The Android app: registers pinned as tiles, the chart in lanes, and cursors with their measurements.</em>
+</p>
+
+- The registers live, in groups that fold, with a search; the ones you watch pinned as large tiles.
+- The chart in lanes, by pinch and drag, across the whole screen too; cursors, and min, max, mean, RMS between them.
+- Writes with the desktop's questions and the value read back; off at every start.
+- A recording goes on with the screen off, and opens in the Studio on a PC.
+- It connects to the last device by itself, keeps the last values through a lost link, and comes back.
+- Over TCP, or a board on the phone's USB port (OTG). [Nine short tutorials](https://teknile.com/learn/#phone) go through it.
+
 ### In your language
 
 <p align="center">
@@ -395,14 +423,14 @@ struct, and every variable in it is a live register:
 ```cpp
 #include "EVRe.h"
 
-base_t dev;
+evre_base_t dev;
 
-uint8_t protocolConfigure(base_t *d) {        /* override the weak default */
+uint8_t protocolConfigure(evre_base_t *d) {   /* override the weak default */
     d->SALVE_ID_REG = 1;
     d->DEVICE_ID    = 0x1001;
     d->DEVICE_REG_READ_MAX  = 0xD0EC;
     d->DEVICE_REG_WRITE_MIN = 0xD0CC;
-    d->D000 = new uint8_t*[(d->DEVICE_REG_READ_MAX + 1) & 0x0FFF];
+    d->D000 = new uint8_t*[d->DEVICE_REG_READ_MAX - 0xD000 + 1];   /* entry k: 0xD000 + k */
     uint8_t *p = (uint8_t *) &my_registers;   /* a packed struct */
     for (uint16_t i = 0; i < sizeof(my_registers); ++i) d->D000[i] = &p[i];
     return NO_ERROR;
@@ -418,7 +446,8 @@ if (len) transmit(txBuf, len);                 /* the reply, or an error frame *
 
 Or let the Studio write that part: export the map as a **device table** (`evre export map.json --to table`) and
 get the packed register images, their offsets checked at compile time, the defaults as start values and the
-function that serves them.
+function that serves them. For library 1.1 (`--to table --lib 1.1`) it is one image, with EVRe Guard's checks from the same
+map: the device itself then refuses a value past the limits.
 
 ## From Python, MATLAB, LabVIEW or a terminal
 
@@ -469,6 +498,7 @@ Working examples for each: [EVRe/studio/examples](EVRe/studio/examples/).
 
 | Document | What it holds |
 |---|---|
+| [Tutorials](https://teknile.com/learn/) | short steps with pictures, one task each, in English and Arabic: the first session, the chart, maps, a bus, automation, the phone app |
 | [Protocol](EVRe/docs/PROTOCOL.md) | why it exists, frames, function codes, CRC, the register model, errors, test vectors, the device API, patterns and pitfalls, a conformance checklist |
 | [EVRe&nbsp;Studio&nbsp;guide](EVRe/studio/docs/STUDIO.md) | every feature with its screen, the reference (maps, the API, the protocol as the Studio uses it), the internals (threads, the chart renderer), building, tests, the Map editor and exports |
 | [Map&nbsp;format](EVRe/studio/docs/MAP_FORMAT.md) | the contract for any tool that reads or writes maps, and its [JSON Schema](EVRe/studio/docs/evre-map-1.schema.json) |
@@ -490,12 +520,14 @@ The Studio's own **Help (F1)** holds a short form of the guide, in English and A
 
 ## Tested on every push
 
-Continuous integration builds and tests on **Windows** and **Linux** at every pull request and every push to `main`; the
-GUI test, the JSON Schema and the fake devices' login run on Linux:
+Continuous integration builds and tests on **Windows** and **Linux**, and builds the **Android** app, at every pull request
+and every push to `main`; the GUI test, the JSON Schema and the fake devices' login run on Linux:
 
 | Suite | What it covers |
 |---|---|
 | GUI&nbsp;test | the real window driven by QtTest against the fake device, about a thousand checks: the login, writes and read-back, bulk writes, the Map editor, limits and fields, a bus, broadcast, auto send, fast streams, Listen and the chart |
+| Phone&nbsp;test | the phone app's window driven by touches, about 180 checks: the link lost and back, the lanes, the cursors, writes, both languages, small phones |
+| Device&nbsp;library | library 1.1 and EVRe Guard on a PC, about a thousand checks: a transcript of 12 000 frames from 1.0 run through it, the features, the login and the register checks |
 | Map&nbsp;and&nbsp;schema | the map files saved byte for byte, edits, overlays, the exports (the C header compiled, the Python module imported), the JSON Schema |
 | Fast&nbsp;EVRe | the block's rules, the clock's fit and the chart's store without a window; `lib/fast` compiled with the library and run |
 | Listen | the capture decoders, the port lookups and the link, without a driver or a USB device, on made-up captures |
@@ -512,13 +544,14 @@ virtual display and checks that it draws before anything is published.
 ```
 EVRe/
   docs/        the protocol, the assets and the docs' pictures
-  lib/         the device library (C++): EVRe.h, EVRe.cpp, ports/; fast/ for Fast EVRe streams
+  lib/         the device library (C++): EVRe.h, EVRe.cpp, ports/; guard/ for EVRe Guard, fast/ for Fast EVRe streams
   studio/      EVRe Studio
     src/         the Studio's sources
     cli/         evre and evre-sim
     python/      the evre package for Python
     maps/        example_device.json, example_bus.json, example_fast.json
     examples/    MATLAB, LabVIEW and Python through the API
+    android/     the phone app's manifest and its service
     packaging/   the Windows installer and the Linux AppImage
     translations/ Arabic
     tests/       the fake device, the GUI test and every other test
