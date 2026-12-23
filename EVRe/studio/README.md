@@ -8,7 +8,8 @@ tells it what the device holds. The Studio polls the registers
 live, shows and decodes them, charts them like an oscilloscope, records them to CSV, writes them with safety
 checks, and shares the device with other programs through a local API. It runs on **Windows** and **Linux**
 (C++17, Qt 6), and as a phone app on **Android** (Qt Quick): the Registers, the Chart with cursors and Measure, the
-Monitor and the Log, over a board on the phone's USB port or a device over TCP (STUDIO.md 25.6).
+Monitor and the Log, over a board on the phone's USB port or a device over TCP (STUDIO.md 25.6). Short tutorials with
+pictures, in English and Arabic: [teknile.com/learn](https://teknile.com/learn/).
 
 EVRe is a protocol of **teknile**.
 
