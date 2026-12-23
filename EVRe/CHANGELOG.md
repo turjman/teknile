@@ -8,6 +8,7 @@
   menu says which line it is and lights it; the time shown is three squares; the map, the baud rate, the language and
   the fast lines come as a sheet from the foot of the screen, with the choice ticked. Several fast lines can be ticked
   without opening the list again. A map's **Open a file…** is the last row of its list.
+- In Arabic, a message that begins with a register's name (*FAN_SPEED: ...* in the Log) reads in the right order.
 
 ## 1.7.0 (2026-12-23)
 
