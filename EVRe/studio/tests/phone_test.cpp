@@ -10185,6 +10185,130 @@ void saveChartRedesignPictures(const QString &prefix) {
 	language::apply(*qApp, QStringLiteral("en"));
 }
 
+/* A map of long names and extreme values on the smallest phone and one across, both languages: what the look at every
+ * screen found. The sheet says a long name, long choices and 32 bytes whole, clear of its close cross; the bytes are
+ * edited, copied and written whole; a pinned tile and a row keep a number's exponent; no Help page slides sideways; no
+ * map without a name is offered */
+void checkLongTexts() {
+	const QString longName = QStringLiteral("OPERATING_MODE_OF_THE_TRACTION_INVERTER_ON_THE_REAR_AXLE");
+	QTemporaryDir dir;
+	const QString file = dir.filePath(QStringLiteral("long.json"));
+	QFile out(file);
+	if (out.open(QIODevice::WriteOnly))
+		out.write(QStringLiteral("{ \"format\": \"evre-map/1\", \"device\": \"Long names\", \"device_id\": \"0x1001\", \"slave\": 1, "
+				"\"login\": { \"addr\": \"0xF000\", \"size\": 16 }, \"registers\": [ "
+				"{ \"name\": \"DEVICE_ID\", \"addr\": \"0xA000\", \"type\": \"u16\", \"access\": \"ro\", \"format\": \"hex\" }, "
+				"{ \"name\": \"SERIAL\", \"addr\": \"0xA007\", \"type\": \"bytes\", \"size\": 32, \"access\": \"rw\" }, "
+				"{ \"name\": \"OFFSET\", \"addr\": \"0xD080\", \"type\": \"f32\", \"unit\": \"µV/√Hz\", \"access\": \"rw\" }, "
+				"{ \"name\": \"%1\", \"addr\": \"0xD085\", \"type\": \"u8\", \"access\": \"rw\", \"enum\": { \"0\": \"off\", "
+				"\"1\": \"standby, waiting for the pre-charge relay to close\", \"2\": \"regenerative braking with current limit\" } } ] }")
+						  .arg(longName).toUtf8());
+	out.close();
+	QByteArray bytes(32, '\0');
+	for (int i = 0; i < 32; i++) bytes[i] = char(0xC0 + i);
+	const QString hex = QString::fromLatin1(bytes.toHex(' ').toUpper());
+	QStringList bad;
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (const QSize size : { QSize(360, 640), QSize(760, 356) }) {
+			const QString where = QStringLiteral("%1 %2").arg(code, sizeText(size));
+			Phone phone(size);
+			PhoneSession *session = phone.session();
+			if (!session || !session->loadMap(file)) {
+				bad << where + QStringLiteral(": the map");
+				continue;
+			}
+			for (const QString &name : session->mapNames())
+				if (name.isEmpty()) bad << where + QStringLiteral(": a map without a name in the list");
+			session = connectFake(phone);
+			session->setWritesEnabled(true);
+
+			/* the long name's sheet: whole, before the cross; each choice in its row */
+			openSheet(phone, longName);
+			const QQuickItem *title = phone.item("sheetName"), *cross = phone.item("sheetClose");
+			const QRectF t = sceneRect(title), c = sceneRect(cross);
+			if (!title || !cross || title->property("truncated").toBool() || t.intersects(c)
+					|| QString(title->property("text").toString()).remove(QChar(0x200B)) != longName)
+				bad << QStringLiteral("%1: the name at %2..%3, the cross from %4").arg(where).arg(t.left()).arg(t.right()).arg(c.left());
+			for (int i = 0; i < 3; i++) {
+				QQuickItem *row = phone.item(QByteArray("sheetChoice_" + QByteArray::number(i)).constData());
+				const QList<QQuickItem *> texts = row ? row->childItems() : QList<QQuickItem *>();
+				bool said = false;
+				for (const QQuickItem *text : texts) {
+					if (!text->inherits("QQuickText")) continue;
+					said = text->property("contentHeight").toDouble() <= row->height() - 6 && !text->property("truncated").toBool();
+				}
+				if (!said) bad << QStringLiteral("%1: choice %2 out of its row").arg(where).arg(i);
+			}
+			closeSheet(phone);
+
+			/* 32 bytes: written whole, then the box, the copy and the sheet's value hold them all */
+			openSheet(phone, QStringLiteral("SERIAL"));
+			phone.type("sheetField", hex);
+			phone.tap(phone.item("sheetApply"));
+			const bool sent = QTest::qWaitFor([&] {
+				const QObject *sheet = phone.object("registerSheet");
+				return sheet && sheet->property("answerOk").toBool() && !sheet->property("waiting").toBool();
+			}, 3000);
+			phone.settle(400);
+			closeSheet(phone);
+			openSheet(phone, QStringLiteral("SERIAL"));
+			const QString box = phone.text("sheetField"), copied = session->registerList()->copy(1);
+			if (!sent || box != hex || copied != QStringLiteral("SERIAL = ") + hex)
+				bad << QStringLiteral("%1: bytes sent %2, the box \"%3\", copied \"%4\"").arg(where).arg(sent).arg(box, copied);
+			closeSheet(phone);
+
+			/* a number of a long exponent, in its row and pinned */
+			openSheet(phone, QStringLiteral("OFFSET"));
+			phone.type("sheetField", QStringLiteral("-1.234568e30"));
+			phone.tap(phone.item("sheetApply"));
+			phone.settle(700);
+			phone.tap(phone.item("sheetPin"));
+			closeSheet(phone);
+			search(phone, QString());
+			phone.settle(600);
+			const QQuickItem *tile = within(pinTile(phone, "OFFSET"), QStringLiteral("pinValue"));
+			const QQuickItem *row = within(regRow(phone, QStringLiteral("OFFSET")), QStringLiteral("regValue"));
+			for (const QQuickItem *value : { tile, row }) {
+				if (!value) {
+					if (value == tile) bad << where + QStringLiteral(": no pinned tile");
+					continue; /* across the row may be under the foot */
+				}
+				if (!value->property("text").toString().endsWith(QLatin1String("e+30"))
+						|| (value->property("truncated").toBool() && value->property("elide").toInt() != Qt::ElideMiddle))
+					bad << QStringLiteral("%1: \"%2\" loses its exponent").arg(where, value->property("text").toString());
+			}
+			phone.type("searchField", QString());
+			openSheet(phone, QStringLiteral("OFFSET"));
+			phone.tap(phone.item("sheetPin")); /* off again */
+			phone.type("sheetField", QStringLiteral("25"));
+			phone.tap(phone.item("sheetApply"));
+			phone.settle(500);
+			closeSheet(phone);
+
+			/* every Help page as wide as the phone */
+			QObject *help = phone.object("helpScreen");
+			if (help) QMetaObject::invokeMethod(help, "open");
+			for (int i = 0; help && i < help::phoneTopicCount(); i++) {
+				QMetaObject::invokeMethod(help, "show", Q_ARG(QVariant, i));
+				phone.settle(60);
+				const QQuickItem *page = phone.item("helpPage");
+				if (page && page->property("contentWidth").toDouble() > page->width() + 0.5)
+					bad << QStringLiteral("%1: Help %2 is %3 wide in %4").arg(where).arg(i)
+									.arg(page->property("contentWidth").toDouble()).arg(page->width());
+			}
+			if (help) QMetaObject::invokeMethod(help, "close");
+			phone.settle(200);
+			session->disconnectLink();
+			session->loadMap(phone::mapsFolder() + QStringLiteral("/example_device.json"));
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	check(bad.isEmpty(), QStringLiteral("phone, long names and extreme values, 360x640 and 760x356, both languages: the sheet's name, "
+			"choices and bytes whole and clear of the cross, an exponent never cut, Help never wider than the phone %1")
+								 .arg(bad.join(QStringLiteral(" | "))));
+}
+
 /* the seamless part's pictures for the eye (not checks): <prefix>_<en|ar>_<dark|light>_q_<name>_<w>x<h>.png: token (the
  * start's Connect), notthere (the start's try, the strip), lost and lostfoot (the values kept, the strip over the foot),
  * back (the trends broken), lostsheet, lostchart, backchart, fastoff, settings, notice. EVRE_PHONE_ONLY=seam saves only these */
@@ -10534,6 +10658,7 @@ int main(int argc, char **argv) {
 	RUN(checkIntervalTyped);
 	RUN(checkGroupFolds);
 	RUN(checkFoldedFits);
+	RUN(checkLongTexts);
 #undef RUN
 	runningCheck = "(the pictures and the end, after the checks)";
 	if (!qEnvironmentVariableIsEmpty("EVRE_PHONE_SHOT")) {

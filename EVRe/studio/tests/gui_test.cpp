@@ -29,6 +29,7 @@
  * Exit code: 0 all passed, 1 a check failed, 2 the map file or the fake
  * device is missing.
  */
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
@@ -92,6 +93,7 @@
 #include <QTextDocumentFragment>
 #include <QFile>
 #include <QFileInfo>
+#include <QStyle>
 #include <QTest>
 #include <QThread>
 #include <QTimer>
@@ -148,6 +150,7 @@
 #include "ui/map_table_model.h"
 #include "ui/name_table.h"
 #include "ui/quick_write_panel.h"
+#include "ui/register_editor.h"
 #include "ui/monitor_tab.h"
 #include "ui/registers_tab.h"
 #include "ui/sidebar.h"
@@ -794,6 +797,7 @@ public:
 		loginRequired(); /* it ends connected to the fake device as before */
 		loginStopsReconnect();
 		silentDeviceNoPoints();
+		longTextsFit();
 		tokenWithoutLoginRegister(); /* the last check: the window keeps a map without the login */
 		docsPictures(); /* EVRE_DOCS_SHOT only: the docs' pictures, no check */
 		return true;
@@ -26802,6 +26806,152 @@ private:
 				"login required: done, the window polls the fake device of the other steps again");
 		fake.kill();
 		fake.waitForFinished(3000);
+	}
+
+	/* A map of long names and extreme values, in windows of the test's own as small as they go: what the look at every
+	 * screen found, each fault with its check. */
+	void longTextsFit() {
+		const QString longName = QStringLiteral("OPERATING_MODE_OF_THE_TRACTION_INVERTER_ON_THE_REAR_AXLE");
+		DeviceMap map;
+		const auto add = [&](const QString &name, RegType type, int size, uint16_t addr) -> RegDef & {
+			RegDef def;
+			def.addr = addr;
+			def.name = name;
+			def.type = type;
+			def.size = size;
+			def.rw = true;
+			def.uid = quint32(map.regs.size() + 1);
+			map.regs << def;
+			return map.regs.last();
+		};
+		RegDef &mode = add(longName, RegType::U8, 1, 0xD000);
+		mode.enumValues = { { 0, QStringLiteral("off") }, { 2, QStringLiteral("regenerative braking with current limit") } };
+		mode.defaultValue = 0;
+		add(QStringLiteral("HUGE"), RegType::F32, 4, 0xD004);
+		add(QStringLiteral("SERIAL"), RegType::Bytes, 32, 0xD010);
+		const RegDef huge = map.regs[1], serial = map.regs[2];
+
+		/* the numbers: an exponent past a column's room, in as many figures as a float has; the map's own decimals kept */
+		RegDef twoDecimals = huge;
+		twoDecimals.decimals = 2;
+		check(formatNumber(huge, -1.2345678e30) == QLatin1String("-1.234568e+30")
+						&& formatNumber(huge, 1e-30) == QLatin1String("1.000000e-30") && formatNumber(huge, 0) == QLatin1String("0.0000")
+						&& formatNumber(huge, 123456.7) == QLatin1String("123456.7")
+						&& formatNumber(twoDecimals, 4294967295.0) == QLatin1String("4294967295.00")
+						&& formatNumber(twoDecimals, 1e-9) == QLatin1String("0.00"),
+				"a float past 1e9 or under 0.00005 has an exponent (-1.234568e+30: its digits were cut and read as another "
+				"number), the others and the map's own decimals are as before");
+
+		QByteArray bytes(32, '\0');
+		for (int i = 0; i < 32; i++) bytes[i] = char(0xC0 + i);
+		RegisterModel model;
+		model.setDefinitions(map.regs);
+		model.setWritesEnabled(true);
+		model.applyValue(0, QByteArray(1, '\2'), true, QString(), false, 0);
+		model.applyValue(1, QByteArray::fromHex("a95179f1"), true, QString(), false, 0);
+		model.applyValue(2, bytes, true, QString(), false, 0);
+		const QModelIndex cell = model.index(2, RegisterModel::ColValue);
+		const QString shown = model.data(cell, Qt::DisplayRole).toString(), edited = model.data(cell, Qt::EditRole).toString();
+		QByteArray back;
+		QString error;
+		check(shown.endsWith(QStringLiteral("…")) && encodeValue(serial, edited, back, error) && back == bytes,
+				"32 bytes: the column shows the first ones and \"…\", the text to edit holds all of them, and is taken as it "
+				"stands (it was refused: \"32 hex bytes needed, got 24\")");
+
+		MapDocument doc;
+		doc.reset(map);
+		{
+			RegistersTab tab(&model, &doc);
+			tab.resize(700, 500);
+			tab.show();
+			(void) QTest::qWaitForWindowExposed(&tab);
+			QTest::qWait(600); /* the columns fitted */
+			auto *table = tab.findChild<QTableView *>(QStringLiteral("registers"));
+			const int width = table ? table->columnWidth(RegisterModel::ColValue) : 0;
+			const int need = QFontMetrics(table ? model.data(cell, Qt::FontRole).value<QFont>() : QFont())
+									 .horizontalAdvance(QStringLiteral("-1.234568e+30"));
+			check(width >= need && width <= 200, QStringLiteral("a register of bytes does not widen the Value column past any "
+					"number's room (%1 px, a long number needs %2): every value stayed out of a small window")
+							.arg(width).arg(need).toUtf8().constData());
+		}
+		{
+			QuickWritePanel panel(&model);
+			panel.setConnected(true);
+			panel.resize(640, 80);
+			panel.show();
+			(void) QTest::qWaitForWindowExposed(&panel);
+			panel.showRegister(0);
+			QTest::qWait(50);
+			const auto *title = panel.findChild<QLabel *>(QStringLiteral("qwTitle"));
+			const auto *value = panel.findChild<QLineEdit *>(QStringLiteral("qwValue"));
+			auto *names = panel.findChild<QComboBox *>(QStringLiteral("qwEnum"));
+			const bool cut = title && title->text().contains(QStringLiteral("…")) && title->toolTip() == longName
+					&& title->width() >= title->sizeHint().width();
+			const int room = value ? value->width() : 0;
+			panel.resize(1500, 80);
+			QTest::qWait(50);
+			const bool whole = title && title->text().contains(longName) && title->toolTip().isEmpty();
+			check(cut && room >= 120 && whole, QStringLiteral("quick write: a long name is cut in its middle, whole in the "
+					"tooltip, and the box to type in keeps its room (%1 px; it was 47); whole again with the room")
+							.arg(room).toUtf8().constData());
+			if (names) {
+				names->setMaximumWidth(170);
+				names->setCurrentIndex(1);
+				QTest::qWait(50);
+				/* "…" leaves some room before the arrow; a text cut by the box runs up to it */
+				QStyleOptionComboBox option;
+				option.initFrom(names);
+				option.rect = names->rect();
+				const QRect field = names->style()->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, names);
+				const QImage picture = names->grab().toImage();
+				const double scale = picture.devicePixelRatio();
+				const QRect end(qRound((field.right() - 2) * scale), qRound((names->height() / 2 - 6) * scale), qRound(2 * scale),
+						qRound(12 * scale));
+				const QRgb plain = picture.pixel(end.topLeft());
+				bool clear = true;
+				for (int y = end.top(); y <= end.bottom(); y++)
+					for (int x = end.left(); x <= end.right(); x++) clear = clear && picture.pixel(x, y) == plain;
+				const QAbstractItemView *list = names->view();
+				check(clear && list->minimumWidth() >= list->sizeHintForColumn(0),
+						"quick write: a name longer than its box ends in \"…\" there, and the open list is as wide as its longest name");
+			} else {
+				check(false, "quick write: a register with names has their list");
+			}
+		}
+		{
+			MapEditorTab editor(&doc);
+			editor.resize(840, 480);
+			editor.show();
+			(void) QTest::qWaitForWindowExposed(&editor);
+			editor.selectRegister(1);
+			QTest::qWait(100);
+			auto *form = editor.findChild<RegisterEditor *>();
+			QStringList moved;
+			int boxes = 0;
+			for (QComboBox *box : form ? form->findChildren<QComboBox *>() : QList<QComboBox *>()) {
+				if (!box->isVisible() || !box->isEnabled() || box->count() < 2) continue;
+				boxes++;
+				const int before = box->currentIndex();
+				for (const int turn : { -120, 120 }) {
+					QWheelEvent wheel(QPointF(10, 10), box->mapToGlobal(QPointF(10, 10)), QPoint(), QPoint(0, turn), Qt::NoButton,
+							Qt::NoModifier, Qt::NoScrollPhase, false);
+					QApplication::sendEvent(box, &wheel);
+					if (box->currentIndex() != before) moved << box->objectName();
+				}
+			}
+			check(boxes >= 3 && moved.isEmpty() && !doc.isModified(),
+					"Map editor: the wheel over a list of the form scrolls the form and never changes the register (it did, silently)");
+			const auto *issues = editor.findChild<QListWidget *>(QStringLiteral("mapIssues"));
+			QLineEdit *search = nullptr;
+			for (QLineEdit *edit : editor.findChildren<QLineEdit *>())
+				if (edit->placeholderText().startsWith(QLatin1String("Search"))) search = edit;
+			bool inside = issues && issues->count() > 0;
+			for (int i = 0; issues && i < issues->count(); i++)
+				inside = inside && issues->visualItemRect(issues->item(i)).right() <= issues->viewport()->width();
+			check(inside && issues->horizontalScrollBar()->maximum() == 0 && search && search->width() >= 120,
+					"Map editor in a small window: the checks' texts wrap inside their list, the search box gets the room "
+					"between the buttons");
+		}
 	}
 
 	/* A device that goes silent on a link that stays open, on an engine of the test's own (its thread is this one): every

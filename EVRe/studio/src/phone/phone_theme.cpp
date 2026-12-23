@@ -58,5 +58,6 @@ QString PhoneTheme::breakable(const QString &text) {
 		out += match.captured().replace(QLatin1Char('_'), QStringLiteral("_\u200B"));
 		end = match.capturedEnd();
 	}
-	return out + QStringView(text).mid(end);
+	out += QStringView(text).mid(end);
+	return out;
 }
