@@ -1,8 +1,9 @@
 # Changelog
 
-## Not released yet: library 1.1, EVRe Guard and the phone app's new design
+## 1.7.0 (2026-12-23)
 
-It goes into the version after the Studio's 1.6.0. `docs/PROTOCOL.md` describes library 1.1, its "Migrating from 1.0"
+The device library 1.1 with EVRe Guard (an optional login and register checks), the phone app's new design, and every
+window looked at with long names and little room. `docs/PROTOCOL.md` describes library 1.1, its "Migrating from 1.0"
 says what a device or a host must know, and `REVIEW.md` holds the review and its decisions.
 
 ### Protocol and device library
