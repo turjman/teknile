@@ -32,6 +32,10 @@ public:
 		QJniObject::callStaticMethod<void>(SERVICE, "orientation", "(Landroid/content/Context;I)V", context().object(),
 				jint(value));
 	}
+	void statusBar(const QColor &color, bool darkIcons) override {
+		QJniObject::callStaticMethod<void>(SERVICE, "statusBar", "(Landroid/content/Context;IZ)V", context().object(),
+				jint(color.rgb()), jboolean(darkIcons));
+	}
 	void moveToBack() override {
 		QJniObject::callStaticMethod<void>(SERVICE, "toBack", "(Landroid/content/Context;)V", context().object());
 	}

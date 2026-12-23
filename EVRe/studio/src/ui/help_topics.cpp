@@ -894,66 +894,86 @@ const Topic PHONE_TOPICS[] = {
 	{ QT_TRANSLATE_NOOP("HelpDialog", "Using the phone app"), QT_TRANSLATE_NOOP("HelpDialog", R"HTML(
 <h2>Using the phone app</h2>
 <p>EVRe Studio on a phone: the desktop's engine and maps, four screens in the tab bar at the bottom: <b>Registers</b>,
-<b>Chart</b>, <b>Monitor</b> and <b>Log</b> (across, in a rail at the side, with the menu and the link's state). The
-Chart and the Monitor turn the screen across; the Registers and the Log follow the way the phone is held. The other topics of this Help are the desktop's: where they speak of the sidebar, here
-it is the drawer; a click is a tap.</p>
+<b>Chart</b>, <b>Monitor</b> and <b>Log</b> (across, in a rail at the side, with the link's state, Record and Settings). The
+Monitor turns the screen across; the others follow the way the phone is held. The other topics of this Help are the desktop's: where they speak of the sidebar, here
+it is the <b>Connect</b> and <b>Settings</b> pages; a click is a tap.</p>
+<p>At the top: the screen's name with the link's line under it (a tap opens <b>Connect</b>), <b>Record</b>, and
+<b>Settings</b> behind the two sliders.</p>
 <h3>Connecting</h3>
-<p>The menu button at the top, or the link's pill beside it, opens the <b>Connect</b> drawer.</p>
+<p>The app connects to the last device by itself when it opens (a switch in <b>Settings</b>), and waits for a USB one until
+it is plugged in; not after you pressed <b>Disconnect</b>. A tap on the line under the screen's name opens <b>Connect</b>. Once the link you asked for is up, the page closes by
+itself and the values are there.</p>
 <ul>
-<li><b>USB</b>: plug the board in (through a USB OTG adapter) and choose it under <i>USB device</i>. Android asks
-whether EVRe Studio may use it: the pill reads <i>Waiting for permission…</i> until you answer its dialog. A USB CDC
+<li><b>Plugged in now</b>: the USB devices on the phone (a board through a USB OTG adapter); a tap connects. Android asks
+whether EVRe Studio may use it: the line reads <i>Waiting for permission…</i> until you answer its dialog. A USB CDC
 board ignores the baud rate.</li>
-<li><b>TCP</b>: the <b>host</b> and <b>port</b> of the device or its gateway, and the <b>token</b> when the device asks
-for one (it is not stored).</li>
-<li><b>Connect</b>: the pill turns green and the device's ID shows; while polling, the pill has the polls a second
-(<i>Connected · 48 Hz</i>). <b>Reconnect by itself</b> brings a lost link back, also to a board that was reset or plugged
-in again.</li>
-<li>Connected, a line under the link's state tells its health, as the desktop's status bar: the latency, the frames
-sent and received, the timeouts, the error answers and the bad frames. While timeouts or errors rise the pill turns
-amber and a line says why; after a quiet while it is green again.</li>
-<li><b>Device</b>: the map (<b>Open…</b> chooses another <code>.json</code>) and <b>Allow writes</b>. <b>Polling</b>: on
-or off, and its interval (0 ms: as fast as the device answers).</li>
-<li>At the drawer's foot: the dark theme, the language (applied when the app is opened again; <b>Restart now</b> under it
-does that at once) and <b>Help</b>.</li>
+<li><b>Recent</b>: the last devices that answered, five at most; a tap connects with the map they had, the cross takes one
+off the list. A device that wants a token asks for it each time: the token is never stored.</li>
+<li><b>New address</b>: the <b>host</b> and <b>port</b> of the device or its gateway, the <b>token</b> when the device asks
+for one, the map (<b>Open…</b> chooses another <code>.json</code>), then <b>Connect</b>.</li>
+<li>Connected, the line turns green with the device's name and the polls a second (<i>Example device · 48 Hz</i>), and the
+page shows the link: the device's ID and its health, as the desktop's status bar (the latency, the frames sent and
+received, the timeouts, the error answers and the bad frames), and <b>Disconnect</b>. While timeouts or errors rise the
+line turns amber and the page says why; after a quiet while it is green again.</li>
+<li>A link lost: the last values stay, greyed, and the chart stands still, until the link is back; the line says
+<i>Reconnecting…</i>, or <i>No answer</i> when the link is open but the device is silent.</li>
+</ul>
+<h3>Settings</h3>
+<ul>
+<li><b>Allow writes</b> (off at every start) and <b>Reconnect by itself</b>, which brings a lost link back, also to a board
+that was reset or plugged in again.</li>
+<li><b>Connect to the last device when the app opens</b> (on at first).</li>
+<li><b>Polling</b>: on or off, and its interval (0 ms: as fast as the device answers).</li>
+<li>The dark theme, the language (applied at once),
+<b>Keep the screen on while connected</b>, and <b>Help</b>.</li>
 </ul>
 <h3>Registers</h3>
 <ul>
-<li>A row per register, in its group, as the desktop's table: the name and address, the value at the end lined up
-with the others, and its unit. A second line only when there is more to say: the decoded fields, <i>not
-refreshed</i> (a value not read for a while), <i>on the chart</i>, or an error in red. A changed value glows.</li>
+<li>A row per register, in its group: the name, a small line of its last values while they move, the value and its unit
+(an enum by its name). A second line only when there is more to say: the decoded fields, <i>not refreshed</i> (a value
+not read for a while), or an error in red. A bar at the row's start, in its line's colour: it is on the chart. A
+changed value glows.</li>
+<li><b>Hold</b> a row to pin the register: a tile over the list with its value large, up to eight, kept for the map. Hold
+the tile to unpin it, or use <b>Pin</b> and <b>Unpin</b> in the register's sheet.</li>
 <li><b>Search</b> at the top: a name, a unit or an address.</li>
-<li>A tap on a group's header folds its rows away (the header then says how many it holds) and opens them again. The
+<li>A tap on a group's header folds its rows away and opens them again. The
 folds are kept for the map; a search shows its matches in folded groups too.</li>
-<li>A tap on a row opens its sheet: the value large, the decoded fields, a small line of its last values, <b>Plot</b>
-(<b>Take off the chart</b> once plotted) and <b>Copy</b>.</li>
+<li>A tap on a row opens its sheet: the value large, its address, the decoded fields, a line of its last values,
+<b>Plot</b> (<b>Take off the chart</b> once plotted), <b>Pin</b> and <b>Copy</b>.</li>
 <li>A writable register's sheet writes as the desktop's quick write: type the value (a number brings up the number pad;
 an enum: its list) and <b>Write</b>, or <b>Enter</b>. A value past the map's limits, or a register that moves something,
 is asked first: <b>Write anyway</b> or <b>Cancel</b>. The answer shows under it, then the value read back from the
-device. Writing needs <b>Allow writes</b> on.</li>
+device. Writing needs <b>Allow writes</b> on, in Settings.</li>
 </ul>
 <h3>Chart</h3>
 <ul>
-<li>The lines: registers plotted from their sheet (a tap on a row, <b>Plot</b>), and with <b>Fast lines</b> (a map with
-streams) a stream's channels.</li>
-<li>Across, the chart has the whole screen: the rail with the tabs goes. The button with four corners at the start
-of its row brings it back (a dot on it shows the link's state: green connected, amber on the way, red lost); a tap
-again gives the chart the whole screen. Android's back brings it back too.</li>
-<li><b>Live</b> follows the newest samples, <b>Hold</b> keeps the view still. The window's button shows its length
-(<i>1 min</i>): a tap offers <b>10 s</b>, <b>1 min</b> or <b>5 min</b>.</li>
+<li>The lines: registers plotted from their sheet (a tap on a row, <b>Plot</b>), and with <b>Fast lines</b> in the
+<b>more</b> menu (three dots; a map with streams) a stream's channels. They are there again when the app is opened again,
+with the window; a stream is not switched on in the device by that: <b>Turn on</b> under the buttons does it.</li>
+<li><b>Live</b> follows the newest samples, <b>Hold</b> (two bars) keeps the view still. The window's button shows its
+length (<i>1 min</i>): a tap offers <b>10 s</b>, <b>1 min</b> or <b>5 min</b>. A long press on an icon says what it
+does.</li>
 <li>A <b>pinch</b> zooms the time, a <b>drag</b> looks back (and holds), a <b>double tap</b> goes live again. The
 times under the plot are clock times (<i>17:50:50</i>), as on the desktop.</li>
-<li>The <b>Y</b> button shows the range: <i>Y auto</i> fits the values in view. A tap opens a small sheet: a
-<b>Min</b> and a <b>Max</b> with <b>Apply</b>, or <b>Auto</b>.</li>
-<li>A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it.</li>
-<li>The legend over the plot: a chip per line with its latest value; a tap hides or shows the line, its <b>▾</b>
-offers <b>Take off the chart</b>. When the chips do not all fit, <b>+N</b> at the end lists every line, each with a
-switch to show it. <b>Clear</b> empties the chart.</li>
-<li><b>Measure</b> shows, per line, its min, max, mean, RMS, std dev and peak-peak over the view, or between A and B
-once the cursors are placed, as the desktop's table under its chart. The chart stays usable beside it; the columns
-scroll sideways when they do not fit.</li>
-<li><b>Cursors</b> puts A and B on the view and holds it; drag each by its handle, a rounded square with its letter (A's at
-the top, B's at the foot). Beside the plot (under it, upright): the times of A and B and B − A, and per line its values at A and B,
-B − A, and the min, max and mean between them. <b>Cursors</b> again takes them off.</li>
+<li><b>Lanes</b> (two boxes): a plot per unit, each with its own range, or one plot for every line. When the lanes do not
+all fit, drag them up or down; the bar at the end shows where you are.</li>
+<li>Over each lane its lines' names and values. A tap on a name offers <b>Hide</b>, the <b>Y range</b> and <b>Take off the
+chart</b>. In one plot they are chips: a tap hides or shows the line, the arrow opens the same menu. <b>+N</b> lists every
+line, each with a switch to show it.</li>
+<li>The <b>Y range</b> (from a line's menu, or the more menu): <b>Auto</b> fits the values in view; or a <b>Min</b> and a
+<b>Max</b> with <b>Apply</b>. A lane held so says <i>Manual</i>.</li>
+<li>The <b>turn button</b> (a phone half turned) puts the chart across, also when the phone's auto-rotate is off; a tap
+again gives it back.</li>
+<li>Across, the chart has the whole screen: the rail with the tabs goes. The button with four corners at the start
+of its row brings it back (a dot on it shows the link's state: green connected, amber on the way, red lost); a tap
+again gives the chart the whole screen. Android's back brings it back too. <b>Record</b> is at the row's end.</li>
+<li><b>Cursors</b> puts A and B on the view and holds it; drag each by its letter under the plot. <b>Cursors</b> again
+takes them off.</li>
+<li><b>Measure</b> (a ruler; it opens with the cursors too) shows a table under the plot. With the cursors: each line's
+values at A and B, B − A, and between them its min, max, mean, RMS, std dev and peak-peak; without them those over the
+view. Swipe the columns sideways for the rest.</li>
+<li>A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it. <b>Clear</b>, in the
+more menu, empties the chart.</li>
 </ul>
 <h3>Monitor and Log</h3>
 <ul>
@@ -969,21 +989,22 @@ empties it.</li>
 </ul>
 <h3>Recording and the background</h3>
 <ul>
-<li><b>Record</b> in the drawer writes a CSV of the logged registers in the app's folder; the Log says where.
-<b>Stop recording</b> ends it.</li>
+<li><b>Record</b> at the top writes a CSV of the logged registers in the app's folder and shows the time so far; a tap ends
+it, and the Log says where the file is.</li>
 <li>While a link is up or wanted, Android shows a notification with the link's state and the recording's time: the
 link and a recording go on with the screen off or another app in front. A tap on it opens the app; <b>Disconnect</b>
 takes it away.</li>
-<li><b>Keep the screen on while connected</b> (at the drawer's foot, on at first): the screen does not go dark while
+<li><b>Keep the screen on while connected</b> (in Settings, on at first): the screen does not go dark while
 the link is up.</li>
 <li>A short buzz says the link is up and that the device took a write (with the phone's touch feedback on). The tabs
 and the sheets move; with Android's <i>Remove animations</i> on, they do not.</li>
 </ul>
 <h3>Back</h3>
 <p>Android's back gesture closes what is open, a step at a time: a Help page to the list, the Help, a register's or a
-frame's sheet, the drawer; on the Chart's whole screen it brings the tab bar back. With nothing open, while a link or a recording runs, the app goes to the background as with Home and
+frame's sheet, Settings, Connect (an open list in them first); it clears a search; on the Chart it closes Measure, then
+brings the tabs back. With nothing open, while a link or a recording runs, the app goes to the background as with Home and
 both go on; with no link it closes the app.</p>
-<p>Only on the desktop: the Map editor, the Dump, Listen, the API, math lines, lanes, the trigger and notes.</p>
+<p>Only on the desktop: the Map editor, the Dump, Listen, the API, math lines, the trigger and notes.</p>
 )HTML") },
 };
 

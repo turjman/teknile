@@ -626,14 +626,6 @@ Double-click to edit</source>
         <translation>القرص: تكبير الزمن · السحب: الرجوع إلى الأقدم · النقر المزدوج: مباشر</translation>
     </message>
     <message>
-        <source>Y auto</source>
-        <translation>مدى Y تلقائي</translation>
-    </message>
-    <message>
-        <source>Y %1 to %2</source>
-        <translation>مدى Y من ⁦%1⁩ إلى ⁦%2⁩</translation>
-    </message>
-    <message>
         <source>Clear</source>
         <translation>مسح</translation>
     </message>
@@ -706,22 +698,6 @@ Double-click to edit</source>
         <translation>المؤشران</translation>
     </message>
     <message>
-        <source>min</source>
-        <translation>أدنى</translation>
-    </message>
-    <message>
-        <source>max</source>
-        <translation>أعلى</translation>
-    </message>
-    <message>
-        <source>mean</source>
-        <translation>متوسط</translation>
-    </message>
-    <message>
-        <source>No samples between A and B</source>
-        <translation>لا عينات بين A و B</translation>
-    </message>
-    <message>
         <source>No lines yet</source>
         <translation>لا خطوط بعد</translation>
     </message>
@@ -732,14 +708,6 @@ Double-click to edit</source>
     <message>
         <source>Tap a register on the Registers screen, then Plot.</source>
         <translation>يُرسم المسجّل من صفحته: لمسة عليه في شاشة المسجّلات، ثم «رسم».</translation>
-    </message>
-    <message>
-        <source>Show the tabs</source>
-        <translation>إظهار الألسنة</translation>
-    </message>
-    <message>
-        <source>Hide the tabs</source>
-        <translation>إخفاء الألسنة</translation>
     </message>
     <message>
         <source>Show the tabs and the link</source>
@@ -782,40 +750,56 @@ Double-click to edit</source>
         <translation>الخطوط: %1</translation>
     </message>
     <message>
-        <source>Measure: A to B (%1)</source>
-        <translation>القياسات: من A إلى B ‏(%1)</translation>
+        <source>no unit</source>
+        <translation>بلا وحدة</translation>
     </message>
     <message>
-        <source>Measure: the view (%1)</source>
-        <translation>القياسات: المعروض (%1)</translation>
+        <source>Y range: Auto</source>
+        <translation>مدى Y: تلقائي</translation>
     </message>
     <message>
-        <source>Between the cursors: drag A or B to change the range.</source>
-        <translation>بين المؤشرين: اسحب A أو B لتغيير المدى.</translation>
+        <source>Y range: %1 to %2</source>
+        <translation>مدى Y: من ⁦%1⁩ إلى ⁦%2⁩</translation>
     </message>
     <message>
-        <source>Over the time in view. Place the cursors to measure between them.</source>
-        <translation>على الزمن المعروض. ضع المؤشرين للقياس بينهما.</translation>
+        <source>Turn the chart back: as the phone is held</source>
+        <translation>إعادة المخطط: كما تمسك الهاتف</translation>
     </message>
     <message>
-        <source>Mean</source>
-        <translation>المتوسط</translation>
+        <source>Turn the chart across</source>
+        <translation>إدارة المخطط بالعرض</translation>
     </message>
     <message>
-        <source>RMS</source>
-        <translation>RMS</translation>
+        <source>Lanes: a plot per unit (tap: one plot)</source>
+        <translation>المسارات: رسم لكل وحدة (لمسة: رسم واحد)</translation>
     </message>
     <message>
-        <source>Std dev</source>
-        <translation>الانحراف المعياري</translation>
+        <source>Lanes: one plot (tap: a plot per unit)</source>
+        <translation>المسارات: رسم واحد (لمسة: رسم لكل وحدة)</translation>
     </message>
     <message>
-        <source>Peak-peak</source>
-        <translation>قمة–قمة</translation>
+        <source>More: the Y range, Clear</source>
+        <translation>المزيد: مدى Y، مسح</translation>
     </message>
     <message>
-        <source>Line</source>
-        <translation>الخط</translation>
+        <source>Pinch: zoom the time · Drag: look back, up: the next lanes · Double tap: live</source>
+        <translation>القرص: تكبير الزمن · السحب: الرجوع إلى الأقدم، وإلى أعلى: المسارات التالية · النقر المزدوج: مباشر</translation>
+    </message>
+    <message>
+        <source>Y range…</source>
+        <translation>مدى Y…</translation>
+    </message>
+    <message>
+        <source>Lane %1. Auto follows the values in view. Or type a range: the value axis stays between these.</source>
+        <translation>المسار %1. التلقائي يتبع القيم المعروضة. أو اكتب مدى: يبقى محور القيم بينهما.</translation>
+    </message>
+    <message>
+        <source>Fast stream off: %1</source>
+        <translation>التدفق السريع متوقف: %1</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>تشغيل</translation>
     </message>
 </context>
 <context>
@@ -2139,40 +2123,12 @@ It costs more drawing time: turn it off when a busy chart (many lines, fast stre
         <translation>اتصال</translation>
     </message>
     <message>
-        <source>Dark theme</source>
-        <translation>سمة داكنة</translation>
-    </message>
-    <message>
-        <source>Language</source>
-        <translation>اللغة</translation>
-    </message>
-    <message>
-        <source>System</source>
-        <translation>النظام</translation>
-    </message>
-    <message>
-        <source>The language changes when the app is opened again.</source>
-        <translation>تتغيّر اللغة عند فتح التطبيق مرة أخرى.</translation>
-    </message>
-    <message>
-        <source>Restart now</source>
-        <translation>إعادة التشغيل الآن</translation>
-    </message>
-    <message>
         <source>Open map</source>
         <translation>فتح خريطة</translation>
     </message>
     <message>
         <source>Maps (*.json)</source>
         <translation>الخرائط (*.json)</translation>
-    </message>
-    <message>
-        <source>USB</source>
-        <translation>USB</translation>
-    </message>
-    <message>
-        <source>TCP</source>
-        <translation>TCP</translation>
     </message>
     <message>
         <source>USB device</source>
@@ -2199,10 +2155,6 @@ It costs more drawing time: turn it off when a busy chart (many lines, fast stre
         <translation>المنفذ</translation>
     </message>
     <message>
-        <source>Token (not stored)</source>
-        <translation>رمز الدخول (لا يُحفظ)</translation>
-    </message>
-    <message>
         <source>Map</source>
         <translation>الخريطة</translation>
     </message>
@@ -2211,64 +2163,51 @@ It costs more drawing time: turn it off when a busy chart (many lines, fast stre
         <translation>فتح…</translation>
     </message>
     <message>
-        <source>Reconnect by itself</source>
-        <translation>إعادة الاتصال تلقائيًا</translation>
+        <source>Forget %1</source>
+        <translation>نسيان %1</translation>
     </message>
     <message>
-        <source>Polling</source>
-        <translation>الاستطلاع</translation>
+        <source>Plugged in now</source>
+        <translation>موصول الآن</translation>
     </message>
     <message>
-        <source>Interval (ms)</source>
-        <translation>الفاصل (ms)</translation>
+        <source>USB %1, found by its map</source>
+        <translation>‏USB ⁦%1⁩، عُرف من خريطته</translation>
     </message>
     <message>
-        <source>0 ms: as fast as the device answers</source>
-        <translation>⁦0 ms⁩: بأسرع ما يجيب الجهاز</translation>
+        <source>USB %1</source>
+        <translation>‏USB ⁦%1⁩</translation>
     </message>
     <message>
-        <source>Allow writes</source>
-        <translation>السماح بالكتابة</translation>
+        <source>Recent</source>
+        <translation>الأخيرة</translation>
     </message>
     <message>
-        <source>Stop recording</source>
-        <translation>إيقاف التسجيل</translation>
+        <source>USB %1, not plugged in</source>
+        <translation>‏USB ⁦%1⁩، غير موصول</translation>
     </message>
     <message>
-        <source>Record</source>
-        <translation>تسجيل</translation>
+        <source>%1, port %2</source>
+        <translation>⁦%1⁩، المنفذ %2</translation>
     </message>
     <message>
-        <source>A CSV of the logged registers, in the app&apos;s folder.</source>
-        <translation>ملف CSV للمسجّلات المسجَّلة، في مجلد التطبيق.</translation>
+        <source>New address</source>
+        <translation>عنوان جديد</translation>
     </message>
     <message>
-        <source>Link</source>
-        <translation>الوصلة</translation>
+        <source>Token, only if the device asks for one</source>
+        <translation>رمز الدخول، فقط إن طلبه الجهاز</translation>
     </message>
     <message>
-        <source>Device</source>
-        <translation>الجهاز</translation>
+        <source>%1 wants its token, which is never kept: type it, then Connect.</source>
+        <translation>يطلب %1 رمز دخوله، وهو لا يُحفظ أبدًا: اكتبه ثم اضغط اتصال.</translation>
     </message>
+</context>
+<context>
+    <name>DrawerPage</name>
     <message>
-        <source>Poll the registers</source>
-        <translation>استطلاع المسجّلات</translation>
-    </message>
-    <message>
-        <source>Recording</source>
-        <translation>التسجيل</translation>
-    </message>
-    <message>
-        <source>Display</source>
-        <translation>العرض</translation>
-    </message>
-    <message>
-        <source>Keep the screen on while connected</source>
-        <translation>إبقاء الشاشة مضاءة أثناء الاتصال</translation>
-    </message>
-    <message>
-        <source>Help</source>
-        <translation>مساعدة</translation>
+        <source>Close</source>
+        <translation>إغلاق</translation>
     </message>
 </context>
 <context>
@@ -4282,191 +4221,6 @@ exp log log10 sin cos tan asin acos atan atan2 min max pow floor ceil round sign
     </message>
     <message>
         <source>
-&lt;h2&gt;Using the phone app&lt;/h2&gt;
-&lt;p&gt;EVRe Studio on a phone: the desktop&apos;s engine and maps, four screens in the tab bar at the bottom: &lt;b&gt;Registers&lt;/b&gt;,
-&lt;b&gt;Chart&lt;/b&gt;, &lt;b&gt;Monitor&lt;/b&gt; and &lt;b&gt;Log&lt;/b&gt; (across, in a rail at the side, with the menu and the link&apos;s state). The
-Chart and the Monitor turn the screen across; the Registers and the Log follow the way the phone is held. The other topics of this Help are the desktop&apos;s: where they speak of the sidebar, here
-it is the drawer; a click is a tap.&lt;/p&gt;
-&lt;h3&gt;Connecting&lt;/h3&gt;
-&lt;p&gt;The menu button at the top, or the link&apos;s pill beside it, opens the &lt;b&gt;Connect&lt;/b&gt; drawer.&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;USB&lt;/b&gt;: plug the board in (through a USB OTG adapter) and choose it under &lt;i&gt;USB device&lt;/i&gt;. Android asks
-whether EVRe Studio may use it: the pill reads &lt;i&gt;Waiting for permission…&lt;/i&gt; until you answer its dialog. A USB CDC
-board ignores the baud rate.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;TCP&lt;/b&gt;: the &lt;b&gt;host&lt;/b&gt; and &lt;b&gt;port&lt;/b&gt; of the device or its gateway, and the &lt;b&gt;token&lt;/b&gt; when the device asks
-for one (it is not stored).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Connect&lt;/b&gt;: the pill turns green and the device&apos;s ID shows; while polling, the pill has the polls a second
-(&lt;i&gt;Connected · 48 Hz&lt;/i&gt;). &lt;b&gt;Reconnect by itself&lt;/b&gt; brings a lost link back, also to a board that was reset or plugged
-in again.&lt;/li&gt;
-&lt;li&gt;Connected, a line under the link&apos;s state tells its health, as the desktop&apos;s status bar: the latency, the frames
-sent and received, the timeouts, the error answers and the bad frames. While timeouts or errors rise the pill turns
-amber and a line says why; after a quiet while it is green again.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Device&lt;/b&gt;: the map (&lt;b&gt;Open…&lt;/b&gt; chooses another &lt;code&gt;.json&lt;/code&gt;) and &lt;b&gt;Allow writes&lt;/b&gt;. &lt;b&gt;Polling&lt;/b&gt;: on
-or off, and its interval (0 ms: as fast as the device answers).&lt;/li&gt;
-&lt;li&gt;At the drawer&apos;s foot: the dark theme, the language (applied when the app is opened again; &lt;b&gt;Restart now&lt;/b&gt; under it
-does that at once) and &lt;b&gt;Help&lt;/b&gt;.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;Registers&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;A row per register, in its group, as the desktop&apos;s table: the name and address, the value at the end lined up
-with the others, and its unit. A second line only when there is more to say: the decoded fields, &lt;i&gt;not
-refreshed&lt;/i&gt; (a value not read for a while), &lt;i&gt;on the chart&lt;/i&gt;, or an error in red. A changed value glows.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Search&lt;/b&gt; at the top: a name, a unit or an address.&lt;/li&gt;
-&lt;li&gt;A tap on a group&apos;s header folds its rows away (the header then says how many it holds) and opens them again. The
-folds are kept for the map; a search shows its matches in folded groups too.&lt;/li&gt;
-&lt;li&gt;A tap on a row opens its sheet: the value large, the decoded fields, a small line of its last values, &lt;b&gt;Plot&lt;/b&gt;
-(&lt;b&gt;Take off the chart&lt;/b&gt; once plotted) and &lt;b&gt;Copy&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;A writable register&apos;s sheet writes as the desktop&apos;s quick write: type the value (a number brings up the number pad;
-an enum: its list) and &lt;b&gt;Write&lt;/b&gt;, or &lt;b&gt;Enter&lt;/b&gt;. A value past the map&apos;s limits, or a register that moves something,
-is asked first: &lt;b&gt;Write anyway&lt;/b&gt; or &lt;b&gt;Cancel&lt;/b&gt;. The answer shows under it, then the value read back from the
-device. Writing needs &lt;b&gt;Allow writes&lt;/b&gt; on.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;Chart&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;The lines: registers plotted from their sheet (a tap on a row, &lt;b&gt;Plot&lt;/b&gt;), and with &lt;b&gt;Fast lines&lt;/b&gt; (a map with
-streams) a stream&apos;s channels.&lt;/li&gt;
-&lt;li&gt;Across, the chart has the whole screen: the rail with the tabs goes. The button with four corners at the start
-of its row brings it back (a dot on it shows the link&apos;s state: green connected, amber on the way, red lost); a tap
-again gives the chart the whole screen. Android&apos;s back brings it back too.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Live&lt;/b&gt; follows the newest samples, &lt;b&gt;Hold&lt;/b&gt; keeps the view still. The window&apos;s button shows its length
-(&lt;i&gt;1 min&lt;/i&gt;): a tap offers &lt;b&gt;10 s&lt;/b&gt;, &lt;b&gt;1 min&lt;/b&gt; or &lt;b&gt;5 min&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;A &lt;b&gt;pinch&lt;/b&gt; zooms the time, a &lt;b&gt;drag&lt;/b&gt; looks back (and holds), a &lt;b&gt;double tap&lt;/b&gt; goes live again. The
-times under the plot are clock times (&lt;i&gt;17:50:50&lt;/i&gt;), as on the desktop.&lt;/li&gt;
-&lt;li&gt;The &lt;b&gt;Y&lt;/b&gt; button shows the range: &lt;i&gt;Y auto&lt;/i&gt; fits the values in view. A tap opens a small sheet: a
-&lt;b&gt;Min&lt;/b&gt; and a &lt;b&gt;Max&lt;/b&gt; with &lt;b&gt;Apply&lt;/b&gt;, or &lt;b&gt;Auto&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it.&lt;/li&gt;
-&lt;li&gt;The legend over the plot: a chip per line with its latest value; a tap hides or shows the line, its &lt;b&gt;▾&lt;/b&gt;
-offers &lt;b&gt;Take off the chart&lt;/b&gt;. When the chips do not all fit, &lt;b&gt;+N&lt;/b&gt; at the end lists every line, each with a
-switch to show it. &lt;b&gt;Clear&lt;/b&gt; empties the chart.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Measure&lt;/b&gt; shows, per line, its min, max, mean, RMS, std dev and peak-peak over the view, or between A and B
-once the cursors are placed, as the desktop&apos;s table under its chart. The chart stays usable beside it; the columns
-scroll sideways when they do not fit.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Cursors&lt;/b&gt; puts A and B on the view and holds it; drag each by its handle, a rounded square with its letter (A&apos;s at
-the top, B&apos;s at the foot). Beside the plot (under it, upright): the times of A and B and B − A, and per line its values at A and B,
-B − A, and the min, max and mean between them. &lt;b&gt;Cursors&lt;/b&gt; again takes them off.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;Monitor and Log&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Monitor&lt;/b&gt;: every frame on the link while the screen shows: its time, its direction (TX, RX) and its function
-(READ, READ_RESP ...: a read asked in blue, a write in amber, an answer in green, an error in red) over its bytes.
-&lt;b&gt;TX&lt;/b&gt; and &lt;b&gt;RX&lt;/b&gt; at the top show or hide the frames each way, with their counts. A tap on a frame shows it
-field by field, as the desktop&apos;s Dump spells it: START, SLAVE, FUNCTION, OFFSET (with the registers it covers), COUNT,
-DATA, CRC and END. &lt;b&gt;Pause&lt;/b&gt; keeps what is there, &lt;b&gt;Clear&lt;/b&gt; empties it.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Log&lt;/b&gt;: what happened (the map, the link, the writes and their answers, the recordings), each line with its
-level&apos;s mark: an &lt;i&gt;i&lt;/i&gt; for information, a triangle in amber for a warning, a cross in red for an error. The chips at
-the top show or hide each level, with its count. &lt;b&gt;Copy&lt;/b&gt; puts the lines shown on the clipboard, &lt;b&gt;Clear&lt;/b&gt;
-empties it.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;Recording and the background&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Record&lt;/b&gt; in the drawer writes a CSV of the logged registers in the app&apos;s folder; the Log says where.
-&lt;b&gt;Stop recording&lt;/b&gt; ends it.&lt;/li&gt;
-&lt;li&gt;While a link is up or wanted, Android shows a notification with the link&apos;s state and the recording&apos;s time: the
-link and a recording go on with the screen off or another app in front. A tap on it opens the app; &lt;b&gt;Disconnect&lt;/b&gt;
-takes it away.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Keep the screen on while connected&lt;/b&gt; (at the drawer&apos;s foot, on at first): the screen does not go dark while
-the link is up.&lt;/li&gt;
-&lt;li&gt;A short buzz says the link is up and that the device took a write (with the phone&apos;s touch feedback on). The tabs
-and the sheets move; with Android&apos;s &lt;i&gt;Remove animations&lt;/i&gt; on, they do not.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;Back&lt;/h3&gt;
-&lt;p&gt;Android&apos;s back gesture closes what is open, a step at a time: a Help page to the list, the Help, a register&apos;s or a
-frame&apos;s sheet, the drawer; on the Chart&apos;s whole screen it brings the tab bar back. With nothing open, while a link or a recording runs, the app goes to the background as with Home and
-both go on; with no link it closes the app.&lt;/p&gt;
-&lt;p&gt;Only on the desktop: the Map editor, the Dump, Listen, the API, math lines, lanes, the trigger and notes.&lt;/p&gt;
-</source>
-        <translation>
-&lt;h2&gt;استخدام تطبيق الهاتف&lt;/h2&gt;
-&lt;p&gt;EVRe Studio على الهاتف: محرّك سطح المكتب وخرائطه، وأربع شاشات في شريط الألسنة أسفل الشاشة: &lt;b&gt;المسجّلات&lt;/b&gt;،
-و&lt;b&gt;المخطط&lt;/b&gt;، و&lt;b&gt;المراقبة&lt;/b&gt;، و&lt;b&gt;السجل&lt;/b&gt; (وبالعرض في شريط جانبي، مع القائمة وحالة الوصلة). يدير المخطط والمراقبة الشاشة بالعرض، وتتبع المسجّلات والسجل اتجاه الهاتف كما تمسكه.
-المواضيع الأخرى في هذه المساعدة مواضيع سطح المكتب: حيث تذكر الشريط الجانبي فهو هنا لوحة الاتصال، والنقرة لمسة.&lt;/p&gt;
-&lt;h3&gt;الاتصال&lt;/h3&gt;
-&lt;p&gt;زر القائمة في الأعلى، أو شارة الوصلة بجانبه، يفتح &lt;b&gt;لوحة الاتصال&lt;/b&gt;.&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;USB&lt;/b&gt;: صِل اللوحة (عبر محوّل USB OTG) واخترها تحت &lt;i&gt;جهاز USB&lt;/i&gt;. يسأل أندرويد هل يُسمح لـ EVRe Studio
-باستخدامها: تقول الشارة &lt;i&gt;بانتظار الإذن…&lt;/i&gt; حتى تجيب عن نافذة الحوار. لوحة USB CDC تتجاهل معدّل البود.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;TCP&lt;/b&gt;: &lt;b&gt;المضيف&lt;/b&gt; و&lt;b&gt;المنفذ&lt;/b&gt; للجهاز أو لبوابته، و&lt;b&gt;رمز الدخول&lt;/b&gt; حين يطلبه الجهاز (لا يُحفظ).&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;اتصال&lt;/b&gt;: تخضرّ الشارة ويظهر معرّف الجهاز؛ وفي أثناء الاستطلاع تعرض الشارة عدد الاستطلاعات في الثانية
-(&lt;i&gt;متصل · ⁦48 Hz⁩&lt;/i&gt;). &lt;b&gt;إعادة الاتصال تلقائيًا&lt;/b&gt; تعيد الوصلة المفقودة، وتعيدها أيضًا
-إلى لوحة أُعيد تشغيلها أو وُصلت من جديد.&lt;/li&gt;
-&lt;li&gt;عند الاتصال يقول سطر تحت حالة الوصلة صحتَها، كشريط الحالة في سطح المكتب: زمن الاستجابة، والإطارات المرسلة
-والمستقبلة، والمهلات، وردود الخطأ، والإطارات التالفة. وما دامت المهلات أو الأخطاء تتزايد تصفرّ الشارة ويقول سطر
-السبب؛ وبعد فترة هدوء تعود خضراء.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;الجهاز&lt;/b&gt;: الخريطة (&lt;b&gt;فتح…&lt;/b&gt; يختار ملف &lt;code&gt;.json&lt;/code&gt; آخر) و&lt;b&gt;السماح بالكتابة&lt;/b&gt;. &lt;b&gt;الاستطلاع&lt;/b&gt;: تشغيله
-أو إيقافه، وفاصله (القيمة ⁦0&#xa0;ms⁩: بأسرع ما يجيب الجهاز).&lt;/li&gt;
-&lt;li&gt;في أسفل لوحة الاتصال: السمة الداكنة، واللغة (تُطبَّق حين يُفتح التطبيق مرة أخرى؛ و&lt;b&gt;إعادة التشغيل الآن&lt;/b&gt; تحتها تفعل ذلك في الحال)، و&lt;b&gt;مساعدة&lt;/b&gt;.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;المسجّلات&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;صف لكل مسجّل، في مجموعته، كجدول سطح المكتب: الاسم والعنوان، والقيمة في آخر الصف مصطفّةً مع غيرها، ووحدتها.
-وسطر ثانٍ حين يكون هناك ما يُقال فقط: الحقول المفكوكة، أو &lt;i&gt;غير محدّث&lt;/i&gt; (قيمة لم تُقرأ منذ مدة)، أو &lt;i&gt;على
-المخطط&lt;/i&gt;، أو خطأ بالأحمر. القيمة التي تتغيّر تتوهّج.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;البحث&lt;/b&gt; في الأعلى: اسم أو وحدة أو عنوان.&lt;/li&gt;
-&lt;li&gt;النقر على ترويسة مجموعة يطوي صفوفها (فتقول الترويسة عندئذ كم مسجّلًا تضم) ويفتحها من جديد. يُحفظ الطيّ
-للخريطة؛ ويُظهر البحث نتائجه في المجموعات المطويّة أيضًا.&lt;/li&gt;
-&lt;li&gt;لمسة على صف تفتح ورقته: القيمة كبيرةً، والحقول المفكوكة، وخط صغير لآخر قيمه، و&lt;b&gt;رسم&lt;/b&gt; (&lt;b&gt;إزالة من المخطط&lt;/b&gt;
-بعد رسمه)، و&lt;b&gt;نسخ&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;ورقة المسجّل القابل للكتابة تكتب ككتابة سطح المكتب السريعة: تُكتب القيمة (الرقم يُظهر لوحة الأرقام؛ والقيمة ذات
-الأسماء: قائمتها) ثم &lt;b&gt;كتابة&lt;/b&gt;، أو &lt;b&gt;Enter&lt;/b&gt;. القيمة التي تتجاوز حدود الخريطة، أو المسجّل الذي يحرّك شيئًا،
-يُسأل عنها أولًا: &lt;b&gt;اكتب مع ذلك&lt;/b&gt; أو &lt;b&gt;إلغاء&lt;/b&gt;. يظهر الرد تحتها، ثم القيمة المقروءة من الجهاز للتحقق. الكتابة
-تحتاج &lt;b&gt;السماح بالكتابة&lt;/b&gt; مفعّلًا.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;المخطط&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;الخطوط: المسجّلات المرسومة من ورقتها (لمسة على صف، ثم &lt;b&gt;رسم&lt;/b&gt;)، ومع &lt;b&gt;الخطوط السريعة&lt;/b&gt; (خريطة فيها تدفقات) قنوات تدفق
-سريع.&lt;/li&gt;
-&lt;li&gt;بالعرض يأخذ المخطط الشاشة كلها: يختفي الشريط الجانبي بالألسنة. الزر ذو الزوايا الأربع في أول صفه يعيده
-(ونقطة عليه تُظهر حالة الوصلة: خضراء متصلة، وكهرمانية في الطريق، وحمراء مفقودة)؛ ولمسة أخرى تعطي المخطط الشاشة كلها.
-ورجوع أندرويد يعيده كذلك.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;مباشر&lt;/b&gt; يتابع أحدث العينات، و&lt;b&gt;تثبيت&lt;/b&gt; يُبقي العرض ساكنًا. زر النافذة يُظهر طولها
-(&lt;i&gt;⁦1&#xa0;min⁩&lt;/i&gt;): لمسة عليه تقدّم &lt;b&gt;⁦10&#xa0;s⁩&lt;/b&gt; أو &lt;b&gt;⁦1&#xa0;min⁩&lt;/b&gt; أو &lt;b&gt;⁦5&#xa0;min⁩&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;القرص&lt;/b&gt; يكبّر الزمن، و&lt;b&gt;السحب&lt;/b&gt; يرجع إلى الأقدم (ويثبّت العرض)، و&lt;b&gt;النقر المزدوج&lt;/b&gt; يعود إلى المباشر.
-والأزمنة تحت الرسم أوقات الساعة (&lt;i&gt;⁦17:50:50⁩&lt;/i&gt;)، كما في سطح المكتب.&lt;/li&gt;
-&lt;li&gt;زر &lt;b&gt;Y&lt;/b&gt; يُظهر المدى: &lt;i&gt;مدى Y تلقائي&lt;/i&gt; يلائم القيم المعروضة. ولمسة عليه تفتح ورقة صغيرة:
-&lt;b&gt;الأدنى&lt;/b&gt; و&lt;b&gt;الأعلى&lt;/b&gt; مع &lt;b&gt;تطبيق&lt;/b&gt;، أو &lt;b&gt;تلقائي&lt;/b&gt;.&lt;/li&gt;
-&lt;li&gt;الوصلة المفقودة، أو مدة لم يملأها استطلاع، تترك فجوة في الخط: لا يُرسم شيء عبرها.&lt;/li&gt;
-&lt;li&gt;وسيلة الإيضاح فوق الرسم: شارة لكل خط بآخر قيمة له؛ لمسة عليها تُخفي الخط أو تُظهره، وعلامة &lt;b&gt;▾&lt;/b&gt; الخاصة بها
-تقدّم &lt;b&gt;إزالة من المخطط&lt;/b&gt;. وحين لا تتسع الشارات كلها تعرض &lt;b&gt;+N&lt;/b&gt; في آخرها كل الخطوط، لكلٍّ منها مفتاح لإظهاره.
-&lt;b&gt;مسح&lt;/b&gt; يُفرغ المخطط.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;القياسات&lt;/b&gt; تعرض لكل خط الأدنى والأعلى والمتوسط وRMS والانحراف المعياري وقمة–قمة على المعروض، أو بين A وB
-بعد وضع المؤشرين، كجدول سطح المكتب تحت مخططه. ويبقى المخطط قابلًا للاستخدام بجانبها؛ وتنزلق الأعمدة جانبيًا حين
-لا تتسع.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;المؤشران&lt;/b&gt; يضع A وB على العرض ويثبّته؛ اسحب كلًّا منهما من مقبضه، وهو مربعٌ مستدير الحواف يحمل حرفه (مقبض A في الأعلى، ومقبض B في
-الأسفل). بجانب الرسم (وتحته بالطول): زمنا A وB و⁦B&#xa0;−&#xa0;A⁩، ولكل خط قيمتاه عند A وB، و⁦B&#xa0;−&#xa0;A⁩، والأدنى
-والأعلى والمتوسط بينهما. &lt;b&gt;المؤشران&lt;/b&gt; مرة أخرى يزيلهما.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;المراقبة والسجل&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;المراقبة&lt;/b&gt;: كل إطار على الوصلة ما دامت الشاشة ظاهرة: زمنه واتجاهه (TX، RX) ووظيفته (READ، READ_RESP ...:
-القراءة المطلوبة بالأزرق، والكتابة بالكهرماني، والرد بالأخضر، والخطأ بالأحمر) فوق بايتاته. &lt;b&gt;TX&lt;/b&gt; و&lt;b&gt;RX&lt;/b&gt;
-في الأعلى تُظهر الإطارات في كل اتجاه أو تُخفيها، مع عددها. لمسة على إطار تعرضه حقلًا حقلًا كما يعرضه عرض الذاكرة في سطح
-المكتب: START وSLAVE وFUNCTION وOFFSET (مع المسجّلات التي يغطيها) وCOUNT وDATA وCRC وEND. &lt;b&gt;إيقاف مؤقت&lt;/b&gt;
-يُبقي ما هناك، و&lt;b&gt;مسح&lt;/b&gt; يُفرغه.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;السجل&lt;/b&gt;: ما حدث (الخريطة، والوصلة، والكتابات وردودها، والتسجيلات)، كل سطر بعلامة مستواه: &lt;i&gt;i&lt;/i&gt;
-للمعلومات، ومثلث كهرماني للتحذير، وعلامة تقاطع حمراء للخطأ. الشارات في الأعلى تُظهر كل مستوى أو تُخفيه، مع عدده.
-&lt;b&gt;نسخ&lt;/b&gt; يضع الأسطر المعروضة في الحافظة، و&lt;b&gt;مسح&lt;/b&gt; يُفرغه.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;التسجيل والخلفية&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;تسجيل&lt;/b&gt; في لوحة الاتصال يكتب ملف CSV للمسجّلات المفعّل عليها تسجيل، في مجلد التطبيق؛ ويقول السجل أين.
-&lt;b&gt;إيقاف التسجيل&lt;/b&gt; ينهيه.&lt;/li&gt;
-&lt;li&gt;ما دامت الوصلة قائمة أو مطلوبة، يعرض أندرويد إشعارًا بحالة الوصلة وزمن التسجيل: تستمر الوصلة والتسجيل والشاشة
-مطفأة أو تطبيق آخر في المقدمة. لمسة عليه تفتح التطبيق؛ و&lt;b&gt;قطع الاتصال&lt;/b&gt; يزيله.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;إبقاء الشاشة مضاءة أثناء الاتصال&lt;/b&gt; (في أسفل لوحة الاتصال، مفعّل في البداية): لا تُظلم الشاشة ما دامت الوصلة
-قائمة.&lt;/li&gt;
-&lt;li&gt;اهتزاز قصير يقول إن الوصلة قامت وإن الجهاز أخذ الكتابة (حين تكون ردود فعل اللمس في الهاتف مفعّلة). تتحرك الألسنة
-والأوراق؛ ومع &lt;i&gt;إزالة الرسوم المتحركة&lt;/i&gt; في أندرويد لا تتحرك.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;الرجوع&lt;/h3&gt;
-&lt;p&gt;إيماءة الرجوع في أندرويد تغلق ما هو مفتوح، خطوةً خطوة: صفحة المساعدة إلى القائمة، ثم المساعدة، ثم ورقة المسجّل أو الإطار، ثم
-لوحة الاتصال؛ وفي الشاشة الكاملة للمخطط يعيد شريط الألسنة. وإن لم يكن شيء مفتوحًا والوصلة أو التسجيل قائمان، ينتقل التطبيق إلى الخلفية كما بزر الرئيسية ويستمر
-كلاهما؛ وبلا وصلة تُغلق التطبيق.&lt;/p&gt;
-&lt;p&gt;على سطح المكتب فقط: محرر الخريطة، وعرض الذاكرة، والاستماع، وواجهة API، والخطوط الرياضية، والمسارات، والقدح،
-والملاحظات.&lt;/p&gt;
-</translation>
-    </message>
-    <message>
-        <source>
 &lt;h2&gt;Connecting&lt;/h2&gt;
 &lt;h3&gt;TCP&lt;/h3&gt;
 &lt;p&gt;Host and port of any EVRe-over-TCP server: a device with a network port, a TCP gateway to a device,
@@ -5018,6 +4772,233 @@ bytes أو f32، و&lt;i&gt;القيم&lt;/i&gt; مع تحديد عدة) علي�
 يُحرَّر مسجّل، ما دام يُقرأ بالطريقة نفسها.&lt;/p&gt;
 </translation>
     </message>
+    <message>
+        <source>
+&lt;h2&gt;Using the phone app&lt;/h2&gt;
+&lt;p&gt;EVRe Studio on a phone: the desktop&apos;s engine and maps, four screens in the tab bar at the bottom: &lt;b&gt;Registers&lt;/b&gt;,
+&lt;b&gt;Chart&lt;/b&gt;, &lt;b&gt;Monitor&lt;/b&gt; and &lt;b&gt;Log&lt;/b&gt; (across, in a rail at the side, with the link&apos;s state, Record and Settings). The
+Monitor turns the screen across; the others follow the way the phone is held. The other topics of this Help are the desktop&apos;s: where they speak of the sidebar, here
+it is the &lt;b&gt;Connect&lt;/b&gt; and &lt;b&gt;Settings&lt;/b&gt; pages; a click is a tap.&lt;/p&gt;
+&lt;p&gt;At the top: the screen&apos;s name with the link&apos;s line under it (a tap opens &lt;b&gt;Connect&lt;/b&gt;), &lt;b&gt;Record&lt;/b&gt;, and
+&lt;b&gt;Settings&lt;/b&gt; behind the two sliders.&lt;/p&gt;
+&lt;h3&gt;Connecting&lt;/h3&gt;
+&lt;p&gt;The app connects to the last device by itself when it opens (a switch in &lt;b&gt;Settings&lt;/b&gt;), and waits for a USB one until
+it is plugged in; not after you pressed &lt;b&gt;Disconnect&lt;/b&gt;. A tap on the line under the screen&apos;s name opens &lt;b&gt;Connect&lt;/b&gt;. Once the link you asked for is up, the page closes by
+itself and the values are there.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Plugged in now&lt;/b&gt;: the USB devices on the phone (a board through a USB OTG adapter); a tap connects. Android asks
+whether EVRe Studio may use it: the line reads &lt;i&gt;Waiting for permission…&lt;/i&gt; until you answer its dialog. A USB CDC
+board ignores the baud rate.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Recent&lt;/b&gt;: the last devices that answered, five at most; a tap connects with the map they had, the cross takes one
+off the list. A device that wants a token asks for it each time: the token is never stored.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;New address&lt;/b&gt;: the &lt;b&gt;host&lt;/b&gt; and &lt;b&gt;port&lt;/b&gt; of the device or its gateway, the &lt;b&gt;token&lt;/b&gt; when the device asks
+for one, the map (&lt;b&gt;Open…&lt;/b&gt; chooses another &lt;code&gt;.json&lt;/code&gt;), then &lt;b&gt;Connect&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;Connected, the line turns green with the device&apos;s name and the polls a second (&lt;i&gt;Example device · 48 Hz&lt;/i&gt;), and the
+page shows the link: the device&apos;s ID and its health, as the desktop&apos;s status bar (the latency, the frames sent and
+received, the timeouts, the error answers and the bad frames), and &lt;b&gt;Disconnect&lt;/b&gt;. While timeouts or errors rise the
+line turns amber and the page says why; after a quiet while it is green again.&lt;/li&gt;
+&lt;li&gt;A link lost: the last values stay, greyed, and the chart stands still, until the link is back; the line says
+&lt;i&gt;Reconnecting…&lt;/i&gt;, or &lt;i&gt;No answer&lt;/i&gt; when the link is open but the device is silent.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Settings&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Allow writes&lt;/b&gt; (off at every start) and &lt;b&gt;Reconnect by itself&lt;/b&gt;, which brings a lost link back, also to a board
+that was reset or plugged in again.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Connect to the last device when the app opens&lt;/b&gt; (on at first).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Polling&lt;/b&gt;: on or off, and its interval (0 ms: as fast as the device answers).&lt;/li&gt;
+&lt;li&gt;The dark theme, the language (applied at once),
+&lt;b&gt;Keep the screen on while connected&lt;/b&gt;, and &lt;b&gt;Help&lt;/b&gt;.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Registers&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;A row per register, in its group: the name, a small line of its last values while they move, the value and its unit
+(an enum by its name). A second line only when there is more to say: the decoded fields, &lt;i&gt;not refreshed&lt;/i&gt; (a value
+not read for a while), or an error in red. A bar at the row&apos;s start, in its line&apos;s colour: it is on the chart. A
+changed value glows.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Hold&lt;/b&gt; a row to pin the register: a tile over the list with its value large, up to eight, kept for the map. Hold
+the tile to unpin it, or use &lt;b&gt;Pin&lt;/b&gt; and &lt;b&gt;Unpin&lt;/b&gt; in the register&apos;s sheet.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Search&lt;/b&gt; at the top: a name, a unit or an address.&lt;/li&gt;
+&lt;li&gt;A tap on a group&apos;s header folds its rows away and opens them again. The
+folds are kept for the map; a search shows its matches in folded groups too.&lt;/li&gt;
+&lt;li&gt;A tap on a row opens its sheet: the value large, its address, the decoded fields, a line of its last values,
+&lt;b&gt;Plot&lt;/b&gt; (&lt;b&gt;Take off the chart&lt;/b&gt; once plotted), &lt;b&gt;Pin&lt;/b&gt; and &lt;b&gt;Copy&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;A writable register&apos;s sheet writes as the desktop&apos;s quick write: type the value (a number brings up the number pad;
+an enum: its list) and &lt;b&gt;Write&lt;/b&gt;, or &lt;b&gt;Enter&lt;/b&gt;. A value past the map&apos;s limits, or a register that moves something,
+is asked first: &lt;b&gt;Write anyway&lt;/b&gt; or &lt;b&gt;Cancel&lt;/b&gt;. The answer shows under it, then the value read back from the
+device. Writing needs &lt;b&gt;Allow writes&lt;/b&gt; on, in Settings.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Chart&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;The lines: registers plotted from their sheet (a tap on a row, &lt;b&gt;Plot&lt;/b&gt;), and with &lt;b&gt;Fast lines&lt;/b&gt; in the
+&lt;b&gt;more&lt;/b&gt; menu (three dots; a map with streams) a stream&apos;s channels. They are there again when the app is opened again,
+with the window; a stream is not switched on in the device by that: &lt;b&gt;Turn on&lt;/b&gt; under the buttons does it.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Live&lt;/b&gt; follows the newest samples, &lt;b&gt;Hold&lt;/b&gt; (two bars) keeps the view still. The window&apos;s button shows its
+length (&lt;i&gt;1 min&lt;/i&gt;): a tap offers &lt;b&gt;10 s&lt;/b&gt;, &lt;b&gt;1 min&lt;/b&gt; or &lt;b&gt;5 min&lt;/b&gt;. A long press on an icon says what it
+does.&lt;/li&gt;
+&lt;li&gt;A &lt;b&gt;pinch&lt;/b&gt; zooms the time, a &lt;b&gt;drag&lt;/b&gt; looks back (and holds), a &lt;b&gt;double tap&lt;/b&gt; goes live again. The
+times under the plot are clock times (&lt;i&gt;17:50:50&lt;/i&gt;), as on the desktop.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Lanes&lt;/b&gt; (two boxes): a plot per unit, each with its own range, or one plot for every line. When the lanes do not
+all fit, drag them up or down; the bar at the end shows where you are.&lt;/li&gt;
+&lt;li&gt;Over each lane its lines&apos; names and values. A tap on a name offers &lt;b&gt;Hide&lt;/b&gt;, the &lt;b&gt;Y range&lt;/b&gt; and &lt;b&gt;Take off the
+chart&lt;/b&gt;. In one plot they are chips: a tap hides or shows the line, the arrow opens the same menu. &lt;b&gt;+N&lt;/b&gt; lists every
+line, each with a switch to show it.&lt;/li&gt;
+&lt;li&gt;The &lt;b&gt;Y range&lt;/b&gt; (from a line&apos;s menu, or the more menu): &lt;b&gt;Auto&lt;/b&gt; fits the values in view; or a &lt;b&gt;Min&lt;/b&gt; and a
+&lt;b&gt;Max&lt;/b&gt; with &lt;b&gt;Apply&lt;/b&gt;. A lane held so says &lt;i&gt;Manual&lt;/i&gt;.&lt;/li&gt;
+&lt;li&gt;The &lt;b&gt;turn button&lt;/b&gt; (a phone half turned) puts the chart across, also when the phone&apos;s auto-rotate is off; a tap
+again gives it back.&lt;/li&gt;
+&lt;li&gt;Across, the chart has the whole screen: the rail with the tabs goes. The button with four corners at the start
+of its row brings it back (a dot on it shows the link&apos;s state: green connected, amber on the way, red lost); a tap
+again gives the chart the whole screen. Android&apos;s back brings it back too. &lt;b&gt;Record&lt;/b&gt; is at the row&apos;s end.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Cursors&lt;/b&gt; puts A and B on the view and holds it; drag each by its letter under the plot. &lt;b&gt;Cursors&lt;/b&gt; again
+takes them off.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Measure&lt;/b&gt; (a ruler; it opens with the cursors too) shows a table under the plot. With the cursors: each line&apos;s
+values at A and B, B − A, and between them its min, max, mean, RMS, std dev and peak-peak; without them those over the
+view. Swipe the columns sideways for the rest.&lt;/li&gt;
+&lt;li&gt;A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it. &lt;b&gt;Clear&lt;/b&gt;, in the
+more menu, empties the chart.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Monitor and Log&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Monitor&lt;/b&gt;: every frame on the link while the screen shows: its time, its direction (TX, RX) and its function
+(READ, READ_RESP ...: a read asked in blue, a write in amber, an answer in green, an error in red) over its bytes.
+&lt;b&gt;TX&lt;/b&gt; and &lt;b&gt;RX&lt;/b&gt; at the top show or hide the frames each way, with their counts. A tap on a frame shows it
+field by field, as the desktop&apos;s Dump spells it: START, SLAVE, FUNCTION, OFFSET (with the registers it covers), COUNT,
+DATA, CRC and END. &lt;b&gt;Pause&lt;/b&gt; keeps what is there, &lt;b&gt;Clear&lt;/b&gt; empties it.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Log&lt;/b&gt;: what happened (the map, the link, the writes and their answers, the recordings), each line with its
+level&apos;s mark: an &lt;i&gt;i&lt;/i&gt; for information, a triangle in amber for a warning, a cross in red for an error. The chips at
+the top show or hide each level, with its count. &lt;b&gt;Copy&lt;/b&gt; puts the lines shown on the clipboard, &lt;b&gt;Clear&lt;/b&gt;
+empties it.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Recording and the background&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Record&lt;/b&gt; at the top writes a CSV of the logged registers in the app&apos;s folder and shows the time so far; a tap ends
+it, and the Log says where the file is.&lt;/li&gt;
+&lt;li&gt;While a link is up or wanted, Android shows a notification with the link&apos;s state and the recording&apos;s time: the
+link and a recording go on with the screen off or another app in front. A tap on it opens the app; &lt;b&gt;Disconnect&lt;/b&gt;
+takes it away.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Keep the screen on while connected&lt;/b&gt; (in Settings, on at first): the screen does not go dark while
+the link is up.&lt;/li&gt;
+&lt;li&gt;A short buzz says the link is up and that the device took a write (with the phone&apos;s touch feedback on). The tabs
+and the sheets move; with Android&apos;s &lt;i&gt;Remove animations&lt;/i&gt; on, they do not.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Back&lt;/h3&gt;
+&lt;p&gt;Android&apos;s back gesture closes what is open, a step at a time: a Help page to the list, the Help, a register&apos;s or a
+frame&apos;s sheet, Settings, Connect (an open list in them first); it clears a search; on the Chart it closes Measure, then
+brings the tabs back. With nothing open, while a link or a recording runs, the app goes to the background as with Home and
+both go on; with no link it closes the app.&lt;/p&gt;
+&lt;p&gt;Only on the desktop: the Map editor, the Dump, Listen, the API, math lines, the trigger and notes.&lt;/p&gt;
+</source>
+        <translation>
+&lt;h2&gt;استخدام تطبيق الهاتف&lt;/h2&gt;
+&lt;p&gt;EVRe Studio على الهاتف: محرّك سطح المكتب وخرائطه، وأربع شاشات في شريط الألسنة أسفل الشاشة: &lt;b&gt;المسجّلات&lt;/b&gt;،
+و&lt;b&gt;المخطط&lt;/b&gt;، و&lt;b&gt;المراقبة&lt;/b&gt;، و&lt;b&gt;السجل&lt;/b&gt; (وبالعرض في شريط جانبي، مع حالة الوصلة والتسجيل والإعدادات). تدير المراقبة الشاشة بالعرض، وتتبع الشاشات الأخرى اتجاه الهاتف كما تمسكه.
+المواضيع الأخرى في هذه المساعدة مواضيع سطح المكتب: حيث تذكر الشريط الجانبي فهو هنا صفحتا &lt;b&gt;اتصال&lt;/b&gt; و&lt;b&gt;الإعدادات&lt;/b&gt;، والنقرة لمسة.&lt;/p&gt;
+&lt;p&gt;في الأعلى: اسم الشاشة وتحته سطر الوصلة (لمسة عليه تفتح &lt;b&gt;اتصال&lt;/b&gt;)، و&lt;b&gt;تسجيل&lt;/b&gt;، و&lt;b&gt;الإعدادات&lt;/b&gt; خلف
+المنزلقَين.&lt;/p&gt;
+&lt;h3&gt;الاتصال&lt;/h3&gt;
+&lt;p&gt;يتصل التطبيق بآخر جهاز تلقائيًا عند فتحه (بمفتاح في &lt;b&gt;الإعدادات&lt;/b&gt;)، وينتظر جهاز USB حتى يُوصَل؛ لا بعد أن تضغط
+&lt;b&gt;قطع الاتصال&lt;/b&gt;. لمسة على السطر تحت اسم الشاشة تفتح &lt;b&gt;اتصال&lt;/b&gt;. وحين تقوم الوصلة التي طلبتها تُغلق الصفحة من تلقاء نفسها وتظهر
+القيم.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;موصول الآن&lt;/b&gt;: أجهزة USB على الهاتف (لوحة عبر محوّل USB OTG)؛ لمسة تتصل. يسأل أندرويد هل يُسمح لـ EVRe Studio
+باستخدامها: يقول السطر &lt;i&gt;بانتظار الإذن…&lt;/i&gt; حتى تجيب عن نافذة الحوار. لوحة USB CDC تتجاهل معدّل البود.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;الأخيرة&lt;/b&gt;: آخر الأجهزة التي أجابت، خمسة على الأكثر؛ لمسة تتصل بالخريطة التي كانت لها، وعلامة التقاطع تزيل
+الجهاز من القائمة. والجهاز الذي يطلب رمز دخول يسأل عنه كل مرة: لا يُحفظ الرمز أبدًا.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;عنوان جديد&lt;/b&gt;: &lt;b&gt;المضيف&lt;/b&gt; و&lt;b&gt;المنفذ&lt;/b&gt; للجهاز أو لبوابته، و&lt;b&gt;رمز الدخول&lt;/b&gt; حين يطلبه الجهاز، والخريطة
+(&lt;b&gt;فتح…&lt;/b&gt; يختار ملف &lt;code&gt;.json&lt;/code&gt; آخر)، ثم &lt;b&gt;اتصال&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;عند الاتصال يخضرّ السطر ويحمل اسم الجهاز وعدد الاستطلاعات في الثانية (&lt;i&gt;⁦Example device · 48 Hz⁩&lt;/i&gt;)، وتعرض
+الصفحة الوصلة: معرّف الجهاز وصحتها كشريط الحالة في سطح المكتب (زمن الاستجابة، والإطارات المرسلة والمستقبلة، والمهلات،
+وردود الخطأ، والإطارات التالفة)، و&lt;b&gt;قطع الاتصال&lt;/b&gt;. وما دامت المهلات أو الأخطاء تتزايد يصفرّ السطر وتقول الصفحة السبب؛
+وبعد فترة هدوء يعود أخضر.&lt;/li&gt;
+&lt;li&gt;إن فُقدت الوصلة تبقى آخر القيم باهتةً ويقف المخطط ساكنًا حتى تعود؛ ويقول السطر &lt;i&gt;يعيد الاتصال…&lt;/i&gt;، أو &lt;i&gt;لا
+رد&lt;/i&gt; حين تكون الوصلة مفتوحة والجهاز صامتًا.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;الإعدادات&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;السماح بالكتابة&lt;/b&gt; (متوقف عند كل بدء) و&lt;b&gt;إعادة الاتصال تلقائيًا&lt;/b&gt; التي تعيد الوصلة المفقودة، وتعيدها أيضًا إلى
+لوحة أُعيد تشغيلها أو وُصلت من جديد.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;الاتصال بآخر جهاز عند فتح التطبيق&lt;/b&gt; (مفعّل في البداية).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;الاستطلاع&lt;/b&gt;: تشغيله أو إيقافه، وفاصله (القيمة ⁦0 ms⁩: بأسرع ما يجيب الجهاز).&lt;/li&gt;
+&lt;li&gt;السمة الداكنة، واللغة (تُطبَّق في الحال)،
+و&lt;b&gt;إبقاء الشاشة مضاءة أثناء الاتصال&lt;/b&gt;، و&lt;b&gt;مساعدة&lt;/b&gt;.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;المسجّلات&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;صف لكل مسجّل، في مجموعته: الاسم، وخط صغير لآخر قيمه ما دامت تتحرك، والقيمة ووحدتها (والقيمة ذات الأسماء باسمها).
+وسطر ثانٍ حين يكون هناك ما يُقال فقط: الحقول المفكوكة، أو &lt;i&gt;غير محدّث&lt;/i&gt; (قيمة لم تُقرأ منذ مدة)، أو خطأ بالأحمر.
+وشريط في أول الصف بلون خطه: إنه على المخطط. القيمة التي تتغيّر تتوهّج.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;اضغط مطوّلًا&lt;/b&gt; على صف لتثبيت المسجّل: بطاقة فوق القائمة بقيمته كبيرةً، حتى ثماني بطاقات، تُحفظ للخريطة. واضغط
+مطوّلًا على البطاقة لإلغاء تثبيته، أو استخدم &lt;b&gt;تثبيت&lt;/b&gt; و&lt;b&gt;إلغاء التثبيت&lt;/b&gt; في ورقة المسجّل.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;البحث&lt;/b&gt; في الأعلى: اسم أو وحدة أو عنوان.&lt;/li&gt;
+&lt;li&gt;النقر على ترويسة مجموعة يطوي صفوفها ويفتحها من جديد. يُحفظ الطيّ
+للخريطة؛ ويُظهر البحث نتائجه في المجموعات المطويّة أيضًا.&lt;/li&gt;
+&lt;li&gt;لمسة على صف تفتح ورقته: القيمة كبيرةً، والعنوان، والحقول المفكوكة، وخط لآخر قيمه، و&lt;b&gt;رسم&lt;/b&gt; (&lt;b&gt;إزالة من المخطط&lt;/b&gt;
+بعد رسمه)، و&lt;b&gt;تثبيت&lt;/b&gt;، و&lt;b&gt;نسخ&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;ورقة المسجّل القابل للكتابة تكتب ككتابة سطح المكتب السريعة: تُكتب القيمة (الرقم يُظهر لوحة الأرقام؛ والقيمة ذات
+الأسماء: قائمتها) ثم &lt;b&gt;كتابة&lt;/b&gt;، أو &lt;b&gt;Enter&lt;/b&gt;. القيمة التي تتجاوز حدود الخريطة، أو المسجّل الذي يحرّك شيئًا،
+يُسأل عنها أولًا: &lt;b&gt;اكتب مع ذلك&lt;/b&gt; أو &lt;b&gt;إلغاء&lt;/b&gt;. يظهر الرد تحتها، ثم القيمة المقروءة من الجهاز للتحقق. الكتابة
+تحتاج &lt;b&gt;السماح بالكتابة&lt;/b&gt; مفعّلًا في الإعدادات.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;المخطط&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;الخطوط: المسجّلات المرسومة من ورقتها (لمسة على صف، ثم &lt;b&gt;رسم&lt;/b&gt;)، ومع &lt;b&gt;الخطوط السريعة&lt;/b&gt; في قائمة
+&lt;b&gt;المزيد&lt;/b&gt; (النقاط الثلاث؛ خريطة فيها تدفقات) قنوات تدفق سريع. تعود الخطوط والنافذة عند فتح التطبيق مرة أخرى؛ ولا يُشغَّل
+التدفق في الجهاز بذلك: يشغّله &lt;b&gt;تشغيل&lt;/b&gt; تحت الأزرار.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;مباشر&lt;/b&gt; يتابع أحدث العينات، و&lt;b&gt;تثبيت&lt;/b&gt; (عمودان) يُبقي العرض ساكنًا. زر النافذة يُظهر طولها
+(&lt;i&gt;⁦1 min⁩&lt;/i&gt;): لمسة عليه تقدّم &lt;b&gt;⁦10 s⁩&lt;/b&gt; أو &lt;b&gt;⁦1 min⁩&lt;/b&gt; أو &lt;b&gt;⁦5 min⁩&lt;/b&gt;. والضغط المطوّل على أيقونة يقول
+ما تفعله.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;القرص&lt;/b&gt; يكبّر الزمن، و&lt;b&gt;السحب&lt;/b&gt; يرجع إلى الأقدم (ويثبّت العرض)، و&lt;b&gt;النقر المزدوج&lt;/b&gt; يعود إلى المباشر.
+والأزمنة تحت الرسم أوقات الساعة (&lt;i&gt;⁦17:50:50⁩&lt;/i&gt;)، كما في سطح المكتب.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;المسارات&lt;/b&gt; (مربعان): رسم لكل وحدة، لكلٍّ منها مداه، أو رسم واحد لكل الخطوط. وحين لا تتسع المسارات كلها
+اسحبها إلى أعلى أو أسفل؛ والشريط في الطرف يُظهر موضعك.&lt;/li&gt;
+&lt;li&gt;فوق كل مسار أسماء خطوطه وقيمها. لمسة على اسم تقدّم &lt;b&gt;إخفاء&lt;/b&gt; و&lt;b&gt;مدى Y&lt;/b&gt; و&lt;b&gt;إزالة من
+المخطط&lt;/b&gt;. وفي الرسم الواحد هي شارات: لمسة تُخفي الخط أو تُظهره، والسهم يفتح القائمة نفسها. و&lt;b&gt;+N&lt;/b&gt; تعرض كل
+الخطوط، لكلٍّ منها مفتاح لإظهاره.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;مدى Y&lt;/b&gt; (من قائمة الخط، أو من قائمة المزيد): &lt;b&gt;تلقائي&lt;/b&gt; يلائم القيم المعروضة؛ أو &lt;b&gt;الأدنى&lt;/b&gt;
+و&lt;b&gt;الأعلى&lt;/b&gt; مع &lt;b&gt;تطبيق&lt;/b&gt;. والمسار المثبّت هكذا يقول &lt;i&gt;يدوي&lt;/i&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;زر الإدارة&lt;/b&gt; (هاتف نصف مُدار) يضع المخطط بالعرض، حتى حين يكون التدوير التلقائي في الهاتف مطفأ؛ ولمسة
+أخرى تعيده.&lt;/li&gt;
+&lt;li&gt;بالعرض يأخذ المخطط الشاشة كلها: يختفي الشريط الجانبي بالألسنة. الزر ذو الزوايا الأربع في أول صفه يعيده
+(ونقطة عليه تُظهر حالة الوصلة: خضراء متصلة، وكهرمانية في الطريق، وحمراء مفقودة)؛ ولمسة أخرى تعطي المخطط الشاشة كلها.
+ورجوع أندرويد يعيده كذلك. و&lt;b&gt;تسجيل&lt;/b&gt; في آخر الصف.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;المؤشران&lt;/b&gt; يضع A وB على العرض ويثبّته؛ اسحب كلًّا منهما من حرفه تحت الرسم. و&lt;b&gt;المؤشران&lt;/b&gt; مرة أخرى
+يزيلهما.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;القياسات&lt;/b&gt; (مسطرة؛ وتُفتح مع المؤشرين أيضًا) تعرض جدولًا تحت الرسم. مع المؤشرين: لكل خط قيمتاه عند
+A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمتوسط وRMS والانحراف المعياري وقمة–قمة؛ وبدونهما هذه على
+المعروض. اسحب الأعمدة جانبيًا لرؤية الباقي.&lt;/li&gt;
+&lt;li&gt;الوصلة المفقودة، أو مدة لم يملأها استطلاع، تترك فجوة في الخط: لا يُرسم شيء عبرها. و&lt;b&gt;مسح&lt;/b&gt;، في قائمة
+المزيد، يُفرغ المخطط.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;المراقبة والسجل&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;المراقبة&lt;/b&gt;: كل إطار على الوصلة ما دامت الشاشة ظاهرة: زمنه واتجاهه (TX، RX) ووظيفته (READ، READ_RESP ...:
+القراءة المطلوبة بالأزرق، والكتابة بالكهرماني، والرد بالأخضر، والخطأ بالأحمر) فوق بايتاته. &lt;b&gt;TX&lt;/b&gt; و&lt;b&gt;RX&lt;/b&gt;
+في الأعلى تُظهر الإطارات في كل اتجاه أو تُخفيها، مع عددها. لمسة على إطار تعرضه حقلًا حقلًا كما يعرضه عرض الذاكرة في سطح
+المكتب: START وSLAVE وFUNCTION وOFFSET (مع المسجّلات التي يغطيها) وCOUNT وDATA وCRC وEND. &lt;b&gt;إيقاف مؤقت&lt;/b&gt;
+يُبقي ما هناك، و&lt;b&gt;مسح&lt;/b&gt; يُفرغه.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;السجل&lt;/b&gt;: ما حدث (الخريطة، والوصلة، والكتابات وردودها، والتسجيلات)، كل سطر بعلامة مستواه: &lt;i&gt;i&lt;/i&gt;
+للمعلومات، ومثلث كهرماني للتحذير، وعلامة تقاطع حمراء للخطأ. الشارات في الأعلى تُظهر كل مستوى أو تُخفيه، مع عدده.
+&lt;b&gt;نسخ&lt;/b&gt; يضع الأسطر المعروضة في الحافظة، و&lt;b&gt;مسح&lt;/b&gt; يُفرغه.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;التسجيل والخلفية&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;تسجيل&lt;/b&gt; في الأعلى يكتب ملف CSV للمسجّلات المفعّل عليها تسجيل، في مجلد التطبيق، ويعرض الزمن حتى الآن؛ لمسة تنهيه،
+ويقول السجل أين الملف.&lt;/li&gt;
+&lt;li&gt;ما دامت الوصلة قائمة أو مطلوبة، يعرض أندرويد إشعارًا بحالة الوصلة وزمن التسجيل: تستمر الوصلة والتسجيل والشاشة
+مطفأة أو تطبيق آخر في المقدمة. لمسة عليه تفتح التطبيق؛ و&lt;b&gt;قطع الاتصال&lt;/b&gt; يزيله.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;إبقاء الشاشة مضاءة أثناء الاتصال&lt;/b&gt; (في الإعدادات، مفعّل في البداية): لا تُظلم الشاشة ما دامت الوصلة
+قائمة.&lt;/li&gt;
+&lt;li&gt;اهتزاز قصير يقول إن الوصلة قامت وإن الجهاز أخذ الكتابة (حين تكون ردود فعل اللمس في الهاتف مفعّلة). تتحرك الألسنة
+والأوراق؛ ومع &lt;i&gt;إزالة الرسوم المتحركة&lt;/i&gt; في أندرويد لا تتحرك.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;الرجوع&lt;/h3&gt;
+&lt;p&gt;إيماءة الرجوع في أندرويد تغلق ما هو مفتوح، خطوةً خطوة: صفحة المساعدة إلى القائمة، ثم المساعدة، ثم ورقة المسجّل أو الإطار، ثم
+الإعدادات، ثم صفحة الاتصال (والقائمة المفتوحة فيهما أولًا)؛ ويمسح البحث؛ وفي المخطط يغلق القياسات، ثم يعيد الألسنة. وإن لم يكن شيء مفتوحًا والوصلة أو التسجيل قائمان، ينتقل التطبيق إلى الخلفية كما بزر الرئيسية ويستمر
+كلاهما؛ وبلا وصلة تُغلق التطبيق.&lt;/p&gt;
+&lt;p&gt;على سطح المكتب فقط: محرر الخريطة، وعرض الذاكرة، والاستماع، وواجهة API، والخطوط الرياضية، والقدح،
+والملاحظات.&lt;/p&gt;
+</translation>
+    </message>
 </context>
 <context>
     <name>HelpScreen</name>
@@ -5134,6 +5115,25 @@ bytes أو f32، و&lt;i&gt;القيم&lt;/i&gt; مع تحديد عدة) علي�
     <message>
         <source>the Studio is listening, and a client could send</source>
         <translation>الاستوديو يستمع، وقد يرسل أحد العملاء</translation>
+    </message>
+</context>
+<context>
+    <name>LaneHeader</name>
+    <message>
+        <source>%1: hide it, take it off the chart, its Y range</source>
+        <translation>%1: إخفاؤه، إزالته من المخطط، مدى Y الخاص به</translation>
+    </message>
+    <message>
+        <source>All lines: %1 more</source>
+        <translation>كل الخطوط: %1 أخرى</translation>
+    </message>
+    <message>
+        <source>The Y range is manual: change it</source>
+        <translation>مدى Y يدوي: تغييره</translation>
+    </message>
+    <message>
+        <source>Manual</source>
+        <translation>يدوي</translation>
     </message>
 </context>
 <context>
@@ -5266,12 +5266,8 @@ bytes أو f32، و&lt;i&gt;القيم&lt;/i&gt; مع تحديد عدة) علي�
         <translation>السجل</translation>
     </message>
     <message>
-        <source>Connect and settings</source>
-        <translation>الاتصال والإعدادات</translation>
-    </message>
-    <message>
-        <source>%1 · %2 Hz</source>
-        <translation>%1 · ⁦%2 Hz⁩</translation>
+        <source>Settings</source>
+        <translation>الإعدادات</translation>
     </message>
 </context>
 <context>
@@ -6901,6 +6897,49 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
     </message>
 </context>
 <context>
+    <name>MeasureStrip</name>
+    <message>
+        <source>Min</source>
+        <translation>الأدنى</translation>
+    </message>
+    <message>
+        <source>Max</source>
+        <translation>الأعلى</translation>
+    </message>
+    <message>
+        <source>Mean</source>
+        <translation>المتوسط</translation>
+    </message>
+    <message>
+        <source>RMS</source>
+        <translation>RMS</translation>
+    </message>
+    <message>
+        <source>Std dev</source>
+        <translation>الانحراف المعياري</translation>
+    </message>
+    <message>
+        <source>Peak-peak</source>
+        <translation>قمة–قمة</translation>
+    </message>
+    <message>
+        <source>No samples between A and B</source>
+        <translation>لا عينات بين A و B</translation>
+    </message>
+    <message>
+        <source>No samples in view</source>
+        <translation>لا عينات في المعروض</translation>
+    </message>
+    <message>
+        <source>A to B</source>
+        <translation>من A إلى B</translation>
+    </message>
+    <message>
+        <source>In view, %1</source>
+        <translation>المعروض، %1</translation>
+    </message>
+</context>
+<context>
     <name>MonitorScreen</name>
     <message>
         <source>Resume</source>
@@ -7376,10 +7415,6 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
         <translation>أتكتبها مع ذلك؟</translation>
     </message>
     <message>
-        <source>Writes are off: turn on Allow writes in the Connect drawer</source>
-        <translation>الكتابة متوقفة: فعّل «السماح بالكتابة» في لوحة الاتصال</translation>
-    </message>
-    <message>
         <source>Not connected: connect first</source>
         <translation>غير متصل: اتصل أولًا</translation>
     </message>
@@ -7465,6 +7500,37 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
     <message>
         <source>login required: the device takes no request without a session. Give its token in the Connect drawer and connect again</source>
         <translation>تسجيل الدخول مطلوب: لا يقبل الجهاز أي طلب دون جلسة. أعطِ رمز دخوله في لوحة الاتصال واتصل من جديد</translation>
+    </message>
+    <message>
+        <source>At most %1 registers pinned: unpin one first</source>
+        <translation>%1 مسجّلات مثبّتة على الأكثر: ألغِ تثبيت واحد أولًا</translation>
+    </message>
+    <message>
+        <source>Writes are off: turn on Allow writes in Settings</source>
+        <translation>الكتابة متوقفة: فعّل السماح بالكتابة في الإعدادات</translation>
+    </message>
+    <message>
+        <source>The link is open, but the device does not answer.</source>
+        <translation>الوصلة مفتوحة، لكن الجهاز لا يجيب.</translation>
+    </message>
+    <message>
+        <source>the link to %1 is open, but the device does not answer</source>
+        <translation>الوصلة إلى %1 مفتوحة، لكن الجهاز لا يجيب</translation>
+    </message>
+    <message>
+        <source>No answer</source>
+        <translation>لا رد</translation>
+    </message>
+    <message>
+        <source>Not reached, trying again…</source>
+        <translation>تعذّر الوصول، يحاول…</translation>
+    </message>
+</context>
+<context>
+    <name>PinTile</name>
+    <message>
+        <source>on the chart</source>
+        <translation>على المخطط</translation>
     </message>
 </context>
 <context>
@@ -8530,6 +8596,17 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
     </message>
 </context>
 <context>
+    <name>RecordButton</name>
+    <message>
+        <source>Record</source>
+        <translation>تسجيل</translation>
+    </message>
+    <message>
+        <source>Stop recording</source>
+        <translation>إيقاف التسجيل</translation>
+    </message>
+</context>
+<context>
     <name>RecordingWindow</name>
     <message>
         <source>Cannot open the recording</source>
@@ -9195,10 +9272,6 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
         <translation>غير متصل: اتصل من لوحة الاتصال أولًا.</translation>
     </message>
     <message>
-        <source>Writes are off: turn on Allow writes in the Connect drawer.</source>
-        <translation>الكتابة متوقفة: فعّل «السماح بالكتابة» في لوحة الاتصال.</translation>
-    </message>
-    <message>
         <source>Open the Connect drawer</source>
         <translation>فتح لوحة الاتصال</translation>
     </message>
@@ -9221,6 +9294,34 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
     <message>
         <source>Read back: %1</source>
         <translation>قراءة التحقق: ⁦%1⁩</translation>
+    </message>
+    <message>
+        <source>%1 pinned at the top</source>
+        <translation>ثُبّت %1 في الأعلى</translation>
+    </message>
+    <message>
+        <source>%1 unpinned</source>
+        <translation>أُلغي تثبيت %1</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>تثبيت</translation>
+    </message>
+    <message>
+        <source>Unpin</source>
+        <translation>إلغاء التثبيت</translation>
+    </message>
+    <message>
+        <source>Writes are off: turn on Allow writes in Settings.</source>
+        <translation>الكتابة متوقفة: فعّل السماح بالكتابة في الإعدادات.</translation>
+    </message>
+    <message>
+        <source>Open Settings</source>
+        <translation>فتح الإعدادات</translation>
+    </message>
+    <message>
+        <source>waits for the link</source>
+        <translation>بانتظار الوصلة</translation>
     </message>
 </context>
 <context>
@@ -9258,10 +9359,6 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
         <translation>لا مسجّل يطابق «%1».</translation>
     </message>
     <message>
-        <source>Not connected</source>
-        <translation>غير متصل</translation>
-    </message>
-    <message>
         <source>Open the Connect drawer</source>
         <translation>فتح لوحة الاتصال</translation>
     </message>
@@ -9284,6 +9381,26 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
     <message>
         <source>Clear the search</source>
         <translation>مسح البحث</translation>
+    </message>
+    <message>
+        <source>%1 pinned at the top</source>
+        <translation>ثُبّت %1 في الأعلى</translation>
+    </message>
+    <message>
+        <source>%1 unpinned</source>
+        <translation>أُلغي تثبيت %1</translation>
+    </message>
+    <message>
+        <source>Hold a register to pin it at the top</source>
+        <translation>اضغط مطوّلًا على مسجّل لتثبيته في الأعلى</translation>
+    </message>
+    <message>
+        <source>Connects by itself once %1 is plugged in.</source>
+        <translation>يتصل تلقائيًا حين يُوصَل %1.</translation>
+    </message>
+    <message>
+        <source>The last values stay until the link is back.</source>
+        <translation>تبقى آخر القيم حتى تعود الوصلة.</translation>
     </message>
 </context>
 <context>
@@ -9660,6 +9777,77 @@ Right-click the table to remove them again.</source>
     <message>
         <source>%1 did not open</source>
         <translation>لم يُفتح ⁦%1⁩</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsDrawer</name>
+    <message>
+        <source>Settings</source>
+        <translation>الإعدادات</translation>
+    </message>
+    <message>
+        <source>Device</source>
+        <translation>الجهاز</translation>
+    </message>
+    <message>
+        <source>Allow writes</source>
+        <translation>السماح بالكتابة</translation>
+    </message>
+    <message>
+        <source>Reconnect by itself</source>
+        <translation>إعادة الاتصال تلقائيًا</translation>
+    </message>
+    <message>
+        <source>Polling</source>
+        <translation>الاستطلاع</translation>
+    </message>
+    <message>
+        <source>Poll the registers</source>
+        <translation>استطلاع المسجّلات</translation>
+    </message>
+    <message>
+        <source>Interval (ms)</source>
+        <translation>الفاصل (ms)</translation>
+    </message>
+    <message>
+        <source>0 ms: as fast as the device answers</source>
+        <translation>⁦0 ms⁩: بأسرع ما يجيب الجهاز</translation>
+    </message>
+    <message>
+        <source>Recording</source>
+        <translation>التسجيل</translation>
+    </message>
+    <message>
+        <source>A CSV of the logged registers, in the app&apos;s folder.</source>
+        <translation>ملف CSV للمسجّلات المسجَّلة، في مجلد التطبيق.</translation>
+    </message>
+    <message>
+        <source>Display</source>
+        <translation>العرض</translation>
+    </message>
+    <message>
+        <source>Dark theme</source>
+        <translation>سمة داكنة</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>اللغة</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>النظام</translation>
+    </message>
+    <message>
+        <source>Keep the screen on while connected</source>
+        <translation>إبقاء الشاشة مضاءة أثناء الاتصال</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>مساعدة</translation>
+    </message>
+    <message>
+        <source>Connect to the last device when the app opens</source>
+        <translation>الاتصال بآخر جهاز عند فتح التطبيق</translation>
     </message>
 </context>
 <context>

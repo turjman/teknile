@@ -3,17 +3,8 @@
 #include "phone/phone_language.h"
 
 #include <QCoreApplication>
-#ifdef Q_OS_ANDROID
-#include <QJniObject>
-#else
-#include <QProcess>
-#endif
 
 #include "ui/language.h"
-
-namespace {
-std::function<void()> restartStandIn;
-}
 
 PhoneLanguage::PhoneLanguage(QObject *parent) : QObject(parent), choice_(language::saved()) {}
 
@@ -24,22 +15,9 @@ void PhoneLanguage::setChoice(const QString &code) {
 	choice_ = code;
 	language::save(code);
 	emit changed();
-}
-
-bool PhoneLanguage::pending() const { return language::resolve(choice_) != language::current(); }
-
-void PhoneLanguage::setRestartForTests(std::function<void()> standIn) { restartStandIn = std::move(standIn); }
-
-void PhoneLanguage::restart() {
-	if (restartStandIn) {
-		restartStandIn();
-		return;
-	}
-#ifdef Q_OS_ANDROID
-	QJniObject::callStaticMethod<void>("com/teknile/evre/EvreService", "restart", "(Landroid/content/Context;)V",
-			QNativeInterface::QAndroidApplication::context().object());
-#else
-	QProcess::startDetached(QCoreApplication::applicationFilePath(), QCoreApplication::arguments().mid(1));
-	QCoreApplication::quit();
-#endif
+	const QString wanted = language::resolve(code);
+	if (wanted == language::current()) return;
+	emit applying();
+	language::apply(*QCoreApplication::instance(), wanted);
+	emit applied();
 }

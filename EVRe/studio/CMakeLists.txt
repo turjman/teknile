@@ -255,8 +255,8 @@ endif() # NOT ANDROID
 # Q_IMPORT_QML_PLUGIN); the program sets the Material style and loads Main.qml (phone_app.cpp)
 if(EVRE_PHONE)
     # the screens at the module's root (qrc:/qt/qml/EVRe/Phone/Main.qml), where they find each other by name
-    foreach(screen Main ConnectDrawer LinkPill LogScreen MonitorScreen PhoneIcon HelpScreen PlaceholderScreen P9Screen RegistersScreen RegisterRow
-            RegisterSheet EmptyState ChartScreen PhoneMenu FilterChip FrameSheet)
+    foreach(screen Main DrawerPage ConnectDrawer SettingsDrawer LinkPill RecordButton LogScreen MonitorScreen PhoneIcon HelpScreen PlaceholderScreen P9Screen RegistersScreen RegisterRow PinTile
+            RegisterSheet EmptyState ChartScreen LaneHeader MeasureStrip PhoneMenu FilterChip FrameSheet)
         set_source_files_properties(src/phone/qml/${screen}.qml PROPERTIES QT_RESOURCE_ALIAS ${screen}.qml)
     endforeach()
     qt_add_library(evre_phone_qml STATIC)
@@ -269,8 +269,11 @@ if(EVRE_PHONE)
         CLASS_NAME EVRePhonePlugin
         QML_FILES
             src/phone/qml/Main.qml
+            src/phone/qml/DrawerPage.qml
             src/phone/qml/ConnectDrawer.qml
+            src/phone/qml/SettingsDrawer.qml
             src/phone/qml/LinkPill.qml
+            src/phone/qml/RecordButton.qml
             src/phone/qml/LogScreen.qml
             src/phone/qml/PhoneIcon.qml
             src/phone/qml/HelpScreen.qml
@@ -278,9 +281,12 @@ if(EVRE_PHONE)
             src/phone/qml/P9Screen.qml
             src/phone/qml/RegistersScreen.qml
             src/phone/qml/RegisterRow.qml
+            src/phone/qml/PinTile.qml
             src/phone/qml/RegisterSheet.qml
             src/phone/qml/EmptyState.qml
             src/phone/qml/ChartScreen.qml
+            src/phone/qml/LaneHeader.qml
+            src/phone/qml/MeasureStrip.qml
             src/phone/qml/MonitorScreen.qml
             src/phone/qml/PhoneMenu.qml
             src/phone/qml/FilterChip.qml
@@ -294,6 +300,8 @@ if(EVRE_PHONE)
             src/phone/port_list.h       src/phone/port_list.cpp
             src/phone/log_model.h       src/phone/log_model.cpp
             src/phone/register_list.h   src/phone/register_list.cpp
+            src/phone/trend_line.h      src/phone/trend_line.cpp
+            src/phone/pin_list.h        src/phone/pin_list.cpp
             src/phone/p9_proof.h        src/phone/p9_proof.cpp
             src/phone/phone_system.h    src/phone/phone_system.cpp
             src/phone/phone_help.h      src/phone/phone_help.cpp
@@ -333,6 +341,8 @@ if(EVRE_PHONE)
         # the phone's window driven by QtTest (tests/phone_test.cpp, STUDIO.md 26.11)
         qt_add_executable(evre_phone_test tests/phone_test.cpp)
         target_link_libraries(evre_phone_test PRIVATE evre_phone_qml evre_phone_qmlplugin Qt6::Test)
+        # Android's own start in the theme's colours: the test compares android/res with them
+        target_compile_definitions(evre_phone_test PRIVATE EVRE_ANDROID_DIR="${CMAKE_CURRENT_SOURCE_DIR}/android")
         add_dependencies(evre_phone_test evre_maps evre_fake_fast) # the fast lines' check starts evre_fake_fast
         # a crash names its check and prints its stack with the functions' names (Linux)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

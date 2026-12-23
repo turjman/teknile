@@ -3,13 +3,13 @@
 // drag handle and beside its close cross: the register's name, its address and group; its value large with its unit
 // (left to right in every language), "not refreshed" and "on the chart" when so, the decoded text (the bit fields, an
 // enum's name) or the error in red; a small line of its last values (RegisterList::trend, at most TREND_POINTS) with
-// their lowest and highest; Plot (or Take off the chart) and Copy, what they did said under them.
+// their lowest and highest; Plot (or Take off the chart), Pin (or Unpin) and Copy, what they did said under them.
 // A writable register then has the desktop's quick write: a field that starts with the value now (the number pad for
 // a number; an enum: the list of its values, one chosen), its unit and Write beside it; Enter writes too
 // (PhoneSession.write, the desktop's path). A value past the map's limits, or a register that moves something
 // (danger), is asked first in a warning box: Write anyway or Cancel. The answer shows under it in its colour: written,
 // then what the device holds, read back; or the refusal's text. With no link, or with Allow writes off, the sheet says
-// so and offers the drawer.
+// so and offers Connect, or Settings at Allow writes.
 // The soft keyboard: keyboardLift (Main.qml) is what it covers of the window; the sheet grows by it and keeps its
 // content above it, scrolled so that the field and Write show while the field is typed in.
 import QtQuick
@@ -37,9 +37,17 @@ Drawer {
     property string readBack: ""
     // what Plot or Copy did, or why not
     property string done: ""
+    // pinned over the list (PhoneSession.pins, looked at again when they change)
+    readonly property bool pinned: PhoneSession.pins.count >= 0 && PhoneSession.pinned(sheet.source)
     property bool doneOk: true
     readonly property bool canWrite: PhoneSession.connected && PhoneSession.writesEnabled
+    // the write's row, once there, stays with the link lost: Write waits, what is typed too, and nothing moves
+    property bool writeShown: false
+    onCanWriteChanged: if (canWrite) writeShown = true
     readonly property bool writable: sheet.entry.writable === true
+    // its line's colour on the chart, as its row has it; the accent while it has none
+    readonly property color lineColour: sheet.entry.series >= 0
+                                        ? PhoneTheme.series[sheet.entry.series % PhoneTheme.series.length] : PhoneTheme.accent
     readonly property bool failed: (sheet.entry.error || "").length > 0
     // a number typed with digits: the number pad (not hex or binary, which need letters)
     property bool numberPad: false
@@ -80,6 +88,7 @@ Drawer {
 
     function openFor(source) {
         sheet.source = source
+        sheet.writeShown = sheet.canWrite
         sheet.refresh()
         sheet.choices = PhoneSession.choices(source)
         const now = PhoneSession.editText(source)
@@ -120,6 +129,13 @@ Drawer {
             sheet.send(text)
         }
     }
+    // the question's Cancel, and a back while it is asked
+    function cancelQuestion() {
+        sheet.question = ""
+        sheet.answer = qsTr("Not written")
+        sheet.answerOk = false
+        sheet.waiting = false
+    }
     function togglePlot() {
         const on = !sheet.entry.plotted
         if (PhoneSession.setPlot(sheet.source, on)) {
@@ -127,6 +143,12 @@ Drawer {
             sheet.doneOk = true
         }
         sheet.refresh()
+    }
+    function togglePin() {
+        const on = !sheet.pinned
+        if (!PhoneSession.setPin(sheet.source, on)) return
+        sheet.done = on ? qsTr("%1 pinned at the top").arg(sheet.entry.name) : qsTr("%1 unpinned").arg(sheet.entry.name)
+        sheet.doneOk = true
     }
     function copy() {
         const copied = PhoneSession.registerList.copy(sheet.source)
@@ -211,12 +233,15 @@ Drawer {
         }
     }
 
-    // Plot and Copy: an outlined button, its drawn icon before its text, 48 high
+    // Plot, Pin and Copy: an outlined button, its drawn icon before its text, 48 high; the icon alone when the row has no
+    // room for the words (wordless)
     component SheetAction: AbstractButton {
         id: action
         property string glyph: "chart"
+        property bool wordless: false
         implicitHeight: 48
-        implicitWidth: actionRow.implicitWidth + 32
+        implicitWidth: actionRow.implicitWidth + 24
+        Accessible.name: text
         focusPolicy: Qt.NoFocus
         background: Rectangle {
             y: 4
@@ -242,7 +267,8 @@ Drawer {
                 }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, action.width - 32 - 26)
+                    visible: !action.wordless
+                    width: Math.min(implicitWidth, action.width - 16 - 26)
                     text: action.text
                     color: PhoneTheme.text
                     font.pixelSize: 14
@@ -392,14 +418,14 @@ Drawer {
                     }
                     Row {
                         id: tags
-                        visible: sheet.entry.stale === true || sheet.entry.plotted === true
+                        visible: sheet.entry.staleTold === true || sheet.entry.plotted === true
                         spacing: 8
                         x: valueLine.tagsBeside ? (sheet.rtl ? valueRow.x - 12 - width : valueRow.width + 12)
                                                 : (sheet.rtl ? parent.width - width : 0)
                         y: valueLine.tagsBeside ? (valueText.implicitHeight - height) / 2 : valueText.implicitHeight + 10
                         Tag {
                             objectName: "sheetStaleTag"
-                            visible: sheet.entry.stale === true
+                            visible: sheet.entry.staleTold === true
                             color: PhoneTheme.warnSoft
                             text: qsTr("not refreshed")
                             textColor: PhoneTheme.warn
@@ -409,7 +435,7 @@ Drawer {
                             objectName: "sheetPlottedTag"
                             visible: sheet.entry.plotted === true
                             color: PhoneTheme.accentSoft
-                            dot: PhoneTheme.accent
+                            dot: sheet.lineColour
                             text: qsTr("on the chart")
                             textColor: PhoneTheme.text
                             textName: "sheetPlotted"
@@ -470,15 +496,20 @@ Drawer {
                             const flat = high - low <= 0
                             const xOf = p => (1 + p.x / span) * (width - 4) + 1
                             const yOf = p => flat ? height / 2 : height - (p.y - low) / (high - low) * height
-                            ctx.strokeStyle = PhoneTheme.accent
+                            ctx.strokeStyle = sheet.lineColour
                             ctx.lineWidth = 2
                             ctx.lineJoin = "round"
                             ctx.beginPath()
                             ctx.moveTo(xOf(points[0]), yOf(points[0]))
-                            for (let i = 1; i < points.length; ++i) ctx.lineTo(xOf(points[i]), yOf(points[i]))
+                            // broken where no value came, as the chart's lines
+                            const starts = sheet.trend.starts || []
+                            for (let i = 1; i < points.length; ++i) {
+                                if (starts.includes(i)) ctx.moveTo(xOf(points[i]), yOf(points[i]))
+                                else ctx.lineTo(xOf(points[i]), yOf(points[i]))
+                            }
                             ctx.stroke()
                             const last = points[points.length - 1]
-                            ctx.fillStyle = PhoneTheme.accent
+                            ctx.fillStyle = sheet.lineColour
                             ctx.beginPath()
                             ctx.roundedRect(xOf(last) - 3, yOf(last) - 3, 6, 6, 1.5, 1.5)
                             ctx.fill()
@@ -530,8 +561,9 @@ Drawer {
                 Layout.topMargin: column.twoColumns ? 36 : 0
                 spacing: 10
 
-                // Plot and Copy, side by side
+                // Plot, Pin and Copy, side by side
                 RowLayout {
+                    id: actionsRow
                     Layout.fillWidth: true
                     spacing: 8
                     // Plot's room is that of its longer words from the start: the buttons do not move when it turns
@@ -549,19 +581,48 @@ Drawer {
                         font.weight: Font.Medium
                         text: qsTr("Copy")
                     }
+                    // Pin's too, the longer of its two words
+                    TextMetrics {
+                        id: pinRoom
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
+                        text: qsTr("Pin")
+                    }
+                    TextMetrics {
+                        id: unpinRoom
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
+                        text: qsTr("Unpin")
+                    }
+                    readonly property real beside: 18 + 8 + 24
+                    readonly property real plotWidth: sheet.entry.plottable === true
+                                                      ? Math.ceil(plotRoom.advanceWidth) + beside + spacing : 0
+                    readonly property real pinWidth: Math.ceil(Math.max(pinRoom.advanceWidth, unpinRoom.advanceWidth)) + beside
+                    readonly property real copyWidth: Math.ceil(copyRoom.advanceWidth) + beside
+                    // narrow (a phone 384 dp wide): Copy its two sheets alone, so no button's word is cut
+                    readonly property bool copyWordless: plotWidth + pinWidth + spacing + copyWidth > width
                     SheetAction {
                         objectName: "sheetPlot"
                         Layout.fillWidth: true
-                        Layout.preferredWidth: Math.ceil(plotRoom.advanceWidth) + 18 + 8 + 32
+                        Layout.preferredWidth: actionsRow.plotWidth
                         visible: sheet.entry.plottable === true
                         glyph: "chart"
                         text: sheet.entry.plotted === true ? qsTr("Take off the chart") : qsTr("Plot")
                         onClicked: sheet.togglePlot()
                     }
                     SheetAction {
-                        objectName: "sheetCopy"
+                        objectName: "sheetPin"
                         Layout.fillWidth: true
-                        Layout.preferredWidth: Math.ceil(copyRoom.advanceWidth) + 18 + 8 + 32
+                        Layout.preferredWidth: actionsRow.pinWidth
+                        glyph: "pin"
+                        text: sheet.pinned ? qsTr("Unpin") : qsTr("Pin")
+                        onClicked: sheet.togglePin()
+                    }
+                    SheetAction {
+                        objectName: "sheetCopy"
+                        Layout.fillWidth: !actionsRow.copyWordless
+                        Layout.preferredWidth: actionsRow.copyWordless ? 48 : actionsRow.copyWidth
+                        wordless: actionsRow.copyWordless
                         glyph: "copy"
                         text: qsTr("Copy")
                         onClicked: sheet.copy()
@@ -605,10 +666,11 @@ Drawer {
                         horizontalAlignment: Text.AlignLeft
                         visible: text.length > 0
                         text: {
+                            if (sheet.writeShown && !PhoneSession.connected) return qsTr("waits for the link")
                             const limits = sheet.source >= 0 ? PhoneSession.limitsText(sheet.source) : ""
                             return limits.length > 0 ? qsTr("The map's limits: %1").arg(limits) : ""
                         }
-                        color: PhoneTheme.muted
+                        color: sheet.writeShown && !PhoneSession.connected ? PhoneTheme.warn : PhoneTheme.muted
                         font.pixelSize: 13
                         elide: Text.ElideRight
                     }
@@ -619,9 +681,9 @@ Drawer {
                     objectName: "sheetBlocked"
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignLeft
-                    visible: sheet.writable && !sheet.canWrite
+                    visible: sheet.writable && !sheet.writeShown
                     text: !PhoneSession.connected ? qsTr("Not connected: connect in the Connect drawer first.")
-                                                  : qsTr("Writes are off: turn on Allow writes in the Connect drawer.")
+                                                  : qsTr("Writes are off: turn on Allow writes in Settings.")
                     color: PhoneTheme.warn
                     font.pixelSize: 15
                     wrapMode: Text.Wrap
@@ -630,8 +692,8 @@ Drawer {
                     objectName: "sheetConnect"
                     Material.roundedScale: Material.SmallScale
                     Layout.fillWidth: true
-                    visible: sheet.writable && !sheet.canWrite
-                    text: qsTr("Open the Connect drawer")
+                    visible: sheet.writable && !sheet.writeShown
+                    text: PhoneSession.connected ? qsTr("Open Settings") : qsTr("Open the Connect drawer")
                     highlighted: true
                     Material.accent: PhoneTheme.accentFill
                     // the drawer once the sheet is gone: one popup at a time
@@ -645,7 +707,7 @@ Drawer {
                 Rectangle {
                     objectName: "sheetChoices"
                     Layout.fillWidth: true
-                    visible: sheet.writable && sheet.canWrite && sheet.choices.length > 0
+                    visible: sheet.writable && sheet.writeShown && sheet.choices.length > 0
                     implicitHeight: choiceColumn.implicitHeight + 2
                     radius: 12
                     color: "transparent"
@@ -724,7 +786,7 @@ Drawer {
                     id: writeRow
                     objectName: "sheetWriteRow"
                     Layout.fillWidth: true
-                    visible: sheet.writable && sheet.canWrite
+                    visible: sheet.writable && sheet.writeShown
                     spacing: 10
                     RowLayout {
                         Layout.fillWidth: true
@@ -762,7 +824,7 @@ Drawer {
                         Material.roundedScale: Material.SmallScale
                         Layout.preferredHeight: 56
                         Layout.minimumWidth: 96
-                        enabled: sheet.question.length === 0 && !sheet.waiting
+                        enabled: sheet.canWrite && sheet.question.length === 0 && !sheet.waiting
                         Material.accent: PhoneTheme.accentFill
                         highlighted: true
                         text: qsTr("Write")
@@ -836,12 +898,7 @@ Drawer {
                                 flat: true
                                 Material.foreground: PhoneTheme.text
                                 text: qsTr("Cancel")
-                                onClicked: {
-                                    sheet.question = ""
-                                    sheet.answer = qsTr("Not written")
-                                    sheet.answerOk = false
-                                    sheet.waiting = false
-                                }
+                                onClicked: sheet.cancelQuestion()
                             }
                         }
                     }

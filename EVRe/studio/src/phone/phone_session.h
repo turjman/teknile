@@ -10,6 +10,22 @@
  *                 header's pill; Reconnect by itself tries again 0.5 s after a lost link and every 2 s after a failed
  *                 try, as the desktop does, except after a refused token, a device that wants one, or a refused USB
  *                 permission: those would only be refused again, so the link stays closed until Connect
+ *   at the start  the last device connected to by itself (startLink, called once by Main.qml; connectAtStart, a switch, on by
+ *                 default): the newest of recent, under the map opened last. Not after a Disconnect, the last thing done,
+ *                 nor with no device yet. A USB one that is not plugged in is waited for (waitingFor), looked for every
+ *                 AWAIT_MS; one that wants its token is not tried: startLink says so, and the Connect page opens on it.
+ *                 Until such a try has come through it is quiet: no notification, and a back closes the app
+ *   recent        the last devices that answered (their DEVICE_ID was read), newest first, RECENTS at most: a TCP address
+ *                 or a USB device's IDs, with the map it answered under, so a tap brings both back (connectRecent).
+ *                 Whether one wants a token is kept, the token never: it is asked for again. Saved in phone/recents
+ *   an answer     a link counts as up (Connected, green) once the device has answered something on it, not when it opens: a
+ *                 gateway, or adb's port forward, takes a connection whose device is off and closes it, or stays silent. Until
+ *                 then the state and its words stay what they were (Connecting, Reconnecting), and nothing is emptied; after
+ *                 SILENT_MS the drawer says that nothing answers. A link that was up and answers nothing for as long is
+ *                 `silent`: "No answer" in the header, amber
+ *   a lost link   the last values stay, greyed, in their rows (sync leaves a row alone that the engine emptied for the new
+ *                 link, until its first value), the rows' own "not refreshed" waits (RegisterList::setTelling), the chart
+ *                 stands still (ChartItem::stopClock): back, everything goes on in place. valuesKept: there are such values
  *   polling       on or off and its interval; the measured rate twice a second while connected
  *   link health   as the desktop's status bar, twice a second while connected (healthText: "Latency 0.8 ms · TX 271 ·
  *                 RX 271 · Timeouts 0 · Errors 0 · Bad frames 0", the engine's counters, evre::Master::Stats); while
@@ -22,11 +38,18 @@
  *   registers     RegisterList, the Registers screen's rows over the RegisterModel; the values copied from the engine's
  *                 table by sync(), once a frame of the window (afterAnimating), at the desktop's pace (ui/valueRate);
  *                 Plot (setPlot) with the desktop's limit of lines and its message (notice)
+ *   pins          the registers pinned as tiles over the list (PinList, setPin), in the order they were pinned, PinList's
+ *                 MAX_PINS at most; kept per map as their keys (address and slave) in phone/pins/<the map's device name>
+ *                 and read again with the map
  *   the chart     the Chart screen's ChartItem (setChart, by ChartScreen.qml): a line per plotted register, in the
  *                 theme's next series colour as the desktop gives them (ChartTab::plotRegister), named and with its
  *                 unit; sync() hands it each poll's samples (engine takeSamples, as MainWindow::sync) on the engine's
  *                 clock; Unplot (unplotLine, the legend's chip) takes the register off as the card's menu does. A
  *                 disconnect keeps the lines and their samples, as on the desktop
+ *                 The lines (the fast ones too) are kept per map, in their order and colours (phone/plotted/<the map's
+ *                 device name>), and on the chart again with the map, as is the time window (phone/chartWindow). A fast
+ *                 line that comes back does not switch its stream on in the device: fastOff names the streams that wait,
+ *                 the Chart screen says so with a button (turnFastOn)
  *   the Monitor   the frames on the link (FrameLog, `frames`): the engine writes them (IoEngine::setMonitor) only while
  *                 the Monitor screen shows (monitorShown) and they are not paused; sync() takes them once a frame
  *   fast lines    a map's streams (Fast EVRe): a channel plotted (setFastPlot) switches its stream on, the last one
@@ -37,18 +60,25 @@
  *                 ID_RETRIES times, ID_RETRY_MS apart (a board still booting when the link comes back), "reading the
  *                 device ID…" meanwhile; a refusal (permission denied) is not tried again: it is the token's
  *   recording     a CSV of every logged register into the app's own folder (recordingsFolder, A-8): a real path, so a
- *                 recording's notes can go beside it
+ *                 recording's notes can go beside it; its time so far (recordTime, the Record button's) by a timer of
+ *                 its own, and a word (notice) when it is saved or did not start
  *   the system    while a link is wanted, Android's foreground service with its notification (the link's state, and
  *                 the recording's time once a second), so both go on with the screen off; the screen kept on while
  *                 connected (keepScreenOn, android/keepScreenOn, on by default); the orientation a screen asks for
- *                 (Main.qml, A-16); a short buzz when a link comes up and when the device takes a write; motion
+ *                 (Main.qml, A-16); the status bar in the header's colour (statusBarColor, bound to the theme
+ *                 by Main.qml), its icons dark on a light one; a short buzz when a link comes up and when the device takes a write; motion
  *                 off when Android's animations are removed (read at the start and each time the app comes back).
  *                 Through SystemBridge (phone_system.h): Android's, or a test's
+ *
+ *   the language  a text that is kept (the link's line, the device's, the recording's) is kept as how it is said (Words), so
+ *                 retranslate() says it again in the language chosen (PhoneLanguage). The Log's lines stay as they were
+ *                 written, as in a file; so does the reason a link gave for closing, until its next try
  *
  * QML only calls it on the window's thread; the engine is reached by post() and answers by queued signals, as
  * MainWindow does. Every text through tr() in this class's context. */
 #pragma once
 
+#include <QColor>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
@@ -57,6 +87,7 @@
 #include <QTimer>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
+#include <functional>
 
 #include "evre/master.h"
 #include "model/device_map.h"
@@ -64,6 +95,7 @@
 #include "phone/chart_item.h"
 #include "phone/frame_log.h"
 #include "phone/log_model.h"
+#include "phone/pin_list.h"
 #include "phone/port_list.h"
 #include "phone/register_list.h"
 #include "phone/phone_system.h"
@@ -102,7 +134,12 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(QString usbDevice READ usbDevice NOTIFY settingsChanged)
 	Q_PROPERTY(int baud READ baud NOTIFY settingsChanged)
 	Q_PROPERTY(QVariantList baudRates READ baudRates CONSTANT)
+	Q_PROPERTY(QVariantList recents READ recents NOTIFY recentsChanged)
 	Q_PROPERTY(bool autoReconnect READ autoReconnect WRITE setAutoReconnect NOTIFY settingsChanged)
+	Q_PROPERTY(bool connectAtStart READ connectAtStart WRITE setConnectAtStart NOTIFY settingsChanged)
+	Q_PROPERTY(bool valuesKept READ valuesKept NOTIFY linkChanged)
+	Q_PROPERTY(bool silent READ silent NOTIFY linkChanged)
+	Q_PROPERTY(QString waitingFor READ waitingFor NOTIFY linkChanged)
 	Q_PROPERTY(bool polling READ polling WRITE setPolling NOTIFY settingsChanged)
 	Q_PROPERTY(int intervalMs READ intervalMs WRITE setIntervalMs NOTIFY settingsChanged)
 	Q_PROPERTY(double pollHz READ pollHz NOTIFY statsChanged)
@@ -114,20 +151,28 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(bool recording READ recording NOTIFY recordingChanged)
 	Q_PROPERTY(QString recordFile READ recordFile NOTIFY recordingChanged)
 	Q_PROPERTY(QString recordText READ recordText NOTIFY recordingChanged)
+	Q_PROPERTY(QString recordTime READ recordTime NOTIFY recordTimeChanged)
 	Q_PROPERTY(PortList *ports READ ports CONSTANT)
 	Q_PROPERTY(LogModel *log READ log CONSTANT)
 	Q_PROPERTY(RegisterList *registerList READ registerList CONSTANT)
+	Q_PROPERTY(PinList *pins READ pins CONSTANT)
+	Q_PROPERTY(bool pinHintSeen READ pinHintSeen WRITE setPinHintSeen NOTIFY settingsChanged)
 	Q_PROPERTY(bool connected READ connected NOTIFY linkChanged)
 	Q_PROPERTY(ChartItem *chart READ chart WRITE setChart NOTIFY chartChanged)
 	Q_PROPERTY(FrameLog *frames READ frames CONSTANT)
 	Q_PROPERTY(bool monitorShown READ monitorShown WRITE setMonitorShown NOTIFY monitorChanged)
 	Q_PROPERTY(bool monitoring READ monitoring NOTIFY monitorChanged)
 	Q_PROPERTY(QVariantList fastChannels READ fastChannels NOTIFY fastChanged)
+	Q_PROPERTY(QString fastOff READ fastOff NOTIFY fastChanged)
+	Q_PROPERTY(int tab READ tab WRITE setTab NOTIFY settingsChanged)
 	Q_PROPERTY(bool keepScreenOn READ keepScreenOn WRITE setKeepScreenOn NOTIFY settingsChanged)
 	Q_PROPERTY(bool chartHintSeen READ chartHintSeen WRITE setChartHintSeen NOTIFY settingsChanged)
+	Q_PROPERTY(bool chartLanes READ chartLanes WRITE setChartLanes NOTIFY settingsChanged)
+	Q_PROPERTY(bool chartTurned READ chartTurned WRITE setChartTurned NOTIFY settingsChanged)
 	Q_PROPERTY(QString serviceText READ serviceText NOTIFY systemChanged)
 	Q_PROPERTY(bool screenKeptOn READ screenKeptOn NOTIFY systemChanged)
 	Q_PROPERTY(QString orientation READ orientation WRITE setOrientation NOTIFY systemChanged)
+	Q_PROPERTY(QColor statusBarColor READ statusBarColor WRITE setStatusBarColor NOTIFY systemChanged)
 	Q_PROPERTY(bool motion READ motion NOTIFY systemChanged)
 	Q_PROPERTY(QStringList foldedGroups READ foldedGroups NOTIFY foldsChanged)
 
@@ -140,9 +185,16 @@ public:
 	static constexpr int TIMEOUT_MS = 500;           /* an answer's time, the desktop's default */
 	static constexpr int RECONNECT_LOST_MS = 500;    /* a link that was up: again soon */
 	static constexpr int RECONNECT_FAILED_MS = 2000; /* a try that failed: not faster than this */
+	static constexpr int TELL_MS = 1000;             /* past the time a value goes stale: a link up has polled every row */
+	static constexpr int SILENT_MS = 3000;           /* no answer for this long is said */
+	static constexpr int ANSWER_MS = 50;             /* a link just open: its first answer looked for this often */
+	static constexpr int AWAIT_MS = 1000;            /* a USB device waited for: looked for this often */
 	static constexpr int STATS_MS = 500;
+	static constexpr int RECORD_TIME_MS = 250; /* the Record button's time looked at: its second changes on time */
+	static constexpr int SAVE_MS = 500;      /* a pinch's window saved once it rests */
 	static constexpr int QUIET_MS = 5000;    /* no timeout, error or bad frame for this long: the link is well again */
 	static constexpr int SYNC_IDLE_MS = 50;  /* no frame drawn for this long: sync() by the timer (nothing moves) */
+	static constexpr int RECENTS = 5;        /* devices kept in the Connect drawer's Recent */
 	static constexpr int ID_RETRIES = 3;     /* a DEVICE_ID read without an answer: tried again this often */
 	static constexpr int ID_RETRY_MS = 1000;
 	/* a fast line's id on the chart: past every register's (regKey: 24 bits), 256 channels a stream */
@@ -176,6 +228,14 @@ public:
 	QVariantList baudRates() const;
 	bool autoReconnect() const { return autoReconnect_; }
 	void setAutoReconnect(bool on);
+	bool connectAtStart() const { return connectAtStart_; }
+	void setConnectAtStart(bool on);
+	/* values were read from the last link, for this map: they stay on the screens */
+	bool valuesKept() const { return !valuesOf_.isEmpty(); }
+	/* the link is up, polls go out, and nothing has come back for SILENT_MS */
+	bool silent() const { return silent_; }
+	/* the USB device the start waits for, by its name; empty: none */
+	QString waitingFor() const { return awaited_.name; }
 	bool polling() const { return polling_; }
 	void setPolling(bool on);
 	int intervalMs() const { return intervalMs_; }
@@ -190,9 +250,11 @@ public:
 	bool recording() const { return recording_; }
 	QString recordFile() const { return recordFile_; }
 	QString recordText() const { return recordText_; }
+	QString recordTime() const { return recordTime_; } /* "00:12", "1:02:03"; empty while none runs */
 	PortList *ports() const { return ports_; }
 	LogModel *log() const { return log_; }
 	RegisterList *registerList() const { return list_; }
+	PinList *pins() const { return pins_; }
 	bool connected() const { return connected_; }
 	ChartItem *chart() const { return chart_; }
 	FrameLog *frames() const { return frames_; }
@@ -201,8 +263,12 @@ public:
 	bool monitoring() const { return monitoring_; } /* the engine writes the frames now */
 	void setChart(ChartItem *chart);
 	/* the map's streams' channels for the Chart screen's Fast lines menu: { stream, channel, name ("ADC.I_LOAD"), unit,
-	 * plotted } */
+	 * plotted (on the chart, its stream switched on) } */
 	QVariantList fastChannels() const;
+	/* the streams whose lines are on the chart and that are not switched on (lines come back at a start, a stream the
+	 * device stopped), by their names; and those switched on, by the chart's button */
+	QString fastOff() const;
+	Q_INVOKABLE void turnFastOn();
 	const fast::Store *fastStore(int stream) const { return stores_.value(stream).get(); }
 	RegisterModel *registers() const { return model_; }
 	const DeviceMap &map() const { return map_; }
@@ -210,6 +276,16 @@ public:
 	/* the link: each saves what it was given (but the token), then connects; a try already under way is replaced */
 	Q_INVOKABLE void connectUsb(const QString &device, int baud);
 	Q_INVOKABLE void connectTcp(const QString &host, int port, const QString &token);
+	/* the app opened: the last device connected to (once a run, see above); true: it wants its token, which is never kept,
+	 * so the Connect page asks for it (recents' first) */
+	Q_INVOKABLE bool startLink();
+	/* the devices that answered before, newest first: { usb, name (the map's device), host, port, ids ("0483:5740"),
+	 * plugged (a USB one is there now), token (it wanted one) } */
+	QVariantList recents() const;
+	/* one of them connected to again, under the map it answered with; false: not connected to, a USB device that is
+	 * not plugged in, or one that wants its token (its map is loaded, the token typed goes with connectTcp) */
+	Q_INVOKABLE bool connectRecent(int index);
+	Q_INVOKABLE void forgetRecent(int index);
 	Q_INVOKABLE void disconnectLink(); /* Disconnect, Cancel and Stop reconnecting: no try comes by itself */
 	/* a map file: a path, a file: URL or a content:// one from the picker; false (and mapError) when it did not load */
 	Q_INVOKABLE bool loadMap(const QString &file);
@@ -227,6 +303,9 @@ public:
 	Q_INVOKABLE void write(int row, const QString &text);
 	/* Plot: false when refused (a bytes register; the lines' limit, said by notice) */
 	Q_INVOKABLE bool setPlot(int row, bool on);
+	/* a register pinned over the list, or unpinned; false when refused (MAX_PINS, said by notice) */
+	Q_INVOKABLE bool setPin(int row, bool on);
+	Q_INVOKABLE bool pinned(int row) const { return pins_->contains(row); }
 	/* a stream's channel on the chart or off; false when refused (the chart's limit of lines, said by notice) */
 	Q_INVOKABLE bool setFastPlot(int stream, int channel, bool on);
 	/* the legend's Unplot: the line's register (or fast channel) off the chart */
@@ -237,6 +316,9 @@ public:
 	/* the values from the engine's table into the RegisterModel, at their pace: once a frame, and by a timer when no
 	 * frame is drawn */
 	void sync();
+
+	/* another language applied: every text of the session's said again in it, the rows' too */
+	void retranslate();
 
 	/* tests: the USB bridge connectUsb and the port list use instead of Android's (null: Android's, or none) */
 	static void setUsbBridgeForTests(evre::UsbBridge *bridge);
@@ -250,6 +332,19 @@ public:
 	 * row goes to the plot for good (saved; Help keeps the gestures) */
 	bool chartHintSeen() const { return chartHintSeen_; }
 	void setChartHintSeen(bool seen);
+	/* the Registers screen's line about pinning ("Hold a register to pin it"), shown until the app closes, once (saved) */
+	bool pinHintSeen() const { return pinHintSeen_; }
+	void setPinHintSeen(bool seen);
+	/* the Chart a lane per unit (on by default), or one plot: saved */
+	/* the screen shown (Main.qml's tab, 0 the Registers): saved, the next start opens on it */
+	int tab() const { return tab_; }
+	void setTab(int tab);
+	bool chartLanes() const { return chartLanes_; }
+	void setChartLanes(bool on);
+	/* the Chart turned across by its button, whichever way the phone is held (Main.qml asks Android for landscape while
+	 * it shows; off by default: as the phone is held). Saved: many phones have auto-rotate off */
+	bool chartTurned() const { return chartTurned_; }
+	void setChartTurned(bool on);
 	/* the service's notification text while a link is wanted; empty: the service is not up */
 	QString serviceText() const { return serviceText_; }
 	bool screenKeptOn() const { return screenKeptOn_; }
@@ -267,6 +362,8 @@ public:
 	/* "portrait", "landscape" or "" (either), as Main.qml asks for its screen (A-16) */
 	QString orientation() const { return orientation_; }
 	void setOrientation(const QString &orientation);
+	QColor statusBarColor() const { return statusBarColor_; }
+	void setStatusBarColor(const QColor &color);
 	/* where recordings go: the app's own folder (A-8), "recordings" in Android's external files folder for the app
 	 * (Android/data/<package>/files, reached by a file manager and by a PC over USB), else in the app's data folder */
 	static QString recordingsFolder();
@@ -279,10 +376,12 @@ signals:
 	void deviceChanged();
 	void mapChanged();
 	void settingsChanged();
+	void recentsChanged();
 	void systemChanged();
 	void statsChanged();
 	void healthChanged();
 	void recordingChanged();
+	void recordTimeChanged();
 	/* each line of the Log as it is added (LogModel::Level) */
 	void message(int level, const QString &text);
 	/* a write's answer: ok, or why not (refused by the device, not a value, writes off) */
@@ -297,19 +396,40 @@ signals:
 	void foldsChanged();
 
 private:
+	/* a text by how it is said: asked again in another language */
+	using Words = std::function<QString()>;
+	static QString say(const Words &words) { return words ? words() : QString(); }
+	void setRecordText(const Words &words);
 	void startEngine();
 	void findMaps();
 	void pushMap();
 	void pushPolling();
 	void pushLinkOptions();
+	void openUsb(const QString &device, int baud);
+	void openTcp(const QString &host, int port, const QString &token);
+	void askedByHand();
+	void lookForAwaited();
+	void stopAwaiting();
+	bool heldOn() const { return (wantConnected_ && !startTry_) || state_ == Connected; }
+	QString triesText() const;
 	void connectLink();
 	void retryConnect();
 	void onOpened(const QString &link);
+	void lookForAnswer();
+	void answered();
+	void tellStale();
 	void onClosed(const QString &why, const QString &detail);
 	void onDeviceInfo(int device, bool ok, quint16 id, quint16 status, const QString &err);
 	void onRecordStarted(bool ok, const QString &err);
 	void onRecordStopped(const QString &file, quint64 rows);
+	void updateRecordTime();
 	void findUsbAgain();
+	void readPins();
+	void readRecents();
+	void saveRecents();
+	void noteRecent();
+	void noteTokenWanted();
+	int recentOfLink() const;
 	static QString typedNumber(const RegDef &def, const QString &text);
 	void updateSystem();
 	void readMotion();
@@ -324,6 +444,12 @@ private:
 	void onWriteDone(quint64 id, bool ok, const QString &err);
 	void updatePlotLimit();
 	void pushPlotted();
+	void showLines();
+	void readPlotted();
+	void savePlotted() const;
+	void saveChartWindow();
+	bool streamPlotted(int stream) const;
+	void setStream(int stream, bool on);
 	void onPlotChanged(int row, bool on);
 	void resetStreams();
 	void syncChart();
@@ -335,8 +461,8 @@ private:
 	void logLoginRequired(const QString &error);
 	uint8_t slaveOf(const RegDef &def) const;
 	QString mapWarning(quint16 id) const;
-	void setState(State state, const QString &text, const QString &detail = QString());
-	void setDevice(int id, const QString &text, const QString &warning = QString());
+	void setState(State state, const Words &text, const Words &detail = Words());
+	void setDevice(int id, const Words &text, const Words &warning = Words());
 	void addLog(LogModel::Level level, const QString &text);
 	static evre::UsbBridge *usbBridge();
 
@@ -346,17 +472,34 @@ private:
 	PortList *ports_ = nullptr;
 	LogModel *log_ = nullptr;
 	RegisterList *list_ = nullptr;
+	PinList *pins_ = nullptr;
 	DeviceMap map_;
 	QString mapFile_, mapError_;
+	Words mapErrorWords_;
 	QStringList mapNames_, mapFiles_;
 	quint64 mapGeneration_ = 0;
 
 	State state_ = Off;
 	QString linkText_, linkDetail_;
+	Words linkWords_, detailWords_;
 	bool wantConnected_ = false; /* Connect pressed and not Disconnect: tries go on while Reconnect by itself is on */
-	bool connected_ = false;
+	bool connected_ = false;     /* the link is open and has answered */
+	bool opened_ = false;        /* it is open */
+	QString openedAs_;           /* as the engine describes it */
+	quint64 rxAtOpen_ = 0;
+	QTimer answerTimer_;
+	QElapsedTimer sinceOpen_;
+	bool silenceSaid_ = false, silent_ = false;
+	quint64 rxSeen_ = 0;         /* the frames received, and when (healthClock_'s ms) they last grew */
+	qint64 rxAt_ = 0;
 	bool retrying_ = false;      /* a try by itself: not said again in the Log */
-	QString loginStop_;          /* a refused token or a device that wants one: why the next close stops the tries */
+	QString valuesOf_;           /* the device whose values the rows hold (its address or USB IDs); empty: none */
+	QTimer tellTimer_;           /* a link up: the rows may say "not refreshed" from its end on */
+	bool wasUp_ = false;         /* the link wanted has been up: it is reconnected to; else not reached yet */
+	QString lastFailure_;        /* why the last try failed: the same reason again is not said again in the Log */
+	bool startTry_ = false;      /* the start's own try, not up yet */
+	bool started_ = false;       /* startLink came */
+	Words loginStop_;            /* a refused token or a device that wants one: why the next close stops the tries */
 	bool loginRequiredLogged_ = false; /* "login required" said in the Log, once a connection */
 	QTimer reconnectTimer_;
 	QTimer statsTimer_;
@@ -364,12 +507,14 @@ private:
 	QTimer serviceTimer_;        /* the notification's recording time, once a second */
 	QElapsedTimer recordClock_;
 	bool keepScreenOn_ = true;
-	bool chartHintSeen_ = false;
+	bool chartHintSeen_ = false, pinHintSeen_ = false;
+	bool chartLanes_ = true, chartTurned_ = false;
 	QStringList foldedGroups_;
 	bool screenKeptOn_ = false;
 	bool motion_ = true;
 	QString serviceText_;
 	QString orientation_;
+	QColor statusBarColor_;
 
 	/* the last try's link: a try by itself makes the same one */
 	bool tcp_ = true;
@@ -378,7 +523,7 @@ private:
 	QString token_;
 	QString usbDevice_;
 	int baud_ = 115200;
-	bool autoReconnect_ = true;
+	bool autoReconnect_ = true, connectAtStart_ = true;
 	bool polling_ = true;
 	int intervalMs_ = 100;
 	double pollHz_ = 0;
@@ -394,9 +539,20 @@ private:
 	QElapsedTimer healthClock_;
 	QString healthText_, troubleText_;
 
+	/* a device that answered, over TCP (host, port) or USB (its IDs, and the baud rate it had) */
+	struct Recent {
+		bool usb = false, token = false;
+		QString name, map, host;
+		int port = 0, vid = 0, pid = 0, baud = 0;
+	};
+	QVector<Recent> recents_;
+	Recent awaited_;             /* the USB device the start waits for (no name: none) */
+	QTimer awaitTimer_;
+
 	int deviceId_ = -1;          /* -1: not read on this link */
 	int revision_ = 0;
 	QString deviceText_, deviceWarning_;
+	Words deviceWords_, warningWords_;
 	int idTries_ = 0;            /* DEVICE_ID tried again on this link */
 	quint64 idRead_ = 0;         /* the request of that try, 0: none under way */
 	QTimer idTimer_;
@@ -420,12 +576,24 @@ private:
 	quint64 nextRequest_ = 1;
 
 	bool recording_ = false;
-	QString recordFile_, recordText_;
+	QString recordFile_, recordText_, recordTime_;
+	Words recordWords_;
+	QTimer recordTimer_;
 
 	/* the chart: its lines take the theme's series colours in turn (ChartTab's nextColor_) */
 	QPointer<ChartItem> chart_;
 	int nextColour_ = 0;
+	struct ChartLine {
+		int id = 0, colour = 0; /* the register's key or fastLineId; the theme's series colour */
+	};
+	QVector<ChartLine> chartLines_; /* in the order they were plotted, also while there is no chart to show them */
+	bool restoring_ = false;        /* another map's lines go and come: nothing saved, no word about the limit */
+	qint64 copiedAtMs_ = 0;         /* the values' last copy, on valueClock_ */
+	QTimer windowTimer_;            /* a pinch's window saved once it rests */
+	double chartWindow_ = 0;        /* what it saves: at the end of the session the chart is gone before it */
 	QVector<std::shared_ptr<fast::Store>> stores_; /* by stream of the map */
+	QVector<bool> streamOn_;        /* switched on from here, by stream */
+	int tab_ = 0;
 
 	FrameLog *frames_ = nullptr;
 	bool monitorShown_ = false, monitoring_ = false;

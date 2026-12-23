@@ -7,6 +7,9 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QStandardPaths>
@@ -38,19 +41,31 @@ const QString KEY_PORT = QStringLiteral("phone/port");
 const QString KEY_USB = QStringLiteral("phone/usbDevice");
 const QString KEY_BAUD = QStringLiteral("phone/baud");
 const QString KEY_RECONNECT = QStringLiteral("phone/reconnect");
+const QString KEY_CONNECT_START = QStringLiteral("phone/connectAtStart");
+const QString KEY_DISCONNECTED = QStringLiteral("phone/disconnected"); /* the last thing done with the link was Disconnect */
 const QString KEY_POLLING = QStringLiteral("phone/polling");
 const QString KEY_INTERVAL = QStringLiteral("phone/interval");
+const QString KEY_RECENTS = QStringLiteral("phone/recents"); /* a JSON list, no token in it */
 const QString KEY_MAP = QStringLiteral("phone/map");
 const QString KEY_SCREEN_ON = QStringLiteral("android/keepScreenOn"); /* the plan's A-5 */
 const QString KEY_HINT_SEEN = QStringLiteral("phone/chartHintSeen");
+const QString KEY_PIN_HINT_SEEN = QStringLiteral("phone/pinHintSeen");
+const QString KEY_CHART_LANES = QStringLiteral("phone/chartLanes");
+const QString KEY_CHART_TURNED = QStringLiteral("phone/chartTurned");
+const QString KEY_CHART_WINDOW = QStringLiteral("phone/chartWindow"); /* seconds */
+const QString KEY_TAB = QStringLiteral("phone/tab");
 /* + the map's device name, its slashes made underscores (a key's "/" is a group of the settings) */
 const QString KEY_FOLDS = QStringLiteral("phone/foldedGroups/");
+const QString KEY_PINS = QStringLiteral("phone/pins/");
+const QString KEY_PLOTTED = QStringLiteral("phone/plotted/"); /* a list: "<regKey>:<colour>", "<stream>.<channel>:<colour>" */
 
-QString foldsKey(const QString &device) {
+QString mapKey(const QString &key, const QString &device) {
 	QString name = device;
 	name.replace(QLatin1Char('/'), QLatin1Char('_')).replace(QLatin1Char('\\'), QLatin1Char('_'));
-	return KEY_FOLDS + name;
+	return key + name;
 }
+
+QString foldsKey(const QString &device) { return mapKey(KEY_FOLDS, device); }
 
 const QString FIRST_MAP = QStringLiteral("example_device.json");
 
@@ -71,17 +86,33 @@ PhoneSession::PhoneSession(QObject *parent)
 	usbDevice_ = settings.value(KEY_USB).toString();
 	baud_ = settings.value(KEY_BAUD, 115200).toInt();
 	autoReconnect_ = settings.value(KEY_RECONNECT, true).toBool();
+	connectAtStart_ = settings.value(KEY_CONNECT_START, true).toBool();
 	polling_ = settings.value(KEY_POLLING, true).toBool();
 	intervalMs_ = settings.value(KEY_INTERVAL, 100).toInt();
 	keepScreenOn_ = settings.value(KEY_SCREEN_ON, true).toBool();
+	pinHintSeen_ = settings.value(KEY_PIN_HINT_SEEN, false).toBool();
 	chartHintSeen_ = settings.value(KEY_HINT_SEEN, false).toBool();
+	readRecents();
+	/* a USB one plugged in or out: its row says so */
+	connect(ports_, &PortList::countChanged, this, &PhoneSession::recentsChanged);
+	chartLanes_ = settings.value(KEY_CHART_LANES, true).toBool();
+	chartTurned_ = settings.value(KEY_CHART_TURNED, false).toBool();
+	tab_ = std::clamp(settings.value(KEY_TAB, 0).toInt(), 0, 3);
+	windowTimer_.setSingleShot(true);
+	windowTimer_.setInterval(SAVE_MS);
+	connect(&windowTimer_, &QTimer::timeout, this, &PhoneSession::saveChartWindow);
 	serviceTimer_.setInterval(1000);
 	connect(&serviceTimer_, &QTimer::timeout, this, &PhoneSession::updateSystem);
 	connect(this, &PhoneSession::linkChanged, this, &PhoneSession::updateSystem);
 	connect(this, &PhoneSession::recordingChanged, this, &PhoneSession::updateSystem);
-	linkText_ = tr("Not connected");
-	deviceText_ = tr("Device ID not read yet");
+	recordTimer_.setInterval(RECORD_TIME_MS);
+	connect(&recordTimer_, &QTimer::timeout, this, &PhoneSession::updateRecordTime);
+	linkWords_ = [] { return tr("Not connected"); };
+	linkText_ = say(linkWords_);
+	deviceWords_ = [] { return tr("Device ID not read yet"); };
+	deviceText_ = say(deviceWords_);
 	list_ = new RegisterList(model_, this);
+	pins_ = new PinList(list_, this);
 	frames_ = new FrameLog(this);
 	/* the Monitor's sheet names the registers a frame covers: the map's (one device: the link's slave) */
 	frames_->setNamer([this](int slave, int addr, int count) {
@@ -110,6 +141,7 @@ PhoneSession::PhoneSession(QObject *parent)
 	connect(&idTimer_, &QTimer::timeout, this, &PhoneSession::retryDeviceId);
 	/* MainWindow's words for a refused Plot, and for lines a lower limit took off */
 	connect(model_, &RegisterModel::plotLimitReached, this, [this] {
+		if (restoring_) return;
 		const long rate = std::lround(sampleRateHz()); /* 0: not polling, no rate to name */
 		emit notice(rate > 0 ? tr("At most %1 registers on the chart at %2 samples a second: take one off first")
 							.arg(model_->plotLimit()).arg(rate)
@@ -125,10 +157,17 @@ PhoneSession::PhoneSession(QObject *parent)
 	/* Remove animations may be switched while the app is in the background */
 	connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
 		if (state == Qt::ApplicationActive) readMotion();
+		else if (windowTimer_.isActive()) saveChartWindow(); /* Android may end the app from here on */
 	});
 	startEngine();
 	reconnectTimer_.setSingleShot(true);
 	connect(&reconnectTimer_, &QTimer::timeout, this, &PhoneSession::retryConnect);
+	tellTimer_.setSingleShot(true);
+	connect(&tellTimer_, &QTimer::timeout, this, &PhoneSession::tellStale);
+	answerTimer_.setInterval(ANSWER_MS);
+	connect(&answerTimer_, &QTimer::timeout, this, &PhoneSession::lookForAnswer);
+	awaitTimer_.setInterval(AWAIT_MS);
+	connect(&awaitTimer_, &QTimer::timeout, this, &PhoneSession::lookForAwaited);
 	statsTimer_.setInterval(STATS_MS);
 	connect(&statsTimer_, &QTimer::timeout, this, &PhoneSession::refreshStats);
 	statsTimer_.start();
@@ -144,6 +183,7 @@ PhoneSession::PhoneSession(QObject *parent)
 /* the engine closes the link and a recording on its thread, then the thread ends (MainWindow::~MainWindow) */
 PhoneSession::~PhoneSession() {
 	reconnectTimer_.stop();
+	if (windowTimer_.isActive()) saveChartWindow();
 	if (SystemBridge *bridge = systemBridge()) {
 		if (!serviceText_.isEmpty()) bridge->releaseService();
 		if (screenKeptOn_) bridge->keepScreenOn(false);
@@ -170,18 +210,21 @@ void PhoneSession::startEngine() {
 	connect(engine_, &IoEngine::closed, this, &PhoneSession::onClosed);
 	connect(engine_, &IoEngine::linkWaiting, this, [this] {
 		if (wantConnected_ && !tcp_)
-			setState(Waiting, tr("Waiting for permission…"),
-					tr("Android asks whether EVRe Studio may use %1: answer its dialog.").arg(usbDevice_));
+			setState(Waiting, [] { return tr("Waiting for permission…"); }, [device = usbDevice_] {
+				return tr("Android asks whether EVRe Studio may use %1: answer its dialog.").arg(device);
+			});
 	});
 	connect(engine_, &IoEngine::deviceInfo, this, &PhoneSession::onDeviceInfo);
 	connect(engine_, &IoEngine::loginRefused, this, [this](int, const QString &err) {
-		setDevice(-1, tr("token refused: %1").arg(err));
+		setDevice(-1, [err] { return tr("token refused: %1").arg(err); });
 		addLog(LogModel::Error, tr("token refused: %1").arg(err));
-		loginStop_ = tr("token refused: type the right token, then Connect");
+		noteTokenWanted();
+		loginStop_ = [] { return tr("token refused: type the right token, then Connect"); };
 	});
 	connect(engine_, &IoEngine::loginNeeded, this, [this](int) {
 		addLog(LogModel::Error, tr("the device wants a login: its map has a login register, and no token was given"));
-		loginStop_ = tr("the device wants a token: type it in the Token box, then Connect");
+		noteTokenWanted();
+		loginStop_ = [] { return tr("the device wants a token: type it in the Token box, then Connect"); };
 	});
 	connect(engine_, &IoEngine::loginSkipped, this, [this] {
 		addLog(LogModel::Warning, tr("the map declares no login register: the token was not sent"));
@@ -195,6 +238,10 @@ void PhoneSession::startEngine() {
 	connect(engine_, &IoEngine::fastStreamSet, this, [this](int stream, bool on, double rate, const QString &err) {
 		if (stream < 0 || stream >= map_.streams.size()) return;
 		const QString name = map_.streams[stream].name;
+		if (!err.isEmpty() && on && stream < streamOn_.size()) {
+			streamOn_[stream] = false; /* its lines wait: offered again */
+			emit fastChanged();
+		}
 		if (!err.isEmpty())
 			addLog(LogModel::Error, (on ? tr("fast stream %1 not switched on: %2") : tr("fast stream %1 not switched off: %2"))
 					.arg(name, err));
@@ -203,8 +250,11 @@ void PhoneSession::startEngine() {
 		else
 			addLog(LogModel::Info, tr("fast stream %1 off").arg(name));
 	});
-	connect(engine_, &IoEngine::fastStreamNote, this, [this](int, const QString &text, bool) {
+	connect(engine_, &IoEngine::fastStreamNote, this, [this](int stream, const QString &text, bool stopped) {
 		addLog(LogModel::Warning, text);
+		if (!stopped || stream < 0 || stream >= streamOn_.size()) return;
+		streamOn_[stream] = false;
+		emit fastChanged();
 	});
 }
 
@@ -233,7 +283,8 @@ bool PhoneSession::loadMap(const QString &file) {
 	DeviceMap loaded;
 	QString err;
 	if (!loaded.load(path, err)) {
-		mapError_ = tr("map not loaded: %1: %2").arg(QDir::toNativeSeparators(path), err);
+		mapErrorWords_ = [path, err] { return tr("map not loaded: %1: %2").arg(QDir::toNativeSeparators(path), err); };
+		mapError_ = say(mapErrorWords_);
 		addLog(LogModel::Error, mapError_);
 		emit mapChanged();
 		return false;
@@ -246,22 +297,31 @@ bool PhoneSession::loadMap(const QString &file) {
 				engine_->post([engine = engine_, i] { engine->setFastStream(i, false); });
 				break;
 			}
+	valuesOf_.clear(); /* the rows are new, empty */
+	restoring_ = true; /* the lines of the map before go from the chart, not from what is kept of them */
 	map_ = loaded;
 	mapFile_ = path;
 	mapError_.clear();
+	mapErrorWords_ = nullptr;
 	QSettings().setValue(KEY_MAP, path);
+	pins_->set({});
 	model_->setDefinitions({}); /* another map: nothing of the one before stays */
 	if (chart_) chart_->removeAll(); /* its fast lines too */
+	chartLines_.clear();
 	updatePlotLimit();
 	model_->setDefinitions(map_.regs);
 	foldedGroups_ = QSettings().value(foldsKey(map_.device)).toStringList();
 	emit foldsChanged();
+	readPins();
 	resetStreams();
+	readPlotted();
+	restoring_ = false;
 	addLog(LogModel::Info, tr("map loaded: %1 (%2 registers)").arg(QDir::toNativeSeparators(path)).arg(map_.regs.size()));
 	pushMap();
 	pushLinkOptions();
 	refreshPorts(); /* the map's USB IDs name its device in the list */
-	if (deviceId_ >= 0) setDevice(deviceId_, deviceText_, mapWarning(quint16(deviceId_)));
+	if (deviceId_ >= 0) setDevice(deviceId_, deviceWords_, [this, id = quint16(deviceId_)] { return mapWarning(id); });
+	if (connected_ && deviceId_ >= 0) noteRecent(); /* the device's map from now on */
 	emit mapChanged();
 	return true;
 }
@@ -296,7 +356,12 @@ void PhoneSession::pushPolling() {
 	engine_->post([engine = engine_, on, interval] { engine->setPolling(on, interval); });
 	updatePlotLimit();
 	updateStaleAfter();
+	if (connected_ && !tellTimer_.isActive()) tellStale();
+	rxAt_ = healthClock_.isValid() ? healthClock_.elapsed() : 0; /* its silence counts from here */
 }
+
+/* polling, a row is told of alone; with polling off every value grows old, and each row says so */
+void PhoneSession::tellStale() { list_->setTelling(polling_ ? RegisterList::WithNewer : RegisterList::All); }
 
 /* MainWindow::sampleRateHz without auto send: the polls a second asked for, or measured at "as fast as possible" */
 double PhoneSession::sampleRateHz() const {
@@ -346,12 +411,20 @@ void PhoneSession::setAutoReconnect(bool on) {
 	if (on == autoReconnect_) return;
 	autoReconnect_ = on;
 	QSettings().setValue(KEY_RECONNECT, on);
-	/* off while a try waits: no try comes, the link says why it is down */
-	if (!on && state_ == Reconnecting) {
+	/* off while a try waits: no try comes, the link says why it is down. A try under way ends by itself */
+	if (!on && state_ == Reconnecting && reconnectTimer_.isActive()) {
 		reconnectTimer_.stop();
 		wantConnected_ = false;
-		setState(Closed, linkDetail_.isEmpty() ? tr("Not connected") : linkDetail_);
+		setState(Closed, linkDetail_.isEmpty() ? Words([] { return tr("Not connected"); }) : detailWords_);
 	}
+	emit settingsChanged();
+}
+
+void PhoneSession::setConnectAtStart(bool on) {
+	if (on == connectAtStart_) return;
+	connectAtStart_ = on;
+	QSettings().setValue(KEY_CONNECT_START, on);
+	if (!on) stopAwaiting();
 	emit settingsChanged();
 }
 
@@ -436,6 +509,65 @@ void PhoneSession::setChartHintSeen(bool seen) {
 	emit settingsChanged();
 }
 
+void PhoneSession::setPinHintSeen(bool seen) {
+	if (seen == pinHintSeen_) return;
+	pinHintSeen_ = seen;
+	QSettings().setValue(KEY_PIN_HINT_SEEN, seen);
+	emit settingsChanged();
+}
+
+/* the map's pins, by their keys: one the map no longer has is left out */
+void PhoneSession::readPins() {
+	QVector<int> sources;
+	const QVector<RegisterModel::Row> &rows = model_->rows();
+	for (const QString &key : QSettings().value(mapKey(KEY_PINS, map_.device)).toStringList())
+		for (int row = 0; row < rows.size() && sources.size() < PinList::MAX_PINS; ++row)
+			if (QString::number(regKey(rows[row].def)) == key && !sources.contains(row)) {
+				sources << row;
+				break;
+			}
+	pins_->set(sources);
+}
+
+bool PhoneSession::setPin(int row, bool on) {
+	if (row < 0 || row >= model_->rows().size()) return false;
+	if (on == pins_->contains(row)) return true;
+	if (on && pins_->count() >= PinList::MAX_PINS) {
+		emit notice(tr("At most %1 registers pinned: unpin one first").arg(PinList::MAX_PINS));
+		return false;
+	}
+	if (on) pins_->add(row);
+	else pins_->remove(row);
+	QStringList keys;
+	for (int source : pins_->sources()) keys << QString::number(regKey(model_->rows()[source].def));
+	QSettings settings;
+	if (keys.isEmpty()) settings.remove(mapKey(KEY_PINS, map_.device));
+	else settings.setValue(mapKey(KEY_PINS, map_.device), keys);
+	buzz(); /* the long press taken, felt before the finger lifts */
+	return true;
+}
+
+void PhoneSession::setChartLanes(bool on) {
+	if (on == chartLanes_) return;
+	chartLanes_ = on;
+	QSettings().setValue(KEY_CHART_LANES, on);
+	emit settingsChanged();
+}
+
+void PhoneSession::setTab(int tab) {
+	if (tab == tab_ || tab < 0 || tab > 3) return;
+	tab_ = tab;
+	QSettings().setValue(KEY_TAB, tab);
+	emit settingsChanged();
+}
+
+void PhoneSession::setChartTurned(bool on) {
+	if (on == chartTurned_) return;
+	chartTurned_ = on;
+	QSettings().setValue(KEY_CHART_TURNED, on);
+	emit settingsChanged();
+}
+
 void PhoneSession::setOrientation(const QString &orientation) {
 	if (orientation == orientation_) return;
 	orientation_ = orientation;
@@ -445,11 +577,18 @@ void PhoneSession::setOrientation(const QString &orientation) {
 	emit systemChanged();
 }
 
+void PhoneSession::setStatusBarColor(const QColor &color) {
+	if (color == statusBarColor_) return;
+	statusBarColor_ = color;
+	if (SystemBridge *bridge = systemBridge()) bridge->statusBar(color, color.lightnessF() > 0.5);
+	emit systemChanged();
+}
+
 /* the service up while a link is wanted (its text the link's state and the recording's time), the screen kept on
  * while connected; each told to the system only when it changes */
 void PhoneSession::updateSystem() {
 	QString text;
-	if (wantConnected_ || state_ == Connected) {
+	if (heldOn()) {
 		text = linkText_;
 		if (recording_) {
 			const qint64 s = recordClock_.isValid() ? recordClock_.elapsed() / 1000 : 0;
@@ -496,7 +635,7 @@ void PhoneSession::buzz() {
 /* a back that finished the activity ended the process with it (Android 16): the link, the service and a recording
  * cut. While they run the task only goes to the background; without a system to ask (the desktop) Android's default */
 bool PhoneSession::backToBackground() {
-	if (!(wantConnected_ || state_ == Connected || recording_)) return false;
+	if (!heldOn() && !recording_) return false;
 	SystemBridge *bridge = systemBridge();
 	if (!bridge) return false;
 	bridge->moveToBack();
@@ -507,9 +646,14 @@ void PhoneSession::refreshPorts() { ports_->refresh(usbBridge(), map_); }
 
 void PhoneSession::connectUsb(const QString &device, int baud) {
 	if (device.isEmpty()) {
-		setState(Closed, tr("No USB device: plug the board in, then choose it"));
+		setState(Closed, [] { return tr("No USB device: plug the board in, then choose it"); });
 		return;
 	}
+	askedByHand();
+	openUsb(device, baud);
+}
+
+void PhoneSession::openUsb(const QString &device, int baud) {
 	tcp_ = false;
 	usbDevice_ = device;
 	baud_ = baud > 0 ? baud : 115200;
@@ -533,11 +677,16 @@ void PhoneSession::connectUsb(const QString &device, int baud) {
 void PhoneSession::connectTcp(const QString &host, int port, const QString &token) {
 	const QString name = host.trimmed();
 	if (name.isEmpty() || port < 1 || port > 65535) {
-		setState(Closed, tr("Type the device's host and a port from 1 to 65535"));
+		setState(Closed, [] { return tr("Type the device's host and a port from 1 to 65535"); });
 		return;
 	}
+	askedByHand();
+	openTcp(name, port, token);
+}
+
+void PhoneSession::openTcp(const QString &host, int port, const QString &token) {
 	tcp_ = true;
-	host_ = name;
+	host_ = host;
 	port_ = port;
 	token_ = token; /* never saved */
 	QSettings settings;
@@ -549,12 +698,176 @@ void PhoneSession::connectTcp(const QString &host, int port, const QString &toke
 	connectLink();
 }
 
+/* Connect: what the start did gives way, and the next start connects again */
+void PhoneSession::askedByHand() {
+	startTry_ = wasUp_ = false;
+	lastFailure_.clear();
+	stopAwaiting();
+	QSettings().setValue(KEY_DISCONNECTED, false);
+}
+
+/* ------------------------------------------------- the last device, at the start */
+
+/* The map stays the one opened last (Recent's row would bring the device's own): it is what the person looked at, and its
+ * pins and lines are on the screens already. A device of another map says so by its ID, as always */
+bool PhoneSession::startLink() {
+	if (std::exchange(started_, true)) return false;
+	if (!connectAtStart_ || recents_.isEmpty() || QSettings().value(KEY_DISCONNECTED, false).toBool()) return false;
+	const Recent last = recents_.first();
+	if (last.token) return !last.usb; /* a token goes with a TCP link alone */
+	startTry_ = true;
+	if (last.usb) {
+		awaited_ = last;
+		if (awaited_.name.isEmpty()) awaited_.name = PortList::idsText(last.vid, last.pid);
+		awaitTimer_.start();
+		lookForAwaited();
+		if (!awaited_.name.isEmpty()) emit linkChanged(); /* waitingFor */
+	} else {
+		openTcp(last.host, last.port, QString());
+	}
+	return false;
+}
+
+/* the device waited for, plugged in now: opened. Not while the app is in the background: Android would show its
+ * permission's dialog over another app */
+void PhoneSession::lookForAwaited() {
+	if (QGuiApplication::applicationState() == Qt::ApplicationSuspended) return;
+	refreshPorts();
+	const QString device = ports_->nameOf(awaited_.vid, awaited_.pid);
+	if (device.isEmpty()) return;
+	const int baud = awaited_.baud;
+	stopAwaiting();
+	openUsb(device, baud);
+}
+
+void PhoneSession::stopAwaiting() {
+	awaitTimer_.stop();
+	if (awaited_.name.isEmpty()) return;
+	awaited_ = Recent();
+	emit linkChanged();
+}
+
+/* ------------------------------------------------- the devices connected to before */
+
+void PhoneSession::readRecents() {
+	const QJsonArray list = QJsonDocument::fromJson(QSettings().value(KEY_RECENTS).toString().toUtf8()).array();
+	for (const QJsonValue &value : list) {
+		const QJsonObject o = value.toObject();
+		Recent recent;
+		recent.usb = o.value(QLatin1String("usb")).toBool();
+		recent.token = o.value(QLatin1String("token")).toBool();
+		recent.name = o.value(QLatin1String("name")).toString();
+		recent.map = o.value(QLatin1String("map")).toString();
+		recent.host = o.value(QLatin1String("host")).toString();
+		recent.port = o.value(QLatin1String("port")).toInt();
+		recent.vid = o.value(QLatin1String("vid")).toInt();
+		recent.pid = o.value(QLatin1String("pid")).toInt();
+		recent.baud = o.value(QLatin1String("baud")).toInt();
+		if ((recent.usb || !recent.host.isEmpty()) && recents_.size() < RECENTS) recents_ << recent;
+	}
+}
+
+/* "token" is whether one is wanted, never the token */
+void PhoneSession::saveRecents() {
+	QJsonArray list;
+	for (const Recent &recent : std::as_const(recents_)) {
+		QJsonObject o{ { QStringLiteral("usb"), recent.usb }, { QStringLiteral("token"), recent.token },
+			{ QStringLiteral("name"), recent.name }, { QStringLiteral("map"), recent.map } };
+		if (recent.usb) {
+			o.insert(QStringLiteral("vid"), recent.vid);
+			o.insert(QStringLiteral("pid"), recent.pid);
+			o.insert(QStringLiteral("baud"), recent.baud);
+		} else {
+			o.insert(QStringLiteral("host"), recent.host);
+			o.insert(QStringLiteral("port"), recent.port);
+		}
+		list << o;
+	}
+	QSettings().setValue(KEY_RECENTS, QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact)));
+	emit recentsChanged();
+}
+
+/* the link's own place in the list, -1: not there. A USB device is known by its IDs: its name on the bus changes each
+ * time it is plugged in */
+int PhoneSession::recentOfLink() const {
+	for (int i = 0; i < recents_.size(); ++i) {
+		const Recent &recent = recents_[i];
+		if (recent.usb == !tcp_
+				&& (tcp_ ? recent.host == host_ && recent.port == port_ : recent.vid == usbVid_ && recent.pid == usbPid_))
+			return i;
+	}
+	return -1;
+}
+
+/* the device answered: to the head of the list, under the map it has now */
+void PhoneSession::noteRecent() {
+	if (!tcp_ && usbVid_ == 0 && usbPid_ == 0) return; /* nothing to know it by the next time */
+	const int had = recentOfLink();
+	if (had >= 0) recents_.removeAt(had);
+	Recent recent;
+	recent.usb = !tcp_;
+	recent.token = tcp_ && !token_.isEmpty();
+	recent.name = map_.device;
+	recent.map = mapFile_;
+	recent.host = tcp_ ? host_ : QString();
+	recent.port = tcp_ ? port_ : 0;
+	recent.vid = tcp_ ? 0 : usbVid_;
+	recent.pid = tcp_ ? 0 : usbPid_;
+	recent.baud = baud_;
+	recents_.prepend(recent);
+	if (recents_.size() > RECENTS) recents_.resize(RECENTS);
+	saveRecents();
+}
+
+/* the device refused the link for its token: asked for before the next try */
+void PhoneSession::noteTokenWanted() {
+	const int at = recentOfLink();
+	if (at < 0 || recents_[at].token) return;
+	recents_[at].token = true;
+	saveRecents();
+}
+
+QVariantList PhoneSession::recents() const {
+	QVariantList list;
+	for (const Recent &recent : recents_)
+		list << QVariantMap{ { QStringLiteral("usb"), recent.usb }, { QStringLiteral("name"), recent.name },
+			{ QStringLiteral("host"), recent.host }, { QStringLiteral("port"), recent.port },
+			{ QStringLiteral("ids"), PortList::idsText(recent.vid, recent.pid) },
+			{ QStringLiteral("plugged"), recent.usb && !ports_->nameOf(recent.vid, recent.pid).isEmpty() },
+			{ QStringLiteral("token"), recent.token } };
+	return list;
+}
+
+bool PhoneSession::connectRecent(int index) {
+	if (index < 0 || index >= recents_.size()) return false;
+	const Recent recent = recents_[index];
+	const QString device = recent.usb ? ports_->nameOf(recent.vid, recent.pid) : QString();
+	if (recent.usb && device.isEmpty()) return false;
+	if (!recent.map.isEmpty() && recent.map != mapFile_) loadMap(recent.map); /* gone since: the map stays, the drawer says so */
+	if (recent.token) return false;
+	if (recent.usb) connectUsb(device, recent.baud);
+	else connectTcp(recent.host, recent.port, QString());
+	return true;
+}
+
+void PhoneSession::forgetRecent(int index) {
+	if (index < 0 || index >= recents_.size()) return;
+	recents_.removeAt(index);
+	/* the last one: the next start does not go to the one before it by itself */
+	if (index == 0) {
+		stopAwaiting();
+		QSettings().setValue(KEY_DISCONNECTED, true);
+	}
+	saveRecents();
+}
+
 /* MainWindow::connectLink for TCP and the phone's USB; a try by itself is not said again in the Log */
 void PhoneSession::connectLink() {
 	reconnectTimer_.stop();
-	loginStop_.clear(); /* a new try: its own login */
+	loginStop_ = nullptr; /* a new try: its own login */
 	loginRequiredLogged_ = false;
-	connected_ = false;
+	connected_ = opened_ = false;
+	answerTimer_.stop();
 	clearHealth();
 	pushLinkOptions();
 	pushPolling();
@@ -565,13 +878,14 @@ void PhoneSession::connectLink() {
 			addLog(LogModel::Info, tr("connecting to %1:%2%3").arg(host).arg(port)
 					.arg(token.isEmpty() ? QString() : tr(" (with a token)")));
 		engine_->post([engine = engine_, host, port, token] { engine->connectTcp(host, port, token); });
-		setState(Connecting, tr("Connecting to %1:%2…").arg(host).arg(port));
+		/* a try by itself keeps the state's words: they went to and fro every 2 s */
+		if (!retrying_) setState(Connecting, [host, port] { return tr("Connecting to %1:%2…").arg(host).arg(port); });
 	} else {
 		const QString device = usbDevice_;
 		const qint32 baud = baud_;
 		evre::UsbBridge *bridge = usbBridge();
 		if (!retrying_) addLog(LogModel::Info, tr("opening %1 at %2").arg(device).arg(baud));
-		setState(Connecting, tr("Connecting to %1…").arg(device));
+		if (!retrying_) setState(Connecting, [device] { return tr("Connecting to %1…").arg(device); });
 		engine_->post([engine = engine_, device, baud, bridge] { engine->connectUsb(device, baud, bridge); });
 	}
 }
@@ -606,29 +920,87 @@ void PhoneSession::findUsbAgain() {
 void PhoneSession::disconnectLink() {
 	const bool wasUp = connected_;
 	wantConnected_ = false;
+	startTry_ = false;
+	stopAwaiting();
+	QSettings().setValue(KEY_DISCONNECTED, true); /* the next start does not connect by itself */
 	reconnectTimer_.stop();
 	engine_->post([engine = engine_] { engine->disconnectLink(); });
-	connected_ = false;
+	connected_ = opened_ = false;
+	answerTimer_.stop();
 	clearHealth();
 	linkDown();
 	markDeviceLost();
 	if (wasUp) addLog(LogModel::Info, tr("disconnected"));
-	setState(Off, tr("Not connected"));
+	setState(Off, [] { return tr("Not connected"); });
 	emit statsChanged();
 }
 
 void PhoneSession::onOpened(const QString &link) {
 	if (!wantConnected_) return; /* stopped meanwhile */
-	connected_ = true;
+	opened_ = true;
+	openedAs_ = link;
 	idTries_ = 0;
+	rxAtOpen_ = engine_->stats().master.rx;
+	silenceSaid_ = false;
+	sinceOpen_.start();
+	answerTimer_.start();
+	/* Android's dialog answered */
+	if (state_ == Waiting) {
+		if (wasUp_) setState(Reconnecting, [this] { return triesText(); });
+		else setState(Connecting, [device = usbDevice_] { return tr("Connecting to %1…").arg(device); });
+	}
+}
+
+/* open, nothing heard yet: a frame received, or a value read (the engine empties the table as a link opens) */
+void PhoneSession::lookForAnswer() {
+	if (!opened_ || connected_) {
+		answerTimer_.stop();
+		return;
+	}
+	bool heard = engine_->stats().master.rx > rxAtOpen_;
+	if (!heard) {
+		QVector<RegValue> values;
+		quint64 generation = 0;
+		qint64 nowMs = 0;
+		engine_->table().snapshot(values, generation, nowMs);
+		heard = generation == mapGeneration_
+				&& std::any_of(values.cbegin(), values.cend(), [](const RegValue &value) { return value.valid; });
+	}
+	if (heard) {
+		answered();
+		return;
+	}
+	if (silenceSaid_ || sinceOpen_.elapsed() < SILENT_MS) return;
+	silenceSaid_ = true;
+	const Words words = linkWords_;
+	setState(state_, words, [] { return tr("The link is open, but the device does not answer."); });
+	if (lastFailure_ != QLatin1String("silent"))
+		addLog(LogModel::Warning, tr("the link to %1 is open, but the device does not answer").arg(openedAs_));
+	lastFailure_ = QStringLiteral("silent");
+}
+
+/* the device's first answer on this link: it is up */
+void PhoneSession::answered() {
+	answerTimer_.stop();
+	const QString link = openedAs_;
+	connected_ = wasUp_ = true;
+	startTry_ = silent_ = false;
+	lastFailure_.clear();
 	clearHealth();
 	if (engine_) updateHealth(engine_->stats().master); /* the counters so far: a rise counts from here */
+	/* another device: its rows start empty, not with the last one's values */
+	const QString device = tcp_ ? QStringLiteral("%1:%2").arg(host_).arg(port_) : PortList::idsText(usbVid_, usbPid_);
+	for (int row = 0; device != valuesOf_ && row < model_->rows().size(); ++row)
+		model_->applyValue(row, QByteArray(), false, QString(), false, 0);
+	valuesOf_ = device;
 	model_->setLinkUp(true);
+	tellTimer_.start(int(lineGapSeconds() * 1000) + TELL_MS);
+	if (chart_) chart_->runClock();
 	syncTimer_.start();
 	addLog(LogModel::Info, tr("connected: %1").arg(link));
 	buzz();
-	setDevice(-1, tr("Device ID not read yet"));
-	setState(Connected, tr("Connected: %1").arg(link));
+	setDevice(-1, [] { return tr("Device ID not read yet"); });
+	setState(Connected, [link] { return tr("Connected: %1").arg(link); });
 	emit statsChanged(); /* the polls' line shows from now */
 }
 
@@ -637,35 +1009,40 @@ void PhoneSession::onOpened(const QString &link) {
  * 2 s) */
 void PhoneSession::onClosed(const QString &why, const QString &detail) {
 	const bool wasUp = connected_;
-	connected_ = false;
+	connected_ = opened_ = false;
+	answerTimer_.stop();
 	clearHealth();
 	linkDown();
 	if (!why.isEmpty()) {
 		const QString both = detail.isEmpty() ? why : QStringLiteral("%1 (%2)").arg(why, detail);
-		addLog(wasUp ? LogModel::Error : LogModel::Warning,
-				(wasUp ? tr("connection lost: %1") : tr("not connected: %1")).arg(both));
+		if (wasUp || both != lastFailure_) /* a device away for an hour: not a line every 2 s */
+			addLog(wasUp ? LogModel::Error : LogModel::Warning,
+					(wasUp ? tr("connection lost: %1") : tr("not connected: %1")).arg(both));
+		lastFailure_ = wasUp ? QString() : both;
 	} else if (wasUp) {
 		addLog(LogModel::Info, tr("disconnected"));
 	}
 	markDeviceLost();
 	emit statsChanged();
-	const QString loginStop = std::exchange(loginStop_, QString());
+	const Words loginStop = std::exchange(loginStop_, Words());
+	const auto asGiven = [](const QString &text) { return Words([text] { return text; }); }; /* the link's own words */
 	const bool permissionRefused = !tcp_ && why == evre::AndroidUsbLink::refusedText(usbDevice_);
-	if (!loginStop.isEmpty() && !why.isEmpty()) {
+	if (loginStop && !why.isEmpty()) {
 		wantConnected_ = false;
-		setState(Closed, loginStop, why);
-		addLog(LogModel::Info, tr("not reconnecting: %1").arg(loginStop));
+		setState(Closed, loginStop, asGiven(why));
+		addLog(LogModel::Info, tr("not reconnecting: %1").arg(loginStop()));
 	} else if (permissionRefused) {
 		wantConnected_ = false;
-		setState(Closed, why, tr("Connect asks again"));
+		setState(Closed, [device = usbDevice_] { return evre::AndroidUsbLink::refusedText(device); },
+				[] { return tr("Connect asks again"); });
 		addLog(LogModel::Info, tr("not reconnecting: %1").arg(why));
 	} else if (wantConnected_ && autoReconnect_) {
 		reconnectTimer_.start(wasUp ? RECONNECT_LOST_MS : RECONNECT_FAILED_MS);
-		setState(Reconnecting, tr("Reconnecting…"), why);
+		setState(Reconnecting, [this] { return triesText(); }, asGiven(why));
 	} else {
 		wantConnected_ = false;
-		if (why.isEmpty()) setState(Off, tr("Not connected"));
-		else setState(Closed, why, detail);
+		if (why.isEmpty()) setState(Off, [] { return tr("Not connected"); });
+		else setState(Closed, asGiven(why), asGiven(detail));
 	}
 }
 
@@ -673,20 +1050,32 @@ void PhoneSession::onClosed(const QString &why, const QString &detail) {
 void PhoneSession::onDeviceInfo(int, bool ok, quint16 id, quint16 status, const QString &err) {
 	idRead_ = 0;
 	/* the link is gone: the read was cancelled with it (Master::clear), which is no error of the device's */
-	if (!ok && !connected_) return;
+	if (!opened_) return;
+	if (!connected_) {
+		if (ok) answered();
+		else lookForAnswer(); /* a refusal is an answer too */
+	}
+	/* nothing at all yet: asked until it answers */
+	if (!connected_) {
+		setDevice(-1, [] { return tr("reading the device ID…"); });
+		idTimer_.start();
+		return;
+	}
 	/* no answer (a board still booting when the link came back): asked again, a refusal is the token's (loginNeeded) */
 	if (!ok && connected_ && idTries_ < ID_RETRIES && !err.contains(evre::errorName(3))) {
-		setDevice(-1, tr("reading the device ID…"));
+		setDevice(-1, [] { return tr("reading the device ID…"); });
 		idTimer_.start();
 		return;
 	}
 	if (!ok) {
-		setDevice(-1, tr("DEVICE_ID not read: %1").arg(err));
+		setDevice(-1, [err] { return tr("DEVICE_ID not read: %1").arg(err); });
 		addLog(LogModel::Error, tr("DEVICE_ID not read: %1").arg(err));
 		return;
 	}
 	revision_ = status & 0xFF;
-	setDevice(id, tr("Device ID %1 · protocol rev %2").arg(addrText(id)).arg(revision_), mapWarning(id));
+	setDevice(id, [id, revision = revision_] { return tr("Device ID %1 · protocol rev %2").arg(addrText(id)).arg(revision); },
+			[this, id] { return mapWarning(id); });
+	noteRecent();
 	addLog(LogModel::Info, tr("device ID %1, protocol revision %2").arg(addrText(id)).arg(revision_));
 	if (map_.deviceId && id != map_.deviceId)
 		addLog(LogModel::Warning, tr("the map is for device %1, this is %2").arg(addrText(map_.deviceId), addrText(id)));
@@ -699,8 +1088,8 @@ QString PhoneSession::mapWarning(quint16 id) const {
 
 /* a DEVICE_ID read again, as the engine reads it when the link opens; not once a token stopped the link */
 void PhoneSession::retryDeviceId() {
-	if (!connected_ || !loginStop_.isEmpty()) return;
-	++idTries_;
+	if (!opened_ || loginStop_) return;
+	if (connected_) ++idTries_; /* a silent link is asked as long as it takes */
 	idRead_ = nextRequest_++;
 	const quint64 id = idRead_;
 	const uint8_t slave = requestSlave(0, uint8_t(map_.slave));
@@ -718,10 +1107,17 @@ void PhoneSession::linkDown() {
 	/* the chart's polled lines are not drawn across the time the link was away (a quick reconnect too): the samples
 	 * the engine still holds from before go on the chart first, the break after them */
 	syncChart();
-	if (chart_) chart_->breakLines();
+	if (chart_) {
+		chart_->breakLines();
+		chart_->stopClock();
+	}
+	tellTimer_.stop();
+	list_->setTelling(RegisterList::Nothing);
 	idTimer_.stop();
 	idRead_ = 0;
 	syncTimer_.stop();
+	silent_ = false;
+	list_->breakTrends();
 	model_->setLinkUp(false);
 }
 
@@ -729,13 +1125,18 @@ void PhoneSession::linkDown() {
 void PhoneSession::markDeviceLost() {
 	if (deviceId_ < 0) {
 		/* none was read: "reading the device ID…" would stay after the link */
-		setDevice(-1, tr("Device ID not read yet"));
+		setDevice(-1, [] { return tr("Device ID not read yet"); });
 		return;
 	}
-	setDevice(-1, tr("last seen: Device ID %1 · protocol rev %2").arg(addrText(quint16(deviceId_))).arg(revision_));
+	setDevice(-1, [id = quint16(deviceId_), revision = revision_] {
+		return tr("last seen: Device ID %1 · protocol rev %2").arg(addrText(id)).arg(revision);
+	});
 }
 
-void PhoneSession::setState(State state, const QString &text, const QString &detail) {
+void PhoneSession::setState(State state, const Words &words, const Words &detailWords) {
+	linkWords_ = words;
+	detailWords_ = detailWords;
+	const QString text = say(words), detail = say(detailWords);
 	if (state == state_ && text == linkText_ && detail == linkDetail_) return;
 	state_ = state;
 	linkText_ = text;
@@ -743,7 +1144,10 @@ void PhoneSession::setState(State state, const QString &text, const QString &det
 	emit linkChanged();
 }
 
-void PhoneSession::setDevice(int id, const QString &text, const QString &warning) {
+void PhoneSession::setDevice(int id, const Words &words, const Words &warningWords) {
+	deviceWords_ = words;
+	warningWords_ = warningWords;
+	const QString text = say(words), warning = say(warningWords);
 	if (id == deviceId_ && text == deviceText_ && warning == deviceWarning_) return;
 	deviceId_ = id;
 	deviceText_ = text;
@@ -751,17 +1155,38 @@ void PhoneSession::setDevice(int id, const QString &text, const QString &warning
 	emit deviceChanged();
 }
 
+/* The texts made in C++, each said again; the notification with them (updateSystem). QML's own come with the engine's
+ * retranslate (PhoneLanguage), after this */
+void PhoneSession::retranslate() {
+	linkText_ = say(linkWords_);
+	linkDetail_ = say(detailWords_);
+	deviceText_ = say(deviceWords_);
+	deviceWarning_ = say(warningWords_);
+	mapError_ = say(mapErrorWords_);
+	recordText_ = say(recordWords_);
+	emit linkChanged();
+	emit deviceChanged();
+	emit mapChanged();
+	emit recordingChanged();
+	emit statsChanged();
+	if (connected_) updateHealth(engine_->stats().master);
+	list_->retranslate();
+}
+
 QString PhoneSession::pillText() const {
 	switch (state_) {
 	case Waiting: return tr("Waiting for permission…");
 	case Connecting: return tr("Connecting…");
-	case Connected: return tr("Connected");
-	case Reconnecting: return tr("Reconnecting…");
+	case Connected: return silent_ ? tr("No answer") : tr("Connected");
+	case Reconnecting: return triesText();
 	case Off:
 	case Closed: break;
 	}
 	return tr("Not connected");
 }
+
+/* a link that was up is reconnected to; one that never was (the start's try, a device switched off) is not there yet */
+QString PhoneSession::triesText() const { return wasUp_ ? tr("Reconnecting…") : tr("Not reached, trying again…"); }
 
 QString PhoneSession::connectText() const {
 	switch (state_) {
@@ -798,6 +1223,13 @@ void PhoneSession::updateHealth(const evre::Master::Stats &link) {
 		rise.errors = link.errors > lastCounts_.errors ? link.errors - lastCounts_.errors : 0;
 		rise.badFrames = link.badFrames > lastCounts_.badFrames ? link.badFrames - lastCounts_.badFrames : 0;
 		if (rise.timeouts + rise.errors + rise.badFrames > 0) troubles_ << rise;
+	}
+	if (link.rx != rxSeen_ || !connected_) rxAt_ = now;
+	rxSeen_ = link.rx;
+	const bool silent = connected_ && polling_ && now - rxAt_ >= SILENT_MS;
+	if (silent != silent_) {
+		silent_ = silent;
+		emit linkChanged();
 	}
 	lastCounts_.timeouts = link.timeouts;
 	lastCounts_.errors = link.errors;
@@ -884,22 +1316,46 @@ void PhoneSession::stopRecord() {
 void PhoneSession::onRecordStarted(bool ok, const QString &err) {
 	if (!ok) {
 		addLog(LogModel::Error, tr("CSV recording not started: %1").arg(err));
-		recordText_ = tr("Not recording: %1").arg(err);
+		setRecordText([err] { return tr("Not recording: %1").arg(err); });
 		emit recordingChanged();
+		emit notice(recordText_);
 		return;
 	}
 	recording_ = true;
 	recordClock_.start();
+	updateRecordTime();
+	recordTimer_.start();
 	addLog(LogModel::Info, tr("CSV recording started: %1").arg(QDir::toNativeSeparators(recordFile_)));
-	recordText_ = tr("Recording to %1").arg(QFileInfo(recordFile_).fileName());
+	setRecordText([name = QFileInfo(recordFile_).fileName()] { return tr("Recording to %1").arg(name); });
 	emit recordingChanged();
 }
 
 void PhoneSession::onRecordStopped(const QString &file, quint64 rows) {
 	recording_ = false;
-	recordText_ = tr("Saved %1 · rows: %2").arg(QFileInfo(file).fileName()).arg(rows);
+	recordTimer_.stop();
+	updateRecordTime();
+	setRecordText([name = QFileInfo(file).fileName(), rows] { return tr("Saved %1 · rows: %2").arg(name).arg(rows); });
 	addLog(LogModel::Info, tr("CSV recording stopped: %1 rows in %2").arg(rows).arg(QDir::toNativeSeparators(file)));
 	emit recordingChanged();
+	emit notice(recordText_); /* the header's Record has no line of its own for it */
+}
+
+void PhoneSession::setRecordText(const Words &words) {
+	recordWords_ = words;
+	recordText_ = say(words);
+}
+
+void PhoneSession::updateRecordTime() {
+	QString text;
+	if (recording_) {
+		const qint64 s = recordClock_.elapsed() / 1000;
+		const QLatin1Char zero('0');
+		text = s < 3600 ? QStringLiteral("%1:%2").arg(s / 60, 2, 10, zero).arg(s % 60, 2, 10, zero)
+				: QStringLiteral("%1:%2:%3").arg(s / 3600).arg(s / 60 % 60, 2, 10, zero).arg(s % 60, 2, 10, zero);
+	}
+	if (text == recordTime_) return;
+	recordTime_ = text;
+	emit recordTimeChanged();
 }
 
 /* ------------------------------------------------------------ the registers */
@@ -922,6 +1378,8 @@ void PhoneSession::sync() {
 	const QStringList frames = engine_->takeFrames(dropped);
 	frames_->add(frames, dropped);
 	if (!valuePacer_.due(valueClock_.elapsed())) return;
+	const qint64 copiedAt = std::exchange(copiedAtMs_, valueClock_.elapsed());
+	list_->beginSamples(copiedAtMs_ - copiedAt);
 	QVector<RegValue> values;
 	quint64 generation = 0;
 	qint64 nowMs = 0;
@@ -932,6 +1390,8 @@ void PhoneSession::sync() {
 		const RegValue &value = values[row];
 		if (copiedVersions_[row] == value.version) continue;
 		copiedVersions_[row] = value.version;
+		/* emptied for a new link, not read on it yet: the last value stays (greyed) until then */
+		if (!value.valid && value.error.isEmpty() && !value.unavailable) continue;
 		logLoginRequired(value.error);
 		model_->applyValue(row, value.raw, value.valid, value.error, value.unavailable,
 				value.valid ? nowMs - value.updatedMs : 0);
@@ -940,11 +1400,12 @@ void PhoneSession::sync() {
 			readBackFrom_.erase(due);
 			emit readBack(row, model_->data(model_->index(row, RegisterModel::ColValue), Qt::DisplayRole).toString());
 		}
-		/* the detail sheet's small line: what was read, when */
+		/* the row's and the sheet's small lines: what was read, when */
 		const RegDef &def = model_->rows()[row].def;
 		if (value.valid && def.canPlot() && value.raw.size() == def.size)
 			list_->sample(row, value.updatedMs, decodeNumber(def, value.raw));
 	}
+	list_->endSamples();
 }
 
 /* MainWindow::logReadStateChange's word for a device with EVRe Guard and no session: it refuses every register with 13,
@@ -1027,7 +1488,7 @@ void PhoneSession::write(int row, const QString &typed) {
 	const RegDef def = model_->rows()[row].def;
 	const QString text = typedNumber(def, typed);
 	if (!model_->writesEnabled()) {
-		emit writeAnswered(row, false, tr("Writes are off: turn on Allow writes in the Connect drawer"));
+		emit writeAnswered(row, false, tr("Writes are off: turn on Allow writes in Settings"));
 		return;
 	}
 	if (!connected_) {
@@ -1098,25 +1559,115 @@ void PhoneSession::pushMonitor() {
 
 void PhoneSession::setChart(ChartItem *chart) {
 	if (chart == chart_) return;
-	if (chart_) chart_->removeAll();
+	if (chart_) {
+		chart_->removeAll();
+		disconnect(chart_, &ChartItem::windowSecondsChanged, this, nullptr);
+	}
 	chart_ = chart;
 	if (chart_) {
 		/* the samples' time base, as MainWindow gives ChartTab the engine's clock */
 		chart_->setClock([engine = engine_] { return engine->now(); });
 		chart_->setGapSeconds(lineGapSeconds());
-		for (int row = 0; row < model_->rows().size(); ++row)
-			if (model_->rows()[row].plot) onPlotChanged(row, true);
+		chart_->setWindowSeconds(QSettings().value(KEY_CHART_WINDOW, chart_->windowSeconds()).toDouble());
+		connect(chart_, &ChartItem::windowSecondsChanged, this, [this] {
+			chartWindow_ = chart_->windowSeconds();
+			windowTimer_.start();
+		});
+		showLines();
 	}
 	emit chartChanged();
+	emit fastChanged();
+}
+
+void PhoneSession::saveChartWindow() {
+	windowTimer_.stop();
+	QSettings().setValue(KEY_CHART_WINDOW, chartWindow_);
+}
+
+/* every line of chartLines_ that the chart does not have yet, in their order and colours */
+void PhoneSession::showLines() {
+	if (!chart_) return;
+	for (const ChartLine &line : std::as_const(chartLines_)) {
+		if (chart_->hasLine(line.id)) continue;
+		if (line.id >= FAST_LINE) {
+			const int stream = (line.id - FAST_LINE) / 256, channel = (line.id - FAST_LINE) % 256;
+			const StreamDef &def = map_.streams[stream];
+			chart_->addThemedLine(line.id, line.colour, def.name + QLatin1Char('.') + def.channels[channel].name,
+					def.channels[channel].unit, stores_[stream], channel);
+			continue;
+		}
+		for (const RegisterModel::Row &row : model_->rows())
+			if (row.plot && int(regKey(row.def)) == line.id) {
+				chart_->addThemedLine(line.id, line.colour, row.def.name, row.def.unit);
+				break;
+			}
+	}
+}
+
+/* the map's lines as they were left; one the map no longer has, or past the limit of lines now, is left out. The
+ * streams stay off in the device: a start alone switches nothing on */
+void PhoneSession::readPlotted() {
+	const QStringList kept = QSettings().value(mapKey(KEY_PLOTTED, map_.device)).toStringList();
+	int next = 0;
+	for (const QString &entry : kept) {
+		const qsizetype at = entry.lastIndexOf(QLatin1Char(':'));
+		const QString name = entry.left(at);
+		const int colour = std::max(0, entry.mid(at + 1).toInt());
+		if (at <= 0 || chartLines_.size() >= RegisterModel::MAX_PLOTTED) continue;
+		bool found = false;
+		for (int row = 0; row < model_->rows().size() && !found; ++row) {
+			const RegKey key = regKey(model_->rows()[row].def);
+			if (QString::number(key) != name || model_->rows()[row].plot) continue;
+			found = true;
+			chartLines_ << ChartLine{ int(key), colour }; /* its colour, before the model says it is plotted */
+			if (!model_->setPlot(row, true)) chartLines_.removeLast();
+		}
+		for (int i = 0; i < map_.streams.size() && !found; ++i)
+			for (int c = 0; c < map_.streams[i].channels.size() && !found; ++c) {
+				if (map_.streams[i].name + QLatin1Char('.') + map_.streams[i].channels[c].name != name) continue;
+				found = true;
+				chartLines_ << ChartLine{ fastLineId(i, c), colour };
+			}
+		if (found) next = std::max(next, colour + 1);
+	}
+	if (next > 0) nextColour_ = next;
+	showLines();
+	updatePlotLimit();
+	emit fastChanged();
+}
+
+void PhoneSession::savePlotted() const {
+	if (restoring_) return;
+	QStringList list;
+	for (const ChartLine &line : chartLines_) {
+		QString name = QString::number(line.id);
+		if (line.id >= FAST_LINE) {
+			const StreamDef &def = map_.streams[(line.id - FAST_LINE) / 256];
+			name = def.name + QLatin1Char('.') + def.channels[(line.id - FAST_LINE) % 256].name;
+		}
+		list << name + QLatin1Char(':') + QString::number(line.colour);
+	}
+	QSettings settings;
+	if (list.isEmpty()) settings.remove(mapKey(KEY_PLOTTED, map_.device));
+	else settings.setValue(mapKey(KEY_PLOTTED, map_.device), list);
 }
 
 /* MainWindow::onPlotChanged and ChartTab::plotRegister: the register's line on or off, keyed by regKey */
 void PhoneSession::onPlotChanged(int row, bool on) {
-	if (row >= 0 && row < model_->rows().size() && chart_) {
-		const RegDef &def = model_->rows()[row].def;
-		const int id = int(regKey(def));
-		if (on) chart_->addThemedLine(id, nextColour_++, def.name, def.unit);
-		else chart_->removeLine(id);
+	if (row >= 0 && row < model_->rows().size()) {
+		const int id = int(regKey(model_->rows()[row].def));
+		const auto at = std::find_if(chartLines_.begin(), chartLines_.end(), [id](const ChartLine &line) { return line.id == id; });
+		int colour = -1;
+		if (!on) {
+			if (at != chartLines_.end()) chartLines_.erase(at);
+			if (chart_) chart_->removeLine(id);
+		} else {
+			colour = at != chartLines_.end() ? at->colour : nextColour_++; /* a line that comes back has its own */
+			if (at == chartLines_.end()) chartLines_ << ChartLine{ id, colour };
+			showLines();
+		}
+		list_->setSeries(row, colour); /* the row in its line's colour */
+		savePlotted();
 	}
 	pushPlotted();
 }
@@ -1132,6 +1683,7 @@ void PhoneSession::pushPlotted() {
 /* a store per stream of the map, empty (ChartView::setFastStream) */
 void PhoneSession::resetStreams() {
 	stores_.clear();
+	streamOn_.fill(false, map_.streams.size());
 	for (const StreamDef &def : std::as_const(map_.streams)) stores_ << std::make_shared<fast::Store>(def);
 	emit fastChanged();
 }
@@ -1144,38 +1696,64 @@ QVariantList PhoneSession::fastChannels() const {
 			list << QVariantMap{ { QStringLiteral("stream"), i }, { QStringLiteral("channel"), c },
 				{ QStringLiteral("name"), map_.streams[i].name + QLatin1Char('.') + channel.name },
 				{ QStringLiteral("unit"), channel.unit },
-				{ QStringLiteral("plotted"), chart_ && chart_->hasLine(fastLineId(i, c)) } };
+				{ QStringLiteral("plotted"), streamOn_.value(i) && chart_ && chart_->hasLine(fastLineId(i, c)) } };
 		}
 	return list;
 }
 
+bool PhoneSession::streamPlotted(int stream) const {
+	return std::any_of(chartLines_.cbegin(), chartLines_.cend(),
+			[stream](const ChartLine &line) { return line.id >= FAST_LINE && (line.id - FAST_LINE) / 256 == stream; });
+}
+
+QString PhoneSession::fastOff() const {
+	QStringList names;
+	for (int i = 0; i < map_.streams.size(); ++i)
+		if (!streamOn_.value(i) && streamPlotted(i)) names << map_.streams[i].name;
+	return names.join(QStringLiteral(", "));
+}
+
+void PhoneSession::turnFastOn() {
+	for (int i = 0; i < map_.streams.size(); ++i)
+		if (!streamOn_.value(i) && streamPlotted(i)) setStream(i, true);
+	emit fastChanged();
+}
+
+void PhoneSession::setStream(int stream, bool on) {
+	streamOn_[stream] = on;
+	engine_->post([engine = engine_, stream, on] { engine->setFastStream(stream, on); });
+}
+
 /* ChartTab::plotFastChannel and the sidebar's stream button in one: the first channel of a stream on the chart switches
- * the stream on, the last one off switches it off (its records kept, as the desktop keeps a stream's store) */
+ * the stream on (one that came back at the start too, when it is asked for again), the last one off switches it off (its
+ * records kept, as the desktop keeps a stream's store) */
 bool PhoneSession::setFastPlot(int stream, int channel, bool on) {
 	if (!chart_ || stream < 0 || stream >= map_.streams.size() || stream >= stores_.size() || channel < 0
 			|| channel >= map_.streams[stream].channels.size())
 		return false;
-	const StreamDef &def = map_.streams[stream];
 	const int id = fastLineId(stream, channel);
-	const auto linesOf = [&] {
-		int n = 0;
-		for (int c = 0; c < def.channels.size(); ++c) n += chart_->hasLine(fastLineId(stream, c));
-		return n;
-	};
-	if (on == chart_->hasLine(id)) return true;
+	if (on == chart_->hasLine(id)) {
+		if (on && !streamOn_[stream]) {
+			setStream(stream, true);
+			emit fastChanged();
+		}
+		return true;
+	}
 	if (on) {
 		if (chart_->lineCount() >= RegisterModel::MAX_PLOTTED) {
 			emit notice(tr("At most %1 lines on the chart, registers and fast lines together: take one off first")
 					.arg(RegisterModel::MAX_PLOTTED));
 			return false;
 		}
-		const StreamChannel &c = def.channels[channel];
-		chart_->addThemedLine(id, nextColour_++, def.name + QLatin1Char('.') + c.name, c.unit, stores_[stream], channel);
-		if (linesOf() == 1) engine_->post([engine = engine_, stream] { engine->setFastStream(stream, true); });
+		chartLines_ << ChartLine{ id, nextColour_++ };
+		showLines();
+		if (!streamOn_[stream]) setStream(stream, true);
 	} else {
+		chartLines_.removeIf([id](const ChartLine &line) { return line.id == id; });
 		chart_->removeLine(id);
-		if (linesOf() == 0) engine_->post([engine = engine_, stream] { engine->setFastStream(stream, false); });
+		if (!streamPlotted(stream)) setStream(stream, false);
 	}
+	savePlotted();
 	updatePlotLimit();
 	emit fastChanged();
 	return true;

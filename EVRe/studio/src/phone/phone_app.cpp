@@ -18,6 +18,8 @@
 #endif
 
 #include "phone/p9_proof.h"
+#include "phone/phone_help.h"
+#include "phone/phone_language.h"
 #include "phone/phone_session.h"
 
 namespace phone {
@@ -49,20 +51,32 @@ namespace {
  * what is open in order (a Help page, the Help, the write sheet, the drawer) and says whether it did. A popup takes a
  * back only while it has the keys, which the drawer and the sheet do not; what back() leaves goes on as usual. With
  * nothing open, while a link is wanted or a recording runs, back() moves the app to the background (as Home does) and
- * takes the back; otherwise Android has it and closes the app. */
+ * takes the back; otherwise Android has it and closes the app. The release of a back that was taken stops here too: a
+ * popup closes itself at it, so one back closed the Chart's menu and then what lay under it. */
 class BackKey : public QObject {
 public:
 	using QObject::QObject;
 
 protected:
 	bool eventFilter(QObject *watched, QEvent *event) override {
-		if (event->type() != QEvent::KeyPress || static_cast<QKeyEvent *>(event)->key() != Qt::Key_Back) return false;
+		if (event->type() != QEvent::KeyPress && event->type() != QEvent::KeyRelease) return false;
+		if (static_cast<QKeyEvent *>(event)->key() != Qt::Key_Back) return false;
+		if (event->type() == QEvent::KeyRelease) {
+			const bool taken = taken_;
+			taken_ = false;
+			if (taken) event->accept();
+			return taken;
+		}
 		QVariant answer; /* a QML function's return */
 		QMetaObject::invokeMethod(watched, "back", Q_RETURN_ARG(QVariant, answer));
 		const bool closed = answer.toBool();
 		if (closed) event->accept();
+		taken_ = closed;
 		return closed;
 	}
+
+private:
+	bool taken_ = false; /* the last press */
 };
 
 /* No circle on a press (the owner: "so much circles, I hate that"). Material's controls draw a press as a ripple: a
@@ -145,8 +159,27 @@ QQuickWindow *loadMain(QQmlApplicationEngine &engine, bool p9, QSize size, bool 
 		const QPointer<QQuickWindow> shown(window);
 		new P9Meter(window, "EVRE_PERF", [shown] { return shown && shown->property("chartShown").toBool(); });
 	}
+	if (window) {
+		auto *session = engine.singletonInstance<PhoneSession *>("EVRe.Phone", "PhoneSession");
+		if (session) session->attachWindow(window);
+		/* a language chosen: the C++ texts first, then every binding of the QML that has a qsTr; nothing is loaded again,
+		 * so the link, the lists' places and the page open stay */
+		auto *help = engine.singletonInstance<PhoneHelp *>("EVRe.Phone", "PhoneHelp");
+		if (auto *language = engine.singletonInstance<PhoneLanguage *>("EVRe.Phone", "PhoneLanguage"))
+			QObject::connect(language, &PhoneLanguage::applied, &engine, [&engine, session, help] {
+				if (session) session->retranslate();
+				if (help) emit help->retranslated();
+				engine.retranslate();
+			});
+	}
+#ifdef Q_OS_ANDROID
+	/* until its first frame the window is a black surface: over it Qt keeps the start's picture, the theme's background
+	 * (AndroidManifest.xml, res/drawable/evre_start.xml), which goes when a frame has been shown */
 	if (window)
-		if (auto *session = engine.singletonInstance<PhoneSession *>("EVRe.Phone", "PhoneSession")) session->attachWindow(window);
+		QObject::connect(window, &QQuickWindow::frameSwapped, window,
+				[] { QNativeInterface::QAndroidApplication::hideSplashScreen(0); },
+				Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
+#endif
 	if (window) window->installEventFilter(new BackKey(window));
 	if (window) window->installEventFilter(new NoRippleWave(window));
 	return window;

@@ -1,10 +1,9 @@
 # Changelog
 
-## Not released yet: library 1.1 and EVRe Guard
+## Not released yet: library 1.1, EVRe Guard and the phone app's new design
 
-Made on the branch `evre-1.1`; it goes into the version after the Studio's 1.6.0. `docs/PROTOCOL.md`
-describes it, its "Migrating from 1.0" says what a device or a host must know, and `REVIEW.md` holds the review and
-its decisions.
+It goes into the version after the Studio's 1.6.0. `docs/PROTOCOL.md` describes library 1.1, its "Migrating from 1.0"
+says what a device or a host must know, and `REVIEW.md` holds the review and its decisions.
 
 ### Protocol and device library
 
@@ -73,6 +72,39 @@ its decisions.
   write on the desktop: closed sets and reserved bits too, and not for a register that clamps.
 - `evre_fake_fast --login-required` plays a device whose login is required.
 - CI runs the library's suite (`tests/run_lib_tests.py`) on Linux and Windows.
+
+### EVRe Studio
+
+- **A silent device's last value was recorded and plotted as if it were new.** With the link open and the device not
+  answering (a gateway whose board is switched off), every poll that timed out repeated the last value on the chart and
+  in the CSV recording, on the desktop and the phone. The cells are empty now, and the chart gets no point, until the
+  device answers again. Recordings made before may hold such repeated values.
+
+### The phone app
+
+- **It opens where it was left, and connects by itself.** The last device is connected to when the app opens (a switch
+  in Settings, on by default; not after a Disconnect), a USB device that is not plugged in is waited for, and one that
+  wants its token opens Connect on it. The screen, the chart's lines in their colours and its time window come back;
+  Allow writes always starts off, a token is never kept, and a fast stream is not switched on by a start: the Chart
+  offers **Turn on**.
+- **A lost link leaves the last values in place**, greyed, until it is back: no row moves, an open sheet keeps what is
+  typed, the chart stands still, and its lines and the trends break where nothing came. The header says *Reconnecting…*,
+  or *No answer* while the link is open and the device silent; a link counts as connected only once the device has
+  answered, so a gateway whose device is off no longer shows green.
+- **One header**: the screen's name with the link's line under it (a tap opens Connect), **Record** with the time so
+  far, and **Settings**. The old drawer is two pages now, Connect and Settings.
+- **Connect**: the USB devices plugged in now, the last five devices that answered (a tap connects, with the map they
+  had), and a new address. The page closes by itself once the link it was asked for is up.
+- **The Registers**: rows about half as high, each with its value and unit at one edge and a small live trend, in the
+  line's colour while it is on the chart; an enum by its name. **Hold a register to pin it** as a tile over the list,
+  eight at most, kept for the map.
+- **The Chart in lanes**, one plot per unit, with one bar of icons, upright as well as across; a button turns it
+  across. **Measure** lies under the plot in place of a sheet over it.
+- **A language chosen in Settings applies at once**: the link, the list's place and the page stay. *Restart now* is gone.
+- **Android's back does one step at a time**: an open list of choices, a question or a menu first, then its page; then
+  it clears a search.
+- **The start is in the app's own colours**, dark or light, with no black or white picture before the first frame, and
+  turning the phone keeps the list's place, the chart's lane and what is typed.
 
 ## 1.6.0 (2026-11-22)
 

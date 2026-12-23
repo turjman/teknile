@@ -2940,7 +2940,7 @@ A register's column title is `NAME [unit]`, or `NAME` when it has no unit. A com
 - **`datetime`:** local clock time in ISO 8601 with milliseconds, for example `2026-09-25T14:03:12.345`.
 - **A numeric register:** the value **as shown**, with scale and offset applied, to 9 significant digits. Integers are written in decimal, even when the table shows them in hex.
 - **A byte array (up to 32 bytes):** hex digits without spaces.
-- **A register with no good value yet:** an empty cell.
+- **A register with no good value yet, or whose last read failed** (the device did not answer, or refused it): an empty cell, until it is read again. The last value is not repeated.
 
 Example, with the example map and the fake device:
 
@@ -3464,6 +3464,16 @@ The Studio saves its settings with Qt's `QSettings`, under the organisation `tek
 | `phone/logLevels` | `0,&nbsp;1,&nbsp;2` | on&nbsp;change | The levels the phone's Log shows (0 info, 1 warning, 2 error: its filter chips, 25.6). |
 | `phone/monitorSides` | `0,&nbsp;1,&nbsp;2` | on&nbsp;change | The frames the phone's Monitor shows (0 sent, TX; 1 received, RX; 2 its notes, always: its TX and RX chips). |
 | `phone/chartHintSeen` | `false` | on&nbsp;change | The Chart's gesture line upright (*Pinch: zoom the time · Drag: look back · Double tap: live*) is gone for good once a finger has pinched, dragged or double tapped the plot (25.6). |
+| `phone/recents` | empty | on&nbsp;connect | Connect's Recent (25.6): a JSON list of the last devices that answered, newest first, five at most: `name`, `map`, `host` and `port`, or `usb` with `vid`, `pid` and `baud`; `token` is whether one is wanted, never the token. |
+| `phone/connectAtStart` | `true` | on&nbsp;change | The phone connects to the last device by itself when the app opens (Settings, 25.6). |
+| `phone/disconnected` | `false` | on&nbsp;change | The last thing done with the phone's link was Disconnect (or the last device was taken off Recent): the next start does not connect by itself. A Connect clears it. |
+| `phone/tab` | `0` | on&nbsp;change | The phone's screen shown, 0 the Registers to 3 the Log: the next start opens on it (25.6). |
+| `phone/chartWindow` | `60` | on&nbsp;change | The phone's Chart's time window in seconds, a pinch's too, saved once it rests. |
+| `phone/plotted/<device>` | empty | on&nbsp;change | The lines on the phone's Chart for the map of that device name, in their order, each `<key>:<colour>`: a register's key (as `phone/pins`) or a fast line's `<stream>.<channel>`, and its series colour's place (25.6). |
+| `phone/pins/<device>` | empty | on&nbsp;change | The registers pinned on the phone's Registers screen for the map of that device name, in their order, each as its key (its address, plus 65536 times the slave its map gives it) (25.6). |
+| `phone/pinHintSeen` | `false` | once | The line about pinning was shown (25.6). |
+| `phone/chartLanes` | `true` | on&nbsp;change | The phone's Chart in lanes, a plot per unit (its Lanes button, 25.6); off: one plot. |
+| `phone/chartTurned` | `false` | on&nbsp;change | The phone's Chart turned across by its turn button, whichever way the phone is held (25.6). |
 | `phone/foldedGroups/<device>` | empty | on&nbsp;change | The groups folded on the phone's Registers screen, for the map of that device name (its `/` and `\` made `_`): their headers' fold (25.6). |
 | `android/keepScreenOn` | `true` | on&nbsp;change | The phone keeps its screen on while connected (25.6). |
 | `ui/dark` | `true` | on&nbsp;close | Dark theme. |
@@ -5040,8 +5050,8 @@ queued request with "cancelled". The link is disconnected from the engine, close
    - A timeout or a link failure: `setError(row, message)` for its rows. They are tried again at the next poll.
 6. **Poll done.** When the last block is answered, `pollDone()` counts the poll for the rate and starts the next one
    if polls are waiting. It takes `t = now()`, appends one sample per plotted register (`appendSamples`), and
-   writes one CSV row (`writeCsvRow`). Registers without a valid value are skipped in the samples and left empty in
-   the CSV.
+   writes one CSV row (`writeCsvRow`). Registers without a valid value, or whose last read failed (a poll that timed
+   out is done too), are skipped in the samples and left empty in the CSV.
 7. **The window's next frame.** When the *Show values* pace says it is time (`ValuePacer::due`), `sync()` takes a
    snapshot, applies the rows whose version moved (`RegisterModel::applyValue`), and logs read errors that start or
    stop, at most one line per register every 5 s. At every frame it hands the samples to the chart
@@ -5237,21 +5247,26 @@ so the queue waits for it. The client hears of the result only if it asked for a
 | `src/phone/main_phone.cpp` | `EVReStudioPhone`: the application's names (the desktop's settings), the saved language, the Material style, `Main.qml` (25.6) |
 | `src/phone/phone_app.h`,&nbsp;`.cpp` | `phone::`: `mapsFolder`, `setStyle`, `p9Asked` (`EVRE_P9`, the intent's extra `p9`), `perfAsked` (`EVRE_PERF`, the intent's extra `perf`), `chartDemoAsked` (`EVRE_CHARTDEMO`, the intent's extra `chartdemo`), `useOwnFolder` (the settings and recordings in a folder of their own: the test's run, `EVRE_SETTINGS_DIR`), `loadMain` (the window, as the program and its test load it; its frames run `PhoneSession::sync`; Android's back to `Main.qml` first; `NoRippleWave`: Material's ripples without their wave, a Switch's halo off, before each press) |
 | `src/phone/phone_theme.h`,&nbsp;`.cpp` | `PhoneTheme`: the colours of `Theme::colorsFor` and `dark` (`ui/dark`) for QML |
-| `src/phone/phone_language.h`,&nbsp;`.cpp` | `PhoneLanguage`: the drawer's language choice (`ui/language`), `pending` until the next start, `restart` (Restart now) |
+| `src/phone/phone_language.h`,&nbsp;`.cpp` | `PhoneLanguage`: Settings' language choice (`ui/language`), applied at once |
 | `src/phone/phone_session.h`,&nbsp;`.cpp` | `PhoneSession`: the phone's part of `MainWindow` (Q-6): the engine on its thread, the map, the link (USB, TCP) and its states, Reconnect by itself, polling, Allow writes, recording into the app's folder (25.6) |
 | `src/phone/port_list.h`,&nbsp;`.cpp` | `PortList`: the USB devices plugged in (`UsbBridge::devices()`), the map's own named by it |
 | `src/phone/log_model.h`,&nbsp;`.cpp` | `LogModel`: the phone's Log, the newest 2000 lines, each level's count, Copy (the levels shown, each line with its level) and Clear |
 | `src/phone/row_filter.h`,&nbsp;`.cpp` | `RowFilter`: a list model's rows filtered by one role's values (the Log's levels, the Monitor's sides), the choice kept in a setting |
-| `src/phone/register_list.h`,&nbsp;`.cpp` | `RegisterList`: the Registers screen's rows over `RegisterModel`, a row per register in sections by group, the desktop's search, its changes forwarded row by row; each plottable register's last values for its sheet's trend |
-| `src/phone/phone_system.h`,&nbsp;`.cpp` | `SystemBridge`: what Android does for the app: the foreground service with its notification, the screen kept on, a screen's orientation, a short buzz (haptic feedback), the animator scale (Remove animations); Android's over JNI to `android/src/com/teknile/evre/EvreService.java`, none elsewhere, a test's stand-in in the test |
+| `src/phone/register_list.h`,&nbsp;`.cpp` | `RegisterList`: the Registers screen's rows over `RegisterModel`, a row per register in sections by group, the desktop's search, its changes forwarded row by row; each plottable register's last values for its trend, each plotted one's colour on the chart |
+| `src/phone/trend_line.h`,&nbsp;`.cpp` | `TrendLine`: a register's last values as a small line, in one node of triangles (a row's, a tile's) |
+| `src/phone/pin_list.h`,&nbsp;`.cpp` | `PinList`: the pinned registers, with a row's roles, in the order they were pinned |
+| `src/phone/phone_system.h`,&nbsp;`.cpp` | `SystemBridge`: what Android does for the app: the foreground service with its notification, the screen kept on, a screen's orientation, the status bar's colour, a short buzz (haptic feedback), the animator scale (Remove animations); Android's over JNI to `android/src/com/teknile/evre/EvreService.java`, none elsewhere, a test's stand-in in the test |
 | `src/phone/phone_help.h`,&nbsp;`.cpp` | `PhoneHelp`: the Help screen's topics and pages (`help_topics.cpp`: the phone's list), right to left in Arabic |
 | `src/phone/p9_proof.h`,&nbsp;`.cpp` | the proof P-9: `P9Registers` (the example map's registers, values changed 20 times a second), `P9Meter` (the frames, a line a second to logcat; also the Registers screen's and the chart demo's speed line, `EVRE_PERF`) |
-| `src/phone/chart_item.h`,&nbsp;`.cpp` | `ChartItem`: the phone's chart, drawn by the GPU from nodes of its own, binned by `ChartData`; `ChartTicks`: an axis's labels; `ChartLines`: the legend; `CursorReadouts` and `MeasureRows`: the cursors' readouts and the Measure sheet (25.6) |
+| `src/phone/chart_item.h`,&nbsp;`.cpp` | `ChartItem`: the phone's chart, one plot or a lane per unit, drawn by the GPU from nodes of its own, binned by `ChartData`; `ChartTicks`: an axis's labels; `ChartLines`: the legend, and each lane's lines; `ChartLanes`: the lanes; `MeasureRows`: the Measure strip (25.6) |
 | `src/phone/chart_demo.h`,&nbsp;`.cpp` | `ChartDemo`: the chart's test feed (`EVRE_CHARTDEMO`, the intent's extra `chartdemo`): 8 lines at 1,000 Hz |
 | `src/phone/frame_log.h`,&nbsp;`.cpp` | `FrameLog`: the Monitor's frames, the newest 5000, each split into its time, direction, bytes and note, its side and its function's name and kind; the counts each way; `decode` (a frame field by field, the Dump's words); Pause and Clear (25.6) |
 | `src/phone/qml/Main.qml` | the phone's window: header and tab bar upright, the rail across, the drawer, the screens (their change's motion), the Chart's whole window, mirroring, Material's colours |
-| `src/phone/qml/ConnectDrawer.qml` | the Connect drawer in sections (Link, Device, Polling, Recording, Display): USB or TCP, Connect, the link's state, Reconnect by itself, the map and the device's ID, Allow writes, polling, Record, the theme switch, the language and Restart now; a field typed in kept above the keyboard; at its top each time it opens |
-| `src/phone/qml/LinkPill.qml` | the link's state in the header, a dot in its colour on the state's soft tone, the poll rate while connected, a chevron; a tap opens the drawer |
+| `src/phone/qml/DrawerPage.qml` | what Connect and Settings share: a page over the window with a title and a cross, its groups in one column or two, a field typed in kept above the keyboard; the parts Group, Note, SwitchRow, ChoiceBox |
+| `src/phone/qml/ConnectDrawer.qml` | Connect: the USB devices plugged in now, Recent, a new address with the map; the link's state, health and Disconnect; it closes once a link asked for there is up |
+| `src/phone/qml/SettingsDrawer.qml` | Settings: Allow writes, Reconnect by itself, polling, the recording's line, Connect at the start, the theme, the language, the screen kept on, Help |
+| `src/phone/qml/LinkPill.qml` | the header's start: the screen's name over the link's line (a dot, the device's name and the poll rate in the state's colour, a chevron); a tap opens Connect |
+| `src/phone/qml/RecordButton.qml` | Record in the header and on the rail: the word, then the time so far; off with no link |
 | `src/phone/qml/PhoneIcon.qml` | the drawn icons (rectangles on a grid of 24): the tabs' four, the magnifier, the clear cross, the warning, the chevrons, Copy's, the Log's levels (info, warn, error), the Chart's full screen (expand, shrink) |
 | `src/phone/qml/FilterChip.qml` | a filter chip: an icon, a name and a count on a rounded rectangle, on or off (the Log's levels, the Monitor's TX and RX) |
 | `src/phone/qml/PressTint.qml` | a press in the item's own shape: a flat tint over its rounded rectangle, at once on the press and fading on the release; never a ripple's circle (25.6) |
@@ -5260,12 +5275,15 @@ so the queue waits for it. The client hears of the result only if it asked for a
 | `src/phone/qml/LogScreen.qml` | the Log screen: each line its level's icon and colour, its time monospaced, the levels' chips with their counts, Copy, Clear, its empty states |
 | `src/phone/qml/MonitorScreen.qml` | the Monitor screen: the frames, each its function as a label in its kind's colour, the TX and RX chips, Pause, Clear, a frame's sheet, its empty state |
 | `src/phone/qml/RegistersScreen.qml` | the Registers screen: the rows in sections by group (each header scrolls with its rows: none lies over them), the search field (magnifier, clear cross), the strip when not connected, the empty states, the notices |
-| `src/phone/qml/RegisterRow.qml` | one register's row, as the desktop's table: name and address, the value lined up in tabular digits and its unit, a chevron; the second line (stale, plotted, decoded text, error); the glow |
-| `src/phone/qml/RegisterSheet.qml` | a register's sheet: the value large, the decoded text, its trend, Plot and Copy; the quick write (the field, the number pad, an enum's list, Write and Enter), the limits asked first in a warning box, the answer and the value read back; kept above the keyboard |
+| `src/phone/qml/RegisterRow.qml` | one register's row: its line's colour while on the chart, the name, the live trend, the value and its unit in tabular digits; a second line only with more to say; the glow, stale and error looks |
+| `src/phone/qml/PinTile.qml` | a pinned register's tile: name, value large, unit, trend |
+| `src/phone/qml/RegisterSheet.qml` | a register's sheet: the value large, the decoded text, its trend, Plot, Pin and Copy; the quick write (the field, the number pad, an enum's list, Write and Enter), the limits asked first in a warning box, the answer and the value read back; kept above the keyboard |
 | `src/phone/qml/PlaceholderScreen.qml` | a screen still to come: its note |
 | `src/phone/qml/P9Screen.qml` | the proof P-9's list |
 | `src/phone/qml/HelpScreen.qml` | the Help over the whole window: the topics, a topic's page, back by steps |
-| `src/phone/qml/ChartScreen.qml` | the Chart screen: the chart, its labels, Live / Hold, the window's and Y's buttons with their menu and sheet; the pinch, the drag and the double tap; across, the whole window (the bars button), the legend beside the buttons; the legend's fades |
+| `src/phone/qml/ChartScreen.qml` | the Chart screen: its bar (Live, Hold, the window, Lanes, Cursors, Measure, more, and across the tabs' button, the turn button and Record), the chart, its labels, the one plot's legend, the cursors and their tags, the menus and the Y sheet; the pinch, the drags and the double tap |
+| `src/phone/qml/LaneHeader.qml` | a lane's header line: its lines' names and values, each a menu; *+N*; the *Manual* tag |
+| `src/phone/qml/MeasureStrip.qml` | the Measure strip under the plot: the names, the columns that swipe sideways, whole at rest, the slim bars |
 | `src/phone/qml/PhoneMenu.qml` | every menu of the phone's (a chip's "⋯", Fast lines): 8 dp inside the window, under its button toward the screen's middle, an edge in the control colour |
 | `android/AndroidManifest.xml` | the APK's manifest: package `com.teknile.evrestudio`, USB host, the launcher icon |
 | `android/res/` | the launcher icon, drawn: an adaptive icon, the dark square of `packaging/icons/evre-studio.svg` behind its mark, inside the circle every launcher's mask keeps; the notification's small icon, the mark in white (`ic_stat_evre`) |
@@ -5864,19 +5882,21 @@ the models, the theme's colours, the language) get no QML macros: QML reaches th
 |---|---|---|---|
 | `PhoneHelp` | singleton: the Help screen's topics and pages (`help_topics.cpp`): *Using the phone app*, then the desktop's that apply on a phone; right to left in Arabic | `titles`; `page(index, dark)` | phone test (Help) |
 | `PhoneTheme` | singleton: the colours of `Theme::colorsFor(dark)` and `dark`, saved in `ui/dark`; Material follows it in `Main.qml` | `dark`, `bg`, `surface`, `surface2`, `border`, `text`, `muted`, `accent`, `accentFill`, `badFill`, `control`, `good`, `warn`, `bad`, `grid`, `series`, and the phone's soft tones `accentSoft`, `goodSoft`, `warnSoft`, `badSoft` (the state's colour over the surface at 14 % dark, 8 % light: behind chips, the pill, the chosen tab, the warning); signal `changed` | phone test (theme) |
-| `PhoneLanguage` | singleton: the drawer's language choice, saved in `ui/language`, applied at the next start; Restart now (the app opened again: on Android `EvreService.restart`, elsewhere a new process) | `codes`, `choice`, `pending`; `restart`, `setRestartForTests`; signal `changed` | phone test (language, Restart now) |
-| `PhoneSession` | singleton: the phone's part of `MainWindow` (Q-6), the desktop untouched: owns the `IoEngine` on its thread, the map and its `RegisterModel`; the link's states (`Off`, `Waiting`, `Connecting`, `Connected`, `Reconnecting`, `Closed`) with their words; Reconnect by itself, stopped by a refused token, a device that wants one or a refused USB permission; polling, Allow writes, recording into `recordingsFolder()`; DEVICE_ID read again after no answer; the values copied once a frame (`sync`), writes as `MainWindow::onWriteRequested`, Plot with the lines' limit; the chart's feed: a line per plotted register in the theme's next series colour, each poll's samples (`takeSamples`) once a frame on the engine's clock, a disconnect keeping the lines; fast lines: a channel plotted switches its stream on, the blocks (`takeFastBlocks`) into a `fast::Store` per stream, kept for the chart's memory; the Monitor's frames (`takeFrames`) while its screen shows and they are not paused (`IoEngine::setMonitor`); the system (`SystemBridge`): the foreground service while a link is wanted, the screen kept on while connected, a screen's orientation, a buzz when the link comes up and when a write is taken, the app's motion off with Android's animations removed; a poll's samples timed at its request (`IoEngine::setSampleAtRequest`), the chart's polled lines broken at a lost link and after a stale gap; the link's health as the desktop's status bar from the engine's counters, troubled while timeouts, error answers or bad frames rose in the last `QUIET_MS` | `state`, `pillText`, `healthText`, `linkTroubled`, `troubleText`, `linkText`, `linkDetail`, `connectText`, `connected`, `deviceId`, `deviceText`, `mapName`, `mapNames`, `tcp`, `polling`, `intervalMs`, `pollHz`, `writesEnabled`, `recording`, `recordText`, `ports`, `log`, `registerList`; `connectUsb`, `connectTcp`, `disconnectLink`, `loadMap`, `refreshPorts`, `startRecord`, `stopRecord`, `editText`, `choices`, `limitsText`, `writeQuestion`, `write`, `setPlot`, `chart`, `fastChannels`, `setFastPlot`, `unplotLine`, `fastLineId`, `frames`, `monitorShown`, `monitoring`; `keepScreenOn`, `serviceText`, `screenKeptOn`, `orientation`, `motion`; `attachWindow`, `sync`; signals `message(level, text)`, `writeAnswered(row, ok, text)`, `readBack(row, text)` (the first value read after a write, at the table time of its answer or later), `notice(text)`; `setUsbBridgeForTests`, `setSystemBridgeForTests` | phone test (connect to USB gone, DEVICE_ID again, the Registers checks, the chart's lines, fast lines, service, orientation, Monitor) |
-| `PortList` | list model: the USB devices plugged in, from `UsbBridge::devices()`; a device with the map's USB IDs named by the map; changed only when the devices are | roles `name`, `product`, `vid`, `pid`, `mapped`, `label`; `indexOf` | phone test (USB ports) |
+| `PhoneLanguage` | singleton: Settings' language choice, saved in `ui/language` and applied at once: `language::apply`, then every text said again (`phone_app.cpp`: `PhoneSession::retranslate`, `PhoneHelp`, `QQmlEngine::retranslate`) | `codes`, `choice`; signals `changed`, `applying`, `applied` | phone test (language at once) |
+| `PhoneSession` | singleton: the phone's part of `MainWindow` (Q-6), the desktop untouched: owns the `IoEngine` on its thread, the map and its `RegisterModel`; the link's states (`Off`, `Waiting`, `Connecting`, `Connected`, `Reconnecting`, `Closed`) with their words; Reconnect by itself, stopped by a refused token, a device that wants one or a refused USB permission; polling, Allow writes, recording into `recordingsFolder()`; DEVICE_ID read again after no answer; the values copied once a frame (`sync`), writes as `MainWindow::onWriteRequested`, Plot with the lines' limit; the chart's feed: a line per plotted register in the theme's next series colour, each poll's samples (`takeSamples`) once a frame on the engine's clock, a disconnect keeping the lines; fast lines: a channel plotted switches its stream on, the blocks (`takeFastBlocks`) into a `fast::Store` per stream, kept for the chart's memory; the Monitor's frames (`takeFrames`) while its screen shows and they are not paused (`IoEngine::setMonitor`); the system (`SystemBridge`): the foreground service while a link is wanted, the screen kept on while connected, a screen's orientation, a buzz when the link comes up and when a write is taken, the app's motion off with Android's animations removed; a poll's samples timed at its request (`IoEngine::setSampleAtRequest`), the chart's polled lines broken at a lost link and after a stale gap; the link's health as the desktop's status bar from the engine's counters, troubled while timeouts, error answers or bad frames rose in the last `QUIET_MS` | `state`, `pillText`, `healthText`, `linkTroubled`, `troubleText`, `linkText`, `linkDetail`, `connectText`, `connected`, `deviceId`, `deviceText`, `mapName`, `mapNames`, `tcp`, `polling`, `intervalMs`, `pollHz`, `writesEnabled`, `recording`, `recordText`, `recordTime`, `ports`, `recents`, `log`, `registerList`, `pins`; `connectUsb`, `connectTcp`, `connectRecent`, `forgetRecent`, `disconnectLink`, `loadMap`, `refreshPorts`, `startRecord`, `stopRecord`, `editText`, `choices`, `limitsText`, `writeQuestion`, `write`, `setPlot`, `setPin`, `pinned`, `chart`, `fastChannels`, `setFastPlot`, `unplotLine`, `fastLineId`, `frames`, `monitorShown`, `monitoring`; `keepScreenOn`, `serviceText`, `screenKeptOn`, `orientation`, `statusBarColor`, `motion`, `chartHintSeen`, `chartLanes`, `chartTurned`; `attachWindow`, `sync`; signals `message(level, text)`, `writeAnswered(row, ok, text)`, `readBack(row, text)` (the first value read after a write, at the table time of its answer or later), `notice(text)`; `setUsbBridgeForTests`, `setSystemBridgeForTests` | phone test (connect to USB gone, DEVICE_ID again, the Registers checks, the chart's lines, fast lines, service, orientation, Monitor) |
+| `PortList` | list model: the USB devices plugged in, from `UsbBridge::devices()`; a device with the map's USB IDs named by the map; changed only when the devices are | roles `name`, `product`, `vid`, `pid`, `mapped`, `label`, `ids`; `indexOf`, `nameOf` | phone test (USB ports) |
 | `LogModel` | list model: the phone's Log, the newest 2000 lines | roles `level`, `time`, `text`; `count`, `infoCount`, `warningCount`, `errorCount`, `clear`, `copy(levels)`, `text(levels)` | phone test (Log screen, Log levels) |
 | `RowFilter` | a `QSortFilterProxyModel` for QML: only the rows whose role `roleName` is one of `shown`, the choice kept under `settingsKey` | `roleName`, `shown`, `settingsKey`, `count`; `setValueShown`, `valueShown` | phone test (Log levels, Monitor kinds) |
-| `RegisterList` | list model over `RegisterModel`: a row per register, each group's together in the order of its first register; the search (`RegisterFilter`); `dataChanged` forwarded row by row with the roles that changed, the glow's own repaints only when a glow begins; stale looked at every 250 ms | roles `name`, `group`, `addr`, `value`, `unit`, `decoded`, `glow`, `direction`, `writable`, `plotted`, `error`, `stale`, `plottable`, `danger`, `source`, `numeric`; `search`, `count`, `total`, `glowMs`; `entry`, `copy`, `rowOf`; `sample`, `trend`, `trendSize` (the sheet's trend, `TREND_POINTS` a register) | phone test (Registers) |
+| `RegisterList` | list model over `RegisterModel`: a row per register, each group's together in the order of its first register; the search (`RegisterFilter`); `dataChanged` forwarded row by row with the roles that changed, the glow's own repaints only when a glow begins; stale looked at every 250 ms | roles `name`, `group`, `addr`, `value`, `unit`, `decoded`, `glow`, `direction`, `writable`, `plotted`, `error`, `stale`, `staleTold`, `plottable`, `danger`, `source`, `numeric`, `series`, `named`; `setTelling`, `breakTrends`, `retranslate`; `value` (a role by the row in `RegisterModel`), `search`, `count`, `total`, `glowMs`; `entry`, `copy`, `rowOf`; `sample`, `trend`, `trendSize` (the sheet's trend, `TREND_POINTS` a register), `trendLine`, `trendCount`, `endSamples` (the rows'), `setSeries` (a plotted line's colour); signals `trendsMoved`, `registerChanged` | phone test (Registers) |
+| `TrendLine` | item: a register's last values as a small line, for a row and a tile: made again at `RegisterList::trendsMoved` (once a copy of the values) while `active`, from `trendLine` (groups averaged, their bounds fixed in the count of values), one node of feathered triangles; `varies` false: nothing to draw | `registers`, `source`, `color`, `active`, `varies`; `made`, `points`, `starts` (tests) | phone test (rows' trends) |
+| `PinList` | list model: the pinned registers in the order they were pinned, by their rows in `RegisterModel`, told of changes by `RegisterList::registerChanged` (a search hides no tile's register); `PhoneSession::setPin` fills it and saves it for the map | `RegisterList`'s roles; `count`, `sources`, `contains`, `set`, `add`, `remove`, `MAX_PINS` | phone test (pins) |
 | `P9Registers` | the proof P-9's list model: the example map's registers, every value a step along a sine 20 times a second | roles `name`, `address`, `value`, `unit`; `ticks` | phone test (P-9) |
 | `P9Meter` | the proof P-9's frames: `QQuickWindow::frameSwapped` timed on the render thread, a line a second (`EVRE_P9`); with another tag and a "shown" test, the Registers screen's and the chart demo's speed line (`EVRE_PERF`) | `tag`; signal `logged(line)` | phone test (P-9, perf, chart demo) |
-| `ChartItem` | the Chart screen's plot, a `QQuickItem`: lines fed from C++, binned in `updatePolish` by `ChartData` as the desktop's view is, drawn as triangles, one `QSGGeometryNode` per line (clipped to the plot), one for the grid and one for the plot's edge (25.6); a line hidden or shown, Y Auto or a manual range, the legend's model | `windowSeconds`, `live`, `yAuto`, `yLow`, `yHigh`, `colours`, `gridColor`, `frameColor`, `plotRect`, `lineCount`, `timeTicks`, `valueTicks`, `legend`; `cursorsOn`, `cursorA`, `cursorB`, `cursorAX`, `cursorBX`, `cursorAText`, `cursorBText`, `cursorSpanText`, `readouts`, `topPad`, `measuring`, `measureRows`, `measureOverCursors`, `measureSeconds`, `epochMs`, `clockText`; `addLine`, `addThemedLine` (a fast line with its store), `removeLine`, `removeAll`, `appendSamples`, `setGapSeconds`, `breakLines` (a polled line's gaps, as a fast line's), `clear`, `setLineShown`, `setYRange`, `placeCursors`, `moveCursor`, `clearCursors`, `cursorStats`, `setClock`, `zoomTime`, `panPixels`; signals `framed`, `cursorsChanged`, `cursorsMoved` | phone test (chart, legend, Y, fast lines, cursors) |
+| `ChartItem` | the Chart screen's plot, a `QQuickItem`: lines fed from C++, binned in `updatePolish` by `ChartData` as the desktop's view is, drawn as triangles, one `QSGGeometryNode` per line (under a clip per plot), one for the grid and one for the plot's edge or the lines between the lanes (25.6); a lane per unit with a Y range of its own; a line hidden or shown, Y Auto or a manual range, the legend's model | `windowSeconds`, `live`, `yAuto`, `yLow`, `yHigh`, `colours`, `gridColor`, `frameColor`, `plotRect`, `lineCount`, `timeTicks`, `valueTicks`, `legend`; `lanes`, `lanesShown`, `laneModel`, `laneScroll`, `laneContentHeight`, `lanesOverflow`, `laneSnap`, `setLaneRange`, `setLaneAuto`, `linePlot`, `lineAxes`; `cursorsOn`, `cursorA`, `cursorB`, `cursorAX`, `cursorBX`, `cursorAText`, `cursorBText`, `cursorSpanText`, `topPad`, `measuring`, `measureRows`, `measureOverCursors`, `measureSeconds`, `epochMs`, `clockText`; `addLine`, `addThemedLine` (a fast line with its store), `removeLine`, `removeAll`, `appendSamples`, `setGapSeconds`, `breakLines` (a polled line's gaps, as a fast line's), `clear`, `setLineShown`, `setYRange`, `placeCursors`, `moveCursor`, `clearCursors`, `cursorStats`, `setClock`, `zoomTime`, `panPixels`; signals `framed`, `cursorsChanged`, `cursorsMoved` | phone test (chart, legend, Y, fast lines, cursors) |
 | `ChartTicks` | list model: an axis's labels, a changed one told by `dataChanged` | roles `at`, `label` | phone test (chart, Arabic) |
 | `FrameLog` | list model: the Monitor's frames as the engine writes them (`IoEngine::takeFrames`), the newest 5000; a pile the engine dropped said in a line of its own; nothing added while paused; each frame's side and function (`evre::fnName` of its third byte) with its kind (`read`, `write`, `answer`, `error`); a frame spelled out field by field (`evre::Parser`, the Dump's words), the registers its offset covers named by the session | roles `time`, `direction`, `bytes`, `note`, `side`, `type`, `kind`; `count`, `sentCount`, `receivedCount`, `paused`, `clear`, `decode(bytes, direction)`, `copyText`, `setNamer`; `added`, `line` (tests) | phone test (Monitor, Monitor kinds, frame sheet) |
-| `CursorReadouts` | list model: the cursors' readouts, a row per shown line: its values at A and B, B - A, and min, max and mean over A..B (`ChartData::statsOf`, `statsOfFast`), written by `ChartData::number` with the unit | roles `lineId`, `name`, `colour`, `atA`, `atB`, `delta`, `min`, `max`, `mean` | phone test (cursors) |
-| `MeasureRows` | list model: the Measure sheet's table, a row per shown line: min, max, mean, RMS, std dev and peak-peak over the view or over A..B (`ChartData::statsOf`, `statsOfFast`), written by `ChartData::number` with the unit, taken every 250 ms while the sheet is open | roles `lineId`, `name`, `colour`, `min`, `max`, `mean`, `rms`, `std`, `p2p` | phone test (Measure) |
+| `ChartLanes` | list model: the lanes, a row per unit in the order the units came: where it lies in the item (the scroll taken off), its plot, folded (every line hidden), its Y range when held, its lines (a `ChartLines`) | roles `unit`, `laneY`, `laneHeight`, `plotY`, `plotHeight`, `folded`, `yAuto`, `low`, `high`, `lines` | phone test (lanes) |
+| `MeasureRows` | list model: the Measure strip's table, a row per shown line: its values at A and B and B - A with the cursors placed, min, max, mean, RMS, std dev and peak-peak over the view or over A..B (`ChartData::statsOf`, `statsOfFast`), written by `ChartData::number` with the unit, taken every 250 ms while the strip is open and at each step of a cursor's drag | roles `lineId`, `name`, `colour`, `atA`, `atB`, `delta`, `min`, `max`, `mean`, `rms`, `std`, `p2p` | phone test (Measure, cursors) |
 | `ChartLines` | list model: the legend, a row per line, its latest value in view (`ChartData::latestInView`, written by `ChartData::number` with the unit) at most four times a second | roles `lineId`, `name`, `unit`, `colour`, `value`, `shown`, `fast` | phone test (legend) |
 | `ChartDemo` | the chart's test feed: 8 lines of a synthetic signal at 1,000 Hz, live in a 1 min window | `chart`, `running`, `colours`; `signal` | phone test (chart demo) |
 
@@ -7003,58 +7023,54 @@ The window (`Main.qml`, Material style, set in `main_phone.cpp` before the QML l
 
 ```
 +--------------------------------------------+
-| menu  Registers  ( o Connected . 10 Hz v ) |   header (48 dp): menu, the screen's name, the link's pill
+| Registers                [# Record]  =o=   |   header (56 dp): the screen's name over the link's line
+| # Example device . 10 Hz v                 |   (a tap: Connect), Record, Settings (two sliders)
 +--------------------------------------------+
 |                                            |
 |         the screen (a StackLayout)         |   Registers, Chart, Monitor, Log
 |                                            |
 +--------------------------------------------+
-|   [icon]     icon       icon       icon    |   the tab bar: a drawn icon over each name (beside it in
-| Registers    Chart     Monitor     Log     |   landscape); the chosen tab's icon on a rounded square
+|   [icon]     icon       icon       icon    |   the tab bar: a drawn icon over each name; the chosen
+| Registers    Chart     Monitor     Log     |   tab's icon on a rounded square
 +--------------------------------------------+
 
 across: a rail at the start edge (the right in Arabic), no header and no tab bar:
-+------+---------------------------------------------------------------+
-| menu |                                                               |
-| [ic] |                                                               |
-| Regs |                the screen, the whole height                   |
-| [ic] |                                                               |
-| Chart|                                                               |
-|  ... |                                                               |
-| o    |                                                               |
-| 10 Hz|   the link's state at the rail's foot: a tap opens the drawer |
-+------+---------------------------------------------------------------+
++-------+--------------------------------------------------------------+
+|   #   |   the link's state: a tap opens Connect                      |
+| 10 Hz |                                                              |
+|-------|                                                              |
+| [ic]  |                                                              |
+| Regs  |                the screen, the whole height                  |
+| [ic]  |                                                              |
+| Chart |                                                              |
+|  ...  |                                                              |
+|-------|                                                              |
+|   #   |                                                              |
+|Record |                                                              |
+|  =o=  |   Settings                                                   |
++-------+--------------------------------------------------------------+
 ```
 
 - **Across** (landscape) the header and the bottom tab bar give way to a **navigation rail** 80 dp wide at the
-  window's start edge (the right in Arabic; `Main.qml`'s `railShown`): the menu button at its top, the four tabs (an
-  icon over each name, 60 dp high, the chosen one's icon on a rounded square in the accent), and at its foot the link's state
-  (its dot in the state's colour on the state's soft tone, then the poll rate, *10 Hz*, while connected and polling,
-  else the pill's word; a tap opens the drawer). The screens get the whole height: at 760 x 384 (the owner's phone
-  beside its navigation buttons) the Registers showed seven rows, where the header, the search and the tab bar left
-  four; five since the groups' headers are 48 dp fold buttons (part D), and more with a group folded.
-
-- **The menu button** opens the Connect drawer from the start edge (the left; the right in Arabic); the screen behind
-  it (and behind a register's sheet) darkens, in both themes (a black scrim at half: Material's grey wash lightened the
-  dark one). At its bottom: the
-  **Dark theme** switch (`ui/dark`, the desktop's key, saved at once; Material's theme, accent and background follow
-  `PhoneTheme`) and the **Language** list (System, English, العربية; `ui/language`, applied when the app is opened
-  again, which a note under the list says, with **Restart now** under it as on the desktop: the app closed and opened
-  again in the language chosen. On Android the launcher's activity is started as a new task and the process ends
-  (`EvreService.restart`), on a desktop the program starts again and this one quits; `PhoneLanguage::restart`). The
-  drawer opens at its top each time, Connect in sight (across without its title, so Connect fits in 384 dp),
-  wherever it was left (a register's sheet that asks for writes
-  opens it at **Allow writes**). A list's popup (the USB device, the baud rate, the map, the language) reads in the
-  drawer's direction: from the right in Arabic.
-- **Right to left.** In Arabic the header, the tab bar, the screens and the drawer are mirrored
+  window's start edge (the right in Arabic; `Main.qml`'s `railShown`), in three groups with a line between them: the
+  link's state (its dot on the state's soft tone, then the poll rate, *10 Hz*, while connected and polling, else the
+  state's words; a tap opens Connect), the four tabs (an icon over each name, the chosen one's icon on a rounded
+  square in the accent), and at its foot **Record** and **Settings**. The screens get the whole height. A phone 384 dp
+  wide leaves about 356 dp of height across, under its status bar: there *Log* ran into the link's box, so the tabs share what the
+  height leaves them (`railTabs`, 60 dp each at most, 48 at 356 dp, never under 44).
+- **Android's status bar** has the header's colour (`PhoneTheme.surface`), its icons light on the dark theme and dark
+  on the light, and follows the theme when it changes: `Main.qml` binds `PhoneSession.statusBarColor`, which tells the
+  system through `SystemBridge::statusBar` (`EvreService.statusBar`: `Window.setStatusBarColor` and the light status
+  bar appearance). It was the system theme's own bright blue over the dark header.
+- **Right to left.** In Arabic the header, the tab bar, the screens, Connect and Settings are mirrored
   (`LayoutMirroring`, the direction from the translation as on the desktop). The texts are the desktop's file's:
   `qsTr()` in QML, the `.qml` files read by the same `update_translations`.
 - **Shapes** (the design pass, part D; the owner: no circles). Everything that was a pill or a circle is a square with
-  rounded corners, as the desktop's buttons: 8 dp corners (6 dp for what is 24 dp high or less: the tags *on the
+  rounded corners, as the desktop's buttons: 8 dp corners (5 or 6 dp for what is 24 dp high or less: the tags *on the
   chart* and *not refreshed*), a dot a small rounded square (a quarter of its side). So the legend's chips and *+N*,
-  the chosen buttons (Live, Hold, Cursors, Measure), the filter chips, Plot and Copy, the link's pill and the rail's
-  link, the search field, USB / TCP, Record, Help, Connect, the tab bar's chosen tab, the lines' and the link's dots,
-  the cursors' A and B handles (a rounded square with the letter, 48 dp to the touch), the trend's newest value and
+  the Chart bar's buttons, the filter chips, Plot, Pin and Copy, the rail's link,
+  the search field, the pinned tiles, Connect's devices, Record, Help, Connect, the tab bar's chosen tab, the lines' and the link's dots,
+  the cursors' A and B tags (a rounded square with the letter, 48 dp to the touch), the trend's newest value and
   the Log's level icons. Material's own controls get small corners from the window (`Material.roundedScale:
   SmallScale`, and on each Button, which sets its own). Kept round: a Switch's track and thumb (Material's), the busy
   indicator, a drawn icon's strokes (a line's round ends) and the magnifier's lens. An enum's list has no radio's
@@ -7067,36 +7083,71 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   ComboBox, SpinBox) keep their Ripple without its wave: before a press reaches the window's items, every Ripple there
   is told it is never pressed (`phone_app.cpp`'s `NoRippleWave`, its binding to the control's pressed let go), so what
   stays is its flat tint while the control is down; a Switch's halo around its thumb goes (the thumb's move says the
-  tap). The ToolButtons (the menu, the close crosses, the sheet's back) draw the tint themselves on a 40 dp rounded
+  tap). The ToolButtons (Settings, the close crosses, the sheet's back) draw the tint themselves on a 40 dp rounded
   square.
-- **Connect** (the drawer, part B.1), top to bottom, in sections under headers in the accent: *Link* (USB or TCP as
-  a segmented choice, the fields, **Connect** as the primary button, in the danger's fill once it disconnects, the
-  link's state by a dot in its colour, Reconnect by itself), *Device* (the map, the device's ID, Allow writes),
-  *Polling*, *Recording*, and *Display* at the bottom (the theme, the language). A switch's name is a 48 dp target
-  too:
+- **Connect and Settings** (`ConnectDrawer.qml`, `SettingsDrawer.qml`, on `DrawerPage.qml`) are two pages over the whole
+  window: Connect slides in from the start edge (the left; the right in Arabic), Settings from the end edge. Each has a
+  bar with its title and a cross; the cross, Android's back or a drag to its edge closes it. The content is in
+  groups, a name over a card, in one column upright and two side by side across (in 356 dp Connect's fields and its button are
+  in sight without a scroll); each page opens at its top, wherever it was left. A list's popup (the baud rate, the map,
+  the language) reads in the app's direction: from the right in Arabic.
+- **Connect** goes from the quickest way in to the longest; while a link is wanted, these give way to the link's
+  state and the map:
 
   | Part | What it does |
   |---|---|
-  | **USB**&nbsp;/&nbsp;**TCP** | the link's kind. USB: the devices plugged in (a board through a USB OTG adapter), a device with the map's USB IDs named by the map, the list kept up to date every 2 s while the drawer is open; the baud rate (a USB CDC board ignores it). TCP: the host, the port and the token (never saved) |
-  | **Map** | the maps that come with the app (`example_device.json` first) or **Open…** (Android's picker); the number of registers under it. The last one opens at the next start |
-  | **Connect** | Connect, then *Cancel* while it connects, *Stop reconnecting* while a try waits, *Disconnect* once connected. Under it what the link is or why it is down; connected, the link's health as the desktop's status bar, live (twice a second): *Latency 0.8 ms · TX 271 · RX 271 · Timeouts 0 · Errors 0 · Bad frames 0*, the engine's own counters (`evre::Master::Stats`), its parts wrapped whole with a dot only between two on one line (never at a line's start or end); while timeouts, error answers or bad frames rise (any in the last 5 s, `PhoneSession::QUIET_MS`) the state and the pill turn amber and a line with the warning's mark says why (*The link is struggling: Timeouts +6 in the last 5 s*), gone again after 5 s with none; then the device's ID (*Device ID 0x1001 · protocol rev 1*; *last seen: ...* once the link is down; a warning when the map is for another device). A device ID read that gets no answer (a board still booting when the link comes back) is tried again three times, a second apart, *reading the device ID…* meanwhile; a refusal (permission denied) is the token's and is not tried again |
-  | **Reconnect&nbsp;by&nbsp;itself** | after a lost link a try 0.5 s later, after a failed try every 2 s, as on the desktop. A USB board that comes back under another name (reset, plugged in again: Android numbers it anew) is found by the USB IDs it had at Connect, and Android asks its permission again. A refused token, a device that wants a token, and a USB permission refused stop the tries: the same try would be refused again (the permission asked again every 2 s) |
-  | **Polling** | on or off, and its interval in ms (0: as fast as the device answers): by its − and + or typed, a typed number taken once the typing rests (0.6 s; a phone's keyboard gives no Enter to a number box); the polls a second measured under it while connected |
-  | **Allow&nbsp;writes** | off at every start, as on the desktop |
-  | **Record** | a CSV of the registers ticked Log, one row a poll, into the app's own folder (A-8): `recordings` in Android's folder for the app (`Android/data/com.teknile.evrestudio/files`, reached by a file manager and by a PC over USB), on a desktop in the app's data folder. The file's name is the time (`evre_20261113_140312.csv`); *Stop recording* closes it and says how many rows it holds |
+  | **Plugged&nbsp;in&nbsp;now** | the USB devices on the phone (a board through a USB OTG adapter), the list kept up to date every 2 s while the page is open: a device with the map's USB IDs by the map's name (*USB 0483:5740, found by its map*), another by its own. A tap connects, at the baud rate chosen under them (a USB CDC board ignores it) |
+  | **Recent** | the last devices that answered (their DEVICE_ID was read), newest first, five at most (`PhoneSession::RECENTS`), saved in `phone/recents` (14.3): a TCP address, or a USB device known by its IDs, off while it is not plugged in. A tap connects under the map the device answered with; the cross at a row's end takes it off the list. A token is never kept, only that one was wanted: such a device fills the fields under it in and asks for its token (*Example device wants its token, which is never kept: type it, then Connect.*) |
+  | **New&nbsp;address** | the host, the port and the token (never saved); the map: one that comes with the app (`example_device.json` first) or **Open…** (Android's picker), the last one opens at the next start; **Connect** |
+  | **The&nbsp;link** | what it is, or at the top of the page why it is down, by a dot in the state's colour, and **Disconnect** once connected, *Cancel* while it connects, *Stop reconnecting* while a try waits. Connected: the device's ID (*Device ID 0x1001 · protocol rev 1*; a warning when the map is for another device) and the link's health as the desktop's status bar, live (twice a second): *Latency 0.8 ms · TX 271 · RX 271 · Timeouts 0 · Errors 0 · Bad frames 0*, the engine's own counters (`evre::Master::Stats`), its parts wrapped whole with a dot only between two on one line; while timeouts, error answers or bad frames rise (any in the last 5 s, `PhoneSession::QUIET_MS`) the state and the header's line turn amber and a line with the warning's mark says why (*The link is struggling: Timeouts +6 in the last 5 s*), gone again after 5 s with none. A device ID read that gets no answer (a board still booting when the link comes back) is tried again three times, a second apart, *reading the device ID…* meanwhile; a refusal (permission denied) is the token's and is not tried again |
 
-  Waiting for Android's permission dialog, the drawer says *Waiting for permission…* and names the device. The settings
+  **Connect closes by itself** once a link asked for there is up, 0.9 s later so that its green state is seen: the
+  values are under it. It stays open when the try fails (the reason stays in view), when a link comes back by itself, and when it was opened
+  with the link up (to look at it, or to disconnect).
+
+  **A link is up once the device has answered** something on it, not when it opens (`PhoneSession::answered`): a gateway
+  whose device is off, or adb's port forward, takes the connection and closes it at once, or stays silent, and each try
+  turned the line green and emptied every value. Until the first answer the state and its words stay what they were
+  (*Connecting…*, *Reconnecting…*); after 3 s (`SILENT_MS`) the page says *The link is open, but the device does not
+  answer.* A link that was up and answers nothing for as long reads *No answer*, amber, in the header.
+
+  **At the start** the app connects to the last device by itself (`PhoneSession::startLink`, once a run): the newest of
+  Recent, under the map opened last. A switch in Settings, on by default; not after a Disconnect (the last thing done),
+  not with no device yet, nor with the last one taken off Recent. A device that is not there is tried every 2 s as
+  Reconnect does, said quietly: the header reads *Not reached, trying again…* and keeps to it, the Log has one line, and
+  there is no notification, and a back closes the app, until the link is up. A USB device that is not plugged in is
+  waited for (looked for once a second; the strip on the Registers says *Connects by itself once Example device is plugged
+  in.*) and opened when it comes. A device that wants its token is not tried: this page opens on it, its address
+  filled in, the cursor in the token's field.
+
+  Waiting for Android's permission dialog, the page says *Waiting for permission…* and names the device. The settings
   are the phone's own keys (`phone/...`, 14.3), so the phone program run on a desktop leaves the desktop's link alone.
-- **The header** is 48 dp high upright (the touch targets' height; it was 56), the screen's name at 18 px: the room
-  goes to the screens. Across there is none: the rail has the menu, the tabs and the link's state.
-- **The header's pill** says the link's state in a word and a dot in its colour: grey *Not connected*, amber
-  *Connecting…*, *Waiting for permission…* and *Reconnecting…*, green *Connected*, red *Not connected* when the link
-  went down with a reason (the drawer says it); amber too while connected but timeouts, error answers or bad frames
-  rise (the drawer's line says why; green again after 5 s quiet). Connected and polling, it has the polls a second beside the word, as
-  the desktop's status bar has them (*Connected · 48 Hz*: whole numbers, a tenth under 2 Hz, *0.5 Hz*). The word is in the text
-  colour on the state's soft tone (`PhoneTheme`'s `goodSoft`, `warnSoft`, `badSoft`: the state's colour laid over the
-  surface at 14 % in the dark theme, 8 % in the light), so it reads in both. A chevron drawn at its end says it opens
-  something: a tap on the pill (48 dp high) opens the drawer.
+- **Settings**, from the header's two sliders. A switch's name is a 48 dp target too:
+
+  | Part | What it does |
+  |---|---|
+  | **Allow&nbsp;writes** | off at every start, as on the desktop. A register's sheet that asks for writes opens Settings here, the row lit for a moment |
+  | **Reconnect&nbsp;by&nbsp;itself** | after a lost link a try 0.5 s later, after a failed try every 2 s, as on the desktop. A USB board that comes back under another name (reset, plugged in again: Android numbers it anew) is found by the USB IDs it had at Connect, and Android asks its permission again. A refused token, a device that wants a token, and a USB permission refused stop the tries: the same try would be refused again (the permission asked again every 2 s) |
+  | **Connect&nbsp;to&nbsp;the&nbsp;last&nbsp;device** | *Connect to the last device when the app opens*, on by default (`phone/connectAtStart`; above) |
+  | **Polling** | on or off, and its interval in ms (0: as fast as the device answers): by its − and + or typed, a typed number taken once the typing rests (0.6 s; a phone's keyboard gives no Enter to a number box); the polls a second measured under it while connected |
+  | **Recording** | where the file goes, or what the last one is (*Saved evre_20261113_140312.csv · rows: 512*); **Record** itself is in the header |
+  | **Dark&nbsp;theme** | `ui/dark`, the desktop's key, saved at once; Material's theme, accent and background follow `PhoneTheme` |
+  | **Language** | System, English, العربية (`ui/language`), applied at once, the mirroring too (the desktop applies it at its next start): the translators and the direction change, the texts made in C++ are said again, then every `qsTr` of the QML (`QQmlEngine::retranslate`). Nothing is loaded again: the link, the lists' places and this page stay. Written before, and kept as they were: the Log's lines (a record, as a file's), and the reason a closed link gave until its next try |
+  | **Keep&nbsp;the&nbsp;screen&nbsp;on** | while connected (`android/keepScreenOn`, on by default) |
+  | **Help** | the Help over the whole window (below) |
+- **The header** is 56 dp high upright: the screen's name at 18 px and under it **the link's line**, one button together
+  (`LinkPill.qml`): a tap opens Connect, a small chevron says so. The line is a dot and a text in the state's colour: grey
+  *Not connected*, amber *Connecting…*, *Waiting for permission…*, *Not reached, trying again…*, *Reconnecting…* and *No answer*, red *Not connected* when the link
+  went down with a reason (Connect says it), and connected, in green, the device's name (the map's; *Connected* when the
+  device is not the map's) with the polls a second (*Example device · 48 Hz*: whole numbers, a tenth under 2 Hz,
+  *0.5 Hz*); amber too while connected but timeouts, error answers or bad frames rise. A long name is cut at its
+  end, the rate stays whole.
+- **Record** (`RecordButton.qml`), in the header and on the rail: a red rounded square and the word; a tap writes a CSV of
+  the registers ticked Log, one row a poll, into the app's own folder (A-8): `recordings` in Android's folder for the
+  app (`Android/data/com.teknile.evrestudio/files`, reached by a file manager and by a PC over USB), on a desktop in the
+  app's data folder. The file's name is the time (`evre_20261113_140312.csv`). While it records the button shows the time
+  so far (*00:12*, `PhoneSession.recordTime`) on the danger's soft tone, as wide as before; a tap stops it and a word
+  at the screen's foot says what was saved. Off while there is no link: there is nothing to record (a recording under way can still be stopped).
 - **The Log** (its tab) lists what happened, newest last, as the desktop's Log: each line its level's icon in the
   level's colour (information an *i* in a filled rounded square, in the accent; a warning a triangle with "!", amber;
   an error a cross in a filled rounded square, red: the marks and the triangle tell a level without its colour too),
@@ -7112,26 +7163,30 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   (not connected) **Open the Connect drawer**: a link is what fills it. The Chart with no line and the Registers with
   no map or no match have the same empty state (`EmptyState.qml`): the screen's icon, a short title, a line, one
   button.
-- **The menu button** is three bars drawn by the window, not a character: a phone's font may have no "☰" (a Samsung
-  phone showed an empty box). No screen uses a symbol character a font may lack; the "⋯", the arrows, the chevrons
-  (a row's, the pill's), the tabs' icons, the magnifier, the clear cross, Copy's two sheets and the warning's "!" are
-  drawn too (`PhoneIcon.qml`: rectangles on a grid of 24, strokes 2 wide). Every row, every button in the sheet and in
-  the header is at least 48 dp (Material's target).
-- **The Registers screen** (part B.2; rows since the design pass, part A) shows every register of the map as a row
-  of the desktop's table, in sections by group (each group's registers together, in the order of the group's first
-  register in the map): about twice as many on a screen as the cards before (12 against 5 at 412 x 915 with the
-  example map):
+- **Drawn icons.** No screen uses a symbol character: a phone's font may have no "☰" (a Samsung phone showed an empty
+  box). Settings' sliders, the "⋯", the arrows, the chevrons, the tabs' icons, Connect's USB and network marks, the
+  magnifier, the clear cross, the pin, Copy's two sheets and the warning's "!" are drawn (`PhoneIcon.qml`: rectangles on a
+  grid of 24, strokes 2 wide). Every row, every button in the sheet and in the header is at least 48 dp (Material's
+  target).
+- **The Registers screen** (part B.2; rows since the design pass, part A) shows every register of the map as a row, in
+  sections by group (each group's registers together, in the order of the group's first register in the map): 11 rows
+  whole at 412 x 915 with the example map.
 
   ```
   +--------------------------------------------+
-  | ( search  Search: name, unit, address   x ) |   the search field: magnifier, clear cross
-  +--------------------------------------------+
-  | Power & supply                             |   the group, over its rows (it scrolls with them)
-  | SUPPLY_V  0xD004             12.034 V    > |   name, address; the value lined up, its unit; chevron
-  | SUPPLY_I  0xD008              0.512 A    > |
-  | Settings                                   |
-  | LED_MODE  0xD085              blink      > |
-  | ( o on the chart )  MODE=blink             |   a second line only with more to say
+  | +-----------------+  +-----------------+   |   the pinned registers' tiles (none pinned: no tile and
+  | | SUPPLY_V        |  | PRESSURE        |   |   no empty space): the name in its line's colour, the
+  | | 12.034 V        |  | 16.23 bar       |   |   value large, its last values
+  | | (its trend)     |  | (its trend)     |   |
+  | +-----------------+  +-----------------+   |
+  | [ search  Search: name, unit, address  x ] |   the search field: magnifier, clear cross
+  | Power & supply                        2  v |   the group, over its rows (it scrolls with them)
+  || SUPPLY_V        (trend)          12.034 V |   the bar: on the chart; name, trend, value and unit
+  || SUPPLY_I        (trend)           0.512 A |
+  | Settings                              4  v |
+  | LED_MODE                         blink (2) |   an enum by its name
+  | STATE                               0x0001 |   a second line only with more to say
+  | MODE=run                                   |
   |               registers: 16                |   how many show, at the list's foot
   +--------------------------------------------+
   ```
@@ -7139,22 +7194,26 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   | Part | What it does |
   |---|---|
   | **Search** | the desktop's search: the name, description, group, unit or address (*0xd08*). A rounded field, the magnifier drawn at its start, a cross drawn at its end while it holds a text (a tap empties it); *registers: 1 of 16* at the list's foot. A search that finds nothing says *No match* with **Clear the search** |
-  | **A&nbsp;group** | its name in the accent on the window's background, over its rows; it scrolls with them (a header kept at the top lay over the rows passing under it and cut their values on a phone, so none is kept). The rows are on the surface, so each group reads as a panel of its own. (Part D, the owner's wish) the header folds the group: the whole header, 48 dp, is the target, a drawn chevron at its end (down while open, pointing to the end when folded: right, left in Arabic), the press a flat tint; a tap folds its rows away with a short fold of their height (none with Android's animations removed), in two steps: folding, the rows fade out and then their room closes; opening, their room opens and then they fade in, so no row is ever seen squeezed or cut through its letters and the header stays where it was, *Sensors · 2* saying what it holds; a tap opens it. The folds are kept per map (`phone/foldedGroups/<the map's device>`, `PhoneSession::foldedGroups`) and come back at the next start; a folded group's registers are polled as any. While a search is typed the headers are headers alone and the matches show in every group; cleared, the folds are back |
-  | **A&nbsp;row** | 52 dp (at least 48; across one line 42 high, the second line's words between the address and the value: a full-width target, so five rows and their groups' headers show at 760 x 384, the search 40 high), a thin line under it: the name, its address beside it small and muted; the value at the end in tabular digits, right-aligned in a slot of its own so the values of the rows above and below line up digit under digit, its unit after it in a slot of its own; a chevron at the end. A second, smaller line only when there is more to say: *not refreshed*, *on the chart*, the decoded text (an enum's name, the bit fields) or the error. In Arabic the row mirrors (the name at the right, the value at the left by the chevron, the values lined up at their left edge, each unit right after its value), the value and its unit stay left to right. A press tints the row's rectangle at once (no ripple's circle); a tap opens the register's sheet. In landscape the rows keep a phone's width (640) in the middle |
+  | **A&nbsp;group** | its name on the window's background, over its rows, with how many registers it holds and a drawn chevron at its end (down while open, pointing to the end when folded: right, left in Arabic); 40 dp high, across 36. It scrolls with the rows (a header kept at the top lay over the rows passing under it and cut their values on a phone, so none is kept). The rows are on the surface, so each group reads as a panel of its own. The whole header folds the group: a tap folds its rows away with a short fold of their height (none with Android's animations removed), in two steps: folding, the rows fade out and then their room closes; opening, their room opens and then they fade in, so no row is ever seen squeezed or cut through its letters and the header stays where it was; a tap opens it. The folds are kept per map (`phone/foldedGroups/<the map's device>`, `PhoneSession::foldedGroups`) and come back at the next start; a folded group's registers are polled as any. While a search is typed the headers are headers alone and the matches show in every group; cleared, the folds are back |
+  | **A&nbsp;row** | 48 dp (across one line 42 high, the second line's words between the name and the trend, so five rows and their groups' headers show at 760 x 384, the search 40 high), a thin line under it: the name; a small live trend; the value and its unit together at the end edge, in tabular digits. An enum shows its value's name with the number after it, muted (*blink (2)*). A second, smaller line only when there is more to say: *not refreshed*, the decoded text (the bit fields, a special value's name) or the error. The address is in the sheet and in the search, not in the row. In Arabic the row mirrors (the name at the right, the value at the left), the value and its unit stay left to right. A press tints the row's rectangle at once (no ripple's circle); a tap opens the register's sheet, a long press pins it. In landscape the rows keep a phone's width (640) in the middle |
+  | **On&nbsp;the&nbsp;chart** | a bar at the row's start in its line's colour (the colour the chart gave it, `RegisterList::setSeries`), the row's trend in it too |
+  | **The&nbsp;trend** | a plottable plain number's last values (`RegisterList`'s ring, 120 at most) as a line 64 x 24 dp, oldest at the left in every language (`TrendLine`): the values averaged in groups, a point every 2 dp at most, made again once per copy of the values and only for rows in the list's view, in one node of triangles. Where no value came for the time one takes to go stale, or the link was lost, the line breaks, in the tiles and the sheet too; after 30 s without one it starts anew. A value that holds still has none (a flat line in every settings row would say nothing), nor one whose name or value needs the room |
+  | **Pins** | a long press on a row, or **Pin** in its sheet, puts the register in a tile over the list (`PinTile`), eight at most (`PinList::MAX_PINS`), in the order they were pinned: two columns upright, four across. The tile has the row's value large (shrunk to fit, not cut), its unit and its trend, its name in its line's colour while it is on the chart. A tap opens the sheet; a long press on the tile or the row, or **Unpin**, takes it off; the register stays in the list. The tiles scroll with the list and the search under them stops at the top; while a search is typed they make room for its matches. Kept per map (`phone/pins/<the map's device>`). One quiet line says how to pin (*Hold a register to pin it at the top*) in the first run that has values, once (`phone/pinHintSeen`) |
   | **The&nbsp;glow** | a value that changes after holding still 2 s glows as on the desktop: the row tinted toward the accent and a bar at its start edge, with an arrow up or down before a plain number, fading over 1.5 s |
-  | **Stale,&nbsp;error** | a value not refreshed for a while (polling off, the link down) greys and its second line says *not refreshed* in amber; a register the device refused, or a read that failed, shows its value and why in red, a red bar at its start edge |
-  | **Not&nbsp;connected** | a slim strip over the list (56 dp): *Not connected*, *The values show once the link is up.*, and **Connect…**, which opens the drawer. With no map the screen says *No registers* with **Open the Connect drawer** |
+  | **Stale,&nbsp;error** | a value not refreshed for a while greys; its second line says *not refreshed* in amber when it is the row's own affair: others got newer values meanwhile, or polling is off (when all grow old together, the link lost or silent, the header says why and no row changes its lines); a register the device refused, or a read that failed, shows its value and why in red, a red bar at its start edge |
+  | **Not&nbsp;connected** | a slim strip (56 dp) over the list's foot: *Not connected* (or the header's words while it tries, after 2 s of it), *The values show once the link is up.*, and **Connect…**, which opens Connect. It lies over the list, whose foot has its room, so it comes and goes and no row moves. With no map the screen says *No registers* with **Open the Connect drawer** |
+  | **A&nbsp;lost&nbsp;link** | the last values stay where they are with their decoded text, greyed, in the rows, the tiles and an open sheet (*The last values stay until the link is back.*); back, each goes on in place with its first new value (the engine empties its table for a new link; `sync` leaves such a row alone). Another device's rows start empty. A sheet open at a write keeps its field and what is typed in it: **Write** waits, *waits for the link* beside its title |
 
   **A register's sheet** rises from the screen's foot when its row is tapped (`RegisterSheet.qml`; across in two
-  columns side by side, the register, its value and trend at the start, Plot, Copy and the write at the end, so all of it
+  columns side by side, the register, its value and trend at the start, Plot, Pin, Copy and the write at the end, so all of it
   fits 384 dp: in one column Write and its field were cut at the foot; the close cross at the sheet's top end corner then; it scrolls, with a bar that stays, when it holds more), its top corners
   rounded, a drag handle on it and a close cross: the register's name, its address and group; its value large (34 px,
   tabular digits) with its unit, left to right in every language; *not refreshed* and *on the chart* when so, beside
   the value (under it only when the value is too long to leave them room), so Plot adds no line; the
   decoded text, or the error in red; a small line of its last values (`RegisterList::trend`: the last 120 values read,
   a ring per plottable plain number: an enum's, a bit field's or a hex value's line would say nothing; about 12 s at 10 values a second) with their lowest and highest at its end and the
-  span it covers (*last 12 s*); then **Plot** (*Take off the chart* once plotted) and **Copy** (*FAN_SPEED = 42 %* on
-  the clipboard), what they did said under them (*SUPPLY_V on the chart*, or why not: *At most 64 registers on the
+  span it covers (*last 12 s*); then **Plot** (*Take off the chart* once plotted), **Pin** (*Unpin*) and **Copy** (*FAN_SPEED = 42 %* on
+  the clipboard; its two sheets alone where the three have no room for their words), what they did said under them (*SUPPLY_V on the chart*, or why not: *At most 64 registers on the
   chart at 1000 samples a second: take one off first*) on a line kept for it while empty. Plot is as wide as *Take off
   the chart* from the start: a tap on Plot or Copy leaves the sheet's height, its close cross and both buttons where
   they were. The rows' former "⋯" menu is gone: the sheet holds everything
@@ -7172,8 +7231,8 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   are asked about too, a register with `"past_limits": "clamp"` is not. Then the answer, by a dot on its soft tone: *FAN_SPEED written* in green
   and, once the device's value is read back (the engine reads it after the write: the first value read at the table time of the answer or later, `PhoneSession::readBack`; a poll from before the write is not taken for it), *Read back: 42 %*; or the
   refusal's text in red (*write refused: NOWHERE = 1 (01 at 0xD0F0): offset out of range*). With no link, or Allow
-  writes off, the sheet says so and offers the drawer; with the link up the drawer opens at **Allow writes** (across
-  it was a long scroll down), its row lit for a moment.
+  writes off, the sheet says so and offers Connect, or with the link up Settings at **Allow writes**, its row lit for a
+  moment.
 
   **The soft keyboard** never covers what is typed. The manifest asks Android to make the window smaller over the
   keyboard (`windowSoftInputMode="adjustResize"`: left unset, Qt 6.8 chose `adjustPan` for a field one line high, and
@@ -7185,47 +7244,108 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   field it quit the app). A tap on a row takes the focus from the search field to the list, so a closed sheet does
   not give it back to the field (whose keyboard came up again over the list after a Plot). The values are copied from the engine once a frame of the window, at the desktop's pace
   (*Show values*, `ui/valueRate`, 10 a second by default).
-- **The Chart** (part B.3a): the lines drawn by the phone's graphics card (`ChartItem`: for each line one node of
-  triangles, a quad over each pixel column from its min to its max and the line through the first and last values
-  as quads 1.5 dp wide; nothing painted by the processor), binned by the desktop chart's own code (`ChartData`,
+- **The Chart** (part B.3a; the redesign): the lines drawn by the phone's graphics card (`ChartItem`: for each line one
+  node of triangles, a quad over each pixel column from its min to its max and the line through the first and last
+  values as quads 1.5 dp wide; nothing painted by the processor), binned by the desktop chart's own code (`ChartData`,
   23.1), so a live view bins only the samples since the frame before. A grid at 1, 2, 5 steps; the value labels
   left of the plot, the times under it as clock times, as the desktop's (*17:50:50*; *17:50:50.25* at a step under a
-  second: the chart's clock's zero in wall-clock time, `ChartItem::epochMs`, taken when the clock is set), `Text` over
-  the plot. Their step is the desktop's (1-2-5 under a second, then 1, 2, 5, 10, 15, 30 s, 1, 2, 5 min ...), the
+  second: the chart's clock's zero in wall-clock time, `ChartItem::epochMs`, taken when the clock is set). Their step is
+  the desktop's (1-2-5 under a second, then 1, 2, 5, 10, 15, 30 s, 1, 2, 5 min ...), the
   smallest that leaves each label its width and 16 dp to the next and 90 dp between two lines, so a narrower plot has
-  fewer and no two labels touch. **Live** follows now,
-  **Hold** keeps the view; the window's button shows its length with a drawn chevron (*1 min*, a pinch's *27.3 s*) and
-  opens its menu, **10&nbsp;s**, **1&nbsp;min** or **5&nbsp;min** (the desktop's *View* box). A pinch zooms the time, a drag looks
-  back and holds, a double tap goes live again; upright, a line under the buttons says so until a finger has used the
+  fewer and no two labels touch. A pinch zooms the time, a drag looks
+  back and holds, a double tap goes live again; upright, a line under the bar says so until a finger has used the
   plot once, then its row goes to the plot for good (`phone/chartHintSeen`; Help says it too). The plot is not
   mirrored in Arabic: time runs left to right.
 
-  **Across** (the Chart turns the phone to landscape) the chart has the whole window (`Main.qml`'s `chartFull`): the
-  rail goes (`Main.qml`'s `railShown`), and one 48 dp row holds the controls over the plot. The chart's area is
-  then about 88 % of the height: the owner's phone (2340 x 1080 px at 450 dpi) leaves about 760 x 384 dp beside its
-  navigation buttons, and the plot had 40 % of it (the header, the tab bar, two rows of controls, the legend on a row
-  of its own). At the row's start the **bars button** (four corners drawn pointing in, a dot on it in the link's
-  colour: green connected, amber on the way, red lost, grey none) brings the rail back; it then
-  shows four corners pointing out, and a tap hides them again. Android's back in the whole window brings them back
-  too; another tab chosen forgets that, so the Chart is the whole window again when it is chosen again. A long press on
-  the button says what it does. The buttons are as narrow as their text (Material's are 64 dp wide at least) and
-  48 dp high; the window and Y are one button each (as the desktop's combo boxes). Every button
-  stays shown whole and 48 dp to the touch; the gesture line goes. Upright, the header and the tab bar stay.
+  ```
+  +---------------------------------------+
+  | Live  ||  30 s v        =  H  M  ...  |   the bar: Live, Hold, the window, then Lanes, Cursors,
+  +---------------------------------------+   Measure and more, as drawn icons
+  |      * SUPPLY_V v 12.6 V        turn  |   a lane's header line; the turn button
+  |  15  |  the lane's plot               |   its plot, its own Y range and value labels
+  |   5  |                                |
+  +---------------------------------------+
+  |      * SUPPLY_I v 10.6 A              |   the next unit's lane
+  |  15  |                                |
+  |   5  |                                |
+  |      17:50:50   [A]  17:50:54   [B]   |   one time axis; the cursors' tags
+  +---------------------------------------+
+  | A to B       [A]      [B]    B - A    |   the Measure strip, open with its button
+  | * SUPPLY_V   5.12 V   11.2 V   6.05 V |   or the cursors: swipe the columns
+  +---------------------------------------+
 
-  **The legend is over the plot** (part C), as the desktop's, upright and across: a row 34 dp high at the top of the
-  chart's area (the plot starts under it: `ChartItem::topPad`), across the chart's width. In part B it shared the
-  controls' row across and was cut mid-word at 760 dp (*TEMPERAT*), and upright the second chip was cut at the
-  screen's edge. Now only whole chips are drawn: the first ones that fit, then a **+N** chip (N the lines not shown,
-  48 dp to the touch) that opens the **Lines** sheet; nothing is ever cut. A chip's value has, from the start, the room of
+  across, the whole window: also the tabs back (><), the turn button and Record
+  +------------------------------------------------------------------------+
+  | >< Live || 30 s v                       =  H  M  ... turn  o Record    |
+  +------------------------------------------------------------------------+
+  |      * SUPPLY_V v 12.6 V                                               |
+  |  15  |                                                                 |
+  |   5  |                                                                 |
+  +------------------------------------------------------------------------+
+  |      * SUPPLY_I v 10.6 A                                               |
+  |  15  |                                                                 |
+  |   5  |                                                                 |
+  |      17:50:50         [A]         17:50:54          [B]                |
+  +------------------------------------------------------------------------+
+  | A to B        [A] 17:50:52.25  [B] 17:50:55.10  B - A 2.85 s    Min    |
+  | * SUPPLY_V          5.12 V           11.2 V         6.05 V   5.00 V    |
+  +------------------------------------------------------------------------+
+  ```
+
+  **The bar** is one row, 48 dp, upright and across: at its start **Live** and **Hold** (the view follows now, or stays:
+  they show what is chosen and are no toggles) and the window's button (its length, *1 min*, a pinch's *27.3 s*; its menu
+  **10&nbsp;s**, **1&nbsp;min**, **5&nbsp;min**, the desktop's *View* box); at its end the tools as drawn icons, **Lanes**,
+  **Cursors**, **Measure** and **more** (the Y range, Clear, Fast lines), a chosen one in the accent on its soft tone.
+  A long press on an icon says what it does, and so does a screen reader. Every button is 48 dp high and 44 wide or more,
+  whole from 384 dp upright in English and Arabic. In one row of words (the parts before) they took two rows upright.
+
+  **Lanes** (on at first; `phone/chartLanes`), as the desktop's (7.12): a plot per unit, stacked, in the order the units
+  came, each with a Y range of its own, so a pressure of 0 to 100 bar no longer flattens a supply of 5 to 15 V; one time
+  axis under them all, a line in a control's colour between two. Over each plot, never on it, the lane's **header line**:
+  for each of its lines the colour's square, the name with a small chevron and the latest value in view with its unit
+  (as the desktop's legend writes it, four times a second). They take the place of the legend's chips. A tap on a name
+  (48 dp to the touch) opens the line's menu: **Hide** / **Show**, its **Y range** and **Take off the chart** (the
+  register's Plot off). Names that do not fit are counted by **+N**, which opens the **Lines** sheet; a value keeps the
+  room of the widest it has had, so nothing beside it moves. A lane with all its lines hidden is its header line alone
+  (44 dp) and the others take its room. The lanes share the height; when each would be lower than 56 dp
+  (`ChartItem::LANE_MIN`: 22 for the header line, a plot with room for two value labels) a whole number of them fills
+  it and the rest is scrolled to: a finger dragged up or down moves them, let go they come to rest at a lane's top, so
+  none is left cut, and a slim bar at the end shows how many there are. A sideways drag still looks back. Each plot has at
+  least two value labels: where one round step alone lies in a low lane the step goes finer.
+
+  **Lanes off**: one plot for every line, a tap on the Lanes button away (and back). **The legend** is then over the plot,
+  as the desktop's: a row 34 dp high at the top of the
+  chart's area (the plot starts under it: `ChartItem::topPad`), whole chips only: the first ones that fit, then a **+N**
+  chip (N the lines not shown, 48 dp to the touch) that opens the **Lines** sheet; nothing is ever cut. A chip's value
+  has, from the start, the room of
   the widest text the legend writes (five figures and a sign, *-12345*, *-0.123*, in figures of one width, with the
   unit; part D: it grew with the values, and on the owner's phone four chips became three and *+1* as a value grew),
-  and keeps any wider one it has needed: the chips shown change only with the lines or the width. The chart's area keeps about 88 % of the
-  height at 760 x 384 in English and Arabic (the plot itself 72 %, the legend's row over it).
+  and keeps any wider one it has needed: the chips shown change only with the lines or the width.
+
+  **Upright and across.** The Chart follows the way the phone is held. Many phones have auto-rotate off, so it has a
+  **turn button** (a phone half turned): upright over the plots' top end, on the header line's row, across in the bar; it
+  asks Android for landscape while the Chart shows (`phone/chartTurned`, kept) and is lit meanwhile; a tap again gives
+  it back. Upright the header and the tab bar stay and the lanes have the height. Across the chart has the whole window
+  (`Main.qml`'s `chartFull`): the rail goes (`Main.qml`'s `railShown`) and the chart's area is about 87 % of the height
+  (the owner's phone, 2340 x 1080 px at 450 dpi, leaves about 760 x 384 dp beside its navigation buttons, 354 under its
+  status bar). At the bar's start the **tabs' button** (four corners drawn pointing in, a dot on it in the link's
+  colour: green connected, amber on the way, red lost, grey none) brings the rail back; it then
+  shows four corners pointing out, and a tap hides them again. Android's back in the whole window brings them back
+  too; another tab chosen forgets that, so the Chart is the whole window again when it is chosen again. At its end
+  **Record** (the header's is away): off while not connected, *Stop* while a recording runs.
 
   The lines (part B.3b) are the registers plotted from their sheets (a tap on a row, **Plot**): each a line in the theme's next series
   colour (as the desktop gives them), named with its unit, fed with every poll's samples once a frame
   (`PhoneSession::sync`, the engine's `takeSamples` on its clock, as `MainWindow::sync`). A disconnect keeps the lines
   and their samples, as on the desktop; another map takes them all off.
+
+  **The lines come back** with the map and at the next start, in their order and colours, with the time window, the
+  lanes and the turn (`phone/plotted/<the map's device>`, `phone/chartWindow`; `PhoneSession::readPlotted`). A fast line
+  too, but the app does not switch its stream on in the device by itself: a strip under the bar says *Fast stream off: ADC*
+  with **Turn on** (`fastOff`, `turnFastOn`); a stream the device stopped is offered so too.
+
+  **While the link is down the chart stands still** (`ChartItem::stopClock`): a live view stays on its last samples and its
+  time axis with it, instead of sliding away from them; back, it is at now again.
 
   **A lost link is a gap.** A polled line breaks where the link was lost (`ChartItem::breakLines`, called by the
   session when the link goes down, a quick reconnect too: the samples taken before it go on the chart first) and
@@ -7239,38 +7359,15 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
 
   | Part | What it does |
   |---|---|
-  | **Legend** | a compact chip per line over the plot's top (drawn 28 dp high, 48 dp to the touch): its colour's dot, its name and its latest value in view with its unit (as the desktop's legend writes it, four times a second), and at its end a drawn "▾" set apart by a thin line, as a split button; left to right in Arabic too. Whole chips only: those that do not fit give their place to **+N**. A tap on a chip hides its line (the dot a ring, the name struck through and muted; a hidden line is not in the Y range) or shows it again. Its "▾" (48 x 48 dp, highlighted pressed): **Hide** / **Show**, **Take off the chart** (the register's Plot off) |
-  | **+N** | the lines the legend has no room for (across with the **Measure** sheet open, the room is the plot beside the sheet: no chip lies under its edge): a tap slides up the **Lines** sheet, every line with its colour, name and value, a switch that shows or hides it and its "▾" menu (the chip's); back or the cross closes it |
-  | **Measure** | (part C) the desktop's measurements, in a sheet: per shown line **Min**, **Max**, **Mean**, **RMS**, **Std dev** and **Peak-peak** (the desktop's column names) over the view, or over A to B once both cursors are placed: the title says which and how long (*Measure: the view (10 s)*, *Measure: A to B (5 s)*). The numbers are the desktop's (`ChartData::statsOf`, `statsOfFast` for a fast line: time-weighted, an uneven poll does not tilt them), written as the legend writes a value, with the unit; an em dash where a line has none (a fast line's mean, RMS and std dev over summaries). Taken while the sheet is open, now and every 250 ms (`ChartItem::MEASURE_MS`): a live view changes them at most four times a second. Not modal: the chart stays live and its cursors can be dragged beside it. Upright it slides up from the screen's foot (half the height at most), across it comes in at the end (the right; the left in Arabic) and the plot stays beside it. The names' column stays; the six columns scroll sideways under it when they do not fit (upright at 384 dp), with a scroll bar that stays and a fade over the edge with more; in Arabic the first column is at the right. Each column is as wide as its widest text and only grows while the sheet is open, so the numbers do not jump. The button shows chosen while it is open; a tap again, the cross or back closes it; upright it is pulled down too. Across, a sideways drag on it scrolls the columns and nothing else (the chart beside it stays live): the cross closes it there |
-  | **Y** | the button shows the range with a drawn chevron: *Y auto* spans the values in view (it grows at once and shrinks gently, a twentieth of the span's margin each side, as the desktop's Auto), *Y 0 to 10* a range typed. It opens a small sheet near the top (the keyboard comes from the foot; it slides down): **Min** and **Max** with **Apply** hold the axis between them (a max under the min is refused), **Auto** spans the values again |
-  | **Clear** | every line's samples go; the lines stay |
-  | **Fast&nbsp;lines** | with a map that has streams (Fast EVRe, 23.11): their channels (*ADC.I_LOAD (A)*), each on the chart or not. The first channel of a stream on the chart switches the stream on, the last one off switches it off; the blocks go into the stream's store, kept 5 min, and the line is binned by the desktop's `binFast` |
+  | **A&nbsp;chip** | (Lanes off) drawn 28 dp high, 48 dp to the touch: the line's colour's dot, its name and its latest value in view with its unit, and at its end a drawn "▾" set apart by a thin line, as a split button; left to right in Arabic too. A tap on it hides its line (the dot a ring, the name struck through and muted; a hidden line is not in the Y range) or shows it again. Its "▾" (48 x 48 dp, highlighted pressed): the menu a lane's name opens |
+  | **+N** | the lines the legend, or a lane's header line, has no room for: a tap slides up the **Lines** sheet, every line with its colour, name and value, a switch that shows or hides it and its "▾" menu; back or the cross closes it |
+  | **Measure** | the desktop's measurements in a strip under the plot, never over it: the plot gets lower, stays as wide, and its live end stays in view. A row per shown line, its name staying at the start edge, and columns: with the cursors placed its value at **A**, at **B** and **B - A** (the cursors' clock times and the span in the heads), then **Min**, **Max**, **Mean**, **RMS**, **Std dev** and **Peak-peak** (the desktop's column names) between them; without them the six over the view (*In view, 10 s*). The columns are of one width, as many whole ones as fit (three at 384 dp upright, six at 760 across); a sideways swipe brings the others, whole at rest, with a slim bar under them that stays while there are more; the same downward for the rows (three across, five upright). In Arabic the names are at the right and the columns run from there. The numbers are the desktop's (`ChartData::statsOf`, `statsOfFast` for a fast line: time-weighted, an uneven poll does not tilt them), written as the legend writes a value, with the unit; an em dash where a line has none (a fast line's mean, RMS and std dev over summaries; an en dash beside *B - A* read as one more minus); a line with no sample there at all reads *No samples between A and B* in place of the dashes. Taken every 250 ms (`ChartItem::MEASURE_MS`) while the strip is open, and at each step of a cursor's drag. Its button opens and closes it, a back closes it. It took the place of a sheet that covered the plot's live end and of the cursors' side panel |
+  | **Y&nbsp;range** | from a line's menu, which says it (*Y range: Auto*, *Y range: 0 to 10*), or the more menu: *Auto* spans the values in view (it grows at once and shrinks gently, a twentieth of the span's margin each side, as the desktop's Auto). A small sheet near the top (the keyboard comes from the foot; it slides down; across both fields are on one row): with lanes the lane, chosen by its unit, then **Min** and **Max** with **Apply** hold its axis between them (a max under the min is refused), **Auto** spans the values again. A lane whose range is held says *Manual* in amber at the end of its header line (as the desktop's tag); a tap there opens the sheet. Held by unit while the app runs |
+  | **Clear** | in the more menu: every line's samples go; the lines stay |
+  | **Fast&nbsp;lines** | in the more menu, with a map that has streams (Fast EVRe, 23.11): their channels (*ADC.I_LOAD (A)*), each on the chart or not. The first channel of a stream on the chart switches the stream on, the last one off switches it off; the blocks go into the stream's store, kept 5 min, and the line is binned by the desktop's `binFast` |
   | **No&nbsp;line** | on a panel over the plot: the chart's icon, *No lines yet*, *Tap a register on the Registers screen, then Plot.* (and, with streams, *Or choose a stream's channel under Fast lines.*), with **Go to Registers** |
-  | **Cursors** | (part B.4) puts A and B where the lines have samples in view, at a quarter and three quarters of the span every shown line has samples in (of the span any has when they share none, of the view when there are none), and holds the view so the readouts stay: a view whose data starts late no longer puts A before the first sample; a second tap takes them off. Each cursor is a line over the plot with a handle, a rounded square with its letter, 48 dp to the touch (A's at the plot's top, B's at its foot): a drag moves it along the time, inside the plot; the view does not move. The readouts sit beside the plot in landscape and under it in portrait (at most 40 % of the height); when they do not fit they scroll, with a scroll bar that stays shown and a fade over the edge that has more, so no row is left cut through its letters: A's and B's times and B - A, then per shown line, in two rows, its values at A and B and B - A, and under them **min**, **max** and **mean** over A..B (each row wraps on its own only when it cannot fit; the panel beside the plot is 320 dp wide), as the desktop's measurements (`statsOf`; `statsOfFast` for a fast line, whose mean needs its records: an em dash over summaries), written as the legend writes a value; where a line has no value, an em dash (an en dash beside *B - A* read as one more minus); a line with no sample at A, at B or between them (the cursors left where Clear took its samples away) reads *No samples between A and B*, one muted line, not six dashes. The labels are translated; the numbers, units and A, B stay as they are. Each label and its value are one piece, apart from the next pair: A, B and B - A read left to right in Arabic too (*B 5.11 V*), a translated word at the language's start, and in Arabic the pairs run from the right |
+  | **Cursors** | (part B.4) puts A and B where the lines have samples in view, at a quarter and three quarters of the span every shown line has samples in (of the span any has when they share none, of the view when there are none), and holds the view: a view whose data starts late no longer puts A before the first sample; a second tap takes them off. The Measure strip opens with them (and goes with them, if they opened it). Each cursor is a line in every lane's plot, not over the header lines, with a tag, a rounded square with its letter, in the time axis' row under the plots, so it covers no curve and no value; a time label under a tag, or closer than 6 dp, gives way, and two close tags stand side by side. A tag is 48 dp to the touch: a drag moves its cursor along the time, inside the plot; the view does not move |
 
-  ```
-  +--------------------------------------------+
-  | Live  Hold | 1 min v | Y auto v            |   Live / Hold, the window, Y (each a menu or sheet)
-  | Cursors  Measure  Clear  Fast lines        |   the cursors, Measure, Clear, a stream's lines
-  | Pinch: zoom the time . Drag: look back ... |   what a finger does, until one is used
-  | (* SUPPLY_V 13.9 V|v) (* TEMP 25.1 C|v) +4 |   the legend: whole chips, "v" a menu, +N
-  |  2.5 +---------------------------------+   |
-  |      |  the lines (GPU), the grid      |   |   the value labels left of the plot
-  |  1.5 +---------------------------------+   |
-  |      17:50:50  17:50:52  17:50:54          |   clock times under it
-  +--------------------------------------------+
-
-  across, the whole window: the bars button and the buttons, the legend over the plot:
-  +------------------------------------------------------------------------+
-  | [><] Live Hold | 1 min v | Y auto v | Cursors Measure Clear            |
-  | (* SUPPLY_V 13.9 V|v) (* TEMPERATURE 25.1 C|v) (* SUPPLY_I ..|v) +3    |
-  |  2.5 +-------------------------------------------------------------+   |
-  |      |  the lines (GPU), the grid                                  |   |
-  |  1.5 +-------------------------------------------------------------+   |
-  |      17:50:50        17:50:52        17:50:54        17:50:56          |
-  +------------------------------------------------------------------------+
-  ```
-  The cursors' readouts say A's and B's times as clock times too (*17:50:52.25*).
 - **The Monitor** (part B.4) shows the frames on the link as the desktop's Monitor tab writes them, newest last: each
   frame's time, its direction (*TX*, *RX*: the protocol's words) and its function's name as a label in its kind's
   colour on its soft tone (a read asked, *READ*, in the accent; a write, *WRITE* or *WRITE_ACK*, amber; an answer,
@@ -7284,7 +7381,7 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   writes the frames only while the screen shows and **Pause** is off (at fast polling they are a lot of text); Pause
   holds what is there (*paused*, whole or not at all where the chips leave too little room, and **Resume** lit), **Clear** empties it; the newest 5000 are kept, and a pile the engine
   could not hand over in time is said in a line of its own (*… 300 frames not shown*). The list follows the newest
-  frame while it is at its end. Not connected, it says so with **Connect…** (the drawer).
+  frame while it is at its end. Not connected, it says so with **Connect…**.
 
   **A frame's sheet.** A tap on a frame (a chevron at its end says it opens) slides up its sheet (`FrameSheet.qml`):
   its function in its kind's colour, the direction and the time, then the frame field by field as the desktop's Dump
@@ -7315,36 +7412,46 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   Disconnect. Android 13 and newer ask once, at the first link, whether the app may show notifications; without it the
   service still runs. The manifest declares the service, `FOREGROUND_SERVICE_CONNECTED_DEVICE` and, as that type's
   prerequisite for a TCP link on Android 14, `CHANGE_NETWORK_STATE`.
-- **The screen stays on** while connected (A-5): the drawer's *Keep the screen on while connected*
+- **The screen stays on** while connected (A-5): Settings' *Keep the screen on while connected*
   (`android/keepScreenOn`, on by default).
 - **Motion and a buzz.** A tab's screen comes in with a short fade and a slide from the side of the tab chosen
-  (220 ms); the sheets slide (a register's and a frame's up from the foot, the drawer from its edge, the Y sheet down
+  (220 ms); the sheets slide (a register's and a frame's up from the foot, Connect and Settings from their edges, the Y sheet down
   from the top, the Help in from the end edge); the menus grow in as Material's. With Android's *Remove animations*
   (Accessibility; or the animator scale 0 in Developer options) none of it moves: `PhoneSession.motion` reads the
   animator scale (`Settings.Global.ANIMATOR_DURATION_SCALE`) at the start and each time the app comes back, and every
   transition is off while it is 0. A short buzz (the view's haptic feedback, `CONFIRM`; no VIBRATE permission, and
-  none when the phone's touch feedback is off) says the link came up and that the device took a write.
-- **Each tab its orientation** (A-16): the Chart and the Monitor landscape, either way up; the Registers and the Log
-  follow the way the phone is held (Android's *unspecified*), so going back from the Chart no longer turns the phone
-  upright (they asked for portrait, and a tap on Registers while holding the phone across flipped it). Android turns
+  none when the phone's touch feedback is off) says the link came up, that the device took a write, and that a register was pinned or unpinned.
+- **Each tab its orientation** (A-16): the Monitor landscape, either way up; the Registers, the Log and the Chart
+  follow the way the phone is held (Android's *unspecified*; the Chart landscape while its turn button is on), so going
+  back from the Monitor does not turn the phone upright (they asked for portrait, and a tap on Registers while holding the phone across flipped it). Android turns
   the app when the tab changes. The proof P-9 turns with the phone.
-- **Help**, at the drawer's foot: the Help's topics that apply on a phone, in the app's language
+- **Help**, in Settings: the Help's topics that apply on a phone, in the app's language
   (`ui/help_topics.cpp`, shared with the desktop's dialog: split 5). First the phone's own, *Using the phone app*:
-  connecting (the drawer, USB's permission, TCP's host, port and token), the Registers (search, the rows, a row's
-  sheet, its quick write, the limits), the Chart (Live and Hold, the windows, pinch, drag, double tap, the cursors and
-  their readouts, Y auto), the Monitor and the Log, recording and the background (the notification, the screen off,
+  connecting (USB's permission, the recent devices, TCP's host, port and token), the settings, the Registers (search, the rows, a row's
+  sheet, its quick write, the limits), the Chart (Live and Hold, the windows, the lanes, the turn button, pinch, drag, double tap,
+  the Y range, the cursors and Measure), the Monitor and the Log, recording and the background (the notification, the screen off,
   keeping it on) and the back gesture. Then the desktop's topics, but not the five of what the phone has none of (Q-9):
   the Map editor, the API, the Dump, the command line and Keys & mouse. The desktop's dialog keeps its 14 topics; a
   topic's `onPhone` (`help_topics.cpp`) says whether the phone lists it, `help::phoneTopicCount`, `phoneTitle` and
   `phonePage` give the phone's list. A tap on a topic opens its page, the header's back chevron goes back to the list.
   In Arabic every paragraph runs right to left, the code blocks left to right, as on the desktop.
-- **Android's back** (the gesture or the button) closes what is open, the topmost first: a Help page goes back to the
-  list, then the Help closes, then a register's sheet, a frame's sheet, the Chart's Lines and Measure sheets, then the drawer (also one still sliding in); the
-  Chart across on the whole window gets its header and tab bar back. With nothing open,
-  while a link is wanted or a recording runs, the app goes to the background as with Home
+- **The start.** The app opens on the screen it was left on (`phone/tab`), at once, without a move; Allow writes starts
+  off. Until the first frame Android and Qt show the app's own background, dark or light as the app's theme is (not the
+  phone's): the activity's themes (`res/values/themes.xml`: `EvreDark`, `EvreLight`, the colours of `Theme::colorsFor`),
+  the light one taken by `EvreApplication` when the app's theme is light (kept by `EvreService.statusBar`, on Android 12 and
+  newer for the system's start picture too), and Qt's splash (`res/drawable/evre_start.xml`), which lies over the window's
+  black surface until `phone_app.cpp` has seen a frame.
+- **The phone turned** keeps the list's first row in view, the Chart's view, window and top lane, an open sheet or page
+  and what is typed in it.
+- **Android's back** (the gesture or the button) closes what is open, the topmost first, one step each: a Help page goes
+  back to the list, then the Help closes, then a question asked in a register's sheet, then the sheet, a frame's sheet, the
+  Chart's Y sheet, its menus and its Lines sheet, then an open list of choices in Settings or Connect, then the page itself
+  (also one still sliding in), then a search on the Registers is cleared, then the Chart's Measure strip; the Chart across on the whole window gets its header and tab bar back. With nothing open,
+  while a link is wanted (not the start's own try before it is up) or a recording runs, the app goes to the background as with Home
   (`PhoneSession::backToBackground`, `Activity.moveTaskToBack`): finishing the activity ended the process, and the
   link, the service and the recording with it. With no link Android has the back and closes the app. `Main.qml`'s
-  `back()` gets it before anything else (`phone_app.cpp`).
+  `back()` gets it before anything else (`phone_app.cpp`), the press and its release: a menu closes itself at the
+  release of a back, so one back closed the Chart's menu and brought the tabs back too.
 
 **Building.** On a desktop: `-DEVRE_PHONE=ON`; `EVReStudioPhone` then opens as a 412 x 915 window, for checks and
 trying. For Android (Qt 6.8 for Android arm64-v8a, the desktop Qt of the same version as the host, the SDK, NDK r26b,
@@ -7382,7 +7489,7 @@ adb logcat -s EVRE_PERF
 ```
 
 **The chart's test feed.** Started with `EVRE_CHARTDEMO=1`, or on the phone with the intent's extra `chartdemo`, the
-window opens on the Chart screen with 8 lines of a synthetic signal at 1,000 samples a second each (a sine, a noisy
+window opens on the Chart screen with 8 lines (two a unit: four lanes) of a synthetic signal at 1,000 samples a second each (a sine, a noisy
 sine, a square, a triangle, a sawtooth, noise, a chirp, a ripple) in a 1 min window, and writes the speed line
 under `EVRE_PERF` while the Chart screen shows. The target is P-6's, on the GPU now: 60 fps, no frame over 20 ms.
 
@@ -8458,8 +8565,8 @@ looks for messages that contain one of these phrases:
 The window lives in a block of its own and is destroyed before this check, so warnings raised while the window and
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
-Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1136 checks; with
-the phone test's 143 (26.11), 1279. The
+Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1137 checks; with
+the phone test's 180 (26.11), 1317. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
@@ -8928,62 +9035,73 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 
 | Check | What it proves |
 |---|---|
-| loads | `Main.qml` at both sizes without a QML warning: the header, the tab bar, four screens, the drawer |
+| loads | `Main.qml` at both sizes without a QML warning: the header, the tab bar, four screens, Connect |
 | tabs | a tap on each tab shows its screen alone and names it in the header |
-| drawer | closed at the start; the menu button opens it from the left; a tap beside it closes it |
-| scrim | behind the open drawer the screen is darker than the background, in the dark theme and the light |
-| theme | the drawer's switch turns dark to light and back: the window's background and the header in the picture, `ui/dark` saved |
-| language | the drawer's list saves `ui/language`, the note says it comes at the next start, nothing changes before |
-| Arabic | the header and the tab bar mirrored (the menu button at the right, Registers the right-most tab), the drawer from the right, every text shown translated |
-| texts | every `Text` inside its parent and not cut, at both sizes, in English and Arabic, on each screen and in the drawer |
+| drawers | upright and across: a tap on the name and link line opens Connect from the left, Settings' button Settings from the right, each over the whole window with its title, its cross closes it |
+| scrim | behind an open sheet the screen is darker than the background, in the dark theme and the light |
+| theme | Settings' switch turns dark to light and back: the window's background and the header in the picture, `ui/dark` saved |
+| Arabic | the header and the tab bar mirrored (the name and link line at the right, Settings at the left, Registers the right-most tab), Connect from the right and Settings from the left, every text shown translated |
+| texts | every `Text` inside its parent and not cut, at both sizes, in English and Arabic, on each screen, in Connect and in Settings |
 | P-9 | with `p9` the proof's list alone, its rows the example map's registers, values changing 20 times a second, a line a second for logcat |
 | chart&nbsp;bins | a fed sine's bins equal the desktop chart's binning (`binViewSeries`, as `ChartView::binView`) of the same samples, view and width |
-| chart&nbsp;drawn | the sine in its colour across the plot's columns, and not one pixel of it outside the plot (the picture's dpr) |
-| pinch | two fingers spread to twice their distance halve the window (60 s to about 30), the view still live; the window's button says the new length, its menu marks none |
-| drag&nbsp;and&nbsp;double&nbsp;tap | a drag to the right looks back by its pixels' time and holds (Hold marked); a double tap goes live |
+| chart&nbsp;drawn | in a lane and in the one plot: the sine in its colour across the plot's columns, and not one pixel of it outside the plot (the picture's dpr) |
+| pinch | lanes and one plot: two fingers spread to twice their distance halve the window (60 s to about 30), the view still live; the window's button says the new length, its menu marks none |
+| drag&nbsp;and&nbsp;double&nbsp;tap | lanes and one plot: a drag to the right looks back by its pixels' time and holds (Hold marked); a double tap goes live |
 | chart&nbsp;theme | the grid and the plot's background in the theme's colours, dark and light |
 | chart&nbsp;in&nbsp;Arabic | the controls mirrored, the plot and the legend not: the value labels left of it, the times rising left to right, each under its grid line, the chips left to right |
 | chart&nbsp;demo | with `chartdemo` the Chart screen, 8 lines live in a 1 min window, a line a second under `EVRE_PERF` |
 | plotted&nbsp;lines | SUPPLY_V and SUPPLY_I plotted (the session's `setPlot`) and polled: two lines in the theme's first two series colours, named with their units; the session's samples binned as the desktop bins them |
 | disconnect&nbsp;keeps | the link closed: the lines and their samples stay |
-| legend | a chip per line; SUPPLY_V's shows its latest value in view with its unit (`ChartData::number`) |
+| legend | (Lanes off) a chip per line; SUPPLY_V's shows its latest value in view with its unit (`ChartData::number`) |
 | hide | a tap on a chip hides its line (no pixel of its colour in the plot, the chip's dot a ring); a second tap draws it again |
 | unplot | the chip's "..." (three drawn dots), Take off the chart: the register's Plot off, its line and chip gone, the other kept, a notice |
-| clear | Clear: no samples, bins or pixels of the line; the line and its chip stay |
-| Y&nbsp;range | Auto spans the values in view (the button *Y auto*); the Y button opens the sheet, Min 0 and Max 10 hold the axis, the line's rows where those values put them, the button *Y 0 to 10*; a max under the min refused; the sheet's Auto spans them again |
-| fast&nbsp;lines | `maps/example_fast.json` against `evre_fake_fast`: Fast lines lists ADC.I_LOAD (A) and ADC.V_BUS (V); one chosen switches the stream on, its bins equal `binFast`'s, drawn in its colour inside the plot |
+| clear | Clear, in the more menu: no samples, bins or pixels of the line; the line and its chip stay |
+| Y&nbsp;range | (Lanes off) Auto spans the values in view (the more menu's *Y range: Auto*); it opens the sheet, Min 0 and Max 10 hold the axis, the line's rows where those values put them, the item *Y range: 0 to 10*; a max under the min refused; the sheet's Auto spans them again |
+| fast&nbsp;lines | `maps/example_fast.json` against `evre_fake_fast`: the more menu's Fast lines lists ADC.I_LOAD (A) and ADC.V_BUS (V); one chosen switches the stream on, its bins equal `binFast`'s, drawn in its colour inside the plot |
 | empty&nbsp;chart | no line: the plot shows the chart's icon, *No lines yet* and how to plot one; Go to Registers shows the Registers screen |
 | chart&nbsp;themes | a line in the theme's first series colour, its chip on the surface with its name in the text colour, dark and light |
-| cursors | the Cursors button puts A at a quarter and B at three quarters of the samples in view and holds it; A drawn there, the handles 48 dp, A's over B's; the readouts shown; a second tap takes them off |
+| cursors | the Cursors button puts A at a quarter and B at three quarters of the samples in view and holds it; A drawn there, the tags under the plot, 48 dp to the touch; the Measure strip opens with them; a second tap takes them and it off |
 | cursor&nbsp;drag | a drag of A's handle by 120 px moves A by the view's seconds of 120 px; B and the view stay |
 | readouts | each line's values at A and B, B - A, min, max and mean equal `statsOf` over A..B, written as the legend writes a value; the times and B - A |
 | late&nbsp;data | two lines starting at 6 s and 7 s of a 0 to 10 s view: A and B at 7.75 s and 9.25 s, every readout of both lines a value |
-| no&nbsp;samples | the same lines, A and B at 1 s and 3 s: both read *No samples between A and B* and show no pairs; B at 6.5 s: the line from 6 s shows its pairs, the one from 7 s still the note |
-| readout&nbsp;rows | two lines, upright and across, English and Arabic: A, B and B - A on one row, min, max and mean on the row under it |
-| readouts&nbsp;scroll | six lines, landscape and portrait: the content holds every row, the scroll bar stays shown, a fade at the edge with more; a finger scrolls the last row fully into view |
-| readout&nbsp;pairs | English and Arabic: A, B and B - A label first, left to right; *min*'s label at the language's start; the pairs from the start edge, 10 dp and more apart; no value an em dash |
+| no&nbsp;samples | the same lines, A and B at 1 s and 3 s: both rows read *No samples between A and B* and show no value; B at 6.5 s: the line from 6 s shows its values, the one from 7 s still the note |
+| Measure&nbsp;table | at 384 x 832, 412 x 915, 760 x 354 and 844 x 390, English and Arabic: each line's nine values on its row, whole columns only (three or more upright, five or more across), no text cut |
+| lanes | upright and across, dark and light, four lines of three units: a lane per unit in the units' order, of one height, a line between two in the control colour; the names and values of the legend in the header lines, none over a plot; each line's colour in its own lane across its height and in no other; two value labels or more in each, none over another; the Lanes button makes one plot, kept in a new window, and lanes again |
+| lanes&nbsp;scroll | eight units at 760 x 354 and, Measure open, at 384 x 832: no lane under 56 dp, whole lanes at rest, two value labels in each; a drag up goes to the next lane's top and on to the last, down back to the first, the view still live; the slim bar shown and moving; a sideways drag looks back and leaves the lanes; three lanes upright do not scroll |
+| lane's&nbsp;Y&nbsp;range | each lane spans its own line; A held 0 to 10 from its line's menu, the others untouched; its *Manual* tag opens the sheet at it, Auto lets go; from the more menu the lane chosen in the sheet |
+| lane's&nbsp;line | a tap on a name opens its menu: Hide folds the lane to its header line (44 dp) and the others grow, Show brings it back, Take off the chart takes the register and its lane off |
+| lane's&nbsp;header&nbsp;line | four lines of one unit, one with a long name, English and Arabic, at three widths: whole lines from the plot's left edge, left to right, 48 dp to the touch, *+N* the others and the Lines sheet behind it, clear of the turn button; a value between *0 V* and *-12345 V* moves no name |
+| cursors&nbsp;in&nbsp;lanes | a line in each lane's plot, none over a header line; the tags under the plots, 6 dp or more from every time label and never over each other, along the whole view, 5 px apart and crossed, each dragged by its own |
+| Record&nbsp;across | in the Chart's bar: off while not connected; a tap records, the button says *Stop*, a second stops |
+| Measure&nbsp;rows | six lines: three whole rows across, five upright, a slim bar beside them; a finger scrolls to the last, whole rows at rest, the heads stay |
+| Measure&nbsp;order | English and Arabic: the names at the start edge, then A, B, B - A (the cursors' times in the heads) and the statistics; no value an em dash |
 | Monitor&nbsp;frames | the fake device's frames arrive while the screen shows (time, TX or RX, hex bytes); Pause holds them (none in 1.2 s, the engine writes none), Resume goes on, Clear empties, another screen stops them |
 | Monitor&nbsp;empty | not connected: it says so, and Connect… opens the drawer |
 | Monitor&nbsp;font | the bytes, the time and the direction in a fixed-pitch family (`QFontInfo`), *1111* as wide as *WWWW* |
 | infinite&nbsp;values | a fast line's float channel with +inf, -inf and NaN among its values: the frame is made (the ticks' loop ends), Y stays finite, the value labels there |
 | fast&nbsp;lines&nbsp;limit | the registers' limit leaves room for the fast lines on the chart, as on the desktop: 64, 62 with two, 63 with one |
 | view&nbsp;buttons | a tap on the chosen Live, 1 min (in the window's menu) or Hold keeps it chosen (no toggles) |
-| chart&nbsp;across | at 760 x 384 (the owner's phone beside its navigation buttons), 832 x 384, 755 x 354 and 915 x 412, English and Arabic, two lines: no header nor tab bar; the chart's area at least 75 % of the window's height (88 % at 760 x 384); every button shown whole inside the window, 48 x 48 dp or more, none over another or the legend; the legend beside them with room for a chip, its first value in it; no text cut; the gesture line hidden across; upright the header, the tab bar and the gesture line shown, no bars button |
+| the&nbsp;Chart's&nbsp;bar | at 760 x 384, 844 x 390, 755 x 354 and 915 x 412 across, 384 x 832 and 412 x 915 upright, English and Arabic, with the longest window text: every button shown whole inside the window, 48 dp high and 44 wide or more (48 across), in order from the start edge, none over another, an icon with a name; across no header, tab bar nor gesture line, the chart's area at least 75 % of the height, the turn button and Record in the bar; upright all three shown and the turn button over the plot |
 | whole&nbsp;window | across, the bars button (four corners in, its tooltip, the link's dot grey with no link): a tap brings the rail back (the plot narrower, the icon four corners out), a second hides them; a back brings them back; the Chart chosen again is the whole window |
-| legend&nbsp;over&nbsp;plot | (part C) at 760 x 384 and 384 x 832, English and Arabic, two and six lines: the legend's row inside the chart's area, under the controls and over the plot's top; every chip shown whole inside it; *+N* shown with N the lines not shown (none for two lines across); each chip's "▾" 48 x 48; no text cut; the chart's area 75 % of the height across or more |
-| interval&nbsp;typed | connected, the drawer open: *4* then *40* typed into the interval's field, its focus kept: still 100 ms 300 ms later (not 4 on the way), 40 once the typing rests, no other button; *4x* leaves 40 |
-| legend&nbsp;beside&nbsp;sheet | at 760 x 384 with six lines, English and Arabic, the Measure sheet open at the window's end (right, left in Arabic): every chip shown and the *+N* beside it, none under its edge; at least one chip, *+N* the others |
+| legend&nbsp;over&nbsp;plot | (part C, Lanes off) at 760 x 384 and 384 x 832, English and Arabic, two and six lines: the legend's row inside the chart's area, under the controls and over the plot's top; every chip shown whole inside it; *+N* shown with N the lines not shown (none for two lines across); each chip's "▾" 48 x 48; no text cut; the chart's area 75 % of the height across or more |
+| interval&nbsp;typed | connected, Settings open: *4* then *40* typed into the interval's field, its focus kept: still 100 ms 300 ms later (not 4 on the way), 40 once the typing rests, no other button; *4x* leaves 40 |
+| Measure&nbsp;under&nbsp;the&nbsp;plot | at 760 x 384 and 384 x 832, lanes and one plot, English and Arabic: the strip under the plot from edge to edge, over nothing; the plot lower and as wide, its newest sample in view, the same chips; across, at 755 x 354 too, three lanes stay whole in view over a strip of three lines; its button and a back close it, the plot as before |
 | Lines&nbsp;sheet | six lines across: *+N* opens the sheet, every line in order with the legend's value; a line's switch hides it and shows it again; its "▾" opens the chip's menu; back closes it |
-| Measure | two fed lines upright, held: the sheet not modal, *Measure: the view (10 s)*, each line's min, max, mean, RMS, std dev and peak-peak equal to `statsOf` over the view as the legend writes a value; with the cursors at 2 s and 7 s *Measure: A to B (5 s)* and `statsOf` over A..B; the cross closes it and the measuring stops |
-| Measure&nbsp;live | a register polled from the fake device: the sheet's rows taken at most four times a second for 2 s, the mean changing; none after it closes |
-| Measure&nbsp;columns | at 384 x 832, English and Arabic: the six columns wider than their view, a scroll bar shown; scrolled to the other end the last column whole and the names where they were (at the left; the right in Arabic), no text cut; across at 760 x 384 the sheet at the end (the right; the left in Arabic), at most 65 % of the width, the plot beside it; a finger dragged across the columns scrolls them, the sheet stays open and the chart live |
+| Measure | two fed lines upright, held: *In view, 10 s*, each line's min, max, mean, RMS, std dev and peak-peak equal to `statsOf` over the view as the legend writes a value, no column at A; with the cursors at 2 s and 7 s *A to B*, *5.00 s* and `statsOf` over A..B; the cursors off, the strip stays (it was open before them); its button closes it and the measuring stops |
+| Measure&nbsp;live | a register polled from the fake device: the strip's rows taken at most four times a second for 2 s, the mean changing; none after it closes |
+| Measure&nbsp;columns | at 384 x 832 and 760 x 384 with the cursors on, English and Arabic: a finger swipes the columns, the names stay, no column cut at rest, the last reached whole, a rounded bar 4 dp high shown and moving to the end; the chart stays live |
 | link&nbsp;health | connected, the drawer's line under the state reads as the desktop's status bar, *Latency ... ms · TX n · RX n · Timeouts 0 · Errors 0 · Bad frames 0*, TX growing; its six parts wrapped whole, a dot shown only between two on one line; the pill green, no warning line; gone once disconnected |
 | link&nbsp;trouble | through a stand-in that keeps the requests from the device for a while: the pill amber (its dot too), the drawer's state amber and its line *The link is struggling: Timeouts +n in the last 5 s*; after the requests pass again green within the quiet period, the line gone, still connected |
 | clock&nbsp;times | at 760 x 384, 384 x 832 and 320 x 640, at 10 s, 1 min and 5 min: every time label a clock time (HH:mm:ss) of its grid line, no two closer than 8 dp, never more at 320 dp than at 760; cursor A's readout the clock time to the hundredths |
 | menus&nbsp;inside | English and Arabic, dark and light: a chip's "⋯" menu inside the window less 8 dp, under the button; an edge in the control colour, 3:1 to the page, in the picture |
 | cursors&nbsp;and&nbsp;Monitor&nbsp;texts | at 412 px in English and Arabic, dark and light: every Text inside its parent and not cut, every text translated, the frames left to right in the text colour on the background |
 | Log&nbsp;screen | the session's lines (the map loaded, one that did not), an error in red, the count; Clear empties it |
-| connect | TCP chosen in the drawer, the host and port typed, Connect: connected, the drawer's text, the pill *Connected* with a green dot, the Log, the host saved |
+| connect | the host and port typed in Connect: connected, the page's text, the link's line the device's name in green, the Log, the host saved |
+| Connect&nbsp;closes | by itself about a second after a link asked for there is up (a new address, a recent device, a USB one), its green state seen first; not when opened with the link up, not when the try fails (the reason in view), not when a link comes back by itself |
+| Recent | the devices that answered, newest first, five at most, there at the next start; a tap connects under the map it answered with, the cross forgets it; an address where nothing answered never comes in |
+| Recent&nbsp;with&nbsp;a&nbsp;token | kept as wanting one, the token in no setting; a tap fills the address in and asks, the cursor in the field; nothing connects before it is typed |
+| Recent&nbsp;over&nbsp;USB | known by its IDs, opened under the bus name it has now at its baud rate; unplugged the row says so and is off |
+| Connect&nbsp;in&nbsp;sight | at 760 x 356 in two columns, 384 x 832 and 412 x 915, English and Arabic: a device plugged in, Recent, the fields and Connect whole in view without a scroll |
 | DEVICE_ID | the drawer shows *Device ID 0x1001 · protocol rev ...*, no warning; the Log the same |
 | polling&nbsp;and&nbsp;writes | 50 ms polls 12 to 24 times a second, 200 ms 3.5 to 6.5 (the measured rate wanders around 20 and 5), off none; both saved; Allow writes turns the registers' writes on and off |
 | recording | Record writes a CSV into `recordingsFolder()`, Stop closes it whole: every row as many columns as the head, the last ended by its newline, the drawer's count the file's |
@@ -8994,56 +9112,67 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | times&nbsp;after&nbsp;reconnect | after the reconnect, the answers bunched every 450 ms: each sample within 45 ms of the slope its times give (least squares), no stair's riser (two samples within 5 ms whose values lie 30 ms or more apart) |
 | wrong&nbsp;token | the refusing device: one try in 3 s, the drawer *token refused: type the right token, then Connect* |
 | login&nbsp;required | `evre_fake_fast --login-required` and no token: the registers show *login required*, none *not available*, the Log says it once with the way out, the link stays |
-| USB&nbsp;ports | the bridge's devices listed, the map's own named by its USB IDs; one unplugged leaves the list while the drawer is open |
-| USB&nbsp;permission | Connect opens through the bridge; Android's dialog up: *Waiting for permission…*, the device named, Cancel |
+| USB&nbsp;ports | the devices plugged in under *Plugged in now*, the map's own named by its USB IDs, the baud rate under them; one unplugged leaves the list while the page is open |
+| USB&nbsp;permission | a tap on its row opens through the bridge; Android's dialog up: *Waiting for permission…*, the device named, Cancel |
 | USB&nbsp;refused | *permission refused for <device>*, and no new try by itself |
 | USB&nbsp;gone | connected, unplugged: *<device> is gone: unplugged or reset?*, the Log, opened again by itself |
 | DEVICE_ID&nbsp;again | the first DEVICE_ID request unanswered: *reading the device ID…*, then read again by itself within 4 s, one link, no failure in the Log |
-| Registers | a row per register of the map, each group's together in sections, the first header and address; not connected, a strip says so |
+| Registers | a row per register of the map, each group's together in sections, no address in a row; not connected, a strip says so |
 | values | connected: SUPPLY_V's row shows the table's value with its unit, and moves |
 | write | a tap on FAN_SPEED's row opens its sheet (the field with the value now, the limits); Write: *FAN_SPEED written* in green, then *Read back: 42 %*, the value read back in the row and the sheet, the Log |
 | write&nbsp;past&nbsp;the&nbsp;limits | 150 asks first (`writeProblem`'s words), nothing written; Cancel says *Not written*; Write anyway writes it |
 | the&nbsp;Guard's&nbsp;keys | a map with FAN_SPEED clamping and LED_MODE closed: 150 for the first is not asked about, 200 for the second is, a listed value not |
 | refused&nbsp;write | `NOWHERE`: *not available* in red and why; a write answers *write refused: ...* in red, the Log the same |
-| write&nbsp;blocked | no link, or Allow writes off: the sheet says so, no field and no Write; its button opens the drawer; across with the link up at Allow writes (scrolled, the switch whole in view), its row lit |
+| write&nbsp;blocked | no link, or Allow writes off: the sheet says so, no field and no Write; its button opens Connect, with the link up Settings at Allow writes, its row lit |
 | glow | a write after a rest: the bar and the tint in the picture, gone after 1.5 s |
 | stale | Polling off: the value greys and the row says *not refreshed*; polling again, fresh |
 | search | *fan* keeps one row, *0xd08* four, *zzz* none with its note; Clear shows all |
 | Plot | a row's sheet: Plot marks the register plotted (*on the chart* in the sheet and the row, the button *Take off the chart*), the sheet as high as before and both buttons where they were; with a limit of one line the next is refused in the sheet with the desktop's words |
 | Copy | *SUPPLY_I = ... A* on the clipboard, and a notice |
-| symbols | the menu button's bars, a row's chevron and the pill's drawn; no Text holds a symbol a phone's font may lack |
+| symbols | Settings' sliders, a group's chevron and the link line's drawn; no Text holds a symbol a phone's font may lack |
 | Registers&nbsp;texts | at 412 px, connected, in English and Arabic, the rows and a register's sheet asking first: every Text inside its parent and not cut |
 | Registers&nbsp;in&nbsp;Arabic | every text translated but the map's names and values; the row mirrored (the name at the right, the value and the chevron at the left), the value and its unit left to right |
 | Registers&nbsp;themes | the rows on the theme's surface, the sections' headers on its background, dark and light |
 | perf | with `perf` a line a second (`EVRE_PERF`) while the Registers screen shows, a bar running; none on the Log screen |
-| keyboard | a keyboard stood for (`Main.qml`'s `testKeyboardHeight`: a desktop has none), at both sizes: the sheet's field and Write and the drawer's token field above it; the window made smaller for it (as `adjustResize` does): the sheet's field and Write inside it |
+| keyboard | a keyboard stood for (`Main.qml`'s `testKeyboardHeight`: a desktop has none), at both sizes: the sheet's field and Write and Connect's token field above it; the window made smaller for it (as `adjustResize` does): the sheet's field and Write inside it |
 | search's&nbsp;clear | the magnifier drawn; the cross drawn (two strokes, no text), 48 dp, shown only while the field holds a text; a tap empties it and shows every register |
 | not&nbsp;connected | a slim strip over the list (72 dp at most) says so; its Connect button (48 dp) opens the drawer |
 | tab&nbsp;icons | each tab's icon drawn (rectangles, no glyph) and in the picture, over its name (in the tab bar upright, the rail across); the chosen tab's in the accent, the others muted |
-| touch&nbsp;targets | the menu, the pill, a register's row, search's clear, the sheet's Write, Close, Plot, Copy, Write anyway, Cancel, an enum's choice, the tabs: each at least 48 x 48 dp |
+| touch&nbsp;targets | the link's line, Record, Settings, a register's row, search's clear, the sheet's Write, Close, Plot, Copy, Write anyway, Cancel, an enum's choice, the tabs: each at least 48 x 48 dp |
 | enum | LED_MODE's sheet lists its 3 values to choose from, no field; a tap chooses one (its row's tick the only one shown, no radio's circle), Write writes it |
-| Arabic&nbsp;start | every text with room to spare at the right (the start edge), the map's Latin names too, on the Registers screen, in the sheet, the drawer and the Log; the values and units left to right |
+| Arabic&nbsp;start | every text with room to spare at the right (the start edge), the map's Latin names too, on the Registers screen, in the sheet, Connect, Settings and the Log; the values and units left to right |
 | contrast | every muted text in the picture at least 4.5:1 against what is drawn under it (the commonest colour of its box), dark and light; with a popup open, its own texts |
-| USB&nbsp;/&nbsp;TCP&nbsp;text | the drawer's chosen half: its text white on the accent's fill in the picture, at least 4.5:1, dark and light; the other half's in the text colour |
+| Connect's&nbsp;colours | a device plugged in now on the accent's soft tone and Connect's white on the accent's fill, every text at least 4.5:1 in the picture, dark and light |
 | isolation | the run's settings in an ini file of a folder of its own (a temporary one), its recordings beside it |
 | service | through a stand-in for Android (`setSystemBridgeForTests`): the service up while a link is wanted with the link's state, the recording's time in it once a second, back to the link's state when it stops, gone after Disconnect; the screen kept on while connected, let go with the setting off (saved) |
-| orientation | each tab asks for its own: the Chart and the Monitor landscape, the Registers and the Log any (as the phone is held: going back from the Chart does not turn it upright) |
-| Help | the drawer's Help: every topic of the phone's list, each page in English and in Arabic with the topic's title; back goes to the list; the list's texts inside their rows |
+| orientation | the Monitor asks for landscape; the Registers, the Log and the Chart any (as the phone is held); the Chart's turn button, upright over the plot and across in the bar, asks for landscape while the Chart shows, also in a new window, and gives it back |
+| Help | Settings' Help: every topic of the phone's list, each page in English and in Arabic with the topic's title; back goes to the list; the list's texts inside their rows |
 | Help's&nbsp;list | *Using the phone app* first, then the desktop's topics but the Map editor, the API, the Dump, the command line and Keys & mouse (10); the desktop's dialog keeps its 14 in its order, the phone's page in none of them; the phone's page in Arabic with the English's tags and markers |
-| back | Android's back closes a Help page to its list, the Help, the drawer, a register's sheet, each waited for by its state (`opened`, `visible`), not a time; with nothing open it is not taken (Android leaves the app) |
-| back&nbsp;in&nbsp;a&nbsp;slide | a back while the drawer or the Help is still sliding in (not yet `opened`) closes it, not left to Android |
+| back | Android's back closes a Help page to its list, the Help, Connect, Settings, a register's sheet, each waited for by its state (`opened`, `visible`), not a time; with nothing open it is not taken (Android leaves the app) |
+| back&nbsp;on&nbsp;the&nbsp;Chart | across on the whole window, the cursors and the strip on: a back with the more menu, the window's list, a line's menu, the Y sheet, the Lines sheet or a menu over that sheet open closes that alone (the strip, the cursors and the hidden rail as they were); then one closes the strip, one brings the tabs back |
+| back&nbsp;in&nbsp;a&nbsp;slide | a back while Connect, Settings or the Help is still sliding in (not yet `opened`) closes it, not left to Android |
 | back&nbsp;at&nbsp;the&nbsp;root | nothing open: connected, and again recording, the back moves the app to the background (the system's stand-in asked once each) and is taken; disconnected it is left to Android |
-| back&nbsp;and&nbsp;keyboard | the keyboard (stood for) up over the search field: a back only takes the focus off the field, the link kept, nothing moved; the next back is the root's |
+| back&nbsp;and&nbsp;keyboard | the keyboard (stood for) up over the search field: a back only takes the focus off the field, the link kept, nothing moved; the next back clears the search, the one after is the root's |
 | sheet&nbsp;focus | the search field focused, a tap on a row, Plot in its sheet, the sheet closed: the list has the focus, not the field |
 | USB&nbsp;back | the board reset comes back under another name: the retry opens it by its USB IDs, connected again, the new name saved and in the Log |
 | device&nbsp;line | a device that never answers DEVICE_ID, then Disconnect: the drawer says *Device ID not read yet*, the cancelled read no error in the Log |
 | typed&nbsp;numbers | a register's sheet: *1,5* writes 1.5, Arabic digits (*١٢*, *۴۵*) 12 and 45, *0x1A* as typed (26) |
-| rows | (the design pass, part A) at 412 x 915 connected, at least 8 rows fully in view (9 before the groups' headers became 48 dp fold buttons) (the cards: 5), each 48 dp or more with a thin line under it; a second line only with decoded text; the values right-aligned in tabular digits, their right edges lined up |
+| rows | at 412 x 915 connected, 11 rows or more whole in view, each 48 dp with a thin line under it, the groups' headers 40; a second line only with decoded text; each value with its unit ends at one edge, in tabular digits |
+| rows'&nbsp;trends | SUPPLY_V's last values drawn, none for a value that holds still, a bit field or hex; made again with each value, only for rows in the list's view |
+| a&nbsp;row&nbsp;on&nbsp;the&nbsp;chart | the bar at its start and its trend in the chart's own colour for its line, dark and light; taken off, gone |
+| an&nbsp;enum's&nbsp;row | *blink (2)* in the value's place, no second line; a number without a name as a number |
+| pins | no pin: no tile and no empty space; a long press on a row, or Pin in its sheet, makes a tile, two side by side in the order pinned, live; a tap opens the sheet; there at the next start, not for another map; held again it goes |
+| pins&nbsp;and&nbsp;the&nbsp;list | eight at most, the ninth refused in words; the tiles scroll away, the search stops at the top; a search hides them; a pin made at the top is in sight, further down it moves no row |
+| pins'&nbsp;tiles | two columns upright, four across, English and Arabic: every text whole; a plotted one's name in its line's colour, both themes |
+| the&nbsp;hint&nbsp;about&nbsp;pinning | one line over the rows once connected, gone with the first pin, not there at the next start |
 | sheet | a tap on SUPPLY_V's row opens its sheet: name, address and group, the value with its unit, its trend with its lowest and highest, Plot and Copy, no write part (read-only); FAN_SPEED's field asks for the number pad with Write beside it, CONFIG's (hex) not, its fields shown |
 | quick&nbsp;write | Enter in FAN_SPEED's field writes as Write does: the answer, then *Read back: 44 %* |
 | trend | 300 values keep the last 120 (`TREND_POINTS`), their lowest, highest and span; a value from an earlier time starts it again; a bytes register keeps none |
-| pill | *Not connected* with its chevron, a tap opens the drawer; connected and polling *Connected · 10 Hz* (the measured rate), polling off *Connected* |
-| header | 48 dp high upright, the title at 18 px, the screens right under it; across no header, the screens from the window's top |
+| the&nbsp;link's&nbsp;line | *Not connected* with its chevron, a tap opens Connect; connected and polling *Example device · 10 Hz* (the measured rate), polling off the name alone |
+| header | 56 dp high upright, the title at 18 px over the link's line, the screens right under it; across no header, the screens from the window's top |
+| status&nbsp;bar | through the stand-in for Android: asked for in the header's colour at the start, light icons on the dark theme, dark ones on the light, again when the theme changes |
+| Record | off with no link; a tap records, the time so far on the danger's tone, nothing beside it moved; a tap stops it and the screen says what was saved |
+| header&nbsp;and&nbsp;rail&nbsp;fit | at 384 x 832, 412 x 915, 760 x 384 and 760 x 356, English and Arabic, not connected, connected and recording: every part whole, 44 dp or more, none over another |
 | empty&nbsp;Log | its icon, *Nothing logged yet*, and **Open the Connect drawer** opens the drawer |
 | empty&nbsp;search | *No match* with **Clear the search**, which shows every register again |
 | headers&nbsp;over&nbsp;rows | the list scrolled down a step at a time, connected: no group header lies over a row in view (a header kept at the top cut a row's value on a phone) |
@@ -9054,24 +9183,36 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | frame&nbsp;sheet | a tap on a READ_RESP opens its sheet: START to END in order, FUNCTION READ_RESP, OFFSET with a register's name, CRC OK, the Dump's words under each; back closes it; an ERROR_RESP's *ERROR 4 offset out of range*, a READ's *0xD000 · UPTIME* and computed CRC, a wrong CRC not spelled out |
 | motion | a tab's screen fades and slides in (under way 40 ms after, done after), the register sheet slides up; with the animator scale 0 (a stand-in for Android) `motion` off, both there at once |
 | haptics | through the stand-in: one buzz when the link comes up, one when the device takes a write, none for a write not sent (writes off) |
-| rail | at 760 x 384, English and Arabic, connected: the rail at the start edge (the right in Arabic) with the menu, the four tabs and the link's state, each 48 dp or more; no header nor tab bar; the screens beside it from the top; the Registers 5 rows or more whole (7 before the headers became 48 dp fold buttons), one line each (42 dp; STATUS's decoded text on it); the rail's Log and menu work |
+| rail | at 760 x 384, English and Arabic, connected: the rail at the start edge (the right in Arabic) with the link's state, the four tabs, Record and Settings, each 48 dp or more; no header nor tab bar; the screens beside it from the top; the Registers 5 rows or more whole (7 before the headers became 48 dp fold buttons), one line each (42 dp; STATUS's decoded text on it); the rail's Log and menu work |
 | sheet&nbsp;across | at 760 x 384, English and Arabic: FAN_SPEED's sheet in two columns side by side, nothing to scroll, its name, value, trend, Plot, Copy, limits, field, Write and close cross in view; no text cut |
 | Arabic&nbsp;runs | in Arabic a number and its unit one isolated left-to-right run: the sheet's limits keep *100 %*, the trend's span, the pill's rate upright and the rail's across |
 | shapes | (part D) upright (384 x 832) and across (760 x 384), on every screen (the Registers connected and not, a register's sheet and an enum's, the Chart with six lines and the cursors, the Lines and Measure sheets, a chip's menu, the window's menu, the Monitor, a frame's sheet, the Log, the drawer's top and foot, the language list, the Help): no Rectangle drawn with a corner's radius half its smaller side or more, but a Switch's parts, the busy indicator, an icon's strokes and lens; the window's `Material.roundedScale` SmallScale |
-| a&nbsp;press | a finger held 1 s on a register's row, a group's header, a Button, a ToolButton, a tab, a filter chip, a Switch, USB / TCP, a ComboBox, a sheet's Plot and a menu's item: no Ripple pressed (no wave), no Switch's halo, not a pixel changed outside the item; the row's tint at its far corner 60 ms in (a circle from the finger would not be there yet) and gone 600 ms after the release |
-| drawer&nbsp;names | across and upright, English and Arabic: no switch's name cut (*Keep the screen on while connected* on two lines across), each row 48 dp or more, the switch in the middle of its name's lines |
-| Restart&nbsp;now | another language chosen: **Restart now** under the note (48 dp), a tap restarts (a stand-in: `PhoneLanguage::setRestartForTests`); gone when the language is chosen back |
-| drawer&nbsp;at&nbsp;its&nbsp;top | left scrolled to its foot, the drawer opens again at its top with Connect in sight; `openAtWrites` still opens it at Allow writes |
+| a&nbsp;press | a finger held 1 s on a register's row, a group's header, a Button, a ToolButton, a tab, a filter chip, a Switch, a ComboBox, a sheet's Plot and a menu's item: no Ripple pressed (no wave), no Switch's halo, not a pixel changed outside the item; the row's tint at its far corner 60 ms in (a circle from the finger would not be there yet) and gone 600 ms after the release |
+| Settings'&nbsp;names | across and upright, English and Arabic: no switch's name cut (*Keep the screen on while connected* on two lines across), each row 48 dp or more, the switch in the middle of its name's lines |
+| connect&nbsp;at&nbsp;the&nbsp;start | the app opened connects to the last device; not with the switch off, after a Disconnect, with no device or a forgotten one; Connect after a Disconnect makes it connect again |
+| last&nbsp;device&nbsp;not&nbsp;there | the header's one amber word through the tries, one line in the Log, no notification, a back closes the app; there, it connects |
+| last&nbsp;device&nbsp;on&nbsp;USB | opened when plugged in at the start; else waited for quietly and opened when it comes, under its new name and its baud rate; not over another link |
+| last&nbsp;device&nbsp;with&nbsp;a&nbsp;token | not tried; Connect opens on it with the cursor in the token's field, upright and across |
+| what&nbsp;was&nbsp;open | the tab, the lines in their order and colours, the window, the lanes and the turn at the next start; writes off; each map its own lines |
+| fast&nbsp;lines&nbsp;left | they come back, their stream not switched on (no record in 1.5 s); the strip's **Turn on** does it |
+| language&nbsp;at&nbsp;once | chosen in Settings, to Arabic and back, upright and across: every page (the tabs, a sheet, Connect, Settings, the Help) has the texts and places of a phone started in that language; the notification too; the link, Settings and the list's place stay |
+| lost&nbsp;link | upright and across, in the middle of the list and at its foot, a tile over it: the values stay, greyed, no row moves at any moment, the strip after 2 s and not for a blink; another device's rows start empty |
+| lost&nbsp;link,&nbsp;a&nbsp;sheet | the sheet, its field, the text typed and Write stay in place, Write off until the link is back; the Chart stands still, then goes on |
+| gateway | a device gone behind one that takes the connection and closes it, takes it and is silent, refuses, or goes silent on an open link: the values with their decoded text stay, the header keeps to one word and is never green; back, the trends (row, tile, sheet) and the chart's line are broken at the gap; a first connect to such a one is never green |
+| turned | upright, across and back: the list's first row, with tiles and without, the Chart's held view and top lane, a sheet's and Connect's typed text; a tab come back to is where it was |
+| first&nbsp;frame | the window's own colour is the theme's before anything is drawn, dark and light; `android/res`'s colours are the theme's |
+| words&nbsp;at&nbsp;the&nbsp;foot | over the strip's Connect and over the Measure strip, not on them; nothing moves for them |
+| one&nbsp;back | a list of choices, then its page; a question, then its sheet; a search cleared; then Android's |
+| drawers&nbsp;at&nbsp;their&nbsp;top | left scrolled to its foot, Settings opens again at its top; Connect too |
 | popups&nbsp;in&nbsp;Arabic | the baud rate's, the map's and the language's lists and the window's and a chip's menus: each item's text nearer the right edge in Arabic, the left in English |
 | paused | the Monitor paused: *paused* drawn whole or not at all (upright the chips leave too little: it read *paus…*), Resume lit; across whole |
 | Lines&nbsp;names | the Lines sheet's names by their dots at the start edge: at the right in Arabic (a Latin name sat at the left of its room, in the row's middle) |
-| drawer&nbsp;across | at 760 x 384, TCP and USB, English and Arabic: the drawer opens with Connect in sight (no title over its sections there; upright the title stays) |
 | chips&nbsp;still | across and upright, four lines, one value alternating between *0 V* and *-12345 V*: the chips shown, their places and widths stay the same (each value's room the widest the legend writes, from the start) |
 | folded&nbsp;fits | every group folded, in the window and in a new one opened with the folds kept, upright and across: the list still, its content the five headers and the foot, its scroll indicator not active and sized by that content |
-| group&nbsp;folds | upright and across, English and Arabic: a group's header 48 dp with its chevron (down open; folded next, back in Arabic); a tap folds it (the first row watched every few ms through the fold and through the opening: never shown while cut, its height part way with its content not faded out, and moving; then its rows gone, *· 3* beside its name, the header where it was) and opens it; two folds kept for the map in a new window, the folded registers still polled; a search finds a folded group's register, the fold back when it is cleared |
+| group&nbsp;folds | upright and across, English and Arabic: a group's header (40 dp, across 36) with its count and its chevron (down open; folded next, back in Arabic); a tap folds it (the first row watched every few ms through the fold and through the opening: never shown while cut, its height part way with its content not faded out, and moving; then its rows gone, *· 3* beside its name, the header where it was) and opens it; two folds kept for the map in a new window, the folded registers still polled; a search finds a folded group's register, the fold back when it is cleared |
 | threads | no Qt warning about objects used across threads (the render thread's) |
 
-It ends with "N passed, 0 failed" (143 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+It ends with "N passed, 0 failed" (180 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
 *CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
 ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
 `QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;
@@ -9080,7 +9221,7 @@ dropped with the counter.
 
 `EVRE_PHONE_SHOT=<prefix>` saves the window's pictures for the eye (not checks), in both languages and themes:
 `portrait`, `drawer`, `help` (its topics), `helppage` (the phone's own topic; `helppage2` a screen down, `helppage_end`
-its end), `connected`, `drawerkb` (the token field over a keyboard stood for, drawn grey), `log`,
+its end), `connected`, `log`,
 `registers`, `search`, `sheet` (a write answered and read back), `question` (asked first), `keyboard` (the sheet over a keyboard),
 `enum`; at 915 x 412 `land_registers`, `land_sheet`, `land_drawer`, `land_log` and `landscape`; and the chart's test
 feed 12 s in, `chartdemo` (landscape) and `chartdemo_portrait`; and the Chart screen at both sizes,
@@ -9094,11 +9235,15 @@ in two columns), `chart760_two` (the whole window), `chart760_bars` (the bars ba
 link through the bunching proxy: the break, then the slope after the reconnect), `monitor760`, `monitor760_rx` (TX off)
 and `frame760` (a READ_RESP's sheet); upright `chart_portrait`, `log_levels`, `log_filtered` (Info off) and
 `frame_portrait` (a READ's sheet); and part D's, `d11_<name>_<upright|across>` at the owner's phone upright (384 x
-832) and across (760 x 384): `registers`, `hold` (a finger held 1 s on a row), `folds` (Protocol and System folded), `drawer`, `display` (another language
-chosen: the note and Restart now), `language` (its list open), `connected`, `sheet`, `enum`, `chart` (three lines, the
+832) and across (760 x 384): `registers`, `hold` (a finger held 1 s on a row), `folds` (Protocol and System folded), `drawer`, `display` (Settings' Display
+section), `language` (its list open), `connected`, `sheet`, `enum`, `chart` (three lines, the
 cursors on), `lines`, `measure`, `chipmenu`, `monitor`, `frame`, `log` and `help` (the same code at the commit before
-gives the pictures before). With `EVRE_PHONE_ONLY=shots` it saves them without running the checks
-(`EVRE_PHONE_ONLY=partb`, `partc` or `partd`: that part's alone); with another text only
+gives the pictures before); and the redesigned Chart's, `r_<name>_<width>x<height>` at 384 x 832, 412 x 915, 760 x 354 and
+844 x 390: `empty`, `lanes`, `cursors`, `columns` (the strip's last), `view` (Measure over the view), `more`, `chipmenu`,
+`six`, `sixend` (scrolled to the last lane), `ysheet`, `plot` (Lanes off) and `plotcursors` (`EVRE_PHONE_ONLY=partr`: those
+alone; `EVRE_SHOT_CODES=en`: that language alone). With `EVRE_PHONE_ONLY=shots` it saves them without running the checks
+(`EVRE_PHONE_ONLY=partb`, `partc` or `partd`: that part's alone; `screens`: `s12_<name>_<upright|across>`, the
+header, Connect, Settings and the Registers with and without pins, at 412 x 915 and 760 x 356); with another text, or several with commas, only
 the checks whose function's name holds it (and only the pictures of the chart, or of the cursors and the Monitor).
 
 ## 27. Design decisions and pitfalls

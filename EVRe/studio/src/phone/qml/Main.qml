@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// The phone's window (STUDIO.md 25.6): a slim header (the menu button, the screen's name, the link's state as a pill
-// with the poll rate while connected and a chevron, which opens the drawer too), the Connect drawer, a tab bar at the
+// The phone's window (STUDIO.md 25.6): a header (the screen's name with the link's line under it, a tap opens Connect;
+// Record; Settings), Android's status bar in the header's colour, the Connect and Settings drawers, a tab bar at the
 // bottom (Registers, Chart, Monitor, Log, each with a drawn icon) and the screens above it. Material, coloured from PhoneTheme; right to left in Arabic (the header, the tab
 // bar, the screens and the drawer mirrored).
 // With p9 (phone_app.cpp) the window shows the proof P-9 alone; with perf the Registers screen keeps a bar running
 // and registersShown tells the speed line (EVRE_PERF) when to write; with chartDemo the Chart screen, fed by the chart's
 // test feed (chart_demo.h), chartShown telling the same line when to write.
 // Across (landscape) the header and the bottom tab bar give way to a navigation rail at the window's start edge (the
-// right in Arabic): the menu button, the four tabs (an icon over each name) and the link's state (its dot, the poll
-// rate or its word: a tap opens the drawer), so the screens keep the whole height (five register rows and their groups' headers at 760 x 384).
+// right in Arabic): the link's state at its top (its dot, the poll rate or its word: a tap opens Connect), the four tabs
+// (an icon over each name), then Record and Settings at its foot, all of it in the 356 dp a phone 384 dp wide has across
+// under its status bar (railTabHeight), so the screens keep the whole height (five register rows and their groups' headers at 760 x 384).
 // The Chart across is the whole window (chartFull): the rail hidden, the chart's bars button (or Android's back) brings
 // it back until another tab is chosen. A tab's screen comes in with a short fade and slide from
 // the side of the tab chosen (none when Android's animations are removed: PhoneSession.motion).
@@ -33,7 +34,8 @@ ApplicationWindow {
     property bool p9: false
     property bool perf: false
     // the Registers screen in view: the speed line's seconds (phone_app.cpp)
-    readonly property bool registersShown: !p9 && tabBar.currentIndex === 0 && !drawer.opened && !registerSheet.opened
+    readonly property bool registersShown: !p9 && tabBar.currentIndex === 0 && !drawer.opened && !settings.opened
+                                          && !registerSheet.opened
     property bool chartDemo: false
     readonly property bool chartShown: !p9 && tabBar.currentIndex === 1 && !drawer.opened
     // the direction comes from the Arabic translation (language.cpp), as on the desktop
@@ -50,14 +52,19 @@ ApplicationWindow {
     // the rail across (not on the Chart's whole window), the header and the tab bar upright
     readonly property bool railShown: !p9 && wide && !chartFull
     readonly property real railWidth: 80
-    // the link's state as a tone, for the header's pill and the rail's dot: connected, but with timeouts, error
+    // the link's state as a tone, for the header's line and the rail's dot: connected, but with timeouts, error
     // answers or bad frames rising, the warning's tone (the drawer says why)
     readonly property string linkTone: PhoneSession.state === PhoneSession.Connected
-                                       ? (PhoneSession.linkTroubled ? "busy" : "good")
+                                       ? (PhoneSession.linkTroubled || PhoneSession.silent ? "busy" : "good")
                                        : PhoneSession.state === PhoneSession.Closed ? "bad"
                                        : PhoneSession.state === PhoneSession.Off ? "off" : "busy"
+    // the link's line: the device's name (the map's) once connected, "Connected" when the device is not the map's; else
+    // the state's words
+    readonly property string linkName: PhoneSession.state === PhoneSession.Connected && PhoneSession.mapName.length > 0
+                                       && PhoneSession.deviceWarning.length === 0 && !PhoneSession.silent
+                                       ? PhoneSession.mapName : PhoneSession.pillText
     readonly property bool showRate: PhoneSession.state === PhoneSession.Connected && PhoneSession.polling
-                                     && PhoneSession.pollHz > 0
+                                     && PhoneSession.pollHz > 0 && !PhoneSession.silent
 
     // the soft keyboard's top in the window's logical pixels (the window's height while it is hidden). Qt 6.8 gives
     // Android's keyboard rectangle in device pixels, hence the division. A test sets testKeyboardHeight to stand for
@@ -89,12 +96,35 @@ ApplicationWindow {
     Overlay.modal: scrim
     Overlay.modeless: scrim
 
+    // an icon alone, a press in a rounded square's flat tint, not Material's circle
+    component BarButton: ToolButton {
+        id: barButton
+        property alias kind: barIcon.kind
+        focusPolicy: Qt.NoFocus
+        background: Item {
+            implicitWidth: 48
+            implicitHeight: 48
+            PressTint {
+                anchors.margins: 4
+                radius: 8
+                pressed: barButton.down
+            }
+        }
+        contentItem: Item {
+            PhoneIcon {
+                id: barIcon
+                anchors.centerIn: parent
+                color: PhoneTheme.muted
+            }
+        }
+    }
+
     header: ToolBar {
         id: header
         objectName: "header"
         visible: !root.p9 && !root.wide
-        // 48 high, the touch targets' height: the room goes to the screens (the Chart's plot in landscape)
-        implicitHeight: 48
+        // the name and the link's line under it
+        implicitHeight: 56
         LayoutMirroring.enabled: root.rtl
         LayoutMirroring.childrenInherit: true
         Material.foreground: PhoneTheme.text
@@ -113,65 +143,31 @@ ApplicationWindow {
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 4
-            anchors.rightMargin: 8
+            anchors.rightMargin: 4
             spacing: 4
 
-            // three bars drawn, not a character: a phone's font may have no "☰" (a Samsung phone's had none)
-            ToolButton {
-                id: menuButton
-                // a press: a rounded square's flat tint, not Material's circle
-                background: Item {
-                    implicitWidth: 48
-                    implicitHeight: 48
-                    PressTint {
-                        anchors.margins: 4
-                        radius: 8
-                        pressed: parent.parent ? parent.parent.down : false
-                    }
-                }
-                // the rail's is the menu button across
-                objectName: header.visible ? "menuButton" : "headerMenuButton"
-                Layout.preferredWidth: 48
-                Layout.preferredHeight: 48
-                Accessible.name: qsTr("Connect and settings")
-                onClicked: drawer.open()
-                contentItem: Item {
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: 4
-                        Repeater {
-                            model: 3
-                            Rectangle {
-                                objectName: "menuBar"
-                                width: 20
-                                height: 2
-                                radius: 1
-                                color: PhoneTheme.text
-                            }
-                        }
-                    }
-                }
-            }
-            Label {
-                id: screenTitle
-                objectName: "screenTitle"
-                Layout.fillWidth: true
-                Layout.leftMargin: 4
-                horizontalAlignment: Text.AlignLeft
-                text: root.screenNames[tabBar.currentIndex]
-                color: PhoneTheme.text
-                font.pixelSize: 18
-                font.weight: Font.Medium
-                elide: Text.ElideRight
-            }
             LinkPill {
+                // the rail's is the link's state across
                 objectName: header.visible ? "linkPill" : "headerLinkPill"
-                Layout.maximumWidth: root.width * 0.6
-                // the polls a second beside "Connected", as the desktop's status bar has them (units stay in Latin)
-                text: root.showRate ? qsTr("%1 · %2 Hz").arg(PhoneSession.pillText).arg(root.rateText(PhoneSession.pollHz))
-                      : PhoneSession.pillText
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                title: root.screenNames[tabBar.currentIndex]
+                text: root.linkName
+                // the polls a second, as the desktop's status bar has them (units stay in Latin)
+                rate: root.showRate ? root.rateText(PhoneSession.pollHz) + " Hz" : ""
                 tone: root.linkTone
                 onClicked: drawer.open()
+            }
+            RecordButton {
+                objectName: header.visible ? "recordButton" : "headerRecordButton"
+            }
+            BarButton {
+                objectName: header.visible ? "settingsButton" : "headerSettingsButton"
+                Layout.preferredWidth: 48
+                Layout.preferredHeight: 48
+                kind: "settings"
+                Accessible.name: qsTr("Settings")
+                onClicked: settings.open()
             }
         }
     }
@@ -182,7 +178,10 @@ ApplicationWindow {
         id: tabBar
         objectName: "tabBar"
         visible: !root.p9 && !root.wide
-        onCurrentIndexChanged: root.chartBars = false
+        onCurrentIndexChanged: {
+            root.chartBars = false
+            if (root.started) PhoneSession.tab = currentIndex
+        }
         implicitHeight: root.wide ? 48 : 68
         LayoutMirroring.enabled: root.rtl
         LayoutMirroring.childrenInherit: true
@@ -208,14 +207,14 @@ ApplicationWindow {
         }
 
         Repeater {
-            model: root.screenNames
+            // a count, not the names: another language changes them, the tabs stay
+            model: root.screenKeys.length
             TabButton {
                 id: tab
                 required property int index
-                required property string modelData
                 // the rail's tab has the name across
                 objectName: (tabBar.visible ? "tab" : "barTab") + root.screenKeys[index]
-                text: modelData
+                text: root.screenNames[index]
                 implicitHeight: tabBar.implicitHeight
                 padding: 0
                 readonly property color tone: checked ? PhoneTheme.accent : PhoneTheme.muted
@@ -258,7 +257,8 @@ ApplicationWindow {
         }
     }
 
-    // the rail across: the menu button, the tabs, the link's state; a line at its inner edge sets it apart
+    // the rail across: the link's state, the tabs, Record and Settings, a line between the three groups; a line at its
+    // inner edge sets it apart
     Rectangle {
         id: rail
         objectName: "navRail"
@@ -267,110 +267,30 @@ ApplicationWindow {
         height: parent.height
         x: root.rtl ? parent.width - width : 0
         color: PhoneTheme.surface
+        // what the tabs get of the height: 60 each, less on a low window (51 at 356 high), never under the touch
+        // targets' 44
+        readonly property real tabHeight: Math.max(44, Math.min(60, (height - railTabs.y - railFoot.height - 8) / 4))
         Rectangle {
             x: root.rtl ? 0 : parent.width - 1
             width: 1
             height: parent.height
             color: PhoneTheme.border
         }
-        ToolButton {
-            id: railMenu
-            objectName: rail.visible ? "menuButton" : "railMenuButton"
-            // a press: a rounded square's flat tint, not Material's circle
-            background: Item {
-                implicitWidth: 48
-                implicitHeight: 48
-                PressTint {
-                    anchors.margins: 4
-                    radius: 8
-                    pressed: parent.parent ? parent.parent.down : false
-                }
-            }
-            x: (parent.width - width) / 2
-            y: 4
-            width: 48
-            height: 48
-            Accessible.name: qsTr("Connect and settings")
-            onClicked: drawer.open()
-            contentItem: Item {
-                Column {
-                    anchors.centerIn: parent
-                    spacing: 4
-                    Repeater {
-                        model: 3
-                        Rectangle {
-                            width: 20
-                            height: 2
-                            radius: 1
-                            color: PhoneTheme.text
-                        }
-                    }
-                }
-            }
+        component RailLine: Rectangle {
+            x: 12
+            width: parent.width - 24
+            height: 1
+            color: PhoneTheme.border
         }
-        Column {
-            y: railMenu.y + railMenu.height + 4
-            width: parent.width
-            Repeater {
-                model: root.screenNames
-                AbstractButton {
-                    id: railTab
-                    required property int index
-                    required property string modelData
-                    objectName: (rail.visible ? "tab" : "railTab") + root.screenKeys[index]
-                    width: rail.width
-                    height: 60
-                    text: modelData
-                    checked: tabBar.currentIndex === index
-                    Accessible.role: Accessible.PageTab
-                    Accessible.name: modelData
-                    onClicked: tabBar.currentIndex = index
-                    readonly property color tone: checked ? PhoneTheme.accent : PhoneTheme.muted
-                    contentItem: Item {
-                        Rectangle {
-                            id: railPill
-                            objectName: "tabPill"
-                            x: (parent.width - width) / 2
-                            y: 6
-                            width: 56
-                            height: 30
-                            radius: 8
-                            color: railTab.checked ? PhoneTheme.accentSoft : "transparent"
-                            PressTint {
-                                pressed: railTab.pressed
-                            }
-                            PhoneIcon {
-                                objectName: "tabIcon"
-                                anchors.centerIn: parent
-                                kind: root.screenIcons[railTab.index]
-                                color: railTab.tone
-                            }
-                        }
-                        Label {
-                            objectName: "tabName"
-                            x: (parent.width - width) / 2
-                            y: railPill.y + railPill.height + 3
-                            width: Math.min(implicitWidth, parent.width - 4)
-                            text: railTab.text
-                            color: railTab.tone
-                            font.pixelSize: 12
-                            font.weight: railTab.checked ? Font.DemiBold : Font.Medium
-                            elide: Text.ElideRight
-                        }
-                    }
-                }
-            }
-        }
-        // the link's state at the foot: its dot, then the poll rate (connected) or its word, two lines at most; a tap
-        // opens the drawer, as the header's pill does; 8 above the window's foot, where a phone's rounded screen corner
-        // cut into it at 4 (the owner's phone)
+        // the link's state at the top: its dot, then the poll rate (connected) or its word, two lines at most; a tap opens
+        // Connect, as the header's line does
         AbstractButton {
             id: railLink
             objectName: rail.visible ? "linkPill" : "railLinkPill"
             x: 4
+            y: 4
             width: parent.width - 8
-            height: 56
-            y: parent.height - height - 8
+            height: 48
             Accessible.role: Accessible.Button
             Accessible.name: PhoneSession.pillText
             onClicked: drawer.open()
@@ -384,27 +304,112 @@ ApplicationWindow {
                 Rectangle {
                     objectName: "railLinkDot"
                     x: (parent.width - width) / 2
-                    y: 8
-                    width: 10
-                    height: 10
-                    radius: 2.5
+                    // the dot and its words together in the middle of the box
+                    y: (parent.height - 8 - 3 - railLinkText.height) / 2
+                    id: railLinkDot
+                    width: 8
+                    height: 8
+                    radius: 2
                     color: root.linkTone === "good" ? PhoneTheme.good : root.linkTone === "bad" ? PhoneTheme.bad
                            : root.linkTone === "busy" ? PhoneTheme.warn : PhoneTheme.muted
                 }
                 Label {
+                    id: railLinkText
                     objectName: "railLinkText"
-                    x: 2
-                    y: 22
-                    width: parent.width - 4
+                    x: 1
+                    y: railLinkDot.y + railLinkDot.height + 3
+                    width: parent.width - 2
                     horizontalAlignment: Text.AlignHCenter
                     // the rate a number and its unit, one piece left to right in every language
                     text: root.showRate ? "\u2066" + root.rateText(PhoneSession.pollHz) + " Hz\u2069" : PhoneSession.pillText
                     color: PhoneTheme.text
-                    font.pixelSize: 11
+                    // a long word ("Reconnecting…") a little smaller rather than cut
+                    font.pixelSize: root.showRate ? 11 : 10
                     wrapMode: Text.WordWrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
                 }
+            }
+        }
+        RailLine { y: 55 }
+        Column {
+            id: railTabs
+            y: 59
+            width: parent.width
+            Repeater {
+                model: root.screenKeys.length
+                AbstractButton {
+                    id: railTab
+                    required property int index
+                    objectName: (rail.visible ? "tab" : "railTab") + root.screenKeys[index]
+                    width: rail.width
+                    height: rail.tabHeight
+                    text: root.screenNames[index]
+                    checked: tabBar.currentIndex === index
+                    Accessible.role: Accessible.PageTab
+                    Accessible.name: text
+                    onClicked: tabBar.currentIndex = index
+                    readonly property color tone: checked ? PhoneTheme.accent : PhoneTheme.muted
+                    contentItem: Item {
+                        Rectangle {
+                            id: railPill
+                            objectName: "tabPill"
+                            x: (parent.width - width) / 2
+                            // the icon and its name together in the middle of the tab, whatever its height
+                            y: (parent.height - height - 1 - railName.height) / 2
+                            width: 56
+                            // low: nearer its own name than the next tab's icon is
+                            height: rail.tabHeight < 54 ? 26 : 30
+                            radius: 8
+                            color: railTab.checked ? PhoneTheme.accentSoft : "transparent"
+                            PressTint {
+                                pressed: railTab.pressed
+                            }
+                            PhoneIcon {
+                                objectName: "tabIcon"
+                                anchors.centerIn: parent
+                                kind: root.screenIcons[railTab.index]
+                                color: railTab.tone
+                            }
+                        }
+                        Label {
+                            id: railName
+                            objectName: "tabName"
+                            x: (parent.width - width) / 2
+                            y: railPill.y + railPill.height + 1
+                            width: Math.min(implicitWidth, parent.width - 4)
+                            text: railTab.text
+                            color: railTab.tone
+                            font.pixelSize: 12
+                            font.weight: railTab.checked ? Font.DemiBold : Font.Medium
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+            }
+        }
+        // Record and Settings at the foot, as the header has them
+        Item {
+            id: railFoot
+            width: parent.width
+            height: 48 + 48 + 1
+            y: parent.height - height - 4
+            RailLine { y: -1 }
+            RecordButton {
+                objectName: rail.visible ? "recordButton" : "railRecordButton"
+                stacked: true
+                x: 4
+                width: parent.width - 8
+            }
+            BarButton {
+                objectName: rail.visible ? "settingsButton" : "railSettingsButton"
+                x: (parent.width - width) / 2
+                y: 49
+                width: 48
+                height: 48
+                kind: "settings"
+                Accessible.name: qsTr("Settings")
+                onClicked: settings.open()
             }
         }
     }
@@ -429,7 +434,7 @@ ApplicationWindow {
             const towardEnd = currentIndex > lastIndex
             lastIndex = currentIndex
             tabMotion.stop()
-            if (!item || !PhoneSession.motion) {
+            if (!item || !PhoneSession.motion || !root.started) {
                 shift = 0
                 if (item) item.opacity = 1
                 return
@@ -449,6 +454,7 @@ ApplicationWindow {
         }
 
         RegistersScreen {
+            id: registersScreen
             transform: Translate { x: screens.currentIndex === 0 ? screens.shift : 0 }
             objectName: "screenRegisters"
             perf: root.perf
@@ -477,9 +483,20 @@ ApplicationWindow {
         }
     }
 
-    Component.onCompleted: if (chartDemo) tabBar.currentIndex = 1
+    // the start is over: from here a tab chosen is kept, and its screen moves in
+    property bool started: false
+    Component.onCompleted: {
+        if (chartDemo) tabBar.currentIndex = 1
+        else if (!p9 && !perf) {
+            // the screen it was left on
+            tabBar.currentIndex = PhoneSession.tab
+            started = true
+        }
+        // the last device by itself; one that wants its token: Connect open on it
+        if (!p9 && !chartDemo && PhoneSession.startLink()) drawer.openAtToken()
+    }
 
-    // the poll rate as the pill writes it: whole numbers (a tenth that came and went made the pill flicker), a tenth
+    // the poll rate as the link's line writes it: whole numbers (a tenth that came and went made it flicker), a tenth
     // under 2 (a slow poll's 0.5 Hz)
     function rateText(hz) {
         return hz >= 2 ? Math.round(hz).toString() : (Math.round(hz * 10) / 10).toString()
@@ -502,23 +519,37 @@ ApplicationWindow {
             return true
         }
         if (showing(registerSheet)) {
-            registerSheet.close()
+            // a question asked in it first
+            if (registerSheet.question.length > 0) registerSheet.cancelQuestion()
+            else registerSheet.close()
             return true
         }
         if (showing(monitorScreen.sheet)) {
             monitorScreen.sheet.close()
             return true
         }
-        if (showing(chartScreen.linesSheet)) {
-            chartScreen.linesSheet.close()
+        // the Chart's menus and sheets, the topmost first
+        for (const popup of chartScreen.popups) {
+            if (showing(popup)) {
+                popup.close()
+                return true
+            }
+        }
+        // a page, its open list of choices first
+        for (const page of [settings, drawer]) {
+            if (showing(page)) {
+                if (!page.closeList()) page.close()
+                return true
+            }
+        }
+        // a search: every register again
+        if (tabBar.currentIndex === 0 && registersScreen.searching) {
+            registersScreen.clearSearch()
             return true
         }
-        if (showing(chartScreen.measureSheet)) {
-            chartScreen.measureSheet.close()
-            return true
-        }
-        if (showing(drawer)) {
-            drawer.close()
+        // the Chart's Measure strip, open under the plot
+        if (tabBar.currentIndex === 1 && chartScreen.measureOpen) {
+            chartScreen.measureOpen = false
             return true
         }
         // the Chart on the whole window: a back brings the rail back first
@@ -537,10 +568,19 @@ ApplicationWindow {
         return popup.visible && !(popup.exit && popup.exit.running)
     }
 
-    // each screen's orientation (A-16): the Chart and the Monitor across; the Registers, the Log and the proof as the
-    // phone is held ("": Android's unspecified), so going back from the Chart no longer turns the phone upright (the
+    // Android's status bar in the header's colour, following the theme
+    Binding {
+        target: PhoneSession
+        property: "statusBarColor"
+        value: PhoneTheme.surface
+    }
+
+    // each screen's orientation (A-16): the Monitor across, the Chart too while its turn button is on (a phone with
+    // auto-rotate off cannot be turned by hand); the Registers, the Log, the proof and the Chart else as the phone is
+    // held ("": Android's unspecified), so going back from the Chart no longer turns the phone upright (the
     // owner's phone: held across, a tap on Registers flipped it). Android turns the activity (PhoneSession, SystemBridge)
-    readonly property string wantedOrientation: !p9 && (tabBar.currentIndex === 1 || tabBar.currentIndex === 2)
+    readonly property string wantedOrientation: !p9 && (tabBar.currentIndex === 2
+                                                        || (tabBar.currentIndex === 1 && PhoneSession.chartTurned))
                                                 ? "landscape" : ""
     Binding {
         target: PhoneSession
@@ -548,12 +588,24 @@ ApplicationWindow {
         value: root.wantedOrientation
     }
 
+    // Connect from the start edge and Settings from the end edge, each a page over the whole window
     ConnectDrawer {
         id: drawer
         objectName: "connectDrawer"
         rtl: root.rtl
+        // a drag in from the start edge opens it too
         interactive: !root.p9
-        width: Math.min(root.width * 0.85, 360)
+        width: root.width
+        height: root.height
+        keyboardLift: root.keyboardLift
+        Overlay.modal: root.scrim
+        Overlay.modeless: root.scrim
+    }
+    SettingsDrawer {
+        id: settings
+        objectName: "settingsDrawer"
+        rtl: root.rtl
+        width: root.width
         height: root.height
         keyboardLift: root.keyboardLift
         Overlay.modal: root.scrim
@@ -574,8 +626,8 @@ ApplicationWindow {
         width: root.width
         interactive: opened
         keyboardLift: root.keyboardLift
-        // its button is "Open the Connect drawer" for writes: the drawer opens at Allow writes
-        onConnectAsked: PhoneSession.connected ? drawer.openAtWrites() : drawer.open()
+        // its button: with no link Connect, with writes off Settings at Allow writes
+        onConnectAsked: PhoneSession.connected ? settings.openAtWrites() : drawer.open()
         Overlay.modal: root.scrim
         Overlay.modeless: root.scrim
     }
