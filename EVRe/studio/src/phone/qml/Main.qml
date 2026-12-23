@@ -268,8 +268,10 @@ ApplicationWindow {
         x: root.rtl ? parent.width - width : 0
         color: PhoneTheme.surface
         // what the tabs get of the height: 60 each, less on a low window (51 at 356 high), never under the touch
-        // targets' 44
-        readonly property real tabHeight: Math.max(44, Math.min(60, (height - railTabs.y - railFoot.height - 8) / 4))
+        // targets' 44; on the smallest phones (320 high) the link's box is lower and the tabs a little under it, their names
+        // left out when even that has no room for them (Record lay over the last one)
+        readonly property bool low: height < 344
+        readonly property real tabHeight: Math.max(low ? 34 : 44, Math.min(60, (height - railTabs.y - railFoot.height - 8) / 4))
         Rectangle {
             x: root.rtl ? 0 : parent.width - 1
             width: 1
@@ -290,7 +292,7 @@ ApplicationWindow {
             x: 4
             y: 4
             width: parent.width - 8
-            height: 48
+            height: rail.low ? 40 : 48
             Accessible.role: Accessible.Button
             Accessible.name: PhoneSession.pillText
             onClicked: drawer.open()
@@ -331,10 +333,10 @@ ApplicationWindow {
                 }
             }
         }
-        RailLine { y: 55 }
+        RailLine { y: rail.low ? 46 : 55 }
         Column {
             id: railTabs
-            y: 59
+            y: rail.low ? 49 : 59
             width: parent.width
             Repeater {
                 model: root.screenKeys.length
@@ -356,10 +358,10 @@ ApplicationWindow {
                             objectName: "tabPill"
                             x: (parent.width - width) / 2
                             // the icon and its name together in the middle of the tab, whatever its height
-                            y: (parent.height - height - 1 - railName.height) / 2
+                            y: (parent.height - height - (railName.visible ? 1 + railName.height : 0)) / 2
                             width: 56
                             // low: nearer its own name than the next tab's icon is
-                            height: rail.tabHeight < 54 ? 26 : 30
+                            height: rail.low ? 24 : rail.tabHeight < 54 ? 26 : 30
                             radius: 8
                             color: railTab.checked ? PhoneTheme.accentSoft : "transparent"
                             PressTint {
@@ -377,6 +379,7 @@ ApplicationWindow {
                             objectName: "tabName"
                             x: (parent.width - width) / 2
                             y: railPill.y + railPill.height + 1
+                            visible: rail.tabHeight >= 40
                             width: Math.min(implicitWidth, parent.width - 4)
                             text: railTab.text
                             color: railTab.tone

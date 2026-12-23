@@ -190,7 +190,7 @@ Item {
                     y: 8
                     width: line.LayoutMirroring.enabled ? timeText.x - 10 - 12 : line.width - x - 12
                     horizontalAlignment: Text.AlignLeft
-                    text: line.text
+                    text: PhoneTheme.breakable(line.text)
                     color: line.tone
                     font.pixelSize: 14
                     wrapMode: Text.WrapAtWordBoundaryOrAnywhere

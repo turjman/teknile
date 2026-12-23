@@ -123,6 +123,7 @@ private:
 
 	/* the groups shown */
 	void refreshGroups();     /* a check box per group of the map, again after every change of the map */
+	void fitGroupButton();    /* its width: the search keeps enough to type in */
 	void updateGroupButton(); /* the filter and the button follow the groups ticked */
 	QStringList groupNames() const; /* the map's groups, in the order they first come */
 
@@ -165,6 +166,7 @@ private:
 	/* the toolbar */
 	QLineEdit *search_;
 	QPushButton *groupButton_;
+	QHBoxLayout *bar_ = nullptr; /* the row over the table */
 	QComboBox *device_;          /* a bus: the device shown, or All devices */
 	QMenu *groupMenu_;
 	QStringList groupsShown_;     /* empty: all */

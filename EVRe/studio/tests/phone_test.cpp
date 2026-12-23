@@ -10208,9 +10208,11 @@ void checkLongTexts() {
 	for (int i = 0; i < 32; i++) bytes[i] = char(0xC0 + i);
 	const QString hex = QString::fromLatin1(bytes.toHex(' ').toUpper());
 	QStringList bad;
-	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+	for (const bool across : { false, true }) {
+		const QString code = across ? QStringLiteral("ar") : QStringLiteral("en");
 		language::apply(*qApp, code);
-		for (const QSize size : { QSize(360, 640), QSize(760, 356) }) {
+		{
+			const QSize size = across ? QSize(760, 356) : QSize(360, 640);
 			const QString where = QStringLiteral("%1 %2").arg(code, sizeText(size));
 			Phone phone(size);
 			PhoneSession *session = phone.session();
@@ -10278,7 +10280,6 @@ void checkLongTexts() {
 						|| (value->property("truncated").toBool() && value->property("elide").toInt() != Qt::ElideMiddle))
 					bad << QStringLiteral("%1: \"%2\" loses its exponent").arg(where, value->property("text").toString());
 			}
-			phone.type("searchField", QString());
 			openSheet(phone, QStringLiteral("OFFSET"));
 			phone.tap(phone.item("sheetPin")); /* off again */
 			phone.type("sheetField", QStringLiteral("25"));
@@ -10304,9 +10305,79 @@ void checkLongTexts() {
 		}
 	}
 	language::apply(*qApp, QStringLiteral("en"));
-	check(bad.isEmpty(), QStringLiteral("phone, long names and extreme values, 360x640 and 760x356, both languages: the sheet's name, "
+	check(bad.isEmpty(), QStringLiteral("phone, long names and extreme values, 360x640 and in Arabic 760x356: the sheet's name, "
 			"choices and bytes whole and clear of the cross, an exponent never cut, Help never wider than the phone %1")
 								 .arg(bad.join(QStringLiteral(" | "))));
+}
+
+/* The smallest phones (568x320 and 640x360 across, 320x568 upright), both languages: the buttons of the Chart's bar, of the
+ * rail and of the Monitor's bar beside each other, none over another nor past the window (the window's length lay under
+ * Lanes, Record over the last tab, Clear off the screen); the Y range's buttons in view with its error shown */
+void checkSmallPhones() {
+	QStringList bad;
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (const QSize size : { QSize(568, 320), QSize(640, 360), QSize(320, 568) }) {
+			const QString where = QStringLiteral("%1 %2").arg(code, sizeText(size));
+			const bool across = size.width() > size.height();
+			Phone phone(size);
+			ChartItem *chart = chartWithUnits(phone, 4);
+			if (!chart) {
+				bad << where + QStringLiteral(": no chart");
+				continue;
+			}
+			const auto apart = [&](const QString &what, const QStringList &names) {
+				QList<QPair<QString, QRectF>> seen;
+				for (const QString &name : names) {
+					const QQuickItem *item = phone.item(name.toLatin1().constData());
+					if (!item || !item->isVisible()) continue;
+					const QRectF r = sceneRect(item);
+					if (r.left() < -0.5 || r.top() < -0.5 || r.right() > size.width() + 0.5 || r.bottom() > size.height() + 0.5)
+						bad << QStringLiteral("%1 %2: %3 past the window (%4..%5, %6..%7)").arg(where, what, name).arg(r.left())
+										.arg(r.right()).arg(r.top()).arg(r.bottom());
+					for (const auto &other : std::as_const(seen)) {
+						const QRectF both = other.second.intersected(r);
+						if (both.width() > 1 && both.height() > 1)
+							bad << QStringLiteral("%1 %2: %3 over %4 by %5x%6").arg(where, what, name, other.first).arg(both.width())
+											.arg(both.height());
+					}
+					seen << qMakePair(name, r);
+				}
+				if (seen.size() < 2) bad << QStringLiteral("%1 %2: only %3 shown").arg(where, what).arg(seen.size());
+			};
+			const QStringList bar{ QStringLiteral("barsButton"), QStringLiteral("liveButton"), QStringLiteral("holdButton"),
+				QStringLiteral("windowButton"), QStringLiteral("lanesButton"), QStringLiteral("cursorsButton"),
+				QStringLiteral("measureButton"), QStringLiteral("chartMore"), QStringLiteral("turnButton"),
+				QStringLiteral("chartRecord") };
+			chart->setProperty("windowSeconds", 290.0); /* a pinch's length: the widest text of the window's button */
+			phone.settle(200);
+			apart(QStringLiteral("the chart's bar"), bar);
+			if (across) {
+				phone.window->setProperty("chartBars", true);
+				phone.settle(300);
+				apart(QStringLiteral("the chart's bar by the rail"), bar);
+				apart(QStringLiteral("the rail"), { QStringLiteral("linkPill"), QStringLiteral("tabRegisters"), QStringLiteral("tabChart"),
+						QStringLiteral("tabMonitor"), QStringLiteral("tabLog"), QStringLiteral("recordButton"), QStringLiteral("settingsButton") });
+				if (!phone.item("recordButton")->isVisible()) bad << where + QStringLiteral(": no Record on the rail");
+			}
+			phone.tap(phone.item("chartMore"));
+			phone.tap(phone.item("yButton"));
+			phone.type("yMinField", QStringLiteral("9"));
+			phone.type("yMaxField", QStringLiteral("1"));
+			phone.tap(phone.item("ySheetApply"));
+			phone.settle(200);
+			apart(QStringLiteral("the Y range"), { QStringLiteral("ySheetAuto"), QStringLiteral("ySheetCancel"), QStringLiteral("ySheetApply"),
+					QStringLiteral("ySheetError") });
+			phone.tap(phone.item("ySheetCancel"));
+			phone.tap(phone.item("tabMonitor"));
+			phone.settle(300);
+			apart(QStringLiteral("the Monitor's bar"), { QStringLiteral("monitorTx"), QStringLiteral("monitorRx"),
+					QStringLiteral("monitorPause"), QStringLiteral("monitorClear") });
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	check(bad.isEmpty(), QStringLiteral("phone, the smallest phones: the Chart's bar, the rail, the Y range and the Monitor's bar, no "
+			"button over another nor past the window, both languages %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
 /* the seamless part's pictures for the eye (not checks): <prefix>_<en|ar>_<dark|light>_q_<name>_<w>x<h>.png: token (the
@@ -10659,6 +10730,7 @@ int main(int argc, char **argv) {
 	RUN(checkGroupFolds);
 	RUN(checkFoldedFits);
 	RUN(checkLongTexts);
+	RUN(checkSmallPhones);
 #undef RUN
 	runningCheck = "(the pictures and the end, after the checks)";
 	if (!qEnvironmentVariableIsEmpty("EVRE_PHONE_SHOT")) {

@@ -1866,9 +1866,12 @@ void ChartTab::refreshStatus() {
 	/* narrow: whole parts go (infoText), the count stays longest; all of it in the tooltip */
 	const QString info = shown_ ? infoText(chartInfo_->contentsRect().width()) : QString();
 	/* room for the count at least: at the narrowest window the buttons took the whole row and the line was empty */
-	const int least = shown_ ? chartInfo_->fontMetrics().horizontalAdvance(infoText(0)) + chartInfo_->width()
+	const int least = shown_ ? chartInfo_->fontMetrics().horizontalAdvance(infoText(0)) + 2 + chartInfo_->width()
 			- chartInfo_->contentsRect().width() : 0;
-	if (chartInfo_->minimumWidth() != least) chartInfo_->setMinimumWidth(least);
+	if (chartInfo_->minimumWidth() != least) {
+		chartInfo_->setMinimumWidth(least);
+		if (layout()) layout()->activate(); /* the room now, not at the next pass: the count stood cut until then */
+	}
 	chartInfo_->setText(info);
 	const QString tip = (shown_ ? infoText() + QStringLiteral("\n\n") : QString()) + infoTip();
 	if (chartInfo_->toolTip() != tip) chartInfo_->setToolTip(tip);

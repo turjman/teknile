@@ -56,60 +56,94 @@ Item {
         anchors.fill: parent
         spacing: 0
 
-        RowLayout {
+        // the sides' chips, the buttons beside them; under them, at the end, when the row is too narrow for both (a small
+        // phone, a wide font: Clear was off the screen and took the frames with it)
+        GridLayout {
+            id: monitorBar
+            objectName: "monitorBar"
+            readonly property bool oneRow: sideChips.implicitWidth + columnSpacing + pauseButton.implicitWidth + 4
+                                           + clearButton.implicitWidth <= width
             Layout.fillWidth: true
             Layout.leftMargin: 8
             Layout.rightMargin: 8
-            spacing: 4
+            columns: oneRow ? 2 : 1
+            columnSpacing: 4
+            rowSpacing: 0
 
-            Repeater {
-                model: 2
-                FilterChip {
-                    required property int index
-                    objectName: index === 0 ? "monitorTx" : "monitorRx"
-                    // the protocol's words, as the frames write them
-                    label: index === 0 ? "TX" : "RX"
-                    count: index === 0 ? PhoneSession.frames.sentCount : PhoneSession.frames.receivedCount
-                    // the counts run on: room for six digits keeps both chips still
-                    countDigits: 6
-                    checked: sides.shown.indexOf(index) >= 0
-                    onToggled: sides.setValueShown(index, checked)
+            Row {
+                id: sideChips
+                spacing: 4
+                Repeater {
+                    model: 2
+                    FilterChip {
+                        required property int index
+                        objectName: index === 0 ? "monitorTx" : "monitorRx"
+                        // the protocol's words, as the frames write them
+                        label: index === 0 ? "TX" : "RX"
+                        count: index === 0 ? PhoneSession.frames.sentCount : PhoneSession.frames.receivedCount
+                        // the counts run on: room for six digits keeps both chips still
+                        countDigits: 6
+                        checked: sides.shown.indexOf(index) >= 0
+                        onToggled: sides.setValueShown(index, checked)
+                    }
                 }
             }
-            Label {
-                objectName: "monitorCount"
+            RowLayout {
                 Layout.fillWidth: true
-                Layout.leftMargin: 4
-                horizontalAlignment: Text.AlignLeft
-                visible: screen.paused
-                text: qsTr("paused")
-                color: PhoneTheme.warn
-                font.pixelSize: 13
-                // whole or not at all (upright the chips leave too little room: it read "paus…"); Resume, lit, says it
-                // too. Its room kept either way, so the row does not move
-                opacity: implicitWidth <= width + 0.5 ? 1 : 0
-            }
-            Item {
-                Layout.fillWidth: true
-                visible: !screen.paused
-            }
-            Button {
-                objectName: "monitorPause"
-                Material.roundedScale: Material.SmallScale
-                text: screen.paused ? qsTr("Resume") : qsTr("Pause")
-                flat: true
-                highlighted: screen.paused
-                Material.foreground: PhoneTheme.accent
-                onClicked: PhoneSession.frames.paused = !screen.paused
-            }
-            Button {
-                objectName: "monitorClear"
-                Material.roundedScale: Material.SmallScale
-                text: qsTr("Clear")
-                flat: true
-                Material.foreground: PhoneTheme.accent
-                enabled: screen.lines > 0
-                onClicked: PhoneSession.frames.clear()
+                spacing: 4
+                Label {
+                    objectName: "monitorCount"
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 4
+                    horizontalAlignment: Text.AlignLeft
+                    visible: screen.paused
+                    text: qsTr("paused")
+                    color: PhoneTheme.warn
+                    font.pixelSize: 13
+                    // whole or not at all (upright the chips leave too little room: it read "paus…"); Resume, lit, says it
+                    // too. Its room kept either way, so the row does not move
+                    opacity: implicitWidth <= width + 0.5 ? 1 : 0
+                }
+                Item {
+                    Layout.fillWidth: true
+                    visible: !screen.paused
+                }
+                Button {
+                    id: pauseButton
+                    objectName: "monitorPause"
+                    Material.roundedScale: Material.SmallScale
+                    text: screen.paused ? qsTr("Resume") : qsTr("Pause")
+                    flat: true
+                    highlighted: screen.paused
+                    Material.foreground: PhoneTheme.accent
+                    // as wide as the longer of its two words: nothing moves as it changes
+                    leftPadding: 12
+                    rightPadding: 12
+                    implicitWidth: Math.max(64, Math.ceil(Math.max(pauseWord.advanceWidth, resumeWord.advanceWidth)) + 24)
+                    onClicked: PhoneSession.frames.paused = !screen.paused
+                    TextMetrics {
+                        id: pauseWord
+                        font: pauseButton.font
+                        text: qsTr("Pause")
+                    }
+                    TextMetrics {
+                        id: resumeWord
+                        font: pauseButton.font
+                        text: qsTr("Resume")
+                    }
+                }
+                Button {
+                    id: clearButton
+                    objectName: "monitorClear"
+                    Material.roundedScale: Material.SmallScale
+                    text: qsTr("Clear")
+                    flat: true
+                    leftPadding: 12
+                    rightPadding: 12
+                    Material.foreground: PhoneTheme.accent
+                    enabled: screen.lines > 0
+                    onClicked: PhoneSession.frames.clear()
+                }
             }
         }
         // the buttons apart from the frames

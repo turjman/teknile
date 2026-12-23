@@ -66,6 +66,16 @@ class CellDelegate : public QStyledItemDelegate {
 public:
 	CellDelegate(MapDocument *doc, QObject *parent) : QStyledItemDelegate(parent), doc_(doc) {}
 
+	/* in Arabic a Latin text cut short keeps its "…" at its end: it stood before it ("…INVERTER_PHASE") */
+	QString displayText(const QVariant &value, const QLocale &locale) const override {
+		const QString text = QStyledItemDelegate::displayText(value, locale);
+		return text.isRightToLeft() ? text : ltrPiece(text);
+	}
+	/* a name is cut in its middle: names of one kind differ at their ends (..._1, ..._2) */
+	void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override {
+		QStyledItemDelegate::initStyleOption(option, index);
+		if (index.column() == MapTableModel::ColName) option->textElideMode = Qt::ElideMiddle;
+	}
 	QWidget *createEditor(QWidget *parent, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
 		QStringList choices;
 		switch (index.column()) {

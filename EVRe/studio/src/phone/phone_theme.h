@@ -48,7 +48,7 @@ class PhoneTheme : public QObject {
 public:
 	explicit PhoneTheme(QObject *parent = nullptr);
 
-	/* a text whose long names may wrap after their "_" (an invisible break there): without one a name longer than the
+	/* a text whose long names and paths may wrap after a "_", "/" or "\" (an invisible break there): without one a name longer than the
 	 * line broke through a word */
 	Q_INVOKABLE static QString breakable(const QString &text);
 

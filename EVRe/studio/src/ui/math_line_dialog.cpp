@@ -38,6 +38,7 @@ MathLineDialog::MathLineDialog(const MathLine &start, bool editing, const QVecto
 	buttons_ = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
 
 	auto *form = new QFormLayout(this);
+	keepRoomForWraps(this); /* made small, the words on what a formula may hold were cut */
 	form->addRow(tr("Name"), name_);
 	form->addRow(tr("Unit"), unit_);
 	form->addRow(tr("Formula"), formula_);

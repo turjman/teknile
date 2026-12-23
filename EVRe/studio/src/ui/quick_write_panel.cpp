@@ -81,6 +81,7 @@ QuickWritePanel::QuickWritePanel(const RegisterModel *model, QWidget *parent) : 
 	setObjectName(QStringLiteral("quickWrite"));
 	name_ = new QLabel;
 	name_->setObjectName(QStringLiteral("qwTitle"));
+	name_->setMinimumWidth(1); /* fitTitle fits it: a long name never sets how narrow the window can be */
 	value_ = new QLineEdit;
 	value_->setObjectName(QStringLiteral("qwValue"));
 	value_->setPlaceholderText(tr("value, 0x1F, 0b101, or a name"));
@@ -270,6 +271,7 @@ void QuickWritePanel::rebuild() {
 		connect(bitView_, &BitView::writeField, this, &QuickWritePanel::writeField);
 	}
 	refresh();
+	fitTitle(); /* beside the controls this register has */
 }
 
 /* the register's name in the title: cut in its middle when the controls need the room (the box to type in shrank to a few

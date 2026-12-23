@@ -26875,6 +26875,26 @@ private:
 							.arg(width).arg(need).toUtf8().constData());
 		}
 		{
+			RegistersTab tab(&model, &doc);
+			tab.resize(830, 400);
+			tab.show();
+			(void) QTest::qWaitForWindowExposed(&tab);
+			QTest::qWait(100);
+			auto *groups = tab.findChild<QPushButton *>(QStringLiteral("groups"));
+			const int before = groups ? groups->width() : 0;
+			tab.setDevices({ { QStringLiteral("STACK_NUMBER_2_REAR"), 2, QColor(Qt::green), QString() },
+								   { QStringLiteral("STACK_NUMBER_3_REAR"), 3, QColor(Qt::green), QString() } }, 2);
+			QTest::qWait(150);
+			const auto *search = tab.findChild<QLineEdit *>(QStringLiteral("registersSearch"));
+			const int beside = groups ? groups->width() : 0, typing = search ? search->width() : 0;
+			tab.resize(1500, 400);
+			QTest::qWait(150);
+			check(beside >= 120 && beside < 240 && typing >= 150 && groups->width() == 240,
+					QStringLiteral("Registers with a bus's device picker in a small window: the groups' button gives way (%1 px, "
+								   "then %2) and the search keeps room to type (%3 px; it had 71)")
+							.arg(before).arg(beside).arg(typing).toUtf8().constData());
+		}
+		{
 			QuickWritePanel panel(&model);
 			panel.setConnected(true);
 			panel.resize(640, 80);
@@ -26941,6 +26961,14 @@ private:
 			}
 			check(boxes >= 3 && moved.isEmpty() && !doc.isModified(),
 					"Map editor: the wheel over a list of the form scrolls the form and never changes the register (it did, silently)");
+			const auto *table = editor.findChild<QTableView *>(QStringLiteral("mapTable"));
+			QGuiApplication::setLayoutDirection(Qt::RightToLeft);
+			const auto *cells = table ? qobject_cast<QStyledItemDelegate *>(table->itemDelegate()) : nullptr;
+			const QString latin = cells ? cells->displayText(longName, QLocale()) : QString();
+			const QString arabic = cells ? cells->displayText(QStringLiteral("\u0645\u062c\u0645\u0648\u0639\u0629"), QLocale()) : QString();
+			QGuiApplication::setLayoutDirection(Qt::LeftToRight);
+			check(latin == QChar(0x2066) + longName + QChar(0x2069) && !arabic.contains(QChar(0x2066)),
+					"Map editor in Arabic: a Latin name cut short keeps its \"…\" at its end (it stood before the name)");
 			const auto *issues = editor.findChild<QListWidget *>(QStringLiteral("mapIssues"));
 			QLineEdit *search = nullptr;
 			for (QLineEdit *edit : editor.findChildren<QLineEdit *>())

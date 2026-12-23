@@ -55,7 +55,10 @@ QString PhoneTheme::breakable(const QString &text) {
 	for (auto it = longName.globalMatch(text); it.hasNext();) {
 		const QRegularExpressionMatch match = it.next();
 		out += QStringView(text).mid(end, match.capturedStart() - end);
-		out += match.captured().replace(QLatin1Char('_'), QStringLiteral("_\u200B"));
+		for (const QChar c : match.captured()) {
+			out += c;
+			if (c == QLatin1Char('_') || c == QLatin1Char('/') || c == QLatin1Char('\\')) out += QChar(0x200B);
+		}
 		end = match.capturedEnd();
 	}
 	out += QStringView(text).mid(end);

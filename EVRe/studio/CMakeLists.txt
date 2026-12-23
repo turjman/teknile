@@ -210,6 +210,10 @@ if(EVRE_SWEEP) # LOCAL ONLY
     qt_add_executable(evre_desk_sweep ${EVRE_SWEEP}/desk_sweep.cpp)
     target_link_libraries(evre_desk_sweep PRIVATE evre_studio_core Qt6::Test)
     target_compile_options(evre_desk_sweep PRIVATE -O0 -g0 -w)
+    if(EXISTS ${EVRE_SWEEP}/probe.cpp)
+        qt_add_executable(evre_probe_ui ${EVRE_SWEEP}/probe.cpp)
+        target_link_libraries(evre_probe_ui PRIVATE evre_studio_core Qt6::Test)
+    endif()
 endif()
 
 # evre: the EVRe tools on the command line (validate, export, info, read, dump,

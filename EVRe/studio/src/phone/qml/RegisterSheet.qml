@@ -777,7 +777,6 @@ Drawer {
                                     // a long name on two lines: its number is at the end
                                     wrapMode: Text.Wrap
                                     maximumLineCount: 2
-                                    lineHeight: lineCount > 1 ? 0.95 : 1
                                     elide: Text.ElideRight
                                 }
                                 Rectangle {

@@ -42,7 +42,8 @@ AbstractButton {
             anchors.right: parent.right
             anchors.leftMargin: 12
             anchors.rightMargin: 8
-            y: 6
+            // by its line of writing: a font with tall Arabic letters put the name on the line under it
+            y: Math.min(6, 26 - baselineOffset)
             horizontalAlignment: Text.AlignLeft
             color: PhoneTheme.text
             font.pixelSize: 18

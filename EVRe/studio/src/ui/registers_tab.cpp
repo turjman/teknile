@@ -60,6 +60,7 @@ RegistersTab::RegistersTab(RegisterModel *model, MapDocument *doc, QWidget *pare
 	layout->setContentsMargins(0, 12, 0, 0);
 	layout->setSpacing(10);
 	layout->addLayout(buildToolbar());
+	onResized(this, [this] { fitGroupButton(); });
 	layout->addWidget(buildTable(), 1);
 	layout->addWidget(buildDetail());
 	quickWrite_ = new QuickWritePanel(model_);
@@ -91,6 +92,7 @@ void RegistersTab::setDevice(int slave) { filter_->setDevice(slave); }
 
 void RegistersTab::setDevices(const QVector<PickerDevice> &devices, int shown) {
 	device_->setVisible(!devices.isEmpty());
+	QTimer::singleShot(0, this, [this] { fitGroupButton(); }); /* beside the picker, or without it */
 	if (devices.isEmpty()) return;
 	const QVector<PickerDevice> rows = QVector<PickerDevice> { { tr("All devices"), -1, QColor(),
 			tr("Every device's registers") } } + devices;
@@ -138,6 +140,7 @@ bool RegistersTab::editValue(int row) {
 
 QHBoxLayout *RegistersTab::buildToolbar() {
 	search_ = new QLineEdit;
+	search_->setObjectName(QStringLiteral("registersSearch"));
 	search_->setPlaceholderText(tr("Search name, address, unit, description…"));
 	search_->setClearButtonEnabled(true);
 	connect(search_, &QLineEdit::textChanged, filter_, &RegisterFilter::setText);
@@ -195,7 +198,7 @@ QHBoxLayout *RegistersTab::buildToolbar() {
 	auto *addButton = new QPushButton(tr("+ Register"));
 	connect(addButton, &QPushButton::clicked, this, &RegistersTab::addRegister);
 
-	auto *bar = new QHBoxLayout;
+	auto *bar = bar_ = new QHBoxLayout;
 	bar->addWidget(search_, 1);
 	bar->addWidget(device_);
 	bar->addWidget(groupButton_);
@@ -551,6 +554,22 @@ void RegistersTab::refreshGroups() {
 		action->setDefaultWidget(box);
 		groupMenu_->addAction(action);
 	}
+	updateGroupButton();
+}
+
+/* 240 px, less in a small window: the search keeps 200 (beside a bus's device picker it had 70, "Search…") */
+void RegistersTab::fitGroupButton() {
+	int others = 0;
+	for (int i = 0; i < bar_->count(); i++) {
+		const QWidget *widget = bar_->itemAt(i)->widget();
+		if (widget == search_ || widget == groupButton_ || (widget && widget->isHidden())) continue;
+		others += (widget ? std::max(widget->sizeHint().width(), widget->minimumWidth()) + bar_->spacing()
+				: bar_->itemAt(i)->sizeHint().width());
+	}
+	const int width = std::clamp(bar_->geometry().width() - others - 2 * bar_->spacing() - 200, 120, 240);
+	if (width == groupButton_->width()) return;
+	groupButton_->setFixedWidth(width);
+	groupButton_->resize(width, groupButton_->height()); /* its text cut to it at once */
 	updateGroupButton();
 }
 
