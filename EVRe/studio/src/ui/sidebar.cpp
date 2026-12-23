@@ -1580,7 +1580,7 @@ void Sidebar::setFastStreams(const QVector<StreamDef> &streams) {
 			connect(plot, &QCheckBox::toggled, this, [this, i, c](bool on) { emit fastPlotToggled(i, c, on); });
 			auto *value = mutedLabel(QStringLiteral(" "));
 			value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-			value->setMinimumWidth(value->fontMetrics().horizontalAdvance(QStringLiteral("-88.888 ") + channel.unit)); /* never cut, nor moving the name */
+			value->setMinimumWidth(value->fontMetrics().horizontalAdvance(QStringLiteral("-88.888 ") + channel.unit) + 4); /* never cut, nor moving the name */
 			value->setToolTip(tr("The newest sample of %1.%2").arg(streams[i].name, channel.name));
 			auto *channelRow = new QHBoxLayout;
 			channelRow->addSpacing(4);
