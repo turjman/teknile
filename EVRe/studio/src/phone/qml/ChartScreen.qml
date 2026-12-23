@@ -1407,7 +1407,14 @@ Item {
                 interactive: contentHeight > height + 0.5
                 clip: interactive
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: SlimScrollBar { of: yFlick }
+                // in the sheet's margin, beside the fields
+                ScrollBar.vertical: SlimScrollBar {
+                    of: yFlick
+                    parent: yFlick.parent
+                    x: screen.rtl ? -width - 2 : yFlick.width + 2
+                    y: yFlick.y
+                    height: yFlick.height
+                }
                 ColumnLayout {
                     id: yFields
                     width: yFlick.width

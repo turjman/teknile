@@ -84,6 +84,11 @@ QString ltrPiece(const QString &text) {
 	return QChar(0x2066) + text + QChar(0x2069);
 }
 
+QString cutText(const QFontMetrics &metrics, const QString &text, int width) {
+	const QString cut = metrics.elidedText(text, Qt::ElideRight, width);
+	return cut == text || text.isRightToLeft() ? cut : ltrPiece(cut);
+}
+
 QString listeningText() { return QCoreApplication::translate("Listen", "Listening: the Studio sends nothing"); }
 
 namespace {
@@ -577,8 +582,8 @@ void fillDevicePicker(QComboBox *box, const QVector<PickerDevice> &devices, int 
 		const QString full = isDevice ? device.name + slave : device.name;
 		/* a long name cut, never its slave address */
 		const QString text = metrics.horizontalAdvance(full) <= textRoom ? full : isDevice
-				? metrics.elidedText(device.name, Qt::ElideRight, textRoom - metrics.horizontalAdvance(slave)) + slave
-				: metrics.elidedText(device.name, Qt::ElideRight, textRoom);
+				? cutText(metrics, device.name, textRoom - metrics.horizontalAdvance(slave)) + slave
+				: cutText(metrics, device.name, textRoom);
 		/* a choice that is no device gets an empty dot: its text starts where the devices' names do */
 		const QIcon icon = stateDot(isDevice ? device.dot : QColor(Qt::transparent), ratio);
 		if (inPlace) {

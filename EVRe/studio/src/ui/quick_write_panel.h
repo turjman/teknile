@@ -81,7 +81,8 @@ signals:
 
 private:
 	void rebuild(); /* the controls for the register: its name, its named values, the bit view */
-	void fitTitle(); /* the register's name in the room beside the controls */
+	void fitTitle(); /* the register's name in the room beside the controls, the hint where it fits */
+	void setHint(const QString &text); /* why nothing can be written now, or empty */
 	void refresh(); /* the controls follow its value, and whether a write can go */
 	void rebuildBulk(); /* several selected: their title, the names they share, the list of them */
 	void refreshBulk(); /* their values in the list, the box on the value they share, whether a write can go */

@@ -16,6 +16,7 @@ class QDialog;
 class QFont;
 class QIcon;
 class QMenu;
+class QFontMetrics;
 class QLabel;
 class QLayout;
 class QObject;
@@ -29,6 +30,8 @@ class QWidget;
 /* a number and its unit as one left-to-right piece in a right-to-left window: between U+2066 and U+2069 (an isolate,
  * invisible), so the Arabic around it does not split it ("s 0.886", "MB 122"); left to right, the text as it is */
 QString ltrPiece(const QString &text);
+/* a text cut to `width` with "…" at its end: in Arabic too a Latin one's end is on the right ("over-…", not "…over-") */
+QString cutText(const QFontMetrics &metrics, const QString &text, int width);
 
 /* why a control does nothing while Listen is on: every one of them says the same */
 QString listeningText();

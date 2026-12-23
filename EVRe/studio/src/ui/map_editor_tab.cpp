@@ -114,6 +114,23 @@ private:
 	MapDocument *doc_;
 };
 
+/* the checks' rows: as wide as the list and as high as their text wrapped in it. Qt's own hint adds the margins to that
+ * width, so the ends of the lines lay past the list's edge */
+class WrappedRows : public QStyledItemDelegate {
+public:
+	using QStyledItemDelegate::QStyledItemDelegate;
+	QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+		const auto *view = qobject_cast<const QAbstractItemView *>(option.widget);
+		if (!view) return QStyledItemDelegate::sizeHint(option, index);
+		QStyleOptionViewItem item = option;
+		initStyleOption(&item, index);
+		const int width = view->viewport()->width();
+		const int margin = view->style()->pixelMetric(QStyle::PM_FocusFrameHMargin, &item, view) + 1;
+		const QRect text = item.fontMetrics.boundingRect(QRect(0, 0, width - 2 * margin - 2, 100000), Qt::TextWordWrap, item.text);
+		return QSize(width, text.height() + 2);
+	}
+};
+
 /* a name the map does not have yet: NAME, else NAME_2, NAME_3 ...; a name that ends in a number
  * counts on from it (a copy of CH_1 is CH_2, of NAME_2 is NAME_3) */
 QString freeName(const QString &name, const QSet<QString> &taken) {
@@ -330,9 +347,11 @@ void MapEditorTab::buildIssues() {
 	issuesTitle_->setObjectName(QStringLiteral("muted"));
 	issues_ = new QListWidget;
 	issues_->setObjectName(QStringLiteral("mapIssues"));
+	issues_->setItemDelegate(new WrappedRows(issues_));
 	issues_->setWordWrap(true); /* a long one on more lines: beside the editor its end lay out of view */
 	issues_->setResizeMode(QListView::Adjust);
 	issues_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	onResized(issues_->viewport(), [this] { issues_->doItemsLayout(); }); /* its scroll bar shown: wrapped beside it, not under it */
 	clearSelectionOnEmpty(issues_);
 	keepCurrentInView(issues_);
 	connect(issues_, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {

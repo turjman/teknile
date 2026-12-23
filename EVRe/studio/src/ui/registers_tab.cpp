@@ -232,8 +232,10 @@ QTableView *RegistersTab::buildTable() {
 	header->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
 	header->setSectionResizeMode(QHeaderView::Interactive);
 	/* the widths to start from: fitColumns() makes them fit the map's content */
-	table_->setColumnWidth(RegisterModel::ColPlot, 46);
-	table_->setColumnWidth(RegisterModel::ColLog, 42);
+	/* as wide as their titles at least: in Arabic with a wide font the second was cut through a letter */
+	const QHeaderView *titles = table_->horizontalHeader();
+	table_->setColumnWidth(RegisterModel::ColPlot, std::max(46, titles->sectionSizeHint(RegisterModel::ColPlot)));
+	table_->setColumnWidth(RegisterModel::ColLog, std::max(42, titles->sectionSizeHint(RegisterModel::ColLog)));
 	table_->setColumnWidth(RegisterModel::ColAddr, 80);
 	table_->setColumnWidth(RegisterModel::ColName, 170);
 	table_->setColumnWidth(RegisterModel::ColValue, 120);
@@ -583,9 +585,9 @@ void RegistersTab::updateGroupButton() {
 	const QFontMetrics metrics(groupButton_->font());
 	if (metrics.horizontalAdvance(text) > room && groupsShown_.size() > 1) {
 		const QString count = tr(" (%1)").arg(groupsShown_.size());
-		text = metrics.elidedText(text, Qt::ElideRight, room - metrics.horizontalAdvance(count)) + count;
+		text = cutText(metrics, text, room - metrics.horizontalAdvance(count)) + count;
 	} else {
-		text = metrics.elidedText(text, Qt::ElideRight, room);
+		text = cutText(metrics, text, room);
 	}
 	groupButton_->setText(noMnemonic(text));
 	groupButton_->setToolTip(groupsShown_.isEmpty() ? tr("All groups shown: tick one or several")

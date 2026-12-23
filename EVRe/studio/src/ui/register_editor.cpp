@@ -16,6 +16,7 @@
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStyle>
@@ -129,7 +130,13 @@ RegisterEditor::RegisterEditor(MapDocument *doc, QWidget *parent) : QWidget(pare
 	pages_->addTab(buildGeneral(), tr("General"));
 	pages_->addTab(gate(buildValues(), valuesGate_, valuesNote_), tr("Values"));
 	fields_ = new FieldEditor;
-	pages_->addTab(gate(fields_, fieldsGate_, fieldsNote_), tr("Bit fields"));
+	/* scrolled too: a 32-bit register's strip, its fields and their values made the window taller than a 768-line screen */
+	auto *fieldsScroll = new QScrollArea;
+	fieldsScroll->setObjectName(QStringLiteral("fieldsScroll"));
+	fieldsScroll->setWidget(gate(fields_, fieldsGate_, fieldsNote_));
+	fieldsScroll->setWidgetResizable(true);
+	fieldsScroll->setFrameShape(QFrame::NoFrame);
+	pages_->addTab(fieldsScroll, tr("Bit fields"));
 	pages_->addTab(buildNotes(), tr("Notes"));
 	for (int page : { PageValues, PageFields }) pages_->tabBar()->setTabData(page, true); /* room for the sign */
 	form_ = new QWidget;
@@ -395,6 +402,11 @@ QWidget *RegisterEditor::buildGeneral() {
 	wheelScrolls(page);
 	for (QComboBox *box : page->findChildren<QComboBox *>()) widePopup(box);
 	scroll->setWidgetResizable(true);
+	/* never narrower than its rows: with long words (Arabic, a wide font) their ends lay under the edge, out of reach */
+	onResized(scroll, [scroll, page] {
+		const int least = page->minimumSizeHint().width() + scroll->verticalScrollBar()->sizeHint().width();
+		if (scroll->minimumWidth() != least) scroll->setMinimumWidth(least);
+	});
 	scroll->setFrameShape(QFrame::NoFrame);
 	scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 	return scroll;

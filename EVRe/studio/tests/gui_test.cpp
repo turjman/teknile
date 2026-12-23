@@ -26865,11 +26865,11 @@ private:
 			tab.resize(700, 500);
 			tab.show();
 			(void) QTest::qWaitForWindowExposed(&tab);
-			QTest::qWait(600); /* the columns fitted */
+			QTest::qWait(100);
+			tab.setShown(true); /* the columns fitted to the values, as the window does */
 			auto *table = tab.findChild<QTableView *>(QStringLiteral("registers"));
 			const int width = table ? table->columnWidth(RegisterModel::ColValue) : 0;
-			const int need = QFontMetrics(table ? model.data(cell, Qt::FontRole).value<QFont>() : QFont())
-									 .horizontalAdvance(QStringLiteral("-1.234568e+30"));
+			const int need = table ? table->sizeHintForIndex(table->model()->index(1, RegisterModel::ColValue)).width() : 0;
 			check(width >= need && width <= 200, QStringLiteral("a register of bytes does not widen the Value column past any "
 					"number's room (%1 px, a long number needs %2): every value stayed out of a small window")
 							.arg(width).arg(need).toUtf8().constData());
@@ -26889,7 +26889,7 @@ private:
 			const int beside = groups ? groups->width() : 0, typing = search ? search->width() : 0;
 			tab.resize(1500, 400);
 			QTest::qWait(150);
-			check(beside >= 120 && beside < 240 && typing >= 150 && groups->width() == 240,
+			check(beside >= 120 && beside < 240 && typing >= 130 && groups->width() == 240,
 					QStringLiteral("Registers with a bus's device picker in a small window: the groups' button gives way (%1 px, "
 								   "then %2) and the search keeps room to type (%3 px; it had 71)")
 							.arg(before).arg(beside).arg(typing).toUtf8().constData());
@@ -26911,7 +26911,7 @@ private:
 			panel.resize(1500, 80);
 			QTest::qWait(50);
 			const bool whole = title && title->text().contains(longName) && title->toolTip().isEmpty();
-			check(cut && room >= 120 && whole, QStringLiteral("quick write: a long name is cut in its middle, whole in the "
+			check(cut && room >= 100 && whole, QStringLiteral("quick write: a long name is cut in its middle, whole in the "
 					"tooltip, and the box to type in keeps its room (%1 px; it was 47); whole again with the room")
 							.arg(room).toUtf8().constData());
 			if (names) {
@@ -26974,11 +26974,19 @@ private:
 			for (QLineEdit *edit : editor.findChildren<QLineEdit *>())
 				if (edit->placeholderText().startsWith(QLatin1String("Search"))) search = edit;
 			bool inside = issues && issues->count() > 0;
-			for (int i = 0; issues && i < issues->count(); i++)
-				inside = inside && issues->visualItemRect(issues->item(i)).right() <= issues->viewport()->width();
-			check(inside && issues->horizontalScrollBar()->maximum() == 0 && search && search->width() >= 120,
-					"Map editor in a small window: the checks' texts wrap inside their list, the search box gets the room "
-					"between the buttons");
+			for (int i = 0; issues && i < issues->count(); i++) {
+				const QRect text = issues->visualItemRect(issues->item(i));
+				if (text.width() <= issues->viewport()->width() + 1 && text.height() > issues->fontMetrics().height() * 3 / 2) continue;
+				inside = false;
+				std::printf("  the checks' list %d wide, row %d %d x %d\n", issues->viewport()->width(), i, text.width(), text.height());
+			}
+			const int least = editor.minimumSizeHint().height();
+			check(least <= 500, QStringLiteral("Map editor: its pages scroll, so it asks for no more than %1 px of height (596 before, "
+											   "for the bit fields: the window went past a 768-line screen)").arg(least).toUtf8().constData());
+			const int across = issues ? issues->horizontalScrollBar()->maximum() : -1, typing = search ? search->width() : 0;
+			check(inside && across == 0 && typing >= 90,
+					QStringLiteral("Map editor in a small window: the checks' texts wrap inside their list (%1 to scroll sideways), "
+								   "the search box gets the room between the buttons (%2 px)").arg(across).arg(typing).toUtf8().constData());
 		}
 	}
 

@@ -85,11 +85,11 @@ QuickWritePanel::QuickWritePanel(const RegisterModel *model, QWidget *parent) : 
 	value_ = new QLineEdit;
 	value_->setObjectName(QStringLiteral("qwValue"));
 	value_->setPlaceholderText(tr("value, 0x1F, 0b101, or a name"));
-	value_->setMinimumWidth(120);
+	value_->setMinimumWidth(100);
 	value_->setMaximumWidth(260);
 	namedValues_ = new ElidedComboBox;
 	namedValues_->setObjectName(QStringLiteral("qwEnum"));
-	namedValues_->setMinimumWidth(160);
+	namedValues_->setMinimumWidth(120);
 	namedValues_->setMaximumWidth(360);
 	namedValues_->setSizeAdjustPolicy(QComboBox::AdjustToContents); /* a long name whole when there is room */
 	widePopup(namedValues_);
@@ -274,9 +274,25 @@ void QuickWritePanel::rebuild() {
 	fitTitle(); /* beside the controls this register has */
 }
 
+void QuickWritePanel::setHint(const QString &text) {
+	if (hint_->text() == text) return;
+	hint_->setText(text);
+	fitTitle(); /* it takes its room from the name, or has none */
+}
+
 /* the register's name in the title: cut in its middle when the controls need the room (the box to type in shrank to a few
  * letters beside a long name), whole in the tooltip */
 void QuickWritePanel::fitTitle() {
+	/* the hint only where it fits whole beside the controls at their least and a short name (Write's tooltip says it too) */
+	const QLayout *row = controls_->layout();
+	int least = name_->fontMetrics().averageCharWidth() * 24 + fold_->width() + 40;
+	for (int i = 0; i < row->count(); i++) {
+		const QLayoutItem *item = row->itemAt(i);
+		if (item->widget() == hint_ || (item->widget() && item->widget()->isHidden())) continue;
+		least += (item->widget() ? std::max(item->minimumSize().width(), item->widget()->minimumWidth()) : item->minimumSize().width())
+				+ row->spacing();
+	}
+	hint_->setVisible(!hint_->text().isEmpty() && least + hint_->sizeHint().width() <= width());
 	if (titled_.isEmpty()) return;
 	const auto title = [this](const QString &name) { return tr("Write <b>%1</b>%2").arg(name.toHtmlEscaped(), titleMark_); };
 	QFont bold = name_->font();
@@ -290,6 +306,8 @@ void QuickWritePanel::fitTitle() {
 	const QString shown = metrics.elidedText(titled_, Qt::ElideMiddle, room);
 	name_->setText(title(shown));
 	name_->setToolTip(shown == titled_ ? QString() : titled_);
+	/* what is left of it stays whole: the controls give way to it down to their least */
+	name_->setMinimumWidth(std::min(name_->sizeHint().width(), words + metrics.averageCharWidth() * 16));
 }
 
 /* the names: special values first (in shown units), then the enum's */
@@ -366,7 +384,7 @@ void QuickWritePanel::refresh() {
 		control->setToolTip(listening);
 	}
 	if (listening.isEmpty()) default_->setToolTip(defaultTip_);
-	hint_->setText(!listening.isEmpty() ? listening : !writesAllowed ? tr("tick Allow writes to write")
+	setHint(!listening.isEmpty() ? listening : !writesAllowed ? tr("tick Allow writes to write")
 			: !connected_ ? tr("not connected") : QString());
 	updateBroadcast();
 	if (!row.valid) return;
@@ -389,7 +407,7 @@ void QuickWritePanel::refreshBulk() {
 		control->setEnabled(enabled);
 		control->setToolTip(listening);
 	}
-	hint_->setText(!listening.isEmpty() ? listening : !writesAllowed ? tr("tick Allow writes to write")
+	setHint(!listening.isEmpty() ? listening : !writesAllowed ? tr("tick Allow writes to write")
 			: !connected_ ? tr("not connected") : QString());
 	updateBroadcast();
 	QStringList values; /* as the box would take them: the same text is one value for all */

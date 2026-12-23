@@ -454,7 +454,8 @@ QHBoxLayout *ChartTab::buildAxesRow() {
 			"Normalise exclude each other.");
 	yMode_->setToolTip(yModeTip_);
 	/* Lanes: the lane the Y range row applies to, chosen here as well as by a click on the chart (hidden without) */
-	yLane_ = new QComboBox;
+	yLane_ = new ElidedComboBox;
+	yLane_->setMinimumContentsLength(3); /* "ms" whole in the smallest window */
 	yLane_->setObjectName(QStringLiteral("yLane"));
 	yLane_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 	yLane_->setToolTip(tr("The lane these Y settings apply to · or click a lane's values on the chart"));
@@ -481,6 +482,7 @@ QHBoxLayout *ChartTab::buildAxesRow() {
 	chartInfo_->setObjectName(QStringLiteral("chartInfo"));
 	chartInfo_->setToolTip(infoTip());
 	chartInfo_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+	chartInfo_->setMinimumWidth(chartInfo_->fontMetrics().horizontalAdvance(QStringLiteral("64/64")) + 2); /* the count, from the start */
 	chartInfo_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 	/* at once with a new width, not at the next tick: a recording's window has none, and its text stayed cut mid-word */
 	onResized(chartInfo_, [this] { if (shown_) chartInfo_->setText(infoText(chartInfo_->contentsRect().width())); });
@@ -721,14 +723,14 @@ QHBoxLayout *ChartTab::buildActionsRow() {
 	row->addWidget(measureButton_);
 	row->addWidget(cursorsButton_);
 	row->addWidget(clearCursorsButton_);
-	row->addSpacing(12);
+	row->addSpacing(8); /* the groups apart; 12 took the Arabic window past 1280 with a wide font */
 	row->addWidget(mathButton_);
-	row->addSpacing(12);
+	row->addSpacing(8);
 	row->addWidget(displayButton_);
 	row->addWidget(fileButton_);
-	row->addSpacing(12);
+	row->addSpacing(8);
 	row->addWidget(chartInfo_, 1); /* the room the buttons leave */
-	row->addSpacing(12);
+	row->addSpacing(8);
 	row->addWidget(clearButton_);
 	row->addWidget(removeAllButton_);
 	return row;
@@ -1867,7 +1869,7 @@ void ChartTab::refreshStatus() {
 	const QString info = shown_ ? infoText(chartInfo_->contentsRect().width()) : QString();
 	/* room for the count at least: at the narrowest window the buttons took the whole row and the line was empty */
 	const int least = shown_ ? chartInfo_->fontMetrics().horizontalAdvance(infoText(0)) + 2 + chartInfo_->width()
-			- chartInfo_->contentsRect().width() : 0;
+			- chartInfo_->contentsRect().width() : chartInfo_->minimumWidth();
 	if (chartInfo_->minimumWidth() != least) {
 		chartInfo_->setMinimumWidth(least);
 		if (layout()) layout()->activate(); /* the room now, not at the next pass: the count stood cut until then */
