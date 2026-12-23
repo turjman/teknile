@@ -1065,7 +1065,7 @@ The Value column shows:
 | Integer | the&nbsp;number | `12500` |
 | Integer with `"format": "hex"`, with bit fields, or with the unit `bitmask` | hex,&nbsp;two&nbsp;digits&nbsp;per&nbsp;byte | `0x1001`, `0x0005` |
 | An&nbsp;enum&nbsp;register | the number (the name is in Decoded) | `2` |
-| `f32`, or any register with a scale or an offset | a number whose decimals shrink as it grows: 1 from 1000 up, 2 from 100, 3 from 1, 4 below 1 | `1234.5`, `123.45`, `12.345`, `0.4200` |
+| `f32`, or any register with a scale or an offset | a number whose decimals shrink as it grows: 1 from 1000 up, 2 from 100, 3 from 1, 4 below 1. From 1e9 up, and where four decimals would read 0, with an exponent (with the map's own `decimals`: from 1e15 up) | `1234.5`, `123.45`, `12.345`, `0.4200`, `-1.234568e+30` |
 | A&nbsp;float&nbsp;that&nbsp;is&nbsp;not&nbsp;a&nbsp;number | the&nbsp;text&nbsp;NaN | `NaN` |
 | Byte&nbsp;array | the first 24 bytes in hex, ` …` when there are more | `48 45 4C 4C 4F …` |
 | Not&nbsp;read&nbsp;yet | a&nbsp;dash | `—` |

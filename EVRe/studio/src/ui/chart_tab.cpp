@@ -441,6 +441,7 @@ QHBoxLayout *ChartTab::buildAxesRow() {
 
 	/* Y: Auto or Manual */
 	yMode_ = new QComboBox;
+	widePopup(yMode_);
 	yMode_->setObjectName(QStringLiteral("yMode"));
 	yMode_->addItem(tr("Auto"));
 	yMode_->addItem(tr("Manual"));
@@ -480,6 +481,8 @@ QHBoxLayout *ChartTab::buildAxesRow() {
 	chartInfo_->setToolTip(infoTip());
 	chartInfo_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 	chartInfo_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+	/* at once with a new width, not at the next tick: a recording's window has none, and its text stayed cut mid-word */
+	onResized(chartInfo_, [this] { if (shown_) chartInfo_->setText(infoText(chartInfo_->contentsRect().width())); });
 
 	ram_ = new QComboBox;
 	ram_->setObjectName(QStringLiteral("chartRam"));

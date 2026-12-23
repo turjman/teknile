@@ -205,6 +205,11 @@ target_link_libraries(evre_gui_test PRIVATE evre_studio_core Qt6::Test)
 # the translations' own checks read the .ts files where they are kept
 target_compile_definitions(evre_gui_test PRIVATE EVRE_TRANSLATIONS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/translations")
 add_dependencies(evre_gui_test evre_maps evre_captures)
+if(EVRE_SWEEP) # LOCAL ONLY
+    qt_add_executable(evre_desk_sweep ${EVRE_SWEEP}/desk_sweep.cpp)
+    target_link_libraries(evre_desk_sweep PRIVATE evre_studio_core Qt6::Test)
+    target_compile_options(evre_desk_sweep PRIVATE -O0 -g0 -w)
+endif()
 
 # evre: the EVRe tools on the command line (validate, export, info, read, dump,
 # watch, write), on the protocol core without a window.
@@ -256,7 +261,7 @@ endif() # NOT ANDROID
 if(EVRE_PHONE)
     # the screens at the module's root (qrc:/qt/qml/EVRe/Phone/Main.qml), where they find each other by name
     foreach(screen Main DrawerPage ConnectDrawer SettingsDrawer LinkPill RecordButton LogScreen MonitorScreen PhoneIcon HelpScreen PlaceholderScreen P9Screen RegistersScreen RegisterRow PinTile
-            RegisterSheet EmptyState ChartScreen LaneHeader MeasureStrip PhoneMenu FilterChip FrameSheet)
+            RegisterSheet SlimScrollBar EmptyState ChartScreen LaneHeader MeasureStrip PhoneMenu FilterChip FrameSheet)
         set_source_files_properties(src/phone/qml/${screen}.qml PROPERTIES QT_RESOURCE_ALIAS ${screen}.qml)
     endforeach()
     qt_add_library(evre_phone_qml STATIC)
@@ -283,6 +288,7 @@ if(EVRE_PHONE)
             src/phone/qml/RegisterRow.qml
             src/phone/qml/PinTile.qml
             src/phone/qml/RegisterSheet.qml
+            src/phone/qml/SlimScrollBar.qml
             src/phone/qml/EmptyState.qml
             src/phone/qml/ChartScreen.qml
             src/phone/qml/LaneHeader.qml
@@ -344,6 +350,13 @@ if(EVRE_PHONE)
         # Android's own start in the theme's colours: the test compares android/res with them
         target_compile_definitions(evre_phone_test PRIVATE EVRE_ANDROID_DIR="${CMAKE_CURRENT_SOURCE_DIR}/android")
         add_dependencies(evre_phone_test evre_maps evre_fake_fast) # the fast lines' check starts evre_fake_fast
+        if(EVRE_SWEEP) # LOCAL ONLY
+            qt_add_executable(evre_phone_sweep ${EVRE_SWEEP}/phone_sweep.cpp)
+            target_include_directories(evre_phone_sweep PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+            target_link_libraries(evre_phone_sweep PRIVATE evre_phone_qml evre_phone_qmlplugin Qt6::Test)
+            target_compile_definitions(evre_phone_sweep PRIVATE EVRE_ANDROID_DIR="${CMAKE_CURRENT_SOURCE_DIR}/android")
+            target_compile_options(evre_phone_sweep PRIVATE -O0 -g0 -w)
+        endif()
         # a crash names its check and prints its stack with the functions' names (Linux)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             target_link_options(evre_phone_test PRIVATE -rdynamic)

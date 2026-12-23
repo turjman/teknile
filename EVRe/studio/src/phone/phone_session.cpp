@@ -270,7 +270,7 @@ void PhoneSession::findMaps() {
 		DeviceMap map;
 		QString err;
 		const QString file = folder.filePath(name);
-		if (!map.load(file, err)) continue;
+		if (!map.load(file, err) || map.regs.isEmpty()) continue; /* a bus file opens as a map of nothing */
 		mapNames_ << map.device;
 		mapFiles_ << file;
 	}

@@ -182,6 +182,7 @@ Sidebar::Sidebar(QWidget *parent) : QScrollArea(parent) {
 	cards_[int(Card::Language)] = language_;
 
 	setWidget(content);
+	wheelScrolls(content);
 	setWidgetResizable(true);
 	setFrameShape(QFrame::NoFrame);
 	setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -509,6 +510,7 @@ QWidget *Sidebar::buildPollingCard() {
 	autoSend_->setObjectName(QStringLiteral("autoSend"));
 	autoSend_->setEnabled(false);
 	autoSendRate_ = new QComboBox;
+	widePopup(autoSendRate_);
 	autoSendRate_->setObjectName(QStringLiteral("autoSendRate"));
 	/* under the row, what is asked against what comes: two lines always there (the card keeps its height), cut with
 	 * "…" only when even they are too short, the whole in its tooltip */
@@ -536,6 +538,7 @@ QWidget *Sidebar::buildPollingCard() {
 	setAutoSendOffered(false, QString(), tr("not connected"));
 	/* how often the numbers on screen change: the lines of the chart move at every frame anyway */
 	valuePace_ = new QComboBox;
+	widePopup(valuePace_);
 	valuePace_->setObjectName(QStringLiteral("valuePace"));
 	for (const int perSecond : ValuePace::choices())
 		valuePace_->addItem(perSecond == ValuePace::EVERY_FRAME ? tr("every frame") : tr("%1 / s").arg(perSecond),

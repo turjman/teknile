@@ -283,6 +283,7 @@ Item {
             visible: !PhoneSession.connected
             text: qsTr("Connect…")
             highlighted: true
+            Material.accent: PhoneTheme.accentFill
             onClicked: screen.connectAsked()
         }
     }

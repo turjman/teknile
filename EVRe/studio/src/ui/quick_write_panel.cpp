@@ -87,6 +87,9 @@ QuickWritePanel::QuickWritePanel(const RegisterModel *model, QWidget *parent) : 
 	namedValues_ = new QComboBox;
 	namedValues_->setObjectName(QStringLiteral("qwEnum"));
 	namedValues_->setMinimumWidth(160);
+	namedValues_->setMaximumWidth(360);
+	namedValues_->setSizeAdjustPolicy(QComboBox::AdjustToContents); /* a long name whole when there is room */
+	widePopup(namedValues_);
 	write_ = new QPushButton(tr("Write"));
 	write_->setObjectName(QStringLiteral("primary"));
 	write_->setCursor(Qt::PointingHandCursor);

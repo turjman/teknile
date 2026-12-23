@@ -273,7 +273,7 @@ Item {
             color: PhoneTheme.text
             font.pixelSize: 15
             font.weight: Font.Medium
-            elide: Text.ElideRight
+            elide: Text.ElideMiddle // registers' names differ at their ends (..._1, ..._2)
         }
         // the second line, only when there is more to say: under the name upright, after it across
         SecondLine {

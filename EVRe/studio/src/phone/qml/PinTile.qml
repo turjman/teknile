@@ -60,7 +60,7 @@ Item {
             color: !tile.plotted ? PhoneTheme.muted : PhoneTheme.dark ? tile.lineColour : Qt.darker(tile.lineColour, 1.4)
             font.pixelSize: 13
             font.weight: Font.DemiBold
-            elide: Text.ElideRight
+            elide: Text.ElideMiddle
         }
         // the value and its unit, left to right in every language, at the start edge
         Item {

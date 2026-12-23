@@ -24,6 +24,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 
+#include "ui/elided_label.h"
 #include "ui/theme.h"
 #include "ui/ui_helpers.h"
 
@@ -86,9 +87,12 @@ private:
 /* a bar (where the file is, Pop-ups, Show info, Open folder, Clear) over the lines */
 EventLog::EventLog(QWidget *parent) : QWidget(parent), file_(std::make_unique<DailyLogFile>()) {
 	drawnDark_ = Theme::isDark();
-	fileInfo_ = mutedLabel(QString());
+	/* one line, a long path cut in its middle and whole in the tooltip: wrapped, its longest folder's name set how narrow
+	 * the whole window can be */
+	fileInfo_ = new ElidedLabel;
+	fileInfo_->setObjectName(QStringLiteral("muted"));
+	fileInfo_->setElideMode(Qt::ElideMiddle);
 	fileInfo_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-	fileInfo_->setWordWrap(true);
 	showInfo_ = new QCheckBox(tr("Show info"));
 	showInfo_->setChecked(true);
 	showInfo_->setToolTip(tr("Off: only warnings and errors are shown here (the file keeps everything)"));
@@ -167,7 +171,7 @@ void EventLog::add(LogLevel level, const QString &text, bool withPopUp) {
 void EventLog::writeToFile(const QDateTime &now, const QStringList &lines) {
 	if (file_->openFor(now)) {
 		const QString path = file_->path();
-		fileInfo_->setText(path.isEmpty() ? tr("Not saved to a file (no writable folder)")
+		fileInfo_->setFullText(path.isEmpty() ? tr("Not saved to a file (no writable folder)")
 										  : tr("Also saved to %1").arg(QDir::toNativeSeparators(path)));
 	}
 	file_->write(lines);

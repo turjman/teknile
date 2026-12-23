@@ -65,6 +65,7 @@ BulkWriteDialog::BulkWriteDialog(const QVector<Target> &targets, const QStringLi
 	setObjectName(QStringLiteral("bulkWrite"));
 	setWindowTitle(tr("Write to %n registers", nullptr, int(targets_.size())));
 	noWindowAnimation(this); /* the live chart waits behind it */
+	keepRoomForWraps(this);
 	auto *layout = new QVBoxLayout(this);
 
 	/* the value: a box to type it in, or the one typed in the table */

@@ -491,8 +491,12 @@ Item {
                                 font: chipValue.font
                                 text: "-00000" + (chip.unit.length > 0 ? " " + chip.unit : "")
                             }
-                            implicitWidth: 10 + 10 + 6 + chipName.implicitWidth + 6 + valueWidth
-                                           + 6 + chipArrowRoom
+                            // a long name gives way in its middle: the first chip and "+N" always fit (the chip of a name
+                            // wider than the row was not shown at all, "+1" alone)
+                            readonly property real besideName: 10 + 10 + 6 + 6 + valueWidth + 6 + chipArrowRoom
+                            readonly property real nameWidth: Math.min(Math.ceil(chipName.implicitWidth), Math.max(48,
+                                    legendStrip.width - legendStrip.moreWidth - chipRow.spacing - besideName))
+                            implicitWidth: besideName + nameWidth
                             readonly property real chipArrowRoom: 28
                             width: implicitWidth
                             height: 48
@@ -544,6 +548,8 @@ Item {
                                 objectName: "chipName"
                                 x: 26
                                 y: 3 + 14 - height / 2
+                                width: chip.nameWidth
+                                elide: Text.ElideMiddle
                                 text: chip.name
                                 color: chip.shown ? PhoneTheme.text : PhoneTheme.muted
                                 font.pixelSize: 13
@@ -552,7 +558,7 @@ Item {
                             Text {
                                 id: chipValue
                                 objectName: "chipValue"
-                                x: chipName.x + chipName.implicitWidth + 6
+                                x: chipName.x + chipName.width + 6
                                 y: 3 + 14 - height / 2
                                 width: chip.valueWidth
                                 horizontalAlignment: Text.AlignRight
@@ -1102,6 +1108,8 @@ Item {
         edge: Qt.BottomEdge
         interactive: opened
         width: parent ? parent.width : screen.width
+        // Material keeps 16 dp at a sheet's top: without it the list scrolled by a hair
+        topPadding: 0
         height: Math.min(linesColumn.implicitHeight + 24 + 8, parent ? parent.height - 24 : 600)
         enter: Transition {
             NumberAnimation { duration: PhoneSession.motion ? 220 : 0; easing.type: Easing.OutCubic }
@@ -1121,9 +1129,7 @@ Item {
             contentHeight: linesColumn.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
             clip: true
-            ScrollBar.vertical: ScrollBar {
-                policy: linesFlick.contentHeight > linesFlick.height + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-            }
+            ScrollBar.vertical: SlimScrollBar { of: linesFlick }
             ColumnLayout {
                 id: linesColumn
                 width: linesFlick.width
@@ -1171,7 +1177,7 @@ Item {
                             color: lineRow.shown ? PhoneTheme.text : PhoneTheme.muted
                             font.pixelSize: 15
                             font.strikeout: !lineRow.shown
-                            elide: Text.ElideRight
+                            elide: Text.ElideMiddle
                         }
                         Text {
                             objectName: "linesSheetValue"
@@ -1479,6 +1485,7 @@ Item {
                     Material.roundedScale: Material.SmallScale
                     text: qsTr("Apply")
                     highlighted: true
+                    Material.accent: PhoneTheme.accentFill
                     onClicked: ySheet.apply()
                 }
             }

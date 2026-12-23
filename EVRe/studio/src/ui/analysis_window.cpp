@@ -205,6 +205,7 @@ AnalysisWindow::AnalysisWindow(Kind kind, const QString &name, const QString &un
 	summary_ = mutedLabel(summary());
 	summary_->setObjectName(QStringLiteral("analysisSummary"));
 	summary_->setWordWrap(true);
+	summary_->setMinimumWidth(240); /* beside the buttons it was squeezed to a word a line */
 	plot_ = new Plot(this);
 	auto *copy = new QPushButton(tr("Copy picture"));
 	connect(copy, &QPushButton::clicked, this, &AnalysisWindow::copyPicture);
@@ -237,6 +238,7 @@ AnalysisWindow::AnalysisWindow(Kind kind, const QString &name, const QString &un
 	layout->setContentsMargins(14, 12, 14, 12);
 	layout->addLayout(row);
 	layout->addWidget(plot_, 1);
+	keepRoomForWraps(this);
 	resize(760, 460);
 }
 

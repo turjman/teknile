@@ -663,6 +663,9 @@ void RegistersTab::removeRegisters() {
 
 /* -------------------------------------------------------------- the columns */
 
+/* the widest the Value column is fitted to, px: "-1.234568e+30" and "0xFFFFFFFF" fit well */
+static constexpr int VALUE_FIT_MAX = 200;
+
 void RegistersTab::fitColumns(bool shrink) {
 	QHeaderView *header = table_->horizontalHeader();
 	for (int column : { RegisterModel::ColAddr, RegisterModel::ColName, RegisterModel::ColValue, RegisterModel::ColUnit,
@@ -670,8 +673,11 @@ void RegistersTab::fitColumns(bool shrink) {
 		/* sizeHintForColumn: public in QAbstractItemView, protected in QTableView */
 		const int need = std::max(static_cast<QAbstractItemView *>(table_)->sizeHintForColumn(column),
 				header->sectionSizeHint(column)) + 4;
-		const int min = column == RegisterModel::ColValue ? 110 : 0; /* values grow: room from the start */
-		const int width = std::max(need, min);
+		/* values grow: room from the start; and no wider than any number takes: one register of bytes ("C0 C1 …", its whole
+		 * text in the panel below) made the column so wide that every value was out of a small window */
+		const int min = column == RegisterModel::ColValue ? 110 : 0;
+		const int most = column == RegisterModel::ColValue ? VALUE_FIT_MAX : need;
+		const int width = std::max(std::min(need, most), min);
 		if (shrink ? width != header->sectionSize(column) : width > header->sectionSize(column))
 			header->resizeSection(column, width);
 	}

@@ -288,9 +288,7 @@ Drawer {
         contentWidth: width
         contentHeight: column.implicitHeight + 40
         // more than the window holds: a scroll bar that stays, so a row cut at the foot reads as more to scroll
-        ScrollBar.vertical: ScrollBar {
-            policy: flick.contentHeight > flick.height + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-        }
+        ScrollBar.vertical: SlimScrollBar { of: flick }
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         // a popup is not a child of the window's items: it mirrors by its own
@@ -302,9 +300,12 @@ Drawer {
         GridLayout {
             id: column
             readonly property bool twoColumns: sheet.parent !== null && sheet.parent.width > sheet.parent.height
-            // at most a phone's width upright (600), 900 across, in the middle: wider reads as a stretched line
-            width: Math.min(flick.width - 40, twoColumns ? 900 : 600)
-            x: (flick.width - width) / 2
+            // at most a phone's width upright (600), 900 across, in the middle: wider reads as a stretched line. Across the
+            // close cross stays in the sheet's corner while the rest scrolls: the columns end before it
+            readonly property real crossRoom: twoColumns ? 56 : 20
+            width: Math.min(flick.width - 20 - crossRoom, twoColumns ? 900 : 600)
+            x: sheet.rtl ? Math.max((flick.width - width) / 2, crossRoom)
+                         : Math.min((flick.width - width) / 2, flick.width - crossRoom - width)
             y: 24
             columns: twoColumns ? 2 : 1
             columnSpacing: 24
@@ -329,11 +330,14 @@ Drawer {
                             objectName: "sheetName"
                             horizontalAlignment: Text.AlignLeft
                             Layout.fillWidth: true
-                            text: sheet.entry.name || ""
+                            // the one place that says all of a long name: on as many lines as it takes, broken after a
+                            // "_" where it can be
+                            readonly property string name: sheet.entry.name || ""
+                            text: name.length > 24 ? name.replace(/_/g, "_\u200B") : name
                             color: PhoneTheme.text
-                            font.pixelSize: 20
+                            font.pixelSize: name.length > 24 ? 17 : 20
                             font.weight: Font.Medium
-                            elide: Text.ElideRight
+                            wrapMode: Text.Wrap
                         }
                         // the address left to right, then the group
                         Label {
@@ -343,7 +347,7 @@ Drawer {
                             text: (sheet.entry.addr || "") + (sheet.entry.group ? "  ·  " + sheet.entry.group : "")
                             color: PhoneTheme.muted
                             font.pixelSize: 13
-                            elide: Text.ElideRight
+                            wrapMode: Text.Wrap
                         }
                     }
                     ToolButton {
@@ -401,10 +405,13 @@ Drawer {
                             width: Math.min(implicitWidth, column.partWidth - unitBig.width - 8)
                             text: sheet.entry.value || ""
                             color: sheet.failed ? PhoneTheme.bad : sheet.entry.stale ? PhoneTheme.muted : PhoneTheme.text
-                            font.pixelSize: 34
+                            // bytes, or a number of many figures: smaller, on as many lines as it takes, never cut
+                            readonly property bool lengthy: text.length > 14
+                            font.pixelSize: lengthy ? text.length > 24 ? 17 : 22 : 34
                             font.weight: Font.DemiBold
                             font.features: { "tnum": 1 }
-                            elide: Text.ElideRight
+                            wrapMode: lengthy ? Text.Wrap : Text.NoWrap
+                            elide: lengthy ? Text.ElideNone : Text.ElideRight
                         }
                         Label {
                             id: unitBig
@@ -762,6 +769,10 @@ Drawer {
                                     color: PhoneTheme.text
                                     font.pixelSize: 15
                                     font.weight: choice.picked ? Font.Medium : Font.Normal
+                                    // a long name on two lines: its number is at the end
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 2
+                                    lineHeight: lineCount > 1 ? 0.95 : 1
                                     elide: Text.ElideRight
                                 }
                                 Rectangle {

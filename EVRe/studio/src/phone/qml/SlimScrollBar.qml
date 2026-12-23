@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: Apache-2.0
+// The scroll bar of a sheet that holds more than the window: a slim rounded bar at its edge that stays, so a row cut at the
+// foot reads as more to scroll. It takes no touch (a phone's list is dragged itself) and lies beside the content, in the
+// margin: Material's is a grey block over it.
+import QtQuick
+import QtQuick.Controls
+import EVRe.Phone
+
+ScrollBar {
+    id: slim
+    property Flickable of
+    policy: of && of.contentHeight > of.height + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+    interactive: false
+    minimumSize: 0.08
+    padding: 3
+    implicitWidth: 10
+    background: null
+    contentItem: Rectangle {
+        objectName: "slimBar"
+        implicitWidth: 4
+        radius: 2
+        color: PhoneTheme.control
+        visible: slim.policy === ScrollBar.AlwaysOn
+    }
+}
