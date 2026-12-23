@@ -5963,11 +5963,12 @@ private:
 			bool sideways = false;
 			if (auto *tab = other.findChild<ChartTab *>())
 				for (QScrollArea *strip : tab->findChildren<QScrollArea *>())
-					sideways = sideways || (strip->isVisible() && strip->horizontalScrollBar()->maximum() > 0);
+					sideways = sideways || (strip->isVisible() && strip->widget() /* scrolled, or whole in its room */
+							&& (strip->horizontalScrollBar()->maximum() > 0 || strip->widget()->width() <= strip->viewport()->width()));
 			check(least.width() <= 915 && least.height() <= 412 && other.width() == 915 && other.height() == 412 && chart
 							&& chart->isVisible() && chart->width() >= 915 * 9 / 10 && chart->height() >= 180 && sideways,
 					"Chart only: the window fits a phone in landscape (915 x 412 logical px): the rows of controls scroll "
-					"sideways, the plot nearly the window's width and at least 180 px high");
+					"sideways or fit whole, the plot nearly the window's width and at least 180 px high");
 			if (qEnvironmentVariableIsSet("EVRE_TEST_SHOT"))
 				other.grab().save(qEnvironmentVariable("EVRE_TEST_SHOT") + QStringLiteral("_chart_only.png"));
 			/* the sidebar opened from its bar, to connect: the window still fits, Connect in it */

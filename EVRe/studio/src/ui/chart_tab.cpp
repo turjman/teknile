@@ -1873,7 +1873,8 @@ void ChartTab::refreshStatus() {
 			- chartInfo_->contentsRect().width() : chartInfo_->minimumWidth();
 	if (chartInfo_->minimumWidth() != least) {
 		chartInfo_->setMinimumWidth(least);
-		if (layout()) layout()->activate(); /* the room now, not at the next pass: the count stood cut until then */
+		/* cut now: the room at once, not at the next pass. Only then: it paints the chart once, also a held one */
+		if (chartInfo_->width() < least && layout()) layout()->activate();
 	}
 	chartInfo_->setText(info);
 	const QString tip = (shown_ ? infoText() + QStringLiteral("\n\n") : QString()) + infoTip();
