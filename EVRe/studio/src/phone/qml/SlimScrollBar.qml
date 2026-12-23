@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The scroll bar of a sheet that holds more than the window: a slim rounded bar at its edge that stays, so a row cut at the
+// The scroll bar of a sheet that holds more than the window: a slim bar at its edge that stays, so a row cut at the
 // foot reads as more to scroll. It takes no touch (a phone's list is dragged itself) and lies beside the content, in the
 // margin: Material's is a grey block over it.
 import QtQuick
@@ -19,7 +19,7 @@ ScrollBar {
     contentItem: Rectangle {
         objectName: "slimBar"
         implicitWidth: 4
-        radius: 2
+        radius: 1 // a rounded rectangle, no pill (the owner's rule)
         color: PhoneTheme.control
         visible: slim.policy === ScrollBar.AlwaysOn
     }
