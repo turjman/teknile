@@ -8,6 +8,7 @@
 #include <QColor>
 #include <QString>
 #include <QVector>
+#include <functional>
 
 class QAbstractItemView;
 class QComboBox;
@@ -15,6 +16,7 @@ class QDialog;
 class QFont;
 class QIcon;
 class QMenu;
+class QFontMetrics;
 class QLabel;
 class QLayout;
 class QObject;
@@ -28,6 +30,8 @@ class QWidget;
 /* a number and its unit as one left-to-right piece in a right-to-left window: between U+2066 and U+2069 (an isolate,
  * invisible), so the Arabic around it does not split it ("s 0.886", "MB 122"); left to right, the text as it is */
 QString ltrPiece(const QString &text);
+/* a text cut to `width` with "…" at its end: in Arabic too a Latin one's end is on the right ("over-…", not "…over-") */
+QString cutText(const QFontMetrics &metrics, const QString &text, int width);
 
 /* why a control does nothing while Listen is on: every one of them says the same */
 QString listeningText();
@@ -106,6 +110,20 @@ void clearSelectionOnEscape(QPlainTextEdit *view);
  * tab's quick-write panel for a read-write register) no longer hides the row just selected. Only a row that was
  * in view is kept, scrolled up or down as little as needed; one scrolled away stays away, and nothing moves sideways */
 void keepCurrentInView(QAbstractItemView *view);
+
+/* calls `act` after each new size of the widget (a text to be fitted to its room again) */
+void onResized(QWidget *widget, const std::function<void()> &act);
+
+/* a window whose texts wrap: never lower than its layout needs at the width it has. A layout's own minimum counts a text
+ * that wraps as it is at the widest: at the narrowest the texts lay over what is above them */
+void keepRoomForWraps(QWidget *window);
+
+/* the list of a combo box as wide as its longest entry whenever it opens, also wider than the box (its texts were cut) */
+void widePopup(QComboBox *box);
+
+/* the wheel over a combo or a spin box in a form that scrolls: it scrolls the form and never changes the value (a register
+ * of the map changed silently under a wheel meant for the form). For the boxes there when it is called */
+void wheelScrolls(QWidget *form);
 
 /* the style sheet again, after a change of the object name or of a property it selects on */
 void repolish(QWidget *widget);

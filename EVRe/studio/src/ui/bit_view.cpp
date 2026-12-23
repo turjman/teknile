@@ -153,7 +153,7 @@ void BitView::drawFields(QPainter &p, int line) const {
 		p.setPen(f && enabled ? c.text : c.muted);
 		const QString text = f ? fieldText(*f) : QStringLiteral("—");
 		p.drawText(box.adjusted(4, 0, -4, 0), Qt::AlignCenter,
-				p.fontMetrics().elidedText(text, Qt::ElideRight, int(box.width()) - 8));
+				cutText(p.fontMetrics(), text, int(box.width()) - 8));
 		high = low - 1;
 	}
 }

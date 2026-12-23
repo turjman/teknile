@@ -27,6 +27,7 @@
 
 #include "model/map_document.h"
 #include "model/register_model.h"
+#include "ui/elided_combo.h"
 #include "ui/quick_write_panel.h"
 #include "ui/theme.h"
 #include "ui/ui_helpers.h"
@@ -59,6 +60,7 @@ RegistersTab::RegistersTab(RegisterModel *model, MapDocument *doc, QWidget *pare
 	layout->setContentsMargins(0, 12, 0, 0);
 	layout->setSpacing(10);
 	layout->addLayout(buildToolbar());
+	onResized(this, [this] { fitGroupButton(); });
 	layout->addWidget(buildTable(), 1);
 	layout->addWidget(buildDetail());
 	quickWrite_ = new QuickWritePanel(model_);
@@ -90,6 +92,7 @@ void RegistersTab::setDevice(int slave) { filter_->setDevice(slave); }
 
 void RegistersTab::setDevices(const QVector<PickerDevice> &devices, int shown) {
 	device_->setVisible(!devices.isEmpty());
+	QTimer::singleShot(0, this, [this] { fitGroupButton(); }); /* beside the picker, or without it */
 	if (devices.isEmpty()) return;
 	const QVector<PickerDevice> rows = QVector<PickerDevice> { { tr("All devices"), -1, QColor(),
 			tr("Every device's registers") } } + devices;
@@ -137,11 +140,13 @@ bool RegistersTab::editValue(int row) {
 
 QHBoxLayout *RegistersTab::buildToolbar() {
 	search_ = new QLineEdit;
+	search_->setObjectName(QStringLiteral("registersSearch"));
+	search_->setMinimumWidth(120); /* enough to type in, whatever the font takes for the rest */
 	search_->setPlaceholderText(tr("Search name, address, unit, description…"));
 	search_->setClearButtonEnabled(true);
 	connect(search_, &QLineEdit::textChanged, filter_, &RegisterFilter::setText);
 
-	device_ = new QComboBox;
+	device_ = new ElidedComboBox;
 	device_->setObjectName(QStringLiteral("registersDevice"));
 	device_->setToolTip(tr("The device whose registers the table shows. All devices: every device's, so a search "
 			"finds a register on each of them (D1_SPEED, D2_SPEED, …)"));
@@ -194,7 +199,7 @@ QHBoxLayout *RegistersTab::buildToolbar() {
 	auto *addButton = new QPushButton(tr("+ Register"));
 	connect(addButton, &QPushButton::clicked, this, &RegistersTab::addRegister);
 
-	auto *bar = new QHBoxLayout;
+	auto *bar = bar_ = new QHBoxLayout;
 	bar->addWidget(search_, 1);
 	bar->addWidget(device_);
 	bar->addWidget(groupButton_);
@@ -228,8 +233,10 @@ QTableView *RegistersTab::buildTable() {
 	header->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
 	header->setSectionResizeMode(QHeaderView::Interactive);
 	/* the widths to start from: fitColumns() makes them fit the map's content */
-	table_->setColumnWidth(RegisterModel::ColPlot, 46);
-	table_->setColumnWidth(RegisterModel::ColLog, 42);
+	/* as wide as their titles at least: in Arabic with a wide font the second was cut through a letter */
+	const QHeaderView *titles = table_->horizontalHeader();
+	table_->setColumnWidth(RegisterModel::ColPlot, std::max(46, titles->sectionSizeHint(RegisterModel::ColPlot)));
+	table_->setColumnWidth(RegisterModel::ColLog, std::max(42, titles->sectionSizeHint(RegisterModel::ColLog)));
 	table_->setColumnWidth(RegisterModel::ColAddr, 80);
 	table_->setColumnWidth(RegisterModel::ColName, 170);
 	table_->setColumnWidth(RegisterModel::ColValue, 120);
@@ -390,12 +397,12 @@ void RegistersTab::addRowActions(QMenu &menu, int row) {
 	/* the values when the menu opened; several: a line each, the name and the value apart by a tab */
 	QString copied;
 	if (!several) {
-		copied = reg.valid ? formatValue(reg.def, reg.raw) : QString();
+		copied = reg.valid ? wholeValue(reg.def, reg.raw) : QString();
 	} else {
 		QStringList lines;
 		for (const int r : rows) {
 			const RegisterModel::Row &each = model_->rows()[r];
-			lines << each.def.name + QLatin1Char('\t') + (each.valid ? formatValue(each.def, each.raw) : QString());
+			lines << each.def.name + QLatin1Char('\t') + (each.valid ? wholeValue(each.def, each.raw) : QString());
 		}
 		copied = lines.join(QLatin1Char('\n'));
 	}
@@ -553,6 +560,22 @@ void RegistersTab::refreshGroups() {
 	updateGroupButton();
 }
 
+/* 240 px, less in a small window: the search keeps 200 (beside a bus's device picker it had 70, "Search…") */
+void RegistersTab::fitGroupButton() {
+	int others = 0;
+	for (int i = 0; i < bar_->count(); i++) {
+		const QWidget *widget = bar_->itemAt(i)->widget();
+		if (widget == search_ || widget == groupButton_ || (widget && widget->isHidden())) continue;
+		others += (widget ? std::max(widget->sizeHint().width(), widget->minimumWidth()) + bar_->spacing()
+				: bar_->itemAt(i)->sizeHint().width());
+	}
+	const int width = std::clamp(bar_->geometry().width() - others - 2 * bar_->spacing() - 200, 120, 240);
+	if (width == groupButton_->width()) return;
+	groupButton_->setFixedWidth(width);
+	groupButton_->resize(width, groupButton_->height()); /* its text cut to it at once */
+	updateGroupButton();
+}
+
 void RegistersTab::updateGroupButton() {
 	filter_->setGroups(groupsShown_);
 	/* the names themselves, shortened only when they do not fit (a fixed
@@ -563,9 +586,9 @@ void RegistersTab::updateGroupButton() {
 	const QFontMetrics metrics(groupButton_->font());
 	if (metrics.horizontalAdvance(text) > room && groupsShown_.size() > 1) {
 		const QString count = tr(" (%1)").arg(groupsShown_.size());
-		text = metrics.elidedText(text, Qt::ElideRight, room - metrics.horizontalAdvance(count)) + count;
+		text = cutText(metrics, text, room - metrics.horizontalAdvance(count)) + count;
 	} else {
-		text = metrics.elidedText(text, Qt::ElideRight, room);
+		text = cutText(metrics, text, room);
 	}
 	groupButton_->setText(noMnemonic(text));
 	groupButton_->setToolTip(groupsShown_.isEmpty() ? tr("All groups shown: tick one or several")
@@ -663,6 +686,9 @@ void RegistersTab::removeRegisters() {
 
 /* -------------------------------------------------------------- the columns */
 
+/* the widest the Value column is fitted to, px: "-1.234568e+30" and "0xFFFFFFFF" fit well */
+static constexpr int VALUE_FIT_MAX = 200;
+
 void RegistersTab::fitColumns(bool shrink) {
 	QHeaderView *header = table_->horizontalHeader();
 	for (int column : { RegisterModel::ColAddr, RegisterModel::ColName, RegisterModel::ColValue, RegisterModel::ColUnit,
@@ -670,8 +696,11 @@ void RegistersTab::fitColumns(bool shrink) {
 		/* sizeHintForColumn: public in QAbstractItemView, protected in QTableView */
 		const int need = std::max(static_cast<QAbstractItemView *>(table_)->sizeHintForColumn(column),
 				header->sectionSizeHint(column)) + 4;
-		const int min = column == RegisterModel::ColValue ? 110 : 0; /* values grow: room from the start */
-		const int width = std::max(need, min);
+		/* values grow: room from the start; and no wider than any number takes: one register of bytes ("C0 C1 …", its whole
+		 * text in the panel below) made the column so wide that every value was out of a small window */
+		const int min = column == RegisterModel::ColValue ? 110 : 0;
+		const int most = column == RegisterModel::ColValue ? VALUE_FIT_MAX : need;
+		const int width = std::max(std::min(need, most), min);
 		if (shrink ? width != header->sectionSize(column) : width > header->sectionSize(column))
 			header->resizeSection(column, width);
 	}

@@ -67,7 +67,7 @@ Item {
     signal sheetAsked(int source)
 
     function showNotice(text) {
-        noticeText.text = text
+        noticeText.text = PhoneTheme.breakable(text)
         notice.opacity = 1
         noticeTimer.restart()
     }

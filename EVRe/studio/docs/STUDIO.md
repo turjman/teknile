@@ -1065,14 +1065,14 @@ The Value column shows:
 | Integer | the&nbsp;number | `12500` |
 | Integer with `"format": "hex"`, with bit fields, or with the unit `bitmask` | hex,&nbsp;two&nbsp;digits&nbsp;per&nbsp;byte | `0x1001`, `0x0005` |
 | An&nbsp;enum&nbsp;register | the number (the name is in Decoded) | `2` |
-| `f32`, or any register with a scale or an offset | a number whose decimals shrink as it grows: 1 from 1000 up, 2 from 100, 3 from 1, 4 below 1 | `1234.5`, `123.45`, `12.345`, `0.4200` |
+| `f32`, or any register with a scale or an offset | a number whose decimals shrink as it grows: 1 from 1000 up, 2 from 100, 3 from 1, 4 below 1. From 1e9 up, and where four decimals would read 0, with an exponent (with the map's own `decimals`: from 1e15 up) | `1234.5`, `123.45`, `12.345`, `0.4200`, `-1.234568e+30` |
 | A&nbsp;float&nbsp;that&nbsp;is&nbsp;not&nbsp;a&nbsp;number | the&nbsp;text&nbsp;NaN | `NaN` |
-| Byte&nbsp;array | the first 24 bytes in hex, ` …` when there are more | `48 45 4C 4C 4F …` |
+| Byte&nbsp;array | the first 24 bytes in hex, ` …` when there are more (all of them in the box to edit and in a copy) | `48 45 4C 4C 4F …` |
 | Not&nbsp;read&nbsp;yet | a&nbsp;dash | `—` |
 | Read failed and no good value yet | *error*&nbsp;in&nbsp;red | |
 | Refused&nbsp;by&nbsp;the&nbsp;device&nbsp;for&nbsp;good | *not&nbsp;available*&nbsp;in&nbsp;red&nbsp;(see&nbsp;4.5) | |
 
-The columns fit their content when a map loads and after each edit of the map. The Value column is at least 110 pixels wide, so values have room to grow. Twice a second while the tab is shown, a column widens when its values have grown; when the tab is shown again (after the Chart, say), it widens at once, before the table is drawn, so it does not stretch in front of you. The columns do not shrink by themselves, so they do not jump. Right-click → **Fit columns** shrinks them to fit again. Decoded is as wide as its longest text, every row's, with the cell's margins, so no decoded text is cut; dragged wider by hand it stays so. If the window is narrower than the columns, a scroll bar appears: nothing is cut off.
+The columns fit their content when a map loads and after each edit of the map. The Value column is at least 110 pixels wide, so values have room to grow, and is fitted to 200 at most (no number needs more; a register of bytes is cut there, its whole text under the table), so one long value does not push the others out of a small window. Twice a second while the tab is shown, a column widens when its values have grown; when the tab is shown again (after the Chart, say), it widens at once, before the table is drawn, so it does not stretch in front of you. The columns do not shrink by themselves, so they do not jump. Right-click → **Fit columns** shrinks them to fit again. Decoded is as wide as its longest text, every row's, with the cell's margins, so no decoded text is cut; dragged wider by hand it stays so. If the window is narrower than the columns, a scroll bar appears: nothing is cut off.
 
 ### 4.3 Glow and stale grey
 
@@ -1140,7 +1140,7 @@ The search and the groups work together: a row must pass both.
 
 ### 4.7 The groups menu
 
-The groups button lists **All groups**, then a check box for every group of the map, in the order the groups first appear.
+The groups button (240 px wide, less in a small window so that the search keeps room to type) lists **All groups**, then a check box for every group of the map, in the order the groups first appear.
 
 - Tick one or several groups to show only those. Ticking a box does not close the menu.
 - **All groups** unticks them all. No group ticked means every group is shown.
@@ -1315,7 +1315,7 @@ The panel has one row of controls:
 
 | Control | What it does |
 |---|---|
-| *Write&nbsp;NAME* | With ⚠ for a danger register: the register the panel writes. |
+| *Write&nbsp;NAME* | With ⚠ for a danger register: the register the panel writes. A long name is cut in its middle where the controls need the room (whole in the tooltip). |
 | Value&nbsp;box | Type a value and press **Enter**, or click **Write**. Placeholder: *value, 0x1F, 0b101, or a name*, or with the map's limits *value (0 … 100 %), or a name*. |
 | Named&nbsp;values&nbsp;list | Shown for a register with value names or special values. The special values come first, in shown units, then the value names: `name  (value)`, for example `blink  (2)`. Picking one writes it at once (a value name as its raw number, a special value as its shown value). The list follows the device's value, except while you are choosing in it. |
 | **Write** | Writes the value box. |
@@ -5270,6 +5270,7 @@ so the queue waits for it. The client hears of the result only if it asked for a
 | `src/phone/qml/PhoneIcon.qml` | the drawn icons (rectangles on a grid of 24): the tabs' four, the magnifier, the clear cross, the warning, the chevrons, Copy's, the Log's levels (info, warn, error), the Chart's full screen (expand, shrink) |
 | `src/phone/qml/FilterChip.qml` | a filter chip: an icon, a name and a count on a rounded rectangle, on or off (the Log's levels, the Monitor's TX and RX) |
 | `src/phone/qml/PressTint.qml` | a press in the item's own shape: a flat tint over its rounded rectangle, at once on the press and fading on the release; never a ripple's circle (25.6) |
+| `src/phone/qml/SlimScrollBar.qml` | the scroll bar of a sheet that holds more than the window: a slim bar at its edge, beside the content, that takes no touch |
 | `src/phone/qml/FrameSheet.qml` | a frame's sheet: the Monitor's frame field by field as the Dump spells it, Copy the bytes |
 | `src/phone/qml/EmptyState.qml` | a screen with nothing to show: its icon, a title, a line, one button (the Chart, the Log, the Registers) |
 | `src/phone/qml/LogScreen.qml` | the Log screen: each line its level's icon and colour, its time monospaced, the levels' chips with their counts, Copy, Clear, its empty states |
@@ -5287,7 +5288,8 @@ so the queue waits for it. The client hears of the result only if it asked for a
 | `src/phone/qml/PhoneMenu.qml` | every menu of the phone's (a chip's "⋯", Fast lines): 8 dp inside the window, under its button toward the screen's middle, an edge in the control colour |
 | `android/AndroidManifest.xml` | the APK's manifest: package `com.teknile.evrestudio`, USB host, the launcher icon |
 | `android/res/` | the launcher icon, drawn: an adaptive icon, the dark square of `packaging/icons/evre-studio.svg` behind its mark, inside the circle every launcher's mask keeps; the notification's small icon, the mark in white (`ic_stat_evre`) |
-| `src/ui/ui_helpers.h`,&nbsp;`.cpp` | time lengths as text and back, `durationText` (the cursors' A-B bar: *3.525 ms*, *1 min 23.4 s*), `ltrPiece` (a number and its unit one left to right piece in Arabic), `ltrCells` (a table's or a column's cells drawn as `ltrPiece`, their data plain), `noMnemonic`, `coloredSpan`, `keepCurrentInView` (a list or table keeps its current row in view when it gets shorter), card, muted label, segment button, `repolish`, `setHighlighted`, `monospaceFont`, `mediaIcon`, `warningIcon` (a tab's warning sign), `refreshIcon`, `confirmed` (a yes/no question), `noWindowAnimation` (a dialog without the compositor's animations, 27), `reducedMotion` (the system asks for less motion: the sidebar folds without its slide, 14.5), `mapsFolder` (`assets:/maps` on Android), `chartOnly` (the Android proof's switch, `EVRE_CHART_ONLY`: `MainWindow` shows the Chart tab alone, `ChartTab` scrolls its rows of controls sideways), `stateDot` and `fillDevicePicker` (one look for every device picker), `studioIcon` (the teknile mark, every window's icon), `clearSelectionOnEmpty` and `clearSelectionOnEscape` (a click on a view's empty room or Esc selects nothing, 4.11), `showCommandLineText` / `commandLineWindow` (`--help` on the console or in a window of its own, 14.1) |
+| `src/ui/elided_combo.h` | `ElidedComboBox`: a combo box whose text ends in "…" when the box is narrower, in Arabic too |
+| `src/ui/ui_helpers.h`,&nbsp;`.cpp` | time lengths as text and back, `durationText` (the cursors' A-B bar: *3.525 ms*, *1 min 23.4 s*), `ltrPiece` (a number and its unit one left to right piece in Arabic), `ltrCells` (a table's or a column's cells drawn as `ltrPiece`, their data plain), `cutText` (a text cut to a width, its "…" at its end in Arabic too), `noMnemonic`, `coloredSpan`, `keepCurrentInView` (a list or table keeps its current row in view when it gets shorter), card, muted label, segment button, `repolish`, `setHighlighted`, `monospaceFont`, `mediaIcon`, `warningIcon` (a tab's warning sign), `onResized` (a call after each new size of a widget), `keepRoomForWraps` (a window never lower than its wrapped texts need), `widePopup` (a combo box's list as wide as its longest entry), `wheelScrolls` (the wheel over a form's lists and number boxes scrolls the form, never changes them), `refreshIcon`, `confirmed` (a yes/no question), `noWindowAnimation` (a dialog without the compositor's animations, 27), `reducedMotion` (the system asks for less motion: the sidebar folds without its slide, 14.5), `mapsFolder` (`assets:/maps` on Android), `chartOnly` (the Android proof's switch, `EVRE_CHART_ONLY`: `MainWindow` shows the Chart tab alone, `ChartTab` scrolls its rows of controls sideways), `stateDot` and `fillDevicePicker` (one look for every device picker), `studioIcon` (the teknile mark, every window's icon), `clearSelectionOnEmpty` and `clearSelectionOnEscape` (a click on a view's empty room or Esc selects nothing, 4.11), `showCommandLineText` / `commandLineWindow` (`--help` on the console or in a window of its own, 14.1) |
 | `tests/gui_test.cpp` | `evre_gui_test`: the real window driven by QtTest against the fake device |
 | `tests/phone_test.cpp` | `evre_phone_test`: the phone's window driven by QtTest (26.11) |
 | `tests/map_test.cpp` | `evre_map_test`: the map files (save byte for byte, edits, overlays, keys, checks, streams, exports) without a window |
@@ -7425,7 +7427,7 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   follow the way the phone is held (Android's *unspecified*; the Chart landscape while its turn button is on), so going
   back from the Monitor does not turn the phone upright (they asked for portrait, and a tap on Registers while holding the phone across flipped it). Android turns
   the app when the tab changes. The proof P-9 turns with the phone.
-- **Help**, in Settings: the Help's topics that apply on a phone, in the app's language
+- **Help**, in Settings (a back from it returns there): the Help's topics that apply on a phone, in the app's language
   (`ui/help_topics.cpp`, shared with the desktop's dialog: split 5). First the phone's own, *Using the phone app*:
   connecting (USB's permission, the recent devices, TCP's host, port and token), the settings, the Registers (search, the rows, a row's
   sheet, its quick write, the limits), the Chart (Live and Hold, the windows, the lanes, the turn button, pinch, drag, double tap,
@@ -8551,6 +8553,11 @@ Clearing a selection (4.11), a check per view, each after the step of its view; 
 - **A dialog** (`clearDialogSelection`, after `mapStreamsPage`): the Map settings of the example fast map, the groups'
   notes, the streams (none selected: the stream's form empty and greyed; the stream clicked: its form again) and the
   channels clear on a click on empty room; Escape on the streams' list closes the dialog, the list keeping its row.
+- **Long names, extreme values, little room** (`longTextsFit`): on a map made for it, in windows of the test's own as small
+  as they go: a number's exponent, 32 bytes edited and taken whole, the Value column's width, the search beside a bus's
+  device picker, the quick write's name cut in its middle and its lists, the wheel over the Map editor's form, a Latin
+  name cut in Arabic, the editor's height and its form's width, the checks wrapped in their list, a fast stream's long
+  names in the narrowest sidebar, and the Chart as narrow with fast streams as without.
 
 The last check counts Qt's warnings about objects used across threads. It installs a message handler at start and
 looks for messages that contain one of these phrases:
@@ -8565,8 +8572,8 @@ looks for messages that contain one of these phrases:
 The window lives in a block of its own and is destroyed before this check, so warnings raised while the window and
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
-Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1137 checks; with
-the phone test's 180 (26.11), 1317. The
+Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1150 checks; with
+the phone test's 182 (26.11), 1332. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
@@ -9146,7 +9153,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | isolation | the run's settings in an ini file of a folder of its own (a temporary one), its recordings beside it |
 | service | through a stand-in for Android (`setSystemBridgeForTests`): the service up while a link is wanted with the link's state, the recording's time in it once a second, back to the link's state when it stops, gone after Disconnect; the screen kept on while connected, let go with the setting off (saved) |
 | orientation | the Monitor asks for landscape; the Registers, the Log and the Chart any (as the phone is held); the Chart's turn button, upright over the plot and across in the bar, asks for landscape while the Chart shows, also in a new window, and gives it back |
-| Help | Settings' Help: every topic of the phone's list, each page in English and in Arabic with the topic's title; back goes to the list; the list's texts inside their rows |
+| Help | Settings' Help: every topic of the phone's list, each page in English and in Arabic with the topic's title; back goes to the list, then to Settings; the code in the phone's fixed-pitch font; the list's texts inside their rows |
 | Help's&nbsp;list | *Using the phone app* first, then the desktop's topics but the Map editor, the API, the Dump, the command line and Keys & mouse (10); the desktop's dialog keeps its 14 in its order, the phone's page in none of them; the phone's page in Arabic with the English's tags and markers |
 | back | Android's back closes a Help page to its list, the Help, Connect, Settings, a register's sheet, each waited for by its state (`opened`, `visible`), not a time; with nothing open it is not taken (Android leaves the app) |
 | back&nbsp;on&nbsp;the&nbsp;Chart | across on the whole window, the cursors and the strip on: a back with the more menu, the window's list, a line's menu, the Y sheet, the Lines sheet or a menu over that sheet open closes that alone (the strip, the cursors and the hidden rail as they were); then one closes the strip, one brings the tabs back |
@@ -9210,9 +9217,11 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | chips&nbsp;still | across and upright, four lines, one value alternating between *0 V* and *-12345 V*: the chips shown, their places and widths stay the same (each value's room the widest the legend writes, from the start) |
 | folded&nbsp;fits | every group folded, in the window and in a new one opened with the folds kept, upright and across: the list still, its content the five headers and the foot, its scroll indicator not active and sized by that content |
 | group&nbsp;folds | upright and across, English and Arabic: a group's header (40 dp, across 36) with its count and its chevron (down open; folded next, back in Arabic); a tap folds it (the first row watched every few ms through the fold and through the opening: never shown while cut, its height part way with its content not faded out, and moving; then its rows gone, *· 3* beside its name, the header where it was) and opens it; two folds kept for the map in a new window, the folded registers still polled; a search finds a folded group's register, the fold back when it is cleared |
+| long&nbsp;texts | a map of long names on 360x640 and, in Arabic, 760x356: the sheet's name whole and clear of its cross, long choices inside their rows, 32 bytes written, edited and copied whole, an exponent kept in a row and a tile, no Help page wider than the phone, no map without a name offered |
+| small&nbsp;phones | 568x320, 640x360 and 320x568, English and Arabic: the Chart's bar (alone and by the rail), the rail, the Y range with its error and the Monitor's bar: no button over another nor past the window |
 | threads | no Qt warning about objects used across threads (the render thread's) |
 
-It ends with "N passed, 0 failed" (180 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+It ends with "N passed, 0 failed" (182 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
 *CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
 ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
 `QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;

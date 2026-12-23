@@ -172,10 +172,8 @@ DrawerPage {
         DrawerPage.OutlinedButton {
             objectName: "helpButton"
             text: qsTr("Help")
-            onClicked: {
-                drawer.close()
-                drawer.helpAsked()
-            }
+            // Settings stays under it: a back from the Help returns here, one step
+            onClicked: drawer.helpAsked()
         }
     ]
 }

@@ -29,6 +29,7 @@
  * Exit code: 0 all passed, 1 a check failed, 2 the map file or the fake
  * device is missing.
  */
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
@@ -92,6 +93,7 @@
 #include <QTextDocumentFragment>
 #include <QFile>
 #include <QFileInfo>
+#include <QStyle>
 #include <QTest>
 #include <QThread>
 #include <QTimer>
@@ -148,6 +150,7 @@
 #include "ui/map_table_model.h"
 #include "ui/name_table.h"
 #include "ui/quick_write_panel.h"
+#include "ui/register_editor.h"
 #include "ui/monitor_tab.h"
 #include "ui/registers_tab.h"
 #include "ui/sidebar.h"
@@ -794,6 +797,7 @@ public:
 		loginRequired(); /* it ends connected to the fake device as before */
 		loginStopsReconnect();
 		silentDeviceNoPoints();
+		longTextsFit();
 		tokenWithoutLoginRegister(); /* the last check: the window keeps a map without the login */
 		docsPictures(); /* EVRE_DOCS_SHOT only: the docs' pictures, no check */
 		return true;
@@ -4724,6 +4728,9 @@ private:
 		/* a stall in the middle of a replay is no late answer: only the replay at its stamps below goes by the Timeout */
 		timeout->setValue(10000);
 		reconnect->setChecked(false);
+		/* the step before may have just told the window to connect: until the link is up the button reads Cancel, and a
+		 * Disconnect not found here would leave the fake device polled through every scene */
+		(void) QTest::qWaitFor([&] { return buttonWithText(QStringLiteral("Disconnect")) != nullptr; }, 5000);
 		if (QPushButton *disconnect = buttonWithText(QStringLiteral("Disconnect"))) disconnect->click();
 		(void) QTest::qWaitFor([&] { return connectButton() != nullptr; }, 3000);
 		QMetaObject::invokeMethod(engine, [] {}, Qt::BlockingQueuedConnection); /* the engine has let go of the fake device */
@@ -4754,6 +4761,16 @@ private:
 		engine->post([engine] { engine->stopRecord(); });
 		(void) QTest::qWaitFor([&] { return !engine->stats().recording; }, 2000);
 		IoEngine::Stats stats = engine->stats();
+		if (!polled) { /* every step after it fails too: what the card and the Log said */
+			const auto *linkButton = linkButtonOf(window_);
+			const auto *listenSegment = window_.findChild<QPushButton *>(QStringLiteral("linkListen"));
+			const auto *pill = window_.findChild<ElidedLabel *>(QStringLiteral("pill"));
+			std::printf("     (Listen did not run: the button \"%s\", Listen chosen %d, the pill \"%s\", the port %s)\n",
+					linkButton ? qPrintable(linkButton->text()) : "none", listenSegment ? int(listenSegment->isChecked()) : -1,
+					pill ? qPrintable(pill->fullText()) : "", qPrintable(sidebar->serialPort()));
+			const QStringList log = logText().split(QLatin1Char('\n'));
+			for (const QString &line : log.mid(std::max(qsizetype(0), log.size() - 25))) std::printf("       %s\n", qPrintable(line));
+		}
 		check(polled && QTest::qWaitFor([&] { return linesWith(QStringLiteral("  DEV->  ")) == 46; }, 3000)
 						&& logText().contains(QLatin1String("connected: COM13 (listening)")),
 				"Listen, scene 1: the capture opens as a link and ends by itself; the Monitor has every frame");
@@ -5959,11 +5976,12 @@ private:
 			bool sideways = false;
 			if (auto *tab = other.findChild<ChartTab *>())
 				for (QScrollArea *strip : tab->findChildren<QScrollArea *>())
-					sideways = sideways || (strip->isVisible() && strip->horizontalScrollBar()->maximum() > 0);
+					sideways = sideways || (strip->isVisible() && strip->widget() /* scrolled, or whole in its room */
+							&& (strip->horizontalScrollBar()->maximum() > 0 || strip->widget()->width() <= strip->viewport()->width()));
 			check(least.width() <= 915 && least.height() <= 412 && other.width() == 915 && other.height() == 412 && chart
 							&& chart->isVisible() && chart->width() >= 915 * 9 / 10 && chart->height() >= 180 && sideways,
 					"Chart only: the window fits a phone in landscape (915 x 412 logical px): the rows of controls scroll "
-					"sideways, the plot nearly the window's width and at least 180 px high");
+					"sideways or fit whole, the plot nearly the window's width and at least 180 px high");
 			if (qEnvironmentVariableIsSet("EVRE_TEST_SHOT"))
 				other.grab().save(qEnvironmentVariable("EVRE_TEST_SHOT") + QStringLiteral("_chart_only.png"));
 			/* the sidebar opened from its bar, to connect: the window still fits, Connect in it */
@@ -7526,17 +7544,21 @@ private:
 			Theme::apply(*qApp, true);
 		}
 		if (normalise) normalise->setChecked(false);
-		/* held and still: no paint; the info line without a frame rate, still or painting */
+		/* held and still: no paint; the info line without a frame rate, still or painting. A frame the card lets go (busy
+		 * with the one before) is painted again, once: those are no paints of a still view, any other is */
+		QTest::qWait(100); /* one let go before this has been painted again */
+		const int letGo = v->gpuDropped();
 		v->repaint();
 		const int paints = v->paints(), binnings = v->binnings();
 		QTest::qWait(1500);
 		w->chartTab()->refreshStatus();
-		const int idlePaints = v->paints() - paints;
+		const int again = v->gpuDropped() - letGo;
+		const int idlePaints = v->paints() - paints - again;
 		const QString idle = w->chartTab()->infoText();
 		for (int i = 0; i < 10; i++) v->repaint();
 		const QString painting = w->chartTab()->infoText();
-		std::printf("  held and still for 1.5 s: %d paints, \"%s\"; 10 paints later \"%s\", %d binnings\n", idlePaints,
-				qPrintable(idle), qPrintable(painting), v->binnings() - binnings);
+		std::printf("  held and still for 1.5 s: %d paints (and %d of a frame the card let go), \"%s\"; 10 paints later \"%s\", "
+				"%d binnings\n", idlePaints, again, qPrintable(idle), qPrintable(painting), v->binnings() - binnings);
 		check(idlePaints == 0 && !idle.contains(QLatin1String(" idle")) && !idle.contains(QLatin1String(" fps"))
 						&& !painting.contains(QLatin1String(" fps")) && v->paints() >= paints + 10 && v->binnings() == binnings,
 				"fast recording, a held 10 ms view of it: nothing painted while nothing changes, and no frame rate on the "
@@ -26802,6 +26824,246 @@ private:
 				"login required: done, the window polls the fake device of the other steps again");
 		fake.kill();
 		fake.waitForFinished(3000);
+	}
+
+	/* A map of long names and extreme values, in windows of the test's own as small as they go: what the look at every
+	 * screen found, each fault with its check. */
+	void longTextsFit() {
+		const QString longName = QStringLiteral("OPERATING_MODE_OF_THE_TRACTION_INVERTER_ON_THE_REAR_AXLE");
+		DeviceMap map;
+		const auto add = [&](const QString &name, RegType type, int size, uint16_t addr) -> RegDef & {
+			RegDef def;
+			def.addr = addr;
+			def.name = name;
+			def.type = type;
+			def.size = size;
+			def.rw = true;
+			def.uid = quint32(map.regs.size() + 1);
+			map.regs << def;
+			return map.regs.last();
+		};
+		RegDef &mode = add(longName, RegType::U8, 1, 0xD000);
+		mode.enumValues = { { 0, QStringLiteral("off") }, { 2, QStringLiteral("regenerative braking with current limit") } };
+		mode.defaultValue = 0;
+		add(QStringLiteral("HUGE"), RegType::F32, 4, 0xD004);
+		add(QStringLiteral("SERIAL"), RegType::Bytes, 32, 0xD010);
+		const RegDef huge = map.regs[1], serial = map.regs[2];
+
+		/* the numbers: an exponent past a column's room, in as many figures as a float has; the map's own decimals kept */
+		RegDef twoDecimals = huge;
+		twoDecimals.decimals = 2;
+		check(formatNumber(huge, -1.2345678e30) == QLatin1String("-1.234568e+30")
+						&& formatNumber(huge, 1e-30) == QLatin1String("1.000000e-30") && formatNumber(huge, 0) == QLatin1String("0.0000")
+						&& formatNumber(huge, 123456.7) == QLatin1String("123456.7")
+						&& formatNumber(twoDecimals, 4294967295.0) == QLatin1String("4294967295.00")
+						&& formatNumber(twoDecimals, 1e-9) == QLatin1String("0.00"),
+				"a float past 1e9 or under 0.00005 has an exponent (-1.234568e+30: its digits were cut and read as another "
+				"number), the others and the map's own decimals are as before");
+
+		QByteArray bytes(32, '\0');
+		for (int i = 0; i < 32; i++) bytes[i] = char(0xC0 + i);
+		RegisterModel model;
+		model.setDefinitions(map.regs);
+		model.setWritesEnabled(true);
+		model.applyValue(0, QByteArray(1, '\2'), true, QString(), false, 0);
+		model.applyValue(1, QByteArray::fromHex("a95179f1"), true, QString(), false, 0);
+		model.applyValue(2, bytes, true, QString(), false, 0);
+		const QModelIndex cell = model.index(2, RegisterModel::ColValue);
+		const QString shown = model.data(cell, Qt::DisplayRole).toString(), edited = model.data(cell, Qt::EditRole).toString();
+		QByteArray back;
+		QString error;
+		check(shown.endsWith(QStringLiteral("…")) && encodeValue(serial, edited, back, error) && back == bytes,
+				"32 bytes: the column shows the first ones and \"…\", the text to edit holds all of them, and is taken as it "
+				"stands (it was refused: \"32 hex bytes needed, got 24\")");
+
+		MapDocument doc;
+		doc.reset(map);
+		{
+			RegistersTab tab(&model, &doc);
+			tab.resize(700, 500);
+			tab.show();
+			(void) QTest::qWaitForWindowExposed(&tab);
+			QTest::qWait(100);
+			tab.setShown(true); /* the columns fitted to the values, as the window does */
+			auto *table = tab.findChild<QTableView *>(QStringLiteral("registers"));
+			const int width = table ? table->columnWidth(RegisterModel::ColValue) : 0;
+			const int need = table ? table->sizeHintForIndex(table->model()->index(1, RegisterModel::ColValue)).width() : 0;
+			check(width >= need && width <= 200, QStringLiteral("a register of bytes does not widen the Value column past any "
+					"number's room (%1 px, a long number needs %2): every value stayed out of a small window")
+							.arg(width).arg(need).toUtf8().constData());
+		}
+		{
+			RegistersTab tab(&model, &doc);
+			tab.resize(830, 400);
+			tab.show();
+			(void) QTest::qWaitForWindowExposed(&tab);
+			QTest::qWait(100);
+			auto *groups = tab.findChild<QPushButton *>(QStringLiteral("groups"));
+			const int before = groups ? groups->width() : 0;
+			tab.setDevices({ { QStringLiteral("STACK_NUMBER_2_REAR"), 2, QColor(Qt::green), QString() },
+								   { QStringLiteral("STACK_NUMBER_3_REAR"), 3, QColor(Qt::green), QString() } }, 2);
+			QTest::qWait(150);
+			const auto *search = tab.findChild<QLineEdit *>(QStringLiteral("registersSearch"));
+			const int beside = groups ? groups->width() : 0, typing = search ? search->width() : 0;
+			tab.resize(1500, 400);
+			QTest::qWait(150);
+			check(beside >= 120 && beside < 240 && typing >= 120 && groups->width() == 240,
+					QStringLiteral("Registers with a bus's device picker in a small window: the groups' button gives way (%1 px, "
+								   "then %2) and the search keeps room to type (%3 px; it had 71)")
+							.arg(before).arg(beside).arg(typing).toUtf8().constData());
+		}
+		{
+			QuickWritePanel panel(&model);
+			panel.setConnected(true);
+			panel.resize(640, 80);
+			panel.show();
+			(void) QTest::qWaitForWindowExposed(&panel);
+			panel.showRegister(0);
+			QTest::qWait(50);
+			const auto *title = panel.findChild<QLabel *>(QStringLiteral("qwTitle"));
+			const auto *value = panel.findChild<QLineEdit *>(QStringLiteral("qwValue"));
+			auto *names = panel.findChild<QComboBox *>(QStringLiteral("qwEnum"));
+			const bool cut = title && title->text().contains(QStringLiteral("…")) && title->toolTip() == longName
+					&& title->width() >= title->sizeHint().width();
+			const int room = value ? value->width() : 0;
+			panel.resize(1500, 80);
+			QTest::qWait(50);
+			const bool whole = title && title->text().contains(longName) && title->toolTip().isEmpty();
+			check(cut && room >= 100 && whole, QStringLiteral("quick write: a long name is cut in its middle, whole in the "
+					"tooltip, and the box to type in keeps its room (%1 px; it was 47); whole again with the room")
+							.arg(room).toUtf8().constData());
+			if (names) {
+				names->setMaximumWidth(170);
+				names->setCurrentIndex(1);
+				QTest::qWait(50);
+				/* "…" leaves some room before the arrow; a text cut by the box runs up to it */
+				QStyleOptionComboBox option;
+				option.initFrom(names);
+				option.rect = names->rect();
+				const QRect field = names->style()->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, names);
+				const QImage picture = names->grab().toImage();
+				const double scale = picture.devicePixelRatio();
+				const QRect end(qRound((field.right() - 2) * scale), qRound((names->height() / 2 - 6) * scale), qRound(2 * scale),
+						qRound(12 * scale));
+				const QRgb plain = picture.pixel(end.topLeft());
+				bool clear = true;
+				for (int y = end.top(); y <= end.bottom(); y++)
+					for (int x = end.left(); x <= end.right(); x++) clear = clear && picture.pixel(x, y) == plain;
+				const QAbstractItemView *list = names->view();
+				check(clear && list->minimumWidth() >= list->sizeHintForColumn(0),
+						"quick write: a name longer than its box ends in \"…\" there, and the open list is as wide as its longest name");
+			} else {
+				check(false, "quick write: a register with names has their list");
+			}
+		}
+		{
+			/* a fast stream of long names: its card in the narrowest sidebar, and the chart's rows in a small window */
+			StreamDef stream;
+			stream.name = QStringLiteral("PHASE_CURRENTS_AND_DC_LINK_OF_THE_REAR_AXLE");
+			for (const QString &name : { QStringLiteral("INVERTER_PHASE_U_CURRENT_FILTERED_0"), QStringLiteral("INVERTER_PHASE_V_CURRENT_FILTERED_1") }) {
+				StreamChannel channel;
+				channel.name = name;
+				channel.unit = QStringLiteral("A");
+				channel.type = RegType::I16;
+				stream.channels << channel;
+			}
+			Sidebar side;
+			side.setFastStreams({ stream });
+			side.resize(side.minimumSizeHint().width(), 700);
+			side.show();
+			(void) QTest::qWaitForWindowExposed(&side);
+			QTest::qWait(150);
+			const auto *title = side.fastCard()->findChild<QLabel *>(QStringLiteral("fastStreamName"));
+			bool names = title && title->text().contains(QStringLiteral("…")) && title->width() >= title->sizeHint().width()
+					&& title->toolTip().contains(stream.name);
+			for (int c = 0; c < 2; c++) {
+				const QCheckBox *box = side.fastPlotBox(0, c);
+				names = names && box && box->text().contains(QStringLiteral("…")) && box->text().endsWith(QString::number(c))
+						&& box->width() >= box->sizeHint().width() && box->toolTip().contains(stream.channels[c].name);
+			}
+			check(names, "Fast streams: a long stream's and channels' names are cut in their middle, whole in the tooltips (they "
+						 "were cut through a letter)");
+			const auto narrowest = [&](bool streams) {
+				const QString group = QStringLiteral("longTextsChart");
+				QSettings().remove(group);
+				ChartTab tab{ [] { return 100.0; }, nullptr, group };
+				if (streams) tab.setFastStreams({ stream });
+				tab.show();
+				(void) QTest::qWaitForWindowExposed(&tab);
+				for (int pass = 0; pass < 6; pass++) {
+					tab.resize(tab.minimumSizeHint().width(), 500);
+					QApplication::processEvents();
+				}
+				QSettings().remove(group);
+				return tab.minimumSizeHint().width();
+			};
+			const int with = narrowest(true), without = narrowest(false);
+			check(with <= without, QStringLiteral("chart: with fast streams the tab gets as narrow as without them (%1 and %2 px): Older "
+												  "samples goes under the row with the memory's note (the window needed 1364 px)")
+										   .arg(with).arg(without).toUtf8().constData());
+		}
+		{
+			MapEditorTab editor(&doc);
+			editor.resize(840, 480);
+			editor.show();
+			(void) QTest::qWaitForWindowExposed(&editor);
+			editor.selectRegister(1);
+			QTest::qWait(100);
+			auto *form = editor.findChild<RegisterEditor *>();
+			QStringList moved;
+			int boxes = 0;
+			for (QComboBox *box : form ? form->findChildren<QComboBox *>() : QList<QComboBox *>()) {
+				if (!box->isVisible() || !box->isEnabled() || box->count() < 2) continue;
+				boxes++;
+				const int before = box->currentIndex();
+				for (const int turn : { -120, 120 }) {
+					QWheelEvent wheel(QPointF(10, 10), box->mapToGlobal(QPointF(10, 10)), QPoint(), QPoint(0, turn), Qt::NoButton,
+							Qt::NoModifier, Qt::NoScrollPhase, false);
+					QApplication::sendEvent(box, &wheel);
+					if (box->currentIndex() != before) moved << box->objectName();
+				}
+			}
+			check(boxes >= 3 && moved.isEmpty() && !doc.isModified(),
+					"Map editor: the wheel over a list of the form scrolls the form and never changes the register (it did, silently)");
+			const auto *table = editor.findChild<QTableView *>(QStringLiteral("mapTable"));
+			QGuiApplication::setLayoutDirection(Qt::RightToLeft);
+			const auto *cells = table ? qobject_cast<QStyledItemDelegate *>(table->itemDelegate()) : nullptr;
+			const QString latin = cells ? cells->displayText(longName, QLocale()) : QString();
+			const QString arabic = cells ? cells->displayText(QStringLiteral("\u0645\u062c\u0645\u0648\u0639\u0629"), QLocale()) : QString();
+			QGuiApplication::setLayoutDirection(Qt::LeftToRight);
+			check(latin == QChar(0x2066) + longName + QChar(0x2069) && !arabic.contains(QChar(0x2066)),
+					"Map editor in Arabic: a Latin name cut short keeps its \"…\" at its end (it stood before the name)");
+			const auto *issues = editor.findChild<QListWidget *>(QStringLiteral("mapIssues"));
+			QLineEdit *search = nullptr;
+			for (QLineEdit *edit : editor.findChildren<QLineEdit *>())
+				if (edit->placeholderText().startsWith(QLatin1String("Search"))) search = edit;
+			bool inside = issues && issues->count() > 0;
+			for (int i = 0; issues && i < issues->count(); i++) {
+				const QRect text = issues->visualItemRect(issues->item(i));
+				if (text.width() <= issues->viewport()->width() + 1 && text.height() > issues->fontMetrics().height() * 3 / 2) continue;
+				inside = false;
+				std::printf("  the checks' list %d wide, row %d %d x %d\n", issues->viewport()->width(), i, text.width(), text.height());
+			}
+			/* the form's rows whole beside its scroll bar, with the longest names a language or a font may give them */
+			auto *formScroll = editor.findChild<QScrollArea *>(QStringLiteral("formScroll"));
+			QLabel *caption = nullptr;
+			for (QLabel *label : formScroll ? formScroll->findChildren<QLabel *>() : QList<QLabel *>())
+				if (label->text() == QLatin1String("Description")) caption = label;
+			if (caption) caption->setText(QStringLiteral("A caption far longer than any in English"));
+			QTest::qWait(100);
+			editor.resize(editor.width() + 60, editor.height());
+			QTest::qWait(300);
+			check(caption && formScroll->widget()->minimumSizeHint().width() <= formScroll->viewport()->width()
+							&& formScroll->width() <= formScroll->parentWidget()->width(),
+					"Map editor: the form is as wide as its rows need beside its scroll bar (Arabic's words lay 11 px under the edge)");
+			const int least = editor.minimumSizeHint().height();
+			check(least <= 500, QStringLiteral("Map editor: its pages scroll, so it asks for no more than %1 px of height (596 before, "
+											   "for the bit fields: the window went past a 768-line screen)").arg(least).toUtf8().constData());
+			const int across = issues ? issues->horizontalScrollBar()->maximum() : -1, typing = search ? search->width() : 0;
+			check(inside && across == 0 && typing >= 110,
+					QStringLiteral("Map editor in a small window: the checks' texts wrap inside their list (%1 to scroll sideways), "
+								   "the search box gets the room between the buttons (%2 px)").arg(across).arg(typing).toUtf8().constData());
+		}
 	}
 
 	/* A device that goes silent on a link that stays open, on an engine of the test's own (its thread is this one): every

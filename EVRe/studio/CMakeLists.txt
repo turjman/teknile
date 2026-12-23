@@ -128,6 +128,7 @@ qt_add_library(evre_studio_core STATIC
     src/ui/ui_helpers.h         src/ui/ui_helpers.cpp
     src/ui/limit_spin_box.h     src/ui/limit_spin_box.cpp
     src/ui/elided_label.h       src/ui/elided_label.cpp
+    src/ui/elided_combo.h
     src/ui/touch_scroll.h       src/ui/touch_scroll.cpp
     src/ui/value_delegate.h     src/ui/value_delegate.cpp
     src/ui/event_log.h          src/ui/event_log.cpp
@@ -256,7 +257,7 @@ endif() # NOT ANDROID
 if(EVRE_PHONE)
     # the screens at the module's root (qrc:/qt/qml/EVRe/Phone/Main.qml), where they find each other by name
     foreach(screen Main DrawerPage ConnectDrawer SettingsDrawer LinkPill RecordButton LogScreen MonitorScreen PhoneIcon HelpScreen PlaceholderScreen P9Screen RegistersScreen RegisterRow PinTile
-            RegisterSheet EmptyState ChartScreen LaneHeader MeasureStrip PhoneMenu FilterChip FrameSheet)
+            RegisterSheet SlimScrollBar EmptyState ChartScreen LaneHeader MeasureStrip PhoneMenu FilterChip FrameSheet)
         set_source_files_properties(src/phone/qml/${screen}.qml PROPERTIES QT_RESOURCE_ALIAS ${screen}.qml)
     endforeach()
     qt_add_library(evre_phone_qml STATIC)
@@ -283,6 +284,7 @@ if(EVRE_PHONE)
             src/phone/qml/RegisterRow.qml
             src/phone/qml/PinTile.qml
             src/phone/qml/RegisterSheet.qml
+            src/phone/qml/SlimScrollBar.qml
             src/phone/qml/EmptyState.qml
             src/phone/qml/ChartScreen.qml
             src/phone/qml/LaneHeader.qml

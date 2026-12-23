@@ -65,6 +65,7 @@ BulkWriteDialog::BulkWriteDialog(const QVector<Target> &targets, const QStringLi
 	setObjectName(QStringLiteral("bulkWrite"));
 	setWindowTitle(tr("Write to %n registers", nullptr, int(targets_.size())));
 	noWindowAnimation(this); /* the live chart waits behind it */
+	keepRoomForWraps(this);
 	auto *layout = new QVBoxLayout(this);
 
 	/* the value: a box to type it in, or the one typed in the table */
@@ -185,7 +186,10 @@ void BulkWriteDialog::refresh() {
 
 	/* the names one left-to-right piece: in Arabic a line that starts with one still reads right to left */
 	QStringList lines;
-	const QString names = ltrPiece(leftOut_.join(QStringLiteral(", "))).toHtmlEscaped();
+	QString list = leftOut_.join(QStringLiteral(", "));
+	for (const QString &name : leftOut_) /* a name longer than the line may wrap after its "_" */
+		if (name.size() > 24) list.replace(name, QString(name).replace(QLatin1Char('_'), QStringLiteral("_\u200B")));
+	const QString names = ltrPiece(list).toHtmlEscaped();
 	if (leftOut_.size() == 1) lines << tr("%1 is read-only: left out.").arg(names);
 	else if (leftOut_.size() > 1) lines << tr("%1 are read-only: left out.").arg(names);
 	if (!typed.isEmpty() && ok == 0) lines << coloredSpan(tr("None of them takes this value."), colors.bad);

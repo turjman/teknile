@@ -84,6 +84,9 @@ Item {
         return automatic ? qsTr("Y range: Auto") : qsTr("Y range: %1 to %2").arg(shortNumber(lo)).arg(shortNumber(hi))
     }
 
+    // across on a small phone (568 or 640 dp, less with the rail): the bar's buttons closer
+    readonly property bool tight: wide && width < 600
+
     // a button of the bar: a face 40 high in a 48 dp target, a rounded square; chosen, in the accent on its soft tone. With
     // an icon alone it says what it does on a long press (a phone has no hover) and to a screen reader
     component BarButton: AbstractButton {
@@ -93,8 +96,8 @@ Item {
         property bool boxed: iconKind.length === 0
         property string tip: ""
         readonly property color tone: !enabled ? PhoneTheme.muted : chosen ? PhoneTheme.accent : PhoneTheme.text
-        // 44 at the least; across there is room for 48
-        implicitWidth: iconKind.length > 0 ? (screen.wide ? 48 : 44) : Math.max(48, barLabel.implicitWidth + 24)
+        // 44 at the least; across there is room for 48 (a small phone's bar: 42)
+        implicitWidth: iconKind.length > 0 ? (screen.tight ? 42 : screen.wide ? 48 : 44) : Math.max(48, barLabel.implicitWidth + 24)
         implicitHeight: 48
         opacity: enabled ? 1 : 0.5
         focusPolicy: Qt.NoFocus
@@ -143,7 +146,7 @@ Item {
                                                                : qsTr("Turn the chart across")
 
     function showNotice(text) {
-        noticeText.text = text
+        noticeText.text = PhoneTheme.breakable(text)
         notice.opacity = 1
         noticeTimer.restart()
     }
@@ -261,7 +264,10 @@ Item {
                     anchors.rightMargin: screen.wide ? 8 : 2
                     // a very narrow phone: the four a little closer than 44, never over the view's
                     readonly property real room: bar.width - viewGroup.width - viewGroup.anchors.leftMargin - anchors.rightMargin - 2
-                    readonly property real iconWidth: screen.wide ? 48 : Math.min(44, room / 4)
+                    // across Turn too, and Record where it is shown: on a small phone they lay over the window's button
+                    readonly property real iconWidth: screen.wide
+                            ? Math.min(screen.tight ? 42 : 48, (room - (recordButton.visible ? recordButton.width + 2 : 0)) / 5)
+                            : Math.min(44, room / 4)
                     BarButton {
                         objectName: "lanesButton"
                         width: toolsGroup.iconWidth
@@ -301,6 +307,7 @@ Item {
                     }
                     BarButton {
                         objectName: "turnButton"
+                        width: toolsGroup.iconWidth
                         visible: screen.wide
                         iconKind: "turn"
                         tip: screen.turnTip
@@ -313,11 +320,11 @@ Item {
                         width: 2
                         height: 1
                     }
-                    // across the header, and Record in it, is away
+                    // across the header, and Record in it, is away. Beside the rail, which has one, only with the room
                     RecordButton {
                         id: recordButton
                         objectName: "chartRecord"
-                        visible: screen.wide && !screen.demo
+                        visible: screen.wide && !screen.demo && (screen.fullScreen || !screen.tight)
                     }
                 }
             }
@@ -491,8 +498,12 @@ Item {
                                 font: chipValue.font
                                 text: "-00000" + (chip.unit.length > 0 ? " " + chip.unit : "")
                             }
-                            implicitWidth: 10 + 10 + 6 + chipName.implicitWidth + 6 + valueWidth
-                                           + 6 + chipArrowRoom
+                            // a long name gives way in its middle: the first chip and "+N" always fit (the chip of a name
+                            // wider than the row was not shown at all, "+1" alone)
+                            readonly property real besideName: 10 + 10 + 6 + 6 + valueWidth + 6 + chipArrowRoom
+                            readonly property real nameWidth: Math.min(Math.ceil(chipName.implicitWidth), Math.max(48,
+                                    legendStrip.width - legendStrip.moreWidth - chipRow.spacing - besideName))
+                            implicitWidth: besideName + nameWidth
                             readonly property real chipArrowRoom: 28
                             width: implicitWidth
                             height: 48
@@ -544,6 +555,8 @@ Item {
                                 objectName: "chipName"
                                 x: 26
                                 y: 3 + 14 - height / 2
+                                width: chip.nameWidth
+                                elide: Text.ElideMiddle
                                 text: chip.name
                                 color: chip.shown ? PhoneTheme.text : PhoneTheme.muted
                                 font.pixelSize: 13
@@ -552,7 +565,7 @@ Item {
                             Text {
                                 id: chipValue
                                 objectName: "chipValue"
-                                x: chipName.x + chipName.implicitWidth + 6
+                                x: chipName.x + chipName.width + 6
                                 y: 3 + 14 - height / 2
                                 width: chip.valueWidth
                                 horizontalAlignment: Text.AlignRight
@@ -1102,6 +1115,8 @@ Item {
         edge: Qt.BottomEdge
         interactive: opened
         width: parent ? parent.width : screen.width
+        // Material keeps 16 dp at a sheet's top: without it the list scrolled by a hair
+        topPadding: 0
         height: Math.min(linesColumn.implicitHeight + 24 + 8, parent ? parent.height - 24 : 600)
         enter: Transition {
             NumberAnimation { duration: PhoneSession.motion ? 220 : 0; easing.type: Easing.OutCubic }
@@ -1121,9 +1136,7 @@ Item {
             contentHeight: linesColumn.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
             clip: true
-            ScrollBar.vertical: ScrollBar {
-                policy: linesFlick.contentHeight > linesFlick.height + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-            }
+            ScrollBar.vertical: SlimScrollBar { of: linesFlick }
             ColumnLayout {
                 id: linesColumn
                 width: linesFlick.width
@@ -1161,24 +1174,32 @@ Item {
                             border.color: lineRow.colour
                         }
                         // the line's name and value as the chip writes them (left to right in every language)
-                        Text {
-                            objectName: "linesSheetName"
+                        // the name, its value at the row's other end; on a narrow phone under it: beside a long unit
+                        // the name was cut to a letter or two
+                        GridLayout {
                             Layout.fillWidth: true
-                            // at the start edge, by the dot (a Latin name alone sat at the left of its room in Arabic,
-                            // in the row's middle)
-                            horizontalAlignment: Text.AlignLeft
-                            text: lineRow.name
-                            color: lineRow.shown ? PhoneTheme.text : PhoneTheme.muted
-                            font.pixelSize: 15
-                            font.strikeout: !lineRow.shown
-                            elide: Text.ElideRight
-                        }
-                        Text {
-                            objectName: "linesSheetValue"
-                            text: lineRow.value
-                            color: lineRow.shown ? PhoneTheme.text : PhoneTheme.muted
-                            font.pixelSize: 15
-                            font.bold: true
+                            columns: linesFlick.width < 480 ? 1 : 2
+                            columnSpacing: 10
+                            rowSpacing: 0
+                            Text {
+                                objectName: "linesSheetName"
+                                Layout.fillWidth: true
+                                // at the start edge, by the dot (a Latin name alone sat at the left of its room in Arabic,
+                                // in the row's middle)
+                                horizontalAlignment: Text.AlignLeft
+                                text: lineRow.name
+                                color: lineRow.shown ? PhoneTheme.text : PhoneTheme.muted
+                                font.pixelSize: 15
+                                font.strikeout: !lineRow.shown
+                                elide: Text.ElideMiddle
+                            }
+                            Text {
+                                objectName: "linesSheetValue"
+                                text: lineRow.value
+                                color: lineRow.shown ? PhoneTheme.text : PhoneTheme.muted
+                                font.pixelSize: linesFlick.width < 480 ? 13 : 15
+                                font.bold: true
+                            }
                         }
                         Switch {
                             id: shownSwitch
@@ -1314,6 +1335,8 @@ Item {
         y: 8
         // across both fields on one row: the soft keyboard leaves little height
         width: Math.min(screen.width - 32, screen.wide ? 480 : 360)
+        // on a small phone never past its foot: the fields scroll, the buttons stay
+        height: Math.min(implicitHeight, screen.height - 16)
         padding: 16
         // down from the top edge, where it stays; none when Android's animations are removed
         enter: Transition {
@@ -1367,95 +1390,123 @@ Item {
             radius: 12
         }
 
-        ColumnLayout {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            spacing: 8
+        onErrorChanged: if (error.length > 0) Qt.callLater(() => { yFlick.contentY = Math.max(0, yFlick.contentHeight - yFlick.height) })
+        contentItem: Item {
+            implicitHeight: yFields.implicitHeight + 8 + yButtons.implicitHeight
             LayoutMirroring.enabled: screen.rtl
             LayoutMirroring.childrenInherit: true
-            Label {
-                objectName: "ySheetTitle"
-                text: qsTr("Y range")
-                color: PhoneTheme.text
-                font.pixelSize: 18
-                font.bold: true
-            }
-            Label {
-                Layout.fillWidth: true
-                visible: !(screen.wide && laneChoices.count > 1)
-                text: ySheet.lane && laneChoices.count === 1
-                      ? qsTr("Lane %1. Auto follows the values in view. Or type a range: the value axis stays between these.")
-                            .arg("\u2066" + screen.laneName(ySheet.unit) + "\u2069")
-                      : qsTr("Auto follows the values in view. Or type a range: the value axis stays between these.")
-                color: PhoneTheme.muted
-                font.pixelSize: 13
-                wrapMode: Text.WordWrap
-            }
-            // more lanes than one: which lane's, by its unit
-            Flow {
-                objectName: "ySheetLanes"
-                Layout.fillWidth: true
-                visible: ySheet.lane && laneChoices.count > 1
-                spacing: 6
-                Repeater {
-                    id: laneChoices
-                    model: chart.laneModel
-                    function units() {
-                        const all = []
-                        for (let i = 0; i < count; ++i) all.push(itemAt(i).unit)
-                        return all
+            Flickable {
+                id: yFlick
+                objectName: "ySheetFlick"
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: yButtons.top
+                anchors.bottomMargin: 8
+                contentHeight: yFields.implicitHeight
+                interactive: contentHeight > height + 0.5
+                clip: interactive
+                boundsBehavior: Flickable.StopAtBounds
+                // in the sheet's margin, beside the fields
+                ScrollBar.vertical: SlimScrollBar {
+                    of: yFlick
+                    parent: yFlick.parent
+                    x: screen.rtl ? -width - 2 : yFlick.width + 2
+                    y: yFlick.y
+                    height: yFlick.height
+                }
+                ColumnLayout {
+                    id: yFields
+                    width: yFlick.width
+                    spacing: 8
+                    Label {
+                        objectName: "ySheetTitle"
+                        text: qsTr("Y range")
+                        color: PhoneTheme.text
+                        font.pixelSize: 18
+                        font.bold: true
                     }
-                    BarButton {
-                        required property string unit
-                        objectName: "ySheetLane"
-                        text: screen.laneName(unit)
-                        chosen: ySheet.unit === unit
-                        onClicked: ySheet.choose(unit)
+                    Label {
+                        Layout.fillWidth: true
+                        visible: !(screen.wide && laneChoices.count > 1)
+                        text: ySheet.lane && laneChoices.count === 1
+                              ? qsTr("Lane %1. Auto follows the values in view. Or type a range: the value axis stays between these.")
+                                    .arg("\u2066" + screen.laneName(ySheet.unit) + "\u2069")
+                              : qsTr("Auto follows the values in view. Or type a range: the value axis stays between these.")
+                        color: PhoneTheme.muted
+                        font.pixelSize: 13
+                        wrapMode: Text.WordWrap
+                    }
+                    // more lanes than one: which lane's, by its unit
+                    Flow {
+                        objectName: "ySheetLanes"
+                        Layout.fillWidth: true
+                        visible: ySheet.lane && laneChoices.count > 1
+                        spacing: 6
+                        Repeater {
+                            id: laneChoices
+                            model: chart.laneModel
+                            function units() {
+                                const all = []
+                                for (let i = 0; i < count; ++i) all.push(itemAt(i).unit)
+                                return all
+                            }
+                            BarButton {
+                                required property string unit
+                                objectName: "ySheetLane"
+                                text: screen.laneName(unit)
+                                chosen: ySheet.unit === unit
+                                onClicked: ySheet.choose(unit)
+                            }
+                        }
+                    }
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: screen.wide ? 4 : 2
+                        columnSpacing: 12
+                        Label {
+                            text: qsTr("Min")
+                            color: PhoneTheme.text
+                            font.pixelSize: 15
+                        }
+                        TextField {
+                            id: minField
+                            objectName: "yMinField"
+                            Layout.fillWidth: true
+                            inputMethodHints: Qt.ImhFormattedNumbersOnly
+                            LayoutMirroring.enabled: false
+                            onAccepted: maxField.forceActiveFocus()
+                        }
+                        Label {
+                            text: qsTr("Max")
+                            color: PhoneTheme.text
+                            font.pixelSize: 15
+                        }
+                        TextField {
+                            id: maxField
+                            objectName: "yMaxField"
+                            Layout.fillWidth: true
+                            inputMethodHints: Qt.ImhFormattedNumbersOnly
+                            LayoutMirroring.enabled: false
+                            onAccepted: ySheet.apply()
+                        }
+                    }
+                    Label {
+                        objectName: "ySheetError"
+                        Layout.fillWidth: true
+                        visible: ySheet.error.length > 0
+                        text: ySheet.error
+                        color: PhoneTheme.bad
+                        font.pixelSize: 13
+                        wrapMode: Text.WordWrap
                     }
                 }
-            }
-            GridLayout {
-                Layout.fillWidth: true
-                columns: screen.wide ? 4 : 2
-                columnSpacing: 12
-                Label {
-                    text: qsTr("Min")
-                    color: PhoneTheme.text
-                    font.pixelSize: 15
-                }
-                TextField {
-                    id: minField
-                    objectName: "yMinField"
-                    Layout.fillWidth: true
-                    inputMethodHints: Qt.ImhFormattedNumbersOnly
-                    LayoutMirroring.enabled: false
-                    onAccepted: maxField.forceActiveFocus()
-                }
-                Label {
-                    text: qsTr("Max")
-                    color: PhoneTheme.text
-                    font.pixelSize: 15
-                }
-                TextField {
-                    id: maxField
-                    objectName: "yMaxField"
-                    Layout.fillWidth: true
-                    inputMethodHints: Qt.ImhFormattedNumbersOnly
-                    LayoutMirroring.enabled: false
-                    onAccepted: ySheet.apply()
-                }
-            }
-            Label {
-                objectName: "ySheetError"
-                Layout.fillWidth: true
-                visible: ySheet.error.length > 0
-                text: ySheet.error
-                color: PhoneTheme.bad
-                font.pixelSize: 13
-                wrapMode: Text.WordWrap
             }
             RowLayout {
-                Layout.fillWidth: true
+                id: yButtons
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
                 spacing: 8
                 // Auto: the values in view again, at once
                 Button {
@@ -1479,6 +1530,7 @@ Item {
                     Material.roundedScale: Material.SmallScale
                     text: qsTr("Apply")
                     highlighted: true
+                    Material.accent: PhoneTheme.accentFill
                     onClicked: ySheet.apply()
                 }
             }

@@ -35,6 +35,7 @@
 
 #include "model/map_document.h"
 #include "model/map_export.h"
+#include "ui/elided_combo.h"
 #include "ui/elided_label.h"
 #include "ui/map_table_model.h"
 #include "ui/register_editor.h"
@@ -65,6 +66,16 @@ class CellDelegate : public QStyledItemDelegate {
 public:
 	CellDelegate(MapDocument *doc, QObject *parent) : QStyledItemDelegate(parent), doc_(doc) {}
 
+	/* in Arabic a Latin text cut short keeps its "…" at its end: it stood before it ("…INVERTER_PHASE") */
+	QString displayText(const QVariant &value, const QLocale &locale) const override {
+		const QString text = QStyledItemDelegate::displayText(value, locale);
+		return text.isRightToLeft() ? text : ltrPiece(text);
+	}
+	/* a name is cut in its middle: names of one kind differ at their ends (..._1, ..._2) */
+	void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override {
+		QStyledItemDelegate::initStyleOption(option, index);
+		if (index.column() == MapTableModel::ColName) option->textElideMode = Qt::ElideMiddle;
+	}
 	QWidget *createEditor(QWidget *parent, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
 		QStringList choices;
 		switch (index.column()) {
@@ -101,6 +112,23 @@ public:
 
 private:
 	MapDocument *doc_;
+};
+
+/* the checks' rows: as wide as the list and as high as their text wrapped in it. Qt's own hint adds the margins to that
+ * width, so the ends of the lines lay past the list's edge */
+class WrappedRows : public QStyledItemDelegate {
+public:
+	using QStyledItemDelegate::QStyledItemDelegate;
+	QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+		const auto *view = qobject_cast<const QAbstractItemView *>(option.widget);
+		if (!view) return QStyledItemDelegate::sizeHint(option, index);
+		QStyleOptionViewItem item = option;
+		initStyleOption(&item, index);
+		const int width = view->viewport()->width();
+		const int margin = view->style()->pixelMetric(QStyle::PM_FocusFrameHMargin, &item, view) + 1;
+		const QRect text = item.fontMetrics.boundingRect(QRect(0, 0, width - 2 * margin - 2, 100000), Qt::TextWordWrap, item.text);
+		return QSize(width, text.height() + 2);
+	}
 };
 
 /* a name the map does not have yet: NAME, else NAME_2, NAME_3 ...; a name that ends in a number
@@ -150,7 +178,7 @@ MapEditorTab::MapEditorTab(MapDocument *doc, QWidget *parent) : QWidget(parent),
 	/* one line: cut to its room ("...") with the whole of it in the tooltip, so a long list of devices moves nothing */
 	bannerText_ = new ElidedLabel;
 	bannerText_->setObjectName(QStringLiteral("mapDevicesText"));
-	liveDevice_ = new QComboBox;
+	liveDevice_ = new ElidedComboBox;
 	liveDevice_->setObjectName(QStringLiteral("liveDevice"));
 	liveDevice_->setToolTip(tr("The device whose values the form's live line shows: every device listed has this map"));
 	auto *bannerRow = new QHBoxLayout(banner_);
@@ -220,6 +248,7 @@ void MapEditorTab::buildToolbar() {
 	search_ = new QLineEdit;
 	search_->setPlaceholderText(tr("Search: name, address, group, description …"));
 	search_->setClearButtonEnabled(true);
+	search_->setMinimumWidth(110); /* enough to type in, whatever the font takes for the buttons */
 	search_->setMaximumWidth(340);
 	connect(search_, &QLineEdit::textChanged, filter_, &QSortFilterProxyModel::setFilterFixedString);
 	auto *add = new QPushButton(tr("+ Register"));
@@ -258,7 +287,7 @@ void MapEditorTab::buildToolbar() {
 	connect(settings, &QPushButton::clicked, this, &MapEditorTab::mapSettingsRequested);
 
 	auto *row = new QHBoxLayout;
-	row->addWidget(search_, 1);
+	row->addWidget(search_, 20); /* the room there is goes to the search first */
 	row->addSpacing(8);
 	for (QPushButton *button : { add, duplicate, remove, undoButton_, redoButton_ }) row->addWidget(button);
 	row->addStretch(1);
@@ -319,6 +348,11 @@ void MapEditorTab::buildIssues() {
 	issuesTitle_->setObjectName(QStringLiteral("muted"));
 	issues_ = new QListWidget;
 	issues_->setObjectName(QStringLiteral("mapIssues"));
+	issues_->setItemDelegate(new WrappedRows(issues_));
+	issues_->setWordWrap(true); /* a long one on more lines: beside the editor its end lay out of view */
+	issues_->setResizeMode(QListView::Adjust);
+	issues_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	onResized(issues_->viewport(), [this] { issues_->doItemsLayout(); }); /* its scroll bar shown: wrapped beside it, not under it */
 	clearSelectionOnEmpty(issues_);
 	keepCurrentInView(issues_);
 	connect(issues_, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {

@@ -167,7 +167,7 @@ Rectangle {
                         color: PhoneTheme.text
                         font.pixelSize: 13
                         font.weight: Font.DemiBold
-                        elide: Text.ElideRight
+                        elide: Text.ElideMiddle
                         horizontalAlignment: Text.AlignLeft
                     }
                     Item {

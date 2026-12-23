@@ -60,7 +60,7 @@ Item {
             color: !tile.plotted ? PhoneTheme.muted : PhoneTheme.dark ? tile.lineColour : Qt.darker(tile.lineColour, 1.4)
             font.pixelSize: 13
             font.weight: Font.DemiBold
-            elide: Text.ElideRight
+            elide: Text.ElideMiddle
         }
         // the value and its unit, left to right in every language, at the start edge
         Item {
@@ -87,7 +87,8 @@ Item {
                 font.features: { "tnum": 1 }
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 13
-                elide: Text.ElideRight
+                // a number's exponent stays: "-1.23…" of -1.23e+30 read as another number
+                elide: tile.named.length === 0 && /e[+-]\d+$/.test(tile.value) ? Text.ElideMiddle : Text.ElideRight
             }
             Label {
                 id: unitText

@@ -20,6 +20,7 @@
 #include <memory>
 
 class DailyLogFile;
+class ElidedLabel;
 class QCheckBox;
 class QDateTime;
 class QPlainTextEdit;
@@ -69,7 +70,7 @@ private:
 	bool shown_ = false;
 	int unseen_ = 0;
 
-	QLabel *fileInfo_;        /* where the file is */
+	ElidedLabel *fileInfo_;        /* where the file is */
 	QCheckBox *showInfo_, *popUps_;
 	QPlainTextEdit *view_ = nullptr;
 	QVector<Line> lines_;     /* what the tab shows (MAX_LINES at most), to draw it again in another theme */

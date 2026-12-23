@@ -134,6 +134,14 @@ double decodeNumber(const RegDef &def, const QByteArray &raw) {
 QString formatNumber(const RegDef &def, double value) {
 	if (std::isnan(value)) return QStringLiteral("NaN");
 	if (!def.isFloat()) return QString::number(qint64(value));
+	/* a float past 1e9 had its digits cut by a narrow column ("-12345678162…" for -1.23e+30), and a tiny one read
+	 * 0.0000: both with an exponent, in as many figures as a float holds. Not with the map's own decimals, unless the
+	 * number is past any column */
+	const double size = std::fabs(value);
+	if (size >= (def.decimals >= 0 ? 1e15 : 1e9) || (def.decimals < 0 && size > 0 && size < 0.00005)) {
+		if (std::isinf(value)) return value < 0 ? QStringLiteral("-inf") : QStringLiteral("inf");
+		return QString::number(value, 'e', 6);
+	}
 	if (def.decimals >= 0) return QString::number(value, 'f', def.decimals);
 	/* fewer decimals as the number grows: 1234.5, 123.45, 12.345, 0.1234 */
 	const double magnitude = std::fabs(value);
@@ -156,6 +164,11 @@ QString formatValue(const RegDef &def, const QByteArray &raw) {
 		return QString::number(decodeRaw(def, raw));
 	}
 	return formatNumber(def, decodeNumber(def, raw));
+}
+
+QString wholeValue(const RegDef &def, const QByteArray &raw) {
+	if (def.type != RegType::Bytes || raw.size() < def.size) return formatValue(def, raw);
+	return QString::fromLatin1(raw.toHex(' ').toUpper());
 }
 
 QString specialName(const RegDef &def, double shown) {

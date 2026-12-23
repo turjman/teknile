@@ -3,6 +3,7 @@
 #include "ui/ui_helpers.h"
 
 #include <QAbstractItemView>
+#include <QAbstractSpinBox>
 #include <QColor>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -17,6 +18,7 @@
 #include <QIcon>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLayout>
 #include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
@@ -80,6 +82,11 @@ QString durationPlain(double seconds) {
 QString ltrPiece(const QString &text) {
 	if (text.isEmpty() || !QGuiApplication::isRightToLeft()) return text;
 	return QChar(0x2066) + text + QChar(0x2069);
+}
+
+QString cutText(const QFontMetrics &metrics, const QString &text, int width) {
+	const QString cut = metrics.elidedText(text, Qt::ElideRight, width);
+	return cut == text || text.isRightToLeft() ? cut : ltrPiece(cut);
 }
 
 QString listeningText() { return QCoreApplication::translate("Listen", "Listening: the Studio sends nothing"); }
@@ -169,7 +176,10 @@ void setButtonMenu(QPushButton *button, QMenu *menu) {
 }
 
 bool confirmed(QWidget *parent, const QString &title, const QString &html, const QString &goAhead) {
-	QMessageBox box(QMessageBox::Warning, title, html, QMessageBox::Cancel, parent);
+	/* in Arabic said to be right to left: a question that starts with a register's name was laid out from the left, its
+	 * words in the wrong order */
+	const QString text = QGuiApplication::isRightToLeft() ? QStringLiteral("<div dir='rtl'>%1</div>").arg(html) : html;
+	QMessageBox box(QMessageBox::Warning, title, text, QMessageBox::Cancel, parent);
 	box.setTextFormat(Qt::RichText);
 	const QPushButton *go = box.addButton(goAhead, QMessageBox::AcceptRole);
 	box.setDefaultButton(QMessageBox::Cancel);
@@ -278,6 +288,91 @@ void clearSelectionOnEmpty(QAbstractItemView *view, bool escape) {
 void clearSelectionOnEscape(QPlainTextEdit *view) { view->installEventFilter(new SelectionClearer(view, true)); }
 
 void keepCurrentInView(QAbstractItemView *view) { view->viewport()->installEventFilter(new CurrentRowKeeper(view)); }
+
+namespace {
+
+/* onResized's watcher */
+class SizeWatcher : public QObject {
+public:
+	SizeWatcher(QWidget *widget, std::function<void()> act) : QObject(widget), act_(std::move(act)) { widget->installEventFilter(this); }
+	bool eventFilter(QObject *watched, QEvent *event) override {
+		if (event->type() == QEvent::Resize && watched == parent()) QTimer::singleShot(0, this, [this] { act_(); });
+		return false;
+	}
+
+private:
+	std::function<void()> act_;
+};
+
+/* keepRoomForWraps's: at each new width, and when the layout's content changes */
+class WrapRoom : public QObject {
+public:
+	explicit WrapRoom(QWidget *window) : QObject(window), window_(window) { window->installEventFilter(this); }
+	bool eventFilter(QObject *, QEvent *event) override {
+		const QEvent::Type type = event->type();
+		if (type == QEvent::Resize || type == QEvent::Show || type == QEvent::LayoutRequest) fit();
+		return false;
+	}
+
+private:
+	void fit() {
+		const QLayout *layout = window_->layout();
+		if (!layout || !layout->hasHeightForWidth()) return;
+		const int need = std::max(layout->totalMinimumHeightForWidth(window_->width()), layout->totalMinimumSize().height());
+		if (need != window_->minimumHeight()) window_->setMinimumHeight(need);
+	}
+	QWidget *window_;
+};
+
+/* widePopup's: the list measured when the box shows and when its entries change */
+class PopupWidth : public QObject {
+public:
+	explicit PopupWidth(QComboBox *box) : QObject(box), box_(box) {
+		box->installEventFilter(this);
+		connect(box->model(), &QAbstractItemModel::rowsInserted, this, &PopupWidth::fit);
+		connect(box->model(), &QAbstractItemModel::dataChanged, this, &PopupWidth::fit);
+		connect(box->model(), &QAbstractItemModel::modelReset, this, &PopupWidth::fit);
+		fit();
+	}
+	bool eventFilter(QObject *, QEvent *event) override {
+		if (event->type() == QEvent::Show || event->type() == QEvent::StyleChange) fit();
+		return false;
+	}
+
+private:
+	void fit() {
+		QAbstractItemView *view = box_->view();
+		const bool scrolls = box_->count() > box_->maxVisibleItems();
+		view->setMinimumWidth(view->sizeHintForColumn(box_->modelColumn()) + 2 * view->frameWidth() + 10
+				+ (scrolls ? view->verticalScrollBar()->sizeHint().width() : 0));
+	}
+	QComboBox *box_;
+};
+
+/* wheelScrolls's: the event ignored goes on to the scroll area */
+class WheelPasser : public QObject {
+public:
+	using QObject::QObject;
+	bool eventFilter(QObject *, QEvent *event) override {
+		if (event->type() != QEvent::Wheel) return false;
+		event->ignore();
+		return true;
+	}
+};
+
+} // namespace
+
+void onResized(QWidget *widget, const std::function<void()> &act) { new SizeWatcher(widget, act); }
+
+void keepRoomForWraps(QWidget *window) { new WrapRoom(window); }
+
+void widePopup(QComboBox *box) { new PopupWidth(box); }
+
+void wheelScrolls(QWidget *form) {
+	auto *passer = new WheelPasser(form);
+	for (QComboBox *box : form->findChildren<QComboBox *>()) box->installEventFilter(passer);
+	for (QAbstractSpinBox *box : form->findChildren<QAbstractSpinBox *>()) box->installEventFilter(passer);
+}
 
 void repolish(QWidget *widget) {
 	widget->style()->unpolish(widget);
@@ -487,8 +582,8 @@ void fillDevicePicker(QComboBox *box, const QVector<PickerDevice> &devices, int 
 		const QString full = isDevice ? device.name + slave : device.name;
 		/* a long name cut, never its slave address */
 		const QString text = metrics.horizontalAdvance(full) <= textRoom ? full : isDevice
-				? metrics.elidedText(device.name, Qt::ElideRight, textRoom - metrics.horizontalAdvance(slave)) + slave
-				: metrics.elidedText(device.name, Qt::ElideRight, textRoom);
+				? cutText(metrics, device.name, textRoom - metrics.horizontalAdvance(slave)) + slave
+				: cutText(metrics, device.name, textRoom);
 		/* a choice that is no device gets an empty dot: its text starts where the devices' names do */
 		const QIcon icon = stateDot(isDevice ? device.dot : QColor(Qt::transparent), ratio);
 		if (inPlace) {

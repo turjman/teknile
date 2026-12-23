@@ -287,6 +287,7 @@ private:
 	QWidget *buildBusCard();
 	QWidget *buildMapCard();
 	QWidget *buildPollingCard();
+	void fitFastNames(); /* the streams' and channels' names in the card's width */
 	QWidget *buildFastCard();
 	void showFastStats(const IoEngine::Stats &stats, bool connected);
 	void showFastButton(int stream);    /* its text, look and tooltip for its state */

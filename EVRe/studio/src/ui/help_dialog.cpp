@@ -16,6 +16,7 @@
 HelpDialog::HelpDialog(QWidget *parent) : QDialog(parent) {
 	setWindowTitle(tr("EVRe Studio — Help"));
 	resize(980, 700);
+	setMinimumSize(620, 400); /* the topics and a page beside them that can be read */
 	topics_ = new QListWidget;
 	keepCurrentInView(topics_);
 	topics_->setObjectName(QStringLiteral("helpTopics")); /* a card as the page beside it (theme) */

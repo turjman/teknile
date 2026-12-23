@@ -113,7 +113,8 @@ QToolTip { background: %S2%; color: %TEXT%; border: 1px solid %BORDER%; border-r
 		R"(
 #sidebar { background: %S1%; }
 QScrollArea#sideScroll { background: %S1%; border: none; border-right: 1px solid %BORDER%; }
-QScrollArea#formScroll, QScrollArea#formScroll > QWidget > QWidget { background: transparent; }
+QScrollArea#formScroll, QScrollArea#formScroll > QWidget > QWidget,
+QScrollArea#fieldsScroll, QScrollArea#fieldsScroll > QWidget > QWidget { background: transparent; }
 QTextBrowser { background: %S1%; border: 1px solid %BORDER%; border-radius: 10px; padding: 8px; }
 QListWidget#helpTopics { background: %S1%; border: 1px solid %BORDER%; border-radius: 10px; padding: 6px; }
 QListWidget#helpTopics::item { padding: 6px 10px; border-radius: 6px; color: %TEXT%; }
@@ -277,6 +278,8 @@ QMenu QPushButton#recentMissing { color: %MUTED%; background: transparent; borde
 QMenu QPushButton#recentMissing:hover { background: %ACCENTA%; color: %TEXT%; }
 QMenu QLabel#linesGroup { color: %MUTED%; font-weight: 600; padding: 2px 0; }
 QMessageBox { background: %S1%; }
+QDialogButtonBox { dialogbuttonbox-buttons-have-icons: 0; }
+QAbstractScrollArea::corner { background: transparent; border: none; }
 QSplitter::handle { background: transparent; }
 )"
 		/* the focus ring: only for the focus given from the keyboard ([keyFocus], theme.h); last, so it wins */

@@ -79,6 +79,22 @@ says what a device or a host must know, and `REVIEW.md` holds the review and its
   answering (a gateway whose board is switched off), every poll that timed out repeated the last value on the chart and
   in the CSV recording, on the desktop and the phone. The cells are empty now, and the chart gets no point, until the
   device answers again. Recordings made before may hold such repeated values.
+- **Every window looked at with long names, extreme values and little room**, in both languages and looks, on Windows and
+  Linux. What was found and is gone:
+  - A register of more than 24 bytes was edited and copied as the column shows it, cut: a write of it was refused with
+    *32 hex bytes needed, got 24*. The box, the copy and several registers' common value hold all of the bytes.
+  - A number past 1e9 or too small for four decimals has an exponent (`-1.234568e+30`): cut by its column it read as
+    another number.
+  - The mouse wheel over a list or a number box in the Map editor's form or in the sidebar scrolls it and no longer
+    changes the value under the pointer.
+  - One register of bytes made the Value column so wide that every value was out of a small window; a long name left the
+    quick write's box a few letters wide; beside a bus's device picker the search had room for *Search…* alone. Each
+    keeps its room now.
+  - With a fast stream in the map the window could not be narrower than 1364 px: *Older samples* goes under the Chart's
+    first row with the memory's note. A long stream's and channels' names are cut in their middle, not through a letter.
+  - A list opened from a box is as wide as its longest entry; a text too long for a box ends in "…", in Arabic at its
+    end too; the Map editor's checks wrap in their list; small windows of a formula, a bulk write and an analysis no
+    longer lay their texts over each other; a question in Arabic reads in the right order.
 
 ### The phone app
 
@@ -103,6 +119,11 @@ says what a device or a host must know, and `REVIEW.md` holds the review and its
 - **A language chosen in Settings applies at once**: the link, the list's place and the page stay. *Restart now* is gone.
 - **Android's back does one step at a time**: an open list of choices, a question or a menu first, then its page; then
   it clears a search.
+- **Long names and small phones**: a register's sheet says its whole name, long choices take two lines, all the bytes of
+  a register are edited and copied; names are cut in their middle (they differ at their ends) and a number keeps its
+  exponent. On a small phone no button lies over another (the Chart's bar, the side rail, the Monitor's *Clear*), the Y
+  range's buttons stay in view, the Lines sheet writes the value under the name, and Help's examples wrap instead of
+  sliding the page sideways, in a fixed-pitch font of the phone's; a back from Help returns to Settings.
 - **The start is in the app's own colours**, dark or light, with no black or white picture before the first frame, and
   turning the phone keeps the list's place, the chart's lane and what is typed.
 

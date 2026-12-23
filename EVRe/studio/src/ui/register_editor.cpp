@@ -16,6 +16,7 @@
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStyle>
@@ -28,6 +29,8 @@
 #include <cmath>
 
 #include "model/map_document.h"
+#include "ui/elided_combo.h"
+#include "ui/elided_label.h"
 #include "ui/field_editor.h"
 #include "ui/name_table.h"
 #include "ui/map_table_model.h"
@@ -127,7 +130,13 @@ RegisterEditor::RegisterEditor(MapDocument *doc, QWidget *parent) : QWidget(pare
 	pages_->addTab(buildGeneral(), tr("General"));
 	pages_->addTab(gate(buildValues(), valuesGate_, valuesNote_), tr("Values"));
 	fields_ = new FieldEditor;
-	pages_->addTab(gate(fields_, fieldsGate_, fieldsNote_), tr("Bit fields"));
+	/* scrolled too: a 32-bit register's strip, its fields and their values made the window taller than a 768-line screen */
+	auto *fieldsScroll = new QScrollArea;
+	fieldsScroll->setObjectName(QStringLiteral("fieldsScroll"));
+	fieldsScroll->setWidget(gate(fields_, fieldsGate_, fieldsNote_));
+	fieldsScroll->setWidgetResizable(true);
+	fieldsScroll->setFrameShape(QFrame::NoFrame);
+	pages_->addTab(fieldsScroll, tr("Bit fields"));
 	pages_->addTab(buildNotes(), tr("Notes"));
 	for (int page : { PageValues, PageFields }) pages_->tabBar()->setTabData(page, true); /* room for the sign */
 	form_ = new QWidget;
@@ -171,7 +180,8 @@ QWidget *RegisterEditor::buildHeader() {
 		label->setFixedHeight(label->fontMetrics().height() + 2);
 		label->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	};
-	heading_ = new QLabel;
+	heading_ = new ElidedLabel; /* a long name cut in its middle ("…"), whole in the tooltip: it was cut mid-letter */
+	heading_->setElideMode(Qt::ElideMiddle);
 	heading_->setObjectName(QStringLiteral("editorHeading"));
 	QFont headingFont = heading_->font();
 	headingFont.setBold(true);
@@ -187,7 +197,7 @@ QWidget *RegisterEditor::buildHeader() {
 	auto fixWidth = [](QLabel *label, const QStringList &texts) {
 		int widest = 0;
 		for (const QString &text : texts) widest = std::max(widest, label->fontMetrics().horizontalAdvance(text));
-		label->setFixedWidth(widest + 2 * (8 + 1) + 4);
+		label->setFixedWidth(widest + 2 * (8 + 1) + 10); /* 4 cut the "0" of an address into a "3" */
 		label->setAlignment(Qt::AlignCenter);
 	};
 	fixWidth(addrChip_, { QStringLiteral("0xFFFF") }); /* addrText: 0x and four hex digits */
@@ -306,7 +316,7 @@ QWidget *RegisterEditor::buildGeneral() {
 	write_->addItem(tr("normal"), QStringLiteral("normal"));
 	write_->addItem(tr("action: does something, reads back idle"), QStringLiteral("action"));
 	write_->addItem(tr("w1c: a 1 written clears that bit"), QStringLiteral("w1c"));
-	group_ = new QComboBox;
+	group_ = new ElidedComboBox;
 	group_->setEditable(true);
 	desc_ = new QLineEdit;
 	persist_ = new QCheckBox(tr("persist: kept across a reset"));
@@ -389,7 +399,16 @@ QWidget *RegisterEditor::buildGeneral() {
 	auto *scroll = new QScrollArea;
 	scroll->setObjectName(QStringLiteral("formScroll"));
 	scroll->setWidget(page);
+	wheelScrolls(page);
+	for (QComboBox *box : page->findChildren<QComboBox *>()) widePopup(box);
 	scroll->setWidgetResizable(true);
+	/* never narrower than its rows: with long words (Arabic, a wide font) their ends lay under the edge, out of reach */
+	onResized(page, [this, scroll, page] {
+		const int least = page->minimumSizeHint().width() + scroll->verticalScrollBar()->sizeHint().width();
+		if (scroll->minimumWidth() != least) scroll->setMinimumWidth(least);
+		const int whole = least + width() - pages_->width(); /* this pane with it: the tab gives it a least of its own */
+		if (minimumWidth() < whole) setMinimumWidth(whole);
+	});
 	scroll->setFrameShape(QFrame::NoFrame);
 	scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 	return scroll;
@@ -579,7 +598,7 @@ void RegisterEditor::reload() {
 	stack_->setCurrentWidget(defs.isEmpty() ? stack_->widget(0) : form_);
 	form_->setEnabled(!defs.isEmpty());
 	if (defs.isEmpty()) {
-		heading_->clear();
+		heading_->setFullText(QString());
 		liveLine_->clear();
 		liveDetail_->clear();
 		loading_ = false;
@@ -587,7 +606,7 @@ void RegisterEditor::reload() {
 	}
 	const bool one = defs.size() == 1;
 	const RegDef &first = *defs.front();
-	heading_->setText(one ? first.name : tr("%n registers selected", nullptr, int(defs.size())));
+	heading_->setFullText(one ? first.name : tr("%n registers selected", nullptr, int(defs.size())));
 	addrChip_->setText(addrText(first.addr));
 	typeChip_->setText(typeName(first.type));
 	accessChip_->setText(accessText(first));
@@ -599,6 +618,7 @@ void RegisterEditor::reload() {
 		QString value;
 		const bool same = allSame<QString>(defs, get, value);
 		box->setText(same ? value : QString());
+		box->setCursorPosition(0); /* a long text from its start, not its end */
 		box->setPlaceholderText(same ? box->property("emptyHint").toString() : tr(SEVERAL));
 	};
 	address_->setEnabled(one);

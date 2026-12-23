@@ -53,6 +53,7 @@
 #endif
 
 #include "ui/chart_widget.h"
+#include "ui/elided_combo.h"
 #include "ui/elided_label.h"
 #include "ui/event_log.h"
 #include "ui/math_line_dialog.h"
@@ -441,6 +442,7 @@ QHBoxLayout *ChartTab::buildAxesRow() {
 
 	/* Y: Auto or Manual */
 	yMode_ = new QComboBox;
+	widePopup(yMode_);
 	yMode_->setObjectName(QStringLiteral("yMode"));
 	yMode_->addItem(tr("Auto"));
 	yMode_->addItem(tr("Manual"));
@@ -452,7 +454,8 @@ QHBoxLayout *ChartTab::buildAxesRow() {
 			"Normalise exclude each other.");
 	yMode_->setToolTip(yModeTip_);
 	/* Lanes: the lane the Y range row applies to, chosen here as well as by a click on the chart (hidden without) */
-	yLane_ = new QComboBox;
+	yLane_ = new ElidedComboBox;
+	yLane_->setMinimumContentsLength(3); /* "ms" whole in the smallest window */
 	yLane_->setObjectName(QStringLiteral("yLane"));
 	yLane_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 	yLane_->setToolTip(tr("The lane these Y settings apply to · or click a lane's values on the chart"));
@@ -479,7 +482,10 @@ QHBoxLayout *ChartTab::buildAxesRow() {
 	chartInfo_->setObjectName(QStringLiteral("chartInfo"));
 	chartInfo_->setToolTip(infoTip());
 	chartInfo_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+	chartInfo_->setMinimumWidth(chartInfo_->fontMetrics().horizontalAdvance(QStringLiteral("64/64")) + 2); /* the count, from the start */
 	chartInfo_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+	/* at once with a new width, not at the next tick: a recording's window has none, and its text stayed cut mid-word */
+	onResized(chartInfo_, [this] { if (shown_) chartInfo_->setText(infoText(chartInfo_->contentsRect().width())); });
 
 	ram_ = new QComboBox;
 	ram_->setObjectName(QStringLiteral("chartRam"));
@@ -511,6 +517,7 @@ QHBoxLayout *ChartTab::buildAxesRow() {
 			"Memory is kept far longer: 100 min of two channels at 1 MS/s in 512 MB, with samples for the newest 79 s. "
 			"Zoomed in they are drawn as bars; their mean, RMS, area, histogram and spectrum need samples.\nKept: every "
 			"sample whole, the oldest go when the RAM is full.\nA recording's file keeps every sample either way."));
+	widePopup(older_);
 	olderLabel_ = mutedLabel(tr("Older samples"));
 	olderLabel_->setToolTip(older_->toolTip());
 	olderLabel_->hide(); /* with fast streams only (setFastStreams) */
@@ -534,7 +541,7 @@ QHBoxLayout *ChartTab::buildAxesRow() {
 	row->addWidget(older_);
 	row->addSpacing(6);
 	row->addWidget(ramNeed_, 1);
-	row->addSpacing(12);
+	row->addSpacing(4); /* the note before it stretches: 12 took the row past a 1280-wide window with Linux's font */
 	yRangeLabel_ = mutedLabel(tr("Y range"));
 	row->addWidget(yRangeLabel_);
 	row->addWidget(yLane_);
@@ -717,14 +724,14 @@ QHBoxLayout *ChartTab::buildActionsRow() {
 	row->addWidget(measureButton_);
 	row->addWidget(cursorsButton_);
 	row->addWidget(clearCursorsButton_);
-	row->addSpacing(12);
+	row->addSpacing(4); /* the groups 16 px apart, their buttons 6: more took the window past 1280 with a wide font */
 	row->addWidget(mathButton_);
-	row->addSpacing(12);
+	row->addSpacing(4);
 	row->addWidget(displayButton_);
 	row->addWidget(fileButton_);
-	row->addSpacing(12);
+	row->addSpacing(4);
 	row->addWidget(chartInfo_, 1); /* the room the buttons leave */
-	row->addSpacing(12);
+	row->addSpacing(4);
 	row->addWidget(clearButton_);
 	row->addWidget(removeAllButton_);
 	return row;
@@ -1517,7 +1524,7 @@ QWidget *ChartTab::buildTriggerRow() {
 	auto *rowWidget = new TriggerRow;
 	triggerRow_ = rowWidget;
 	triggerRow_->setObjectName(QStringLiteral("triggerRow"));
-	triggerLine_ = new QComboBox;
+	triggerLine_ = new ElidedComboBox;
 	triggerLine_->setObjectName(QStringLiteral("triggerLine"));
 	triggerLine_->setToolTip(tr("The line watched: a register, a math line or a fast line on the chart"));
 	/* shown while no line in the list is chosen (the one watched gone from the chart, or no line plotted) */
@@ -1862,9 +1869,13 @@ void ChartTab::refreshStatus() {
 	/* narrow: whole parts go (infoText), the count stays longest; all of it in the tooltip */
 	const QString info = shown_ ? infoText(chartInfo_->contentsRect().width()) : QString();
 	/* room for the count at least: at the narrowest window the buttons took the whole row and the line was empty */
-	const int least = shown_ ? chartInfo_->fontMetrics().horizontalAdvance(infoText(0)) + chartInfo_->width()
-			- chartInfo_->contentsRect().width() : 0;
-	if (chartInfo_->minimumWidth() != least) chartInfo_->setMinimumWidth(least);
+	const int least = shown_ ? chartInfo_->fontMetrics().horizontalAdvance(infoText(0)) + 2 + chartInfo_->width()
+			- chartInfo_->contentsRect().width() : chartInfo_->minimumWidth();
+	if (chartInfo_->minimumWidth() != least) {
+		chartInfo_->setMinimumWidth(least);
+		/* cut now: the room at once, not at the next pass. Only then: it paints the chart once, also a held one */
+		if (chartInfo_->width() < least && layout()) layout()->activate();
+	}
 	chartInfo_->setText(info);
 	const QString tip = (shown_ ? infoText() + QStringLiteral("\n\n") : QString()) + infoTip();
 	if (chartInfo_->toolTip() != tip) chartInfo_->setToolTip(tip);
@@ -1944,9 +1955,30 @@ void ChartTab::resizeEvent(QResizeEvent *event) {
 /* The note beside RAM stays on the first row while the room the row's controls leave holds the widest text it can
  * show; else it takes a line of its own under the row (the main window's narrowest left it 24 px, with Older samples
  * shown), so it is never cut. Decided by the width and Older samples alone, not by the text shown: the chart's height
- * does not move when the note's numbers change. A recording has no note: it stays in its place there */
+ * does not move when the note's numbers change. Older samples goes down with it: on the first row it held the window
+ * wider than 1280 px. A recording has no note: it stays in its place there */
 void ChartTab::arrangeRamNote() {
-	const bool below = !recording_ && width() < axesRow_->sizeHint().width() + ramNoteRoom();
+	const int older = olderLabel_->sizeHint().width() + older_->sizeHint().width() + 2 * axesRow_->spacing();
+	const bool below = !recording_ && width() < axesRow_->sizeHint().width() + (olderBelow_ ? older : 0) + ramNoteRoom();
+	const bool olderDown = below && !older_->isHidden();
+	if (olderDown != olderBelow_) {
+		olderBelow_ = olderDown;
+		QHBoxLayout *from = olderDown ? axesRow_ : noteRow_;
+		if (olderDown) olderAt_ = axesRow_->indexOf(olderLabel_);
+		from->removeWidget(olderLabel_);
+		from->removeWidget(older_);
+		if (olderDown) {
+			noteRow_->insertWidget(0, olderLabel_);
+			noteRow_->insertSpacing(1, axesRow_->spacing());
+			noteRow_->insertWidget(2, older_);
+			noteRow_->insertSpacing(3, 2 * axesRow_->spacing());
+		} else {
+			while (noteRow_->count() > 0 && !noteRow_->itemAt(0)->widget()) delete noteRow_->takeAt(0);
+			axesRow_->insertWidget(olderAt_, olderLabel_);
+			axesRow_->insertWidget(olderAt_ + 1, older_);
+		}
+		ramNoteAt_ += olderDown ? -2 : 2; /* its place, after them */
+	}
 	if (below == ramNoteBelow_) return;
 	ramNoteBelow_ = below;
 	if (below) {

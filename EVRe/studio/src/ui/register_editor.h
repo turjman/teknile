@@ -39,6 +39,7 @@ class MapDocument;
 class NameTable;
 class QCheckBox;
 class QComboBox;
+class ElidedLabel;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
@@ -90,7 +91,7 @@ private:
 	QStackedWidget *stack_;           /* the note "no register selected", or the form */
 	QWidget *form_;
 	/* the header card (buildHeader) */
-	QLabel *heading_;                 /* the name, or how many registers are selected */
+	ElidedLabel *heading_;                 /* the name, or how many registers are selected */
 	QLabel *addrChip_, *typeChip_, *accessChip_;
 	QLabel *liveDot_;                 /* its "state": ok, warn (a limit passed) or none (no value) */
 	QLabel *liveLine_;                /* the value and its unit */

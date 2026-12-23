@@ -273,7 +273,7 @@ Item {
             color: PhoneTheme.text
             font.pixelSize: 15
             font.weight: Font.Medium
-            elide: Text.ElideRight
+            elide: Text.ElideMiddle // registers' names differ at their ends (..._1, ..._2)
         }
         // the second line, only when there is more to say: under the name upright, after it across
         SecondLine {
@@ -360,7 +360,8 @@ Item {
                 font.weight: Font.DemiBold
                 // tabular digits: a value that moves keeps its width, digit under digit
                 font.features: { "tnum": 1 }
-                elide: Text.ElideRight
+                // a number's exponent stays: "-1.23…" of -1.23e+30 read as another number
+                elide: row.named.length === 0 && /e[+-]\d+$/.test(row.value) ? Text.ElideMiddle : Text.ElideRight
             }
             Label {
                 id: unitText

@@ -3,7 +3,7 @@
 // value in view, over the lane's plot and never on it. A tap on a line (its name with a small chevron: it looks like the
 // menu it opens) asks for its menu; a hidden line's dot is hollow, its name struck through. Whole lines only: when they do
 // not all fit, the first ones and "+N", which asks for every line. A line's value keeps the room of the widest it
-// has had, so the lines after it stay still while it changes; a long name gives way ("...") before its value does. A lane
+// has had, so the lines after it stay still while it changes; a long name gives way ("..." in its middle) before its value does. A lane
 // whose Y range is held says "Manual" at the end, in the warning's colour, as the desktop's lanes: a tap opens its range.
 // Left to right in every language, as the plot. 22 dp high, or 44 for a lane folded to its header; 48 dp to the touch,
 // as much as the lane is high.
@@ -137,7 +137,7 @@ Item {
                         color: entry.shown ? PhoneTheme.text : PhoneTheme.muted
                         font.pixelSize: 13
                         font.strikeout: !entry.shown
-                        elide: Text.ElideRight
+                        elide: Text.ElideMiddle
                     }
                     PhoneIcon {
                         x: nameText.x + nameText.width + 2

@@ -212,7 +212,10 @@ QVariantMap RegisterList::entry(int source) const {
 QString RegisterList::copy(int source) const {
 	if (source < 0 || source >= model_->rows().size()) return QString();
 	const RegDef &def = model_->rows()[source].def;
-	const QString value = model_->data(model_->index(source, RegisterModel::ColValue), Qt::DisplayRole).toString();
+	const QModelIndex cell = model_->index(source, RegisterModel::ColValue);
+	/* the value whole (the row shows the first bytes of many); without one what the row says ("—", "not available") */
+	QString value = model_->data(cell, Qt::EditRole).toString();
+	if (value.isEmpty() || !model_->rows()[source].error.isEmpty()) value = model_->data(cell, Qt::DisplayRole).toString();
 	const QString text = def.unit.isEmpty() ? QStringLiteral("%1 = %2").arg(def.name, value)
 			: QStringLiteral("%1 = %2 %3").arg(def.name, value, def.unit);
 	if (QClipboard *clipboard = QGuiApplication::clipboard()) clipboard->setText(text);

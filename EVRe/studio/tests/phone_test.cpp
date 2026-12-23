@@ -4066,7 +4066,7 @@ QMap<QString, QStringList> textsOfPages(const Phone &phone) {
 	phone.openSettings();
 	pages.insert(QStringLiteral("settings"), textsNow(phone));
 	phone.tap(phone.item("helpButton"));
-	(void) QTest::qWaitFor([&] { return phone.object("helpScreen")->property("opened").toBool() && phone.drawerClosed("settingsDrawer"); }, 3000);
+	(void) QTest::qWaitFor([&] { return phone.object("helpScreen")->property("opened").toBool(); }, 3000);
 	phone.settle(300);
 	pages.insert(QStringLiteral("help"), textsNow(phone));
 	phone.tap(phone.item("helpTopic_0"));
@@ -4147,6 +4147,9 @@ void checkLanguageAtOnce() {
 				/* the list and the Help back as they were left for the next turn */
 				(void) pressBack(phone);
 				(void) pressBack(phone);
+				(void) QTest::qWaitFor([&] { return !phone.object("helpScreen")->property("visible").toBool(); }, 3000);
+				(void) pressBack(phone); /* Settings, under the Help */
+				(void) QTest::qWaitFor([&] { return phone.drawerClosed("settingsDrawer"); }, 3000);
 				phone.settle();
 				for (auto it = pages.cbegin(); it != pages.cend(); ++it) {
 					const QStringList &want = fresh[code][it.key()];
@@ -4397,7 +4400,7 @@ bool helpOpen(const Phone &phone) {
 void openHelp(const Phone &phone) {
 	phone.openSettings();
 	phone.tap(phone.item("helpButton"));
-	(void) QTest::qWaitFor([&] { return helpOpen(phone) && phone.drawerClosed("settingsDrawer"); }, 3000);
+	(void) QTest::qWaitFor([&] { return helpOpen(phone); }, 3000);
 	phone.settle();
 }
 
@@ -4428,6 +4431,16 @@ void checkHelpTopics() {
 		}
 		phone.tap(phone.item("helpBack"));
 		if (!phone.item("helpList") || !phone.item("helpList")->isVisible()) bad << code + QStringLiteral(": Back did not go to the list");
+		/* the code in the phone's own fixed-pitch font, no "\u25b6" (Android's orange picture); one more back: Settings again */
+		if (QObject *help = phone.object("helpScreen")) QMetaObject::invokeMethod(help, "show", Q_ARG(QVariant, 4));
+		phone.settle(150);
+		const QString code4 = phone.text("helpText");
+		if (!code4.contains(PhoneTheme::monoFamily()) || code4.contains(QLatin1String("Cascadia")) || code4.contains(QChar(0x25b6)))
+			bad << code + QStringLiteral(": the code's font, or the button's sign");
+		pressBack(phone);
+		pressBack(phone);
+		if (!QTest::qWaitFor([&] { return !phone.object("helpScreen")->property("visible").toBool(); }, 2000) || !phone.settingsOpen())
+			bad << code + QStringLiteral(": a back from the Help does not return to Settings");
 	}
 	language::apply(*qApp, QStringLiteral("en"));
 	check(bad.isEmpty(), QStringLiteral("phone, Help: the drawer's Help shows every topic of the phone's list (%1), each page "
@@ -4512,7 +4525,10 @@ void checkBackOrder() {
 	 * it fades it still covers the window), the drawer fully open before its back (drawerOpen: `opened`) */
 	const QObject *help = phone.object("helpScreen");
 	const bool helpClosed = !helpOpen(phone)
-			&& QTest::qWaitFor([&] { return help && !help->property("visible").toBool(); }, 3000);
+			&& QTest::qWaitFor([&] { return help && !help->property("visible").toBool(); }, 3000)
+			&& phone.settingsOpen(); /* where it was opened */
+	pressBack(phone);
+	(void) QTest::qWaitFor([&] { return phone.drawerClosed("settingsDrawer"); }, 3000);
 	phone.openDrawer();
 	const bool drawerWasOpen = phone.drawerOpen();
 	const bool drawerBack = pressBack(phone);
@@ -10185,6 +10201,201 @@ void saveChartRedesignPictures(const QString &prefix) {
 	language::apply(*qApp, QStringLiteral("en"));
 }
 
+/* A map of long names and extreme values on the smallest phone and one across, both languages: what the look at every
+ * screen found. The sheet says a long name, long choices and 32 bytes whole, clear of its close cross; the bytes are
+ * edited, copied and written whole; a pinned tile and a row keep a number's exponent; no Help page slides sideways; no
+ * map without a name is offered */
+void checkLongTexts() {
+	const QString longName = QStringLiteral("OPERATING_MODE_OF_THE_TRACTION_INVERTER_ON_THE_REAR_AXLE");
+	QTemporaryDir dir;
+	const QString file = dir.filePath(QStringLiteral("long.json"));
+	QFile out(file);
+	if (out.open(QIODevice::WriteOnly))
+		out.write(QStringLiteral("{ \"format\": \"evre-map/1\", \"device\": \"Long names\", \"device_id\": \"0x1001\", \"slave\": 1, "
+				"\"login\": { \"addr\": \"0xF000\", \"size\": 16 }, \"registers\": [ "
+				"{ \"name\": \"DEVICE_ID\", \"addr\": \"0xA000\", \"type\": \"u16\", \"access\": \"ro\", \"format\": \"hex\" }, "
+				"{ \"name\": \"SERIAL\", \"addr\": \"0xA007\", \"type\": \"bytes\", \"size\": 32, \"access\": \"rw\" }, "
+				"{ \"name\": \"OFFSET\", \"addr\": \"0xD080\", \"type\": \"f32\", \"unit\": \"µV/√Hz\", \"access\": \"rw\" }, "
+				"{ \"name\": \"%1\", \"addr\": \"0xD085\", \"type\": \"u8\", \"access\": \"rw\", \"enum\": { \"0\": \"off\", "
+				"\"1\": \"standby, waiting for the pre-charge relay to close\", \"2\": \"regenerative braking with current limit\" } } ] }")
+						  .arg(longName).toUtf8());
+	out.close();
+	QByteArray bytes(32, '\0');
+	for (int i = 0; i < 32; i++) bytes[i] = char(0xC0 + i);
+	const QString hex = QString::fromLatin1(bytes.toHex(' ').toUpper());
+	QStringList bad;
+	for (const bool across : { false, true }) {
+		const QString code = across ? QStringLiteral("ar") : QStringLiteral("en");
+		language::apply(*qApp, code);
+		{
+			const QSize size = across ? QSize(760, 356) : QSize(360, 640);
+			const QString where = QStringLiteral("%1 %2").arg(code, sizeText(size));
+			Phone phone(size);
+			PhoneSession *session = phone.session();
+			if (!session || !session->loadMap(file)) {
+				bad << where + QStringLiteral(": the map");
+				continue;
+			}
+			for (const QString &name : session->mapNames())
+				if (name.isEmpty()) bad << where + QStringLiteral(": a map without a name in the list");
+			session = connectFake(phone);
+			session->setWritesEnabled(true);
+
+			/* the long name's sheet: whole, before the cross; each choice in its row */
+			openSheet(phone, longName);
+			const QQuickItem *title = phone.item("sheetName"), *cross = phone.item("sheetClose");
+			const QRectF t = sceneRect(title), c = sceneRect(cross);
+			if (!title || !cross || title->property("truncated").toBool() || t.intersects(c)
+					|| QString(title->property("text").toString()).remove(QChar(0x200B)) != longName)
+				bad << QStringLiteral("%1: the name at %2..%3, the cross from %4").arg(where).arg(t.left()).arg(t.right()).arg(c.left());
+			for (int i = 0; i < 3; i++) {
+				QQuickItem *row = phone.item(QByteArray("sheetChoice_" + QByteArray::number(i)).constData());
+				const QList<QQuickItem *> texts = row ? row->childItems() : QList<QQuickItem *>();
+				bool said = false;
+				for (const QQuickItem *text : texts) {
+					if (!text->inherits("QQuickText")) continue;
+					said = text->property("contentHeight").toDouble() <= row->height() - 6 && !text->property("truncated").toBool();
+				}
+				if (!said) bad << QStringLiteral("%1: choice %2 out of its row").arg(where).arg(i);
+			}
+			closeSheet(phone);
+
+			/* 32 bytes: written whole, then the box, the copy and the sheet's value hold them all */
+			openSheet(phone, QStringLiteral("SERIAL"));
+			phone.type("sheetField", hex);
+			phone.tap(phone.item("sheetApply"));
+			const bool sent = QTest::qWaitFor([&] {
+				const QObject *sheet = phone.object("registerSheet");
+				return sheet && sheet->property("answerOk").toBool() && !sheet->property("waiting").toBool();
+			}, 3000);
+			phone.settle(400);
+			closeSheet(phone);
+			openSheet(phone, QStringLiteral("SERIAL"));
+			const QString box = phone.text("sheetField"), copied = session->registerList()->copy(1);
+			if (!sent || box != hex || copied != QStringLiteral("SERIAL = ") + hex)
+				bad << QStringLiteral("%1: bytes sent %2, the box \"%3\", copied \"%4\"").arg(where).arg(sent).arg(box, copied);
+			closeSheet(phone);
+
+			/* a number of a long exponent, in its row and pinned */
+			openSheet(phone, QStringLiteral("OFFSET"));
+			phone.type("sheetField", QStringLiteral("-1.234568e30"));
+			phone.tap(phone.item("sheetApply"));
+			phone.settle(700);
+			phone.tap(phone.item("sheetPin"));
+			closeSheet(phone);
+			search(phone, QString());
+			phone.settle(600);
+			const QQuickItem *tile = within(pinTile(phone, "OFFSET"), QStringLiteral("pinValue"));
+			const QQuickItem *row = within(regRow(phone, QStringLiteral("OFFSET")), QStringLiteral("regValue"));
+			for (const QQuickItem *value : { tile, row }) {
+				if (!value) {
+					if (value == tile) bad << where + QStringLiteral(": no pinned tile");
+					continue; /* across the row may be under the foot */
+				}
+				if (!value->property("text").toString().endsWith(QLatin1String("e+30"))
+						|| (value->property("truncated").toBool() && value->property("elide").toInt() != Qt::ElideMiddle))
+					bad << QStringLiteral("%1: \"%2\" loses its exponent").arg(where, value->property("text").toString());
+			}
+			openSheet(phone, QStringLiteral("OFFSET"));
+			phone.tap(phone.item("sheetPin")); /* off again */
+			phone.type("sheetField", QStringLiteral("25"));
+			phone.tap(phone.item("sheetApply"));
+			phone.settle(500);
+			closeSheet(phone);
+
+			/* every Help page as wide as the phone */
+			QObject *help = phone.object("helpScreen");
+			if (help) QMetaObject::invokeMethod(help, "open");
+			for (int i = 0; help && i < help::phoneTopicCount(); i++) {
+				QMetaObject::invokeMethod(help, "show", Q_ARG(QVariant, i));
+				phone.settle(60);
+				const QQuickItem *page = phone.item("helpPage");
+				if (page && page->property("contentWidth").toDouble() > page->width() + 0.5)
+					bad << QStringLiteral("%1: Help %2 is %3 wide in %4").arg(where).arg(i)
+									.arg(page->property("contentWidth").toDouble()).arg(page->width());
+			}
+			if (help) QMetaObject::invokeMethod(help, "close");
+			phone.settle(200);
+			session->disconnectLink();
+			session->loadMap(phone::mapsFolder() + QStringLiteral("/example_device.json"));
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	check(bad.isEmpty(), QStringLiteral("phone, long names and extreme values, 360x640 and in Arabic 760x356: the sheet's name, "
+			"choices and bytes whole and clear of the cross, an exponent never cut, Help never wider than the phone %1")
+								 .arg(bad.join(QStringLiteral(" | "))));
+}
+
+/* The smallest phones (568x320 and 640x360 across, 320x568 upright), both languages: the buttons of the Chart's bar, of the
+ * rail and of the Monitor's bar beside each other, none over another nor past the window (the window's length lay under
+ * Lanes, Record over the last tab, Clear off the screen); the Y range's buttons in view with its error shown */
+void checkSmallPhones() {
+	QStringList bad;
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (const QSize size : { QSize(568, 320), QSize(640, 360), QSize(320, 568) }) {
+			const QString where = QStringLiteral("%1 %2").arg(code, sizeText(size));
+			const bool across = size.width() > size.height();
+			Phone phone(size);
+			ChartItem *chart = chartWithUnits(phone, 4);
+			if (!chart) {
+				bad << where + QStringLiteral(": no chart");
+				continue;
+			}
+			const auto apart = [&](const QString &what, const QStringList &names) {
+				QList<QPair<QString, QRectF>> seen;
+				for (const QString &name : names) {
+					const QQuickItem *item = phone.item(name.toLatin1().constData());
+					if (!item || !item->isVisible()) continue;
+					const QRectF r = sceneRect(item);
+					if (r.left() < -0.5 || r.top() < -0.5 || r.right() > size.width() + 0.5 || r.bottom() > size.height() + 0.5)
+						bad << QStringLiteral("%1 %2: %3 past the window (%4..%5, %6..%7)").arg(where, what, name).arg(r.left())
+										.arg(r.right()).arg(r.top()).arg(r.bottom());
+					for (const auto &other : std::as_const(seen)) {
+						const QRectF both = other.second.intersected(r);
+						if (both.width() > 1 && both.height() > 1)
+							bad << QStringLiteral("%1 %2: %3 over %4 by %5x%6").arg(where, what, name, other.first).arg(both.width())
+											.arg(both.height());
+					}
+					seen << qMakePair(name, r);
+				}
+				if (seen.size() < 2) bad << QStringLiteral("%1 %2: only %3 shown").arg(where, what).arg(seen.size());
+			};
+			const QStringList bar{ QStringLiteral("barsButton"), QStringLiteral("liveButton"), QStringLiteral("holdButton"),
+				QStringLiteral("windowButton"), QStringLiteral("lanesButton"), QStringLiteral("cursorsButton"),
+				QStringLiteral("measureButton"), QStringLiteral("chartMore"), QStringLiteral("turnButton"),
+				QStringLiteral("chartRecord") };
+			chart->setProperty("windowSeconds", 290.0); /* a pinch's length: the widest text of the window's button */
+			phone.settle(200);
+			apart(QStringLiteral("the chart's bar"), bar);
+			if (across) {
+				phone.window->setProperty("chartBars", true);
+				phone.settle(300);
+				apart(QStringLiteral("the chart's bar by the rail"), bar);
+				apart(QStringLiteral("the rail"), { QStringLiteral("linkPill"), QStringLiteral("tabRegisters"), QStringLiteral("tabChart"),
+						QStringLiteral("tabMonitor"), QStringLiteral("tabLog"), QStringLiteral("recordButton"), QStringLiteral("settingsButton") });
+				if (!phone.item("recordButton")->isVisible()) bad << where + QStringLiteral(": no Record on the rail");
+			}
+			phone.tap(phone.item("chartMore"));
+			phone.tap(phone.item("yButton"));
+			phone.type("yMinField", QStringLiteral("9"));
+			phone.type("yMaxField", QStringLiteral("1"));
+			phone.tap(phone.item("ySheetApply"));
+			phone.settle(200);
+			apart(QStringLiteral("the Y range"), { QStringLiteral("ySheetAuto"), QStringLiteral("ySheetCancel"), QStringLiteral("ySheetApply"),
+					QStringLiteral("ySheetError") });
+			phone.tap(phone.item("ySheetCancel"));
+			phone.tap(phone.item("tabMonitor"));
+			phone.settle(300);
+			apart(QStringLiteral("the Monitor's bar"), { QStringLiteral("monitorTx"), QStringLiteral("monitorRx"),
+					QStringLiteral("monitorPause"), QStringLiteral("monitorClear") });
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	check(bad.isEmpty(), QStringLiteral("phone, the smallest phones: the Chart's bar, the rail, the Y range and the Monitor's bar, no "
+			"button over another nor past the window, both languages %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
 /* the seamless part's pictures for the eye (not checks): <prefix>_<en|ar>_<dark|light>_q_<name>_<w>x<h>.png: token (the
  * start's Connect), notthere (the start's try, the strip), lost and lostfoot (the values kept, the strip over the foot),
  * back (the trends broken), lostsheet, lostchart, backchart, fastoff, settings, notice. EVRE_PHONE_ONLY=seam saves only these */
@@ -10534,6 +10745,8 @@ int main(int argc, char **argv) {
 	RUN(checkIntervalTyped);
 	RUN(checkGroupFolds);
 	RUN(checkFoldedFits);
+	RUN(checkLongTexts);
+	RUN(checkSmallPhones);
 #undef RUN
 	runningCheck = "(the pictures and the end, after the checks)";
 	if (!qEnvironmentVariableIsEmpty("EVRE_PHONE_SHOT")) {
