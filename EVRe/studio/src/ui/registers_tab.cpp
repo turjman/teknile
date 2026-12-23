@@ -141,6 +141,7 @@ bool RegistersTab::editValue(int row) {
 QHBoxLayout *RegistersTab::buildToolbar() {
 	search_ = new QLineEdit;
 	search_->setObjectName(QStringLiteral("registersSearch"));
+	search_->setMinimumWidth(120); /* enough to type in, whatever the font takes for the rest */
 	search_->setPlaceholderText(tr("Search name, address, unit, description…"));
 	search_->setClearButtonEnabled(true);
 	connect(search_, &QLineEdit::textChanged, filter_, &RegisterFilter::setText);

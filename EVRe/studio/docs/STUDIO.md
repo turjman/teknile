@@ -8571,8 +8571,8 @@ looks for messages that contain one of these phrases:
 The window lives in a block of its own and is destroyed before this check, so warnings raised while the window and
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
-Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1147 checks; with
-the phone test's 182 (26.11), 1329. The
+Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1148 checks; with
+the phone test's 182 (26.11), 1330. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 

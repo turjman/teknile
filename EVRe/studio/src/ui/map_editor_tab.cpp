@@ -248,6 +248,7 @@ void MapEditorTab::buildToolbar() {
 	search_ = new QLineEdit;
 	search_->setPlaceholderText(tr("Search: name, address, group, description …"));
 	search_->setClearButtonEnabled(true);
+	search_->setMinimumWidth(110); /* enough to type in, whatever the font takes for the buttons */
 	search_->setMaximumWidth(340);
 	connect(search_, &QLineEdit::textChanged, filter_, &QSortFilterProxyModel::setFilterFixedString);
 	auto *add = new QPushButton(tr("+ Register"));

@@ -540,7 +540,7 @@ QHBoxLayout *ChartTab::buildAxesRow() {
 	row->addWidget(older_);
 	row->addSpacing(6);
 	row->addWidget(ramNeed_, 1);
-	row->addSpacing(12);
+	row->addSpacing(4); /* the note before it stretches: 12 took the row past a 1280-wide window with Linux's font */
 	yRangeLabel_ = mutedLabel(tr("Y range"));
 	row->addWidget(yRangeLabel_);
 	row->addWidget(yLane_);

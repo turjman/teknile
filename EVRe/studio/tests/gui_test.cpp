@@ -26889,7 +26889,7 @@ private:
 			const int beside = groups ? groups->width() : 0, typing = search ? search->width() : 0;
 			tab.resize(1500, 400);
 			QTest::qWait(150);
-			check(beside >= 120 && beside < 240 && typing >= 130 && groups->width() == 240,
+			check(beside >= 120 && beside < 240 && typing >= 120 && groups->width() == 240,
 					QStringLiteral("Registers with a bus's device picker in a small window: the groups' button gives way (%1 px, "
 								   "then %2) and the search keeps room to type (%3 px; it had 71)")
 							.arg(before).arg(beside).arg(typing).toUtf8().constData());
@@ -26980,11 +26980,23 @@ private:
 				inside = false;
 				std::printf("  the checks' list %d wide, row %d %d x %d\n", issues->viewport()->width(), i, text.width(), text.height());
 			}
+			/* the form's rows whole beside its scroll bar, with the longest names a language or a font may give them */
+			auto *formScroll = editor.findChild<QScrollArea *>(QStringLiteral("formScroll"));
+			QLabel *caption = nullptr;
+			for (QLabel *label : formScroll ? formScroll->findChildren<QLabel *>() : QList<QLabel *>())
+				if (label->text() == QLatin1String("Description")) caption = label;
+			if (caption) caption->setText(QStringLiteral("A caption far longer than any in English"));
+			QTest::qWait(100);
+			editor.resize(editor.width() + 60, editor.height());
+			QTest::qWait(300);
+			check(caption && formScroll->widget()->minimumSizeHint().width() <= formScroll->viewport()->width()
+							&& formScroll->width() <= formScroll->parentWidget()->width(),
+					"Map editor: the form is as wide as its rows need beside its scroll bar (Arabic's words lay 11 px under the edge)");
 			const int least = editor.minimumSizeHint().height();
 			check(least <= 500, QStringLiteral("Map editor: its pages scroll, so it asks for no more than %1 px of height (596 before, "
 											   "for the bit fields: the window went past a 768-line screen)").arg(least).toUtf8().constData());
 			const int across = issues ? issues->horizontalScrollBar()->maximum() : -1, typing = search ? search->width() : 0;
-			check(inside && across == 0 && typing >= 90,
+			check(inside && across == 0 && typing >= 110,
 					QStringLiteral("Map editor in a small window: the checks' texts wrap inside their list (%1 to scroll sideways), "
 								   "the search box gets the room between the buttons (%2 px)").arg(across).arg(typing).toUtf8().constData());
 		}

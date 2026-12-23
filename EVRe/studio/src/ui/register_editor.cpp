@@ -403,9 +403,11 @@ QWidget *RegisterEditor::buildGeneral() {
 	for (QComboBox *box : page->findChildren<QComboBox *>()) widePopup(box);
 	scroll->setWidgetResizable(true);
 	/* never narrower than its rows: with long words (Arabic, a wide font) their ends lay under the edge, out of reach */
-	onResized(scroll, [scroll, page] {
+	onResized(page, [this, scroll, page] {
 		const int least = page->minimumSizeHint().width() + scroll->verticalScrollBar()->sizeHint().width();
 		if (scroll->minimumWidth() != least) scroll->setMinimumWidth(least);
+		const int whole = least + width() - pages_->width(); /* this pane with it: the tab gives it a least of its own */
+		if (minimumWidth() < whole) setMinimumWidth(whole);
 	});
 	scroll->setFrameShape(QFrame::NoFrame);
 	scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);

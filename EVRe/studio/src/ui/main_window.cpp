@@ -957,7 +957,10 @@ void MainWindow::markDeviceInfoLost() {
 /* "D2: " on a bus (whose it is), then the ID, or why it is not known; the map's own device ID compared now, so an
  * edit of the map shows at once */
 QString MainWindow::deviceInfoHtml(int slave) const {
-	const QString who = deviceLabel(slave);
+	/* the name and the ID each one piece in Arabic: a line that starts with a Latin name was laid out from the left, and
+	 * the ID came apart ("0 … x1001") */
+	QString who = deviceLabel(slave);
+	if (who.endsWith(QLatin1String(": "))) who = ltrPiece(who.chopped(2)) + QLatin1String(": ");
 	const bool hears = listening() || (!wantConnected_ && sidebar_->isListen()); /* or will at the next Connect */
 	const auto it = deviceInfo_.constFind(slave);
 	if (it == deviceInfo_.constEnd())
@@ -972,15 +975,15 @@ QString MainWindow::deviceInfoHtml(int slave) const {
 		break;
 	}
 	const QString id = it->state == DeviceInfo::State::Lost
-			? tr("last seen: Device ID %1 · protocol rev %2").arg(addrText(it->id)).arg(it->revision)
+			? tr("last seen: Device ID %1 · protocol rev %2").arg(ltrPiece(addrText(it->id))).arg(it->revision)
 			: (hears ? tr("Device ID %1 · protocol rev %2 (heard)") : tr("Device ID %1 · protocol rev %2"))
-					.arg(addrText(it->id)).arg(it->revision);
+					.arg(ltrPiece(addrText(it->id))).arg(it->revision);
 	/* a narrow sidebar wraps it between its pieces only ("D2:", "last seen:", "Device ID 0x1001", "protocol rev 1") */
 	QString html = Sidebar::wholePieces(who + id).toHtmlEscaped();
 	const int index = deviceOfSlave(slave);
 	const uint16_t mapId = isBus() ? (index >= 0 ? deviceMap(index).deviceId : 0) : doc_->map().deviceId;
 	if (mapId && it->id != mapId)
-		html += QStringLiteral("<br>") + coloredSpan(tr("the map is for %1").arg(addrText(mapId)).toHtmlEscaped(),
+		html += QStringLiteral("<br>") + coloredSpan(tr("the map is for %1").arg(ltrPiece(addrText(mapId))).toHtmlEscaped(),
 				Theme::colors().warn);
 	return html;
 }
