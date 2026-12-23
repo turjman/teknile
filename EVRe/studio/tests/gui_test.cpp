@@ -4728,6 +4728,9 @@ private:
 		/* a stall in the middle of a replay is no late answer: only the replay at its stamps below goes by the Timeout */
 		timeout->setValue(10000);
 		reconnect->setChecked(false);
+		/* the step before may have just told the window to connect: until the link is up the button reads Cancel, and a
+		 * Disconnect not found here would leave the fake device polled through every scene */
+		(void) QTest::qWaitFor([&] { return buttonWithText(QStringLiteral("Disconnect")) != nullptr; }, 5000);
 		if (QPushButton *disconnect = buttonWithText(QStringLiteral("Disconnect"))) disconnect->click();
 		(void) QTest::qWaitFor([&] { return connectButton() != nullptr; }, 3000);
 		QMetaObject::invokeMethod(engine, [] {}, Qt::BlockingQueuedConnection); /* the engine has let go of the fake device */
@@ -4758,6 +4761,16 @@ private:
 		engine->post([engine] { engine->stopRecord(); });
 		(void) QTest::qWaitFor([&] { return !engine->stats().recording; }, 2000);
 		IoEngine::Stats stats = engine->stats();
+		if (!polled) { /* every step after it fails too: what the card and the Log said */
+			const auto *linkButton = linkButtonOf(window_);
+			const auto *listenSegment = window_.findChild<QPushButton *>(QStringLiteral("linkListen"));
+			const auto *pill = window_.findChild<ElidedLabel *>(QStringLiteral("pill"));
+			std::printf("     (Listen did not run: the button \"%s\", Listen chosen %d, the pill \"%s\", the port %s)\n",
+					linkButton ? qPrintable(linkButton->text()) : "none", listenSegment ? int(listenSegment->isChecked()) : -1,
+					pill ? qPrintable(pill->fullText()) : "", qPrintable(sidebar->serialPort()));
+			const QStringList log = logText().split(QLatin1Char('\n'));
+			for (const QString &line : log.mid(std::max(qsizetype(0), log.size() - 25))) std::printf("       %s\n", qPrintable(line));
+		}
 		check(polled && QTest::qWaitFor([&] { return linesWith(QStringLiteral("  DEV->  ")) == 46; }, 3000)
 						&& logText().contains(QLatin1String("connected: COM13 (listening)")),
 				"Listen, scene 1: the capture opens as a link and ends by itself; the Monitor has every frame");
@@ -7531,17 +7544,21 @@ private:
 			Theme::apply(*qApp, true);
 		}
 		if (normalise) normalise->setChecked(false);
-		/* held and still: no paint; the info line without a frame rate, still or painting */
+		/* held and still: no paint; the info line without a frame rate, still or painting. A frame the card lets go (busy
+		 * with the one before) is painted again, once: those are no paints of a still view, any other is */
+		QTest::qWait(100); /* one let go before this has been painted again */
+		const int letGo = v->gpuDropped();
 		v->repaint();
 		const int paints = v->paints(), binnings = v->binnings();
 		QTest::qWait(1500);
 		w->chartTab()->refreshStatus();
-		const int idlePaints = v->paints() - paints;
+		const int again = v->gpuDropped() - letGo;
+		const int idlePaints = v->paints() - paints - again;
 		const QString idle = w->chartTab()->infoText();
 		for (int i = 0; i < 10; i++) v->repaint();
 		const QString painting = w->chartTab()->infoText();
-		std::printf("  held and still for 1.5 s: %d paints, \"%s\"; 10 paints later \"%s\", %d binnings\n", idlePaints,
-				qPrintable(idle), qPrintable(painting), v->binnings() - binnings);
+		std::printf("  held and still for 1.5 s: %d paints (and %d of a frame the card let go), \"%s\"; 10 paints later \"%s\", "
+				"%d binnings\n", idlePaints, again, qPrintable(idle), qPrintable(painting), v->binnings() - binnings);
 		check(idlePaints == 0 && !idle.contains(QLatin1String(" idle")) && !idle.contains(QLatin1String(" fps"))
 						&& !painting.contains(QLatin1String(" fps")) && v->paints() >= paints + 10 && v->binnings() == binnings,
 				"fast recording, a held 10 ms view of it: nothing painted while nothing changes, and no frame rate on the "
