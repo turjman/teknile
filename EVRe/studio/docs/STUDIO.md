@@ -7427,7 +7427,7 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   follow the way the phone is held (Android's *unspecified*; the Chart landscape while its turn button is on), so going
   back from the Monitor does not turn the phone upright (they asked for portrait, and a tap on Registers while holding the phone across flipped it). Android turns
   the app when the tab changes. The proof P-9 turns with the phone.
-- **Help**, in Settings: the Help's topics that apply on a phone, in the app's language
+- **Help**, in Settings (a back from it returns there): the Help's topics that apply on a phone, in the app's language
   (`ui/help_topics.cpp`, shared with the desktop's dialog: split 5). First the phone's own, *Using the phone app*:
   connecting (USB's permission, the recent devices, TCP's host, port and token), the settings, the Registers (search, the rows, a row's
   sheet, its quick write, the limits), the Chart (Live and Hold, the windows, the lanes, the turn button, pinch, drag, double tap,
@@ -9153,7 +9153,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | isolation | the run's settings in an ini file of a folder of its own (a temporary one), its recordings beside it |
 | service | through a stand-in for Android (`setSystemBridgeForTests`): the service up while a link is wanted with the link's state, the recording's time in it once a second, back to the link's state when it stops, gone after Disconnect; the screen kept on while connected, let go with the setting off (saved) |
 | orientation | the Monitor asks for landscape; the Registers, the Log and the Chart any (as the phone is held); the Chart's turn button, upright over the plot and across in the bar, asks for landscape while the Chart shows, also in a new window, and gives it back |
-| Help | Settings' Help: every topic of the phone's list, each page in English and in Arabic with the topic's title; back goes to the list; the list's texts inside their rows |
+| Help | Settings' Help: every topic of the phone's list, each page in English and in Arabic with the topic's title; back goes to the list, then to Settings; the code in the phone's fixed-pitch font; the list's texts inside their rows |
 | Help's&nbsp;list | *Using the phone app* first, then the desktop's topics but the Map editor, the API, the Dump, the command line and Keys & mouse (10); the desktop's dialog keeps its 14 in its order, the phone's page in none of them; the phone's page in Arabic with the English's tags and markers |
 | back | Android's back closes a Help page to its list, the Help, Connect, Settings, a register's sheet, each waited for by its state (`opened`, `visible`), not a time; with nothing open it is not taken (Android leaves the app) |
 | back&nbsp;on&nbsp;the&nbsp;Chart | across on the whole window, the cursors and the strip on: a back with the more menu, the window's list, a line's menu, the Y sheet, the Lines sheet or a menu over that sheet open closes that alone (the strip, the cursors and the hidden rail as they were); then one closes the strip, one brings the tabs back |

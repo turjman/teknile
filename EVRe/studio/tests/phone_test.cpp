@@ -4066,7 +4066,7 @@ QMap<QString, QStringList> textsOfPages(const Phone &phone) {
 	phone.openSettings();
 	pages.insert(QStringLiteral("settings"), textsNow(phone));
 	phone.tap(phone.item("helpButton"));
-	(void) QTest::qWaitFor([&] { return phone.object("helpScreen")->property("opened").toBool() && phone.drawerClosed("settingsDrawer"); }, 3000);
+	(void) QTest::qWaitFor([&] { return phone.object("helpScreen")->property("opened").toBool(); }, 3000);
 	phone.settle(300);
 	pages.insert(QStringLiteral("help"), textsNow(phone));
 	phone.tap(phone.item("helpTopic_0"));
@@ -4147,6 +4147,9 @@ void checkLanguageAtOnce() {
 				/* the list and the Help back as they were left for the next turn */
 				(void) pressBack(phone);
 				(void) pressBack(phone);
+				(void) QTest::qWaitFor([&] { return !phone.object("helpScreen")->property("visible").toBool(); }, 3000);
+				(void) pressBack(phone); /* Settings, under the Help */
+				(void) QTest::qWaitFor([&] { return phone.drawerClosed("settingsDrawer"); }, 3000);
 				phone.settle();
 				for (auto it = pages.cbegin(); it != pages.cend(); ++it) {
 					const QStringList &want = fresh[code][it.key()];
@@ -4397,7 +4400,7 @@ bool helpOpen(const Phone &phone) {
 void openHelp(const Phone &phone) {
 	phone.openSettings();
 	phone.tap(phone.item("helpButton"));
-	(void) QTest::qWaitFor([&] { return helpOpen(phone) && phone.drawerClosed("settingsDrawer"); }, 3000);
+	(void) QTest::qWaitFor([&] { return helpOpen(phone); }, 3000);
 	phone.settle();
 }
 
@@ -4428,6 +4431,16 @@ void checkHelpTopics() {
 		}
 		phone.tap(phone.item("helpBack"));
 		if (!phone.item("helpList") || !phone.item("helpList")->isVisible()) bad << code + QStringLiteral(": Back did not go to the list");
+		/* the code in the phone's own fixed-pitch font, no "\u25b6" (Android's orange picture); one more back: Settings again */
+		if (QObject *help = phone.object("helpScreen")) QMetaObject::invokeMethod(help, "show", Q_ARG(QVariant, 4));
+		phone.settle(150);
+		const QString code4 = phone.text("helpText");
+		if (!code4.contains(PhoneTheme::monoFamily()) || code4.contains(QLatin1String("Cascadia")) || code4.contains(QChar(0x25b6)))
+			bad << code + QStringLiteral(": the code's font, or the button's sign");
+		pressBack(phone);
+		pressBack(phone);
+		if (!QTest::qWaitFor([&] { return !phone.object("helpScreen")->property("visible").toBool(); }, 2000) || !phone.settingsOpen())
+			bad << code + QStringLiteral(": a back from the Help does not return to Settings");
 	}
 	language::apply(*qApp, QStringLiteral("en"));
 	check(bad.isEmpty(), QStringLiteral("phone, Help: the drawer's Help shows every topic of the phone's list (%1), each page "
@@ -4512,7 +4525,10 @@ void checkBackOrder() {
 	 * it fades it still covers the window), the drawer fully open before its back (drawerOpen: `opened`) */
 	const QObject *help = phone.object("helpScreen");
 	const bool helpClosed = !helpOpen(phone)
-			&& QTest::qWaitFor([&] { return help && !help->property("visible").toBool(); }, 3000);
+			&& QTest::qWaitFor([&] { return help && !help->property("visible").toBool(); }, 3000)
+			&& phone.settingsOpen(); /* where it was opened */
+	pressBack(phone);
+	(void) QTest::qWaitFor([&] { return phone.drawerClosed("settingsDrawer"); }, 3000);
 	phone.openDrawer();
 	const bool drawerWasOpen = phone.drawerOpen();
 	const bool drawerBack = pressBack(phone);

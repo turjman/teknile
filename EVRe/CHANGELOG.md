@@ -123,7 +123,7 @@ says what a device or a host must know, and `REVIEW.md` holds the review and its
   a register are edited and copied; names are cut in their middle (they differ at their ends) and a number keeps its
   exponent. On a small phone no button lies over another (the Chart's bar, the side rail, the Monitor's *Clear*), the Y
   range's buttons stay in view, the Lines sheet writes the value under the name, and Help's examples wrap instead of
-  sliding the page sideways.
+  sliding the page sideways, in a fixed-pitch font of the phone's; a back from Help returns to Settings.
 - **The start is in the app's own colours**, dark or light, with no black or white picture before the first frame, and
   turning the phone keeps the list's place, the chart's lane and what is typed.
 
