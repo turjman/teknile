@@ -316,6 +316,8 @@ private:
 	QHBoxLayout *noteRow_ = nullptr; /* under it: the note beside RAM when the row has no room for it */
 	int ramNoteAt_ = -1;             /* the note's place in the first row */
 	bool ramNoteBelow_ = false;      /* the note on noteRow_ */
+	bool olderBelow_ = false;        /* Older samples there too, before it */
+	int olderAt_ = -1;               /* its label's place in the first row */
 	void arrangeRamNote();
 	int ramNoteRoom() const;
 	bool shown_ = false;

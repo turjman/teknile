@@ -90,6 +90,8 @@ says what a device or a host must know, and `REVIEW.md` holds the review and its
   - One register of bytes made the Value column so wide that every value was out of a small window; a long name left the
     quick write's box a few letters wide; beside a bus's device picker the search had room for *Search…* alone. Each
     keeps its room now.
+  - With a fast stream in the map the window could not be narrower than 1364 px: *Older samples* goes under the Chart's
+    first row with the memory's note. A long stream's and channels' names are cut in their middle, not through a letter.
   - A list opened from a box is as wide as its longest entry; a text too long for a box ends in "…", in Arabic at its
     end too; the Map editor's checks wrap in their list; small windows of a formula, a bulk write and an analysis no
     longer lay their texts over each other; a question in Arabic reads in the right order.

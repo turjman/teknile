@@ -602,6 +602,7 @@ QWidget *Sidebar::buildFastCard() {
 	fastRowsLayout_->setSpacing(8);
 	fastCard_ = card(tr("Fast streams"), fastRowsLayout_);
 	fastCard_->setVisible(false);
+	onResized(fastCard_, [this] { fitFastNames(); });
 	return fastCard_;
 }
 
@@ -1562,6 +1563,7 @@ void Sidebar::setFastStreams(const QVector<StreamDef> &streams) {
 		head->setSpacing(6);
 		head->addWidget(row.title);
 		head->addWidget(row.about, 1);
+		head->addStretch(); /* Log at the edge also where a long name leaves nothing of the rest */
 		head->addWidget(row.log);
 		fastRowsLayout_->addLayout(head);
 		fastRowsLayout_->addWidget(row.button);
@@ -1578,6 +1580,7 @@ void Sidebar::setFastStreams(const QVector<StreamDef> &streams) {
 			connect(plot, &QCheckBox::toggled, this, [this, i, c](bool on) { emit fastPlotToggled(i, c, on); });
 			auto *value = mutedLabel(QStringLiteral(" "));
 			value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+			value->setMinimumWidth(value->fontMetrics().horizontalAdvance(QStringLiteral("-88.888 ") + channel.unit)); /* never cut, nor moving the name */
 			value->setToolTip(tr("The newest sample of %1.%2").arg(streams[i].name, channel.name));
 			auto *channelRow = new QHBoxLayout;
 			channelRow->addSpacing(4);
@@ -1592,8 +1595,30 @@ void Sidebar::setFastStreams(const QVector<StreamDef> &streams) {
 		showFastAbout(i, streams[i].rate, false);
 	}
 	fastCard_->setVisible(!fastRows_.isEmpty());
+	fitFastNames();
 	setFastOffered(fastOffered_, fastWhy_, fastShortWhy_);
 	emit cardsChanged();
+}
+
+/* A long stream's or channel's name is cut in its middle, whole in the tooltip: a label and a check box cut it through a
+ * letter, in Arabic from its start */
+void Sidebar::fitFastNames() {
+	const QMargins margins = fastCard_->layout() ? fastCard_->layout()->contentsMargins() : QMargins();
+	const int room = fastCard_->contentsRect().width() - margins.left() - margins.right();
+	if (room <= 0) return;
+	for (FastRow &row : fastRows_) {
+		const int most = room - row.log->sizeHint().width() - 14;
+		const QString name = row.title->fontMetrics().elidedText(row.def.name, Qt::ElideMiddle, most);
+		if (row.title->text() != name) row.title->setText(name);
+		row.about->setVisible(name == row.def.name);
+		for (int c = 0; c < row.plots.size() && c < row.def.channels.size(); c++) {
+			QCheckBox *box = row.plots[c];
+			const int around = box->sizeHint().width() - box->fontMetrics().size(Qt::TextShowMnemonic, box->text()).width();
+			const int left = room - 4 - around - 16 - std::max(row.values[c]->minimumWidth(), row.values[c]->sizeHint().width());
+			const QString channel = box->fontMetrics().elidedText(row.def.channels[c].name, Qt::ElideMiddle, left);
+			if (box->text() != channel) box->setText(channel);
+		}
+	}
 }
 
 QString Sidebar::streamRateText(double hz, int digits) {

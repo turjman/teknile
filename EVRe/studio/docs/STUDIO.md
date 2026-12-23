@@ -8556,7 +8556,8 @@ Clearing a selection (4.11), a check per view, each after the step of its view; 
 - **Long names, extreme values, little room** (`longTextsFit`): on a map made for it, in windows of the test's own as small
   as they go: a number's exponent, 32 bytes edited and taken whole, the Value column's width, the search beside a bus's
   device picker, the quick write's name cut in its middle and its lists, the wheel over the Map editor's form, a Latin
-  name cut in Arabic, the editor's height, and the checks wrapped in their list.
+  name cut in Arabic, the editor's height and its form's width, the checks wrapped in their list, a fast stream's long
+  names in the narrowest sidebar, and the Chart as narrow with fast streams as without.
 
 The last check counts Qt's warnings about objects used across threads. It installs a message handler at start and
 looks for messages that contain one of these phrases:
@@ -8571,8 +8572,8 @@ looks for messages that contain one of these phrases:
 The window lives in a block of its own and is destroyed before this check, so warnings raised while the window and
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
-Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1148 checks; with
-the phone test's 182 (26.11), 1330. The
+Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1150 checks; with
+the phone test's 182 (26.11), 1332. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 

@@ -517,6 +517,7 @@ QHBoxLayout *ChartTab::buildAxesRow() {
 			"Memory is kept far longer: 100 min of two channels at 1 MS/s in 512 MB, with samples for the newest 79 s. "
 			"Zoomed in they are drawn as bars; their mean, RMS, area, histogram and spectrum need samples.\nKept: every "
 			"sample whole, the oldest go when the RAM is full.\nA recording's file keeps every sample either way."));
+	widePopup(older_);
 	olderLabel_ = mutedLabel(tr("Older samples"));
 	olderLabel_->setToolTip(older_->toolTip());
 	olderLabel_->hide(); /* with fast streams only (setFastStreams) */
@@ -723,14 +724,14 @@ QHBoxLayout *ChartTab::buildActionsRow() {
 	row->addWidget(measureButton_);
 	row->addWidget(cursorsButton_);
 	row->addWidget(clearCursorsButton_);
-	row->addSpacing(8); /* the groups apart; 12 took the Arabic window past 1280 with a wide font */
+	row->addSpacing(4); /* the groups 16 px apart, their buttons 6: more took the window past 1280 with a wide font */
 	row->addWidget(mathButton_);
-	row->addSpacing(8);
+	row->addSpacing(4);
 	row->addWidget(displayButton_);
 	row->addWidget(fileButton_);
-	row->addSpacing(8);
+	row->addSpacing(4);
 	row->addWidget(chartInfo_, 1); /* the room the buttons leave */
-	row->addSpacing(8);
+	row->addSpacing(4);
 	row->addWidget(clearButton_);
 	row->addWidget(removeAllButton_);
 	return row;
@@ -1953,9 +1954,30 @@ void ChartTab::resizeEvent(QResizeEvent *event) {
 /* The note beside RAM stays on the first row while the room the row's controls leave holds the widest text it can
  * show; else it takes a line of its own under the row (the main window's narrowest left it 24 px, with Older samples
  * shown), so it is never cut. Decided by the width and Older samples alone, not by the text shown: the chart's height
- * does not move when the note's numbers change. A recording has no note: it stays in its place there */
+ * does not move when the note's numbers change. Older samples goes down with it: on the first row it held the window
+ * wider than 1280 px. A recording has no note: it stays in its place there */
 void ChartTab::arrangeRamNote() {
-	const bool below = !recording_ && width() < axesRow_->sizeHint().width() + ramNoteRoom();
+	const int older = olderLabel_->sizeHint().width() + older_->sizeHint().width() + 2 * axesRow_->spacing();
+	const bool below = !recording_ && width() < axesRow_->sizeHint().width() + (olderBelow_ ? older : 0) + ramNoteRoom();
+	const bool olderDown = below && !older_->isHidden();
+	if (olderDown != olderBelow_) {
+		olderBelow_ = olderDown;
+		QHBoxLayout *from = olderDown ? axesRow_ : noteRow_;
+		if (olderDown) olderAt_ = axesRow_->indexOf(olderLabel_);
+		from->removeWidget(olderLabel_);
+		from->removeWidget(older_);
+		if (olderDown) {
+			noteRow_->insertWidget(0, olderLabel_);
+			noteRow_->insertSpacing(1, axesRow_->spacing());
+			noteRow_->insertWidget(2, older_);
+			noteRow_->insertSpacing(3, 2 * axesRow_->spacing());
+		} else {
+			while (noteRow_->count() > 0 && !noteRow_->itemAt(0)->widget()) delete noteRow_->takeAt(0);
+			axesRow_->insertWidget(olderAt_, olderLabel_);
+			axesRow_->insertWidget(olderAt_ + 1, older_);
+		}
+		ramNoteAt_ += olderDown ? -2 : 2; /* its place, after them */
+	}
 	if (below == ramNoteBelow_) return;
 	ramNoteBelow_ = below;
 	if (below) {

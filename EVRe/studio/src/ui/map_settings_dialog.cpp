@@ -411,6 +411,8 @@ void MapSettingsDialog::showStream(int index) {
 			refreshStreams();
 		});
 		channels_->setCellWidget(row, ChType, type);
+		type->ensurePolished();
+		channels_->setRowHeight(row, std::max(channels_->rowHeight(row), type->sizeHint().height())); /* the box whole */
 		channels_->setItem(row, ChUnit, new QTableWidgetItem(channel.unit));
 		channels_->setItem(row, ChScale, new QTableWidgetItem(numberText(channel.scale)));
 		channels_->setItem(row, ChOffset, new QTableWidgetItem(numberText(channel.offset)));

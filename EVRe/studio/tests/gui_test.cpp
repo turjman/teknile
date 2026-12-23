@@ -26939,6 +26939,52 @@ private:
 			}
 		}
 		{
+			/* a fast stream of long names: its card in the narrowest sidebar, and the chart's rows in a small window */
+			StreamDef stream;
+			stream.name = QStringLiteral("PHASE_CURRENTS_AND_DC_LINK_OF_THE_REAR_AXLE");
+			for (const QString &name : { QStringLiteral("INVERTER_PHASE_U_CURRENT_FILTERED_0"), QStringLiteral("INVERTER_PHASE_V_CURRENT_FILTERED_1") }) {
+				StreamChannel channel;
+				channel.name = name;
+				channel.unit = QStringLiteral("A");
+				channel.type = RegType::I16;
+				stream.channels << channel;
+			}
+			Sidebar side;
+			side.setFastStreams({ stream });
+			side.resize(side.minimumSizeHint().width(), 700);
+			side.show();
+			(void) QTest::qWaitForWindowExposed(&side);
+			QTest::qWait(150);
+			const auto *title = side.fastCard()->findChild<QLabel *>(QStringLiteral("fastStreamName"));
+			bool names = title && title->text().contains(QStringLiteral("…")) && title->width() >= title->sizeHint().width()
+					&& title->toolTip().contains(stream.name);
+			for (int c = 0; c < 2; c++) {
+				const QCheckBox *box = side.fastPlotBox(0, c);
+				names = names && box && box->text().contains(QStringLiteral("…")) && box->text().endsWith(QString::number(c))
+						&& box->width() >= box->sizeHint().width() && box->toolTip().contains(stream.channels[c].name);
+			}
+			check(names, "Fast streams: a long stream's and channels' names are cut in their middle, whole in the tooltips (they "
+						 "were cut through a letter)");
+			const auto narrowest = [&](bool streams) {
+				const QString group = QStringLiteral("longTextsChart");
+				QSettings().remove(group);
+				ChartTab tab{ [] { return 100.0; }, nullptr, group };
+				if (streams) tab.setFastStreams({ stream });
+				tab.show();
+				(void) QTest::qWaitForWindowExposed(&tab);
+				for (int pass = 0; pass < 6; pass++) {
+					tab.resize(tab.minimumSizeHint().width(), 500);
+					QApplication::processEvents();
+				}
+				QSettings().remove(group);
+				return tab.minimumSizeHint().width();
+			};
+			const int with = narrowest(true), without = narrowest(false);
+			check(with <= without, QStringLiteral("chart: with fast streams the tab gets as narrow as without them (%1 and %2 px): Older "
+												  "samples goes under the row with the memory's note (the window needed 1364 px)")
+										   .arg(with).arg(without).toUtf8().constData());
+		}
+		{
 			MapEditorTab editor(&doc);
 			editor.resize(840, 480);
 			editor.show();
