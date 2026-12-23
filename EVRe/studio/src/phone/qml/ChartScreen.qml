@@ -80,8 +80,9 @@ Item {
     // a lane's name, by its unit
     function laneName(unit) { return unit.length > 0 ? unit : qsTr("no unit") }
     // a Y range as its menus' item says it
-    function rangeText(automatic, lo, hi) {
-        return automatic ? qsTr("Y range: Auto") : qsTr("Y range: %1 to %2").arg(shortNumber(lo)).arg(shortNumber(hi))
+    // the same as a menu's row shows it at its end, beside its name
+    function rangeValue(automatic, lo, hi) {
+        return automatic ? qsTr("Auto") : qsTr("%1 to %2").arg(shortNumber(lo)).arg(shortNumber(hi))
     }
 
     // across on a small phone (568 or 640 dp, less with the rail): the bar's buttons closer
@@ -233,6 +234,7 @@ Item {
                         text: screen.windowText(chart.windowSeconds)
                         Accessible.name: qsTr("Window: %1").arg(text)
                         implicitWidth: windowLabel.implicitWidth + 4 + 14 + 22
+                        chosen: windowMenu.visible
                         onClicked: windowMenu.openUnder(windowButton)
                         contentItem: Item {
                             LayoutMirroring.enabled: false
@@ -515,7 +517,8 @@ Item {
                                 width: parent.width
                                 height: 28
                                 radius: 8
-                                color: chipToggle.pressed ? PhoneTheme.surface2 : PhoneTheme.surface
+                                color: chipMenu.visible && chipMenu.lineId === chip.lineId ? PhoneTheme.accentSoft
+                                       : chipToggle.pressed ? PhoneTheme.surface2 : PhoneTheme.surface
                                 // a hidden line's chip: its border and text muted, its dot hollow
                                 border.width: 1
                                 border.color: chip.shown ? chip.colour : PhoneTheme.border
@@ -590,7 +593,7 @@ Item {
                                 ToolTip.visible: pressed
                                 ToolTip.delay: 500
                                 ToolTip.text: Accessible.name
-                                onClicked: chipMenu.openFor(chip.lineId, chip.name, chip.shown, chipMore, chip.unit)
+                                onClicked: chipMenu.openFor(chip.lineId, chip.name, chip.shown, chipMore, chip.unit, chip)
                                 Rectangle {
                                     x: 48 - chip.chipArrowRoom
                                     y: 4
@@ -672,7 +675,8 @@ Item {
                         manual: !yAuto
                         // out of view it takes no touch and is not drawn
                         visible: laneY + laneHeight > chart.plotRect.y + 0.5 && laneY < beside.height - 0.5
-                        onMenuAsked: (id, name, shown, from) => chipMenu.openFor(id, name, shown, from, laneHeader.unit)
+                        menuLine: chipMenu.visible ? chipMenu.lineId : -1
+                        onMenuAsked: (id, name, shown, from, line) => chipMenu.openFor(id, name, shown, from, laneHeader.unit, line)
                         onAllAsked: linesSheet.open()
                         onRangeAsked: ySheet.openFor(laneHeader.unit)
                     }
@@ -1015,32 +1019,80 @@ Item {
         // its Y range: the lane's, by its unit, or the one plot's
         property string unit: ""
         property string rangeText: ""
-        function openFor(id, name, shown, from, unit) {
+        // the line's own item (a chip, a lane's entry, a row of the Lines sheet), for its colour and its value as it moves
+        property Item line: null
+        function openFor(id, name, shown, from, unit, line) {
+            chipMenu.line = line
             chipMenu.unit = unit
             chipMenu.rangeText = chart.lanesShown
-                                 ? screen.rangeText(chart.laneAuto(unit), chart.laneLow(unit), chart.laneHigh(unit))
-                                 : screen.rangeText(chart.yAuto, chart.yLow, chart.yHigh)
+                                 ? screen.rangeValue(chart.laneAuto(unit), chart.laneLow(unit), chart.laneHigh(unit))
+                                 : screen.rangeValue(chart.yAuto, chart.yLow, chart.yHigh)
             chipMenu.lineId = id
             chipMenu.name = name
             chipMenu.shown = shown
             chipMenu.openUnder(from)
         }
-        MenuItem {
+        // which line it is: its colour, its name and its value (left to right in every language, as the legend)
+        Item {
+            objectName: "chipMenuHead"
+            implicitWidth: 240
+            height: 44
+            LayoutMirroring.enabled: false
+            LayoutMirroring.childrenInherit: true
+            Rectangle {
+                objectName: "chipMenuDot"
+                x: 21
+                anchors.verticalCenter: parent.verticalCenter
+                width: 12
+                height: 12
+                radius: 3
+                color: chipMenu.line && chipMenu.shown ? chipMenu.line.colour : "transparent"
+                border.width: 2
+                border.color: chipMenu.line ? chipMenu.line.colour : PhoneTheme.control
+            }
+            Text {
+                objectName: "chipMenuName"
+                x: 52
+                width: Math.min(implicitWidth, parent.width - x - headValue.width - 28)
+                anchors.verticalCenter: parent.verticalCenter
+                text: chipMenu.name
+                color: PhoneTheme.text
+                font.pixelSize: 15
+                font.bold: true
+                elide: Text.ElideMiddle
+            }
+            Text {
+                id: headValue
+                objectName: "chipMenuValue"
+                anchors.right: parent.right
+                anchors.rightMargin: 16
+                anchors.verticalCenter: parent.verticalCenter
+                text: chipMenu.line ? chipMenu.line.value : ""
+                color: PhoneTheme.muted
+                font.pixelSize: 15
+                font.features: { "tnum": 1 }
+            }
+        }
+        MenuRow {
             objectName: "chipMenuShow"
-            LayoutMirroring.enabled: chipMenu.rtl
+            kind: "eye"
             text: chipMenu.shown ? qsTr("Hide") : qsTr("Show")
             onTriggered: chart.setLineShown(chipMenu.lineId, !chipMenu.shown)
         }
-        MenuItem {
+        MenuRow {
             objectName: "chipMenuRange"
-            LayoutMirroring.enabled: chipMenu.rtl
-            text: chipMenu.rangeText
+            kind: "range"
+            text: qsTr("Y range")
+            value: chipMenu.rangeText
+            opens: true
             onTriggered: ySheet.openFor(chipMenu.unit)
         }
-        MenuItem {
+        MenuRow {
             objectName: "chipMenuUnplot"
-            LayoutMirroring.enabled: chipMenu.rtl
+            kind: "remove"
             text: qsTr("Take off the chart")
+            danger: true
+            footCorner: 11
             onTriggered: {
                 PhoneSession.unplotLine(chipMenu.lineId)
                 screen.showNotice(qsTr("%1 off the chart").arg(chipMenu.name))
@@ -1048,21 +1100,6 @@ Item {
         }
     }
 
-    // a sheet's face, as the frame's sheet (FrameSheet.qml): rounded at its top, a handle
-    component SheetFace: Rectangle {
-        color: PhoneTheme.surface
-        topLeftRadius: 16
-        topRightRadius: 16
-        border.color: PhoneTheme.border
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 10
-            width: 32
-            height: 4
-            radius: 1
-            color: PhoneTheme.control
-        }
-    }
     // a sheet's title and its close cross (the words in the language's direction)
     component SheetTitle: RowLayout {
         id: sheetTitle
@@ -1102,7 +1139,8 @@ Item {
                 PhoneIcon {
                     anchors.centerIn: parent
                     kind: "clear"
-                    color: PhoneTheme.text
+                    size: 20
+                    color: PhoneTheme.muted
                 }
             }
         }
@@ -1231,7 +1269,7 @@ Item {
                             Layout.preferredWidth: 48
                             Layout.preferredHeight: 48
                             Accessible.name: qsTr("More: Hide, Take off the chart")
-                            onClicked: chipMenu.openFor(lineRow.lineId, lineRow.name, lineRow.shown, lineMore, lineRow.unit)
+                            onClicked: chipMenu.openFor(lineRow.lineId, lineRow.name, lineRow.shown, lineMore, lineRow.unit, lineRow)
                             contentItem: Item {
                                 PhoneIcon {
                                     anchors.centerIn: parent
@@ -1248,47 +1286,79 @@ Item {
         }
     }
 
-    // the bar's more: the Y range (the one plot's, the one lane's, or the sheet that has a choice of the lanes), Clear, and
-    // the fast lines when the map has streams
+    // the bar's more: the Y range (the one plot's; with lanes the sheet that has a choice of them), the fast lines when the
+    // map has streams, and Clear
     PhoneMenu {
         id: moreMenu
         objectName: "moreMenu"
-        MenuItem {
+        MenuRow {
             objectName: "yButton"
-            LayoutMirroring.enabled: moreMenu.rtl
-            // held, the range itself (an automatic one moves at every frame)
-            text: chart.lanesShown ? qsTr("Y range…")
-                  : chart.yAuto ? screen.rangeText(true, 0, 0) : screen.rangeText(false, chart.yLow, chart.yHigh)
+            kind: "range"
+            first: true
+            topCorner: 11
+            text: qsTr("Y range")
+            // held, the range itself (an automatic one moves at every frame); each lane has its own
+            value: chart.lanesShown ? "" : screen.rangeValue(chart.yAuto, chart.yLow, chart.yHigh)
+            opens: true
             onTriggered: ySheet.openFor("")
         }
-        MenuItem {
-            objectName: "chartClear"
-            LayoutMirroring.enabled: moreMenu.rtl
-            enabled: chart.lineCount > 0
-            text: qsTr("Clear")
-            onTriggered: chart.clear()
-        }
-        MenuItem {
+        MenuRow {
             objectName: "fastLinesButton"
-            LayoutMirroring.enabled: moreMenu.rtl
             readonly property bool offered: PhoneSession.fastChannels.length > 0 && !screen.demo
+            kind: "fast"
             visible: offered
             height: offered ? implicitHeight : 0
             text: qsTr("Fast lines")
-            onTriggered: fastMenu.openUnder(moreButton)
+            value: qsTr("%1 of %2").arg(PhoneSession.fastChannels.filter(c => c.plotted).length).arg(PhoneSession.fastChannels.length)
+            opens: true
+            onTriggered: fastMenu.open()
+        }
+        MenuRow {
+            objectName: "chartClear"
+            kind: "bin"
+            footCorner: 11
+            enabled: chart.lineCount > 0
+            text: qsTr("Clear the chart")
+            onTriggered: chart.clear()
         }
     }
 
-    // the window's lengths, the one shown checked (none after a pinch to another)
+    // the window's lengths side by side, the one shown lit (none after a pinch to another)
     PhoneMenu {
         id: windowMenu
         objectName: "windowMenu"
+        readonly property real tileWidth: 76
+        least: windows.length * tileWidth + (windows.length - 1) * 8
+        readonly property var windows: screen.windows
+        leftPadding: 12
+        rightPadding: 12
+        topPadding: 36
+        bottomPadding: 12
+        contentItem: ListView {
+            implicitHeight: 48
+            orientation: ListView.Horizontal
+            spacing: 8
+            interactive: false
+            model: windowMenu.contentModel
+            currentIndex: windowMenu.currentIndex
+            LayoutMirroring.enabled: windowMenu.rtl
+            Label {
+                objectName: "windowMenuTitle"
+                parent: windowMenu.background
+                x: windowMenu.rtl ? parent.width - width - 14 : 14
+                y: 10
+                text: qsTr("Time shown")
+                color: PhoneTheme.muted
+                font.pixelSize: 13
+            }
+        }
         Instantiator {
             model: screen.windows.length
-            delegate: MenuItem {
+            delegate: MenuRow {
                 required property int index
                 objectName: "window" + screen.windows[index]
-                LayoutMirroring.enabled: windowMenu.rtl
+                tile: true
+                width: windowMenu.tileWidth
                 text: screen.windowNames[index]
                 checkable: true
                 checked: Math.abs(chart.windowSeconds - screen.windows[index]) < 1e-6
@@ -1302,23 +1372,104 @@ Item {
         }
     }
 
-    // the map's streams' channels, each on the chart or not (its stream switched on with its first channel)
-    PhoneMenu {
+    // the map's streams' channels, each on the chart or not (its stream switched on with its first channel): a sheet that
+    // stays while several are ticked
+    Drawer {
         id: fastMenu
         objectName: "fastMenu"
-        Instantiator {
-            model: PhoneSession.fastChannels
-            delegate: MenuItem {
-                required property var modelData
-                objectName: "fastChannel"
-                LayoutMirroring.enabled: fastMenu.rtl
-                text: modelData.unit.length > 0 ? modelData.name + " (" + modelData.unit + ")" : modelData.name
-                checkable: true
-                checked: modelData.plotted
-                onTriggered: PhoneSession.setFastPlot(modelData.stream, modelData.channel, !modelData.plotted)
+        edge: Qt.BottomEdge
+        interactive: opened
+        width: parent ? parent.width : screen.width
+        topPadding: 0
+        height: Math.min(fastColumn.implicitHeight + 24 + 8, parent ? parent.height - 24 : 600)
+        enter: Transition {
+            NumberAnimation { duration: PhoneSession.motion ? 220 : 0; easing.type: Easing.OutCubic }
+        }
+        exit: Transition {
+            NumberAnimation { duration: PhoneSession.motion ? 220 : 0; easing.type: Easing.OutCubic }
+        }
+        Overlay.modal: Rectangle {
+            color: Qt.rgba(0, 0, 0, 0.5)
+        }
+        background: SheetFace {}
+        Flickable {
+            id: fastFlick
+            anchors.fill: parent
+            anchors.topMargin: 24
+            contentHeight: fastColumn.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            ScrollBar.vertical: SlimScrollBar { of: fastFlick }
+            ColumnLayout {
+                id: fastColumn
+                width: fastFlick.width
+                spacing: 0
+                LayoutMirroring.enabled: screen.rtl
+                LayoutMirroring.childrenInherit: true
+                SheetTitle {
+                    prefix: "fastMenu"
+                    text: qsTr("Fast lines")
+                    onCloseAsked: fastMenu.close()
+                }
+                Repeater {
+                    // by their number: the list is a new one at every tick, and its rows with it would lose the press
+                    model: PhoneSession.fastChannels.length
+                    delegate: AbstractButton {
+                        id: channel
+                        required property int index
+                        readonly property var of: PhoneSession.fastChannels[index] ?? ({ name: "", unit: "", plotted: false, colour: "black" })
+                        objectName: "fastChannel"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 50
+                        leftPadding: 16
+                        rightPadding: 16
+                        text: of.unit.length > 0 ? of.name + " (" + of.unit + ")" : of.name
+                        checkable: true
+                        checked: of.plotted
+                        Accessible.role: Accessible.CheckBox
+                        onClicked: {
+                            PhoneSession.setFastPlot(of.stream, of.channel, !of.plotted)
+                            checked = Qt.binding(() => channel.of.plotted)
+                        }
+                        background: Item {
+                            PressTint { pressed: channel.down }
+                            MenuLine {}
+                        }
+                        contentItem: RowLayout {
+                            spacing: 14
+                            Rectangle {
+                                objectName: "fastChannelTick"
+                                implicitWidth: 22
+                                implicitHeight: 22
+                                radius: 6
+                                color: channel.of.plotted ? channel.of.colour : "transparent"
+                                border.width: 2
+                                border.color: channel.of.plotted ? channel.of.colour : PhoneTheme.control
+                                PhoneIcon {
+                                    anchors.centerIn: parent
+                                    visible: channel.of.plotted
+                                    kind: "check"
+                                    size: 16
+                                    color: PhoneTheme.surface
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignLeft
+                                text: channel.of.name
+                                color: PhoneTheme.text
+                                font.pixelSize: 16
+                                elide: Text.ElideMiddle
+                            }
+                            Text {
+                                text: channel.of.unit
+                                color: PhoneTheme.muted
+                                font.pixelSize: 15
+                            }
+                        }
+                    }
+                }
             }
-            onObjectAdded: (index, object) => fastMenu.insertItem(index, object)
-            onObjectRemoved: (index, object) => fastMenu.removeItem(object)
         }
     }
 

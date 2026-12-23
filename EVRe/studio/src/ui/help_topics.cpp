@@ -910,7 +910,7 @@ board ignores the baud rate.</li>
 <li><b>Recent</b>: the last devices that answered, five at most; a tap connects with the map they had, the cross takes one
 off the list. A device that wants a token asks for it each time: the token is never stored.</li>
 <li><b>New address</b>: the <b>host</b> and <b>port</b> of the device or its gateway, the <b>token</b> when the device asks
-for one, the map (<b>Open…</b> chooses another <code>.json</code>), then <b>Connect</b>.</li>
+for one, the map (<b>Open a file…</b>, under its list, chooses another <code>.json</code>), then <b>Connect</b>.</li>
 <li>Connected, the line turns green with the device's name and the polls a second (<i>Example device · 48 Hz</i>), and the
 page shows the link: the device's ID and its health, as the desktop's status bar (the latency, the frames sent and
 received, the timeouts, the error answers and the bad frames), and <b>Disconnect</b>. While timeouts or errors rise the
@@ -972,8 +972,8 @@ takes them off.</li>
 <li><b>Measure</b> (a ruler; it opens with the cursors too) shows a table under the plot. With the cursors: each line's
 values at A and B, B − A, and between them its min, max, mean, RMS, std dev and peak-peak; without them those over the
 view. Swipe the columns sideways for the rest.</li>
-<li>A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it. <b>Clear</b>, in the
-more menu, empties the chart.</li>
+<li>A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it. <b>Clear the
+chart</b>, in the more menu, empties it.</li>
 </ul>
 <h3>Monitor and Log</h3>
 <ul>

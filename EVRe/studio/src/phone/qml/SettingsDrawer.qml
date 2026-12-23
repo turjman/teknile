@@ -148,8 +148,10 @@ DrawerPage {
                     color: PhoneTheme.text
                     font.pixelSize: 16
                 }
-                DrawerPage.ChoiceBox {
+                ChoiceBox {
                     id: languageBox
+                    title: qsTr("Language")
+                    notes: [qsTr("As the phone's"), "", ""]
                     objectName: "languageBox"
                     textName: "languageText"
                     Layout.fillWidth: true

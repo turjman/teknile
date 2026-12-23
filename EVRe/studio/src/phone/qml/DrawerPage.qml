@@ -3,8 +3,8 @@
 // dragged back to it, closed by its cross or by Android's back (Main.qml). A bar with its title and the cross, under it
 // the content in groups (Group: a name over a card), scrolled when it is taller than the window. Upright one column;
 // across two side by side (startColumn, endColumn), each at most a phone's width. A field typed in is scrolled above the
-// soft keyboard (keyboardLift, Main.qml). The parts both use are here: Group, Caption, Note, SwitchRow, ChoiceBox,
-// OutlinedButton.
+// soft keyboard (keyboardLift, Main.qml). The parts both use are here: Group, Caption, Note, SwitchRow,
+// OutlinedButton; a choice is a ChoiceBox.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -183,35 +183,6 @@ Drawer {
                     value: PhoneTheme.surface2
                 }
             }
-        }
-    }
-    // a list of choices: its text a plain label in place of Material's text field (in Arabic that one's text ran over
-    // the box's right edge), an item of its popup read in the app's direction (the popup is not a child of the drawer's
-    // items, and in Arabic Material's items sat at its left edge), the one chosen in the accent
-    component ChoiceBox: ComboBox {
-        id: choiceBox
-        property string textName: ""
-        implicitHeight: 48
-        delegate: MenuItem {
-            required property int index
-            required property var model
-            objectName: "choiceItem"
-            width: ListView.view ? ListView.view.width : implicitWidth
-            text: choiceBox.textRole.length > 0 ? model[choiceBox.textRole] : String(model.modelData)
-            highlighted: choiceBox.highlightedIndex === index
-            Material.foreground: choiceBox.currentIndex === index ? PhoneTheme.accent : PhoneTheme.text
-            LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
-        }
-        contentItem: Label {
-            objectName: choiceBox.textName
-            leftPadding: 12
-            rightPadding: 12
-            horizontalAlignment: Text.AlignLeft
-            text: choiceBox.displayText
-            color: PhoneTheme.text
-            font.pixelSize: 15
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
         }
     }
     // the second kind of action, under a primary one: an outline, the accent's text

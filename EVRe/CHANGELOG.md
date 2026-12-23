@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Phone app
+
+- The menus have a new look: an icon on every row, a thin line between two, and what a row is set to at its end. A line's
+  menu says which line it is and lights it; the time shown is three squares; the map, the baud rate, the language and
+  the fast lines come as a sheet from the foot of the screen, with the choice ticked. Several fast lines can be ticked
+  without opening the list again. A map's **Open a file…** is the last row of its list.
+
 ## 1.7.0 (2026-12-23)
 
 The device library 1.1 with EVRe Guard (an optional login and register checks), the phone app's new design, and every

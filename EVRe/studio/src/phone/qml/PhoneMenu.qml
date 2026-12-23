@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// A menu of the phone's (STUDIO.md 25.6): a card's "..." menu, a legend chip's, Fast lines. Kept `edge` dp inside the
+// A menu of the phone's (STUDIO.md 25.6): a line's, the Chart's window and its "..."; its rows are MenuRow's. Kept `edge` dp inside the
 // window (Material's menu has no margin: a card's menu touched the screen's right edge), and raised off the page by
 // more than a shadow: Material's shadow is lost on the dark page (the owner's phone: the menu's dark face on the dark
 // page had no edge), so its face is the raised surface and its edge the control colour, 3:1 or more to the page in
@@ -16,7 +16,19 @@ Menu {
     readonly property bool rtl: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property real edge: 8
 
+    // as wide as its widest row asks, and never wider than the window less its edges
+    property real least: 240
+    readonly property real widest: {
+        let w = 0
+        for (let i = 0; i < count; ++i) w = Math.max(w, itemAt(i) ? itemAt(i).implicitWidth : 0)
+        return w
+    }
     margins: edge
+    padding: 0
+    topPadding: 0
+    bottomPadding: 0
+    implicitWidth: Math.min(Math.max(least, widest) + leftPadding + rightPadding,
+                            (parent && parent.Window.width > 0 ? parent.Window.width : 384) - 2 * edge)
     // Material's grow and fade; none when Android's animations are removed
     enter: Transition {
         NumberAnimation { property: "scale"; from: 0.9; to: 1.0; easing.type: Easing.OutQuint; duration: PhoneSession.motion ? 220 : 0 }
@@ -38,10 +50,10 @@ Menu {
 
     background: Rectangle {
         objectName: "menuFace"
-        implicitWidth: 200
+        implicitWidth: menu.least
         implicitHeight: menu.Material.menuItemHeight
-        radius: 4
-        color: PhoneTheme.surface2
+        radius: 12
+        color: PhoneTheme.dark ? PhoneTheme.surface2 : PhoneTheme.surface
         border.width: 1
         border.color: PhoneTheme.control
         layer.enabled: menu.Material.elevation > 0
