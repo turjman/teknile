@@ -10782,6 +10782,53 @@ void checkWriteOnce() {
 	if (session) session->disconnectLink();
 }
 
+/* Another map chosen while a recording runs (Connect offers the map with the link up). The columns are the map's before,
+ * known by their addresses: the file went on with the new map's register at an address under the old one's name. The
+ * recording ends with its map, and says so; the same map chosen again leaves it running */
+void checkRecordMapChange() {
+	QTemporaryDir dir;
+	const QString example = phone::mapsFolder() + QStringLiteral("/example_device.json");
+	QFile in(example);
+	QByteArray json = in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray();
+	json.replace("\"name\": \"FAN_SPEED\"", "\"name\": \"VALVE\"");
+	const QString other = dir.filePath(QStringLiteral("other.json"));
+	QFile out(other);
+	if (out.open(QIODevice::WriteOnly)) out.write(json);
+	out.close();
+	Phone phone(PORTRAIT);
+	PhoneSession *session = connectFake(phone);
+	if (session) session->startRecord();
+	const bool started = QTest::qWaitFor([&] { return session && session->recording(); }, 3000);
+	QTest::qWait(500);
+	if (session) session->loadMap(example);
+	QTest::qWait(500);
+	const bool goesOn = session && session->recording();
+	const bool loaded = session && session->loadMap(other) && modelRow(session, QStringLiteral("VALVE")) >= 0;
+	const bool ended = QTest::qWaitFor([&] { return session && !session->recording(); }, 2000);
+	const QString said = session ? session->recordText() : QString();
+	QTest::qWait(500);
+	if (session && !ended) {
+		session->stopRecord();
+		(void) QTest::qWaitFor([&] { return !session->recording(); }, 3000);
+	}
+	/* what the file's last row has under FAN_SPEED, a register the map of that moment does not have */
+	QFile csv(session ? session->recordFile() : QString());
+	const QStringList lines = csv.open(QIODevice::ReadOnly)
+			? QString::fromUtf8(csv.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts) : QStringList();
+	csv.close();
+	const qsizetype column = lines.isEmpty() ? -1 : lines.first().split(QLatin1Char(',')).indexOf(QStringLiteral("FAN_SPEED [%]"));
+	const QString last = column < 0 ? QString() : lines.last().split(QLatin1Char(',')).value(column);
+	check(started && goesOn && loaded && column > 0 && lines.size() > 2 && ended && said.startsWith(QLatin1String("Saved evre_")),
+			QStringLiteral("phone, another map while recording: the recording ends with its map (%1, \"%2\"; else VALVE's values "
+					"went on under FAN_SPEED: \"%3\" in the last of %4 lines), the same map again leaves it running (%5)")
+					.arg(ended).arg(said, last).arg(lines.size()).arg(goesOn));
+	if (session) {
+		QFile::remove(session->recordFile());
+		session->disconnectLink();
+		session->loadMap(example);
+	}
+}
+
 void checkThreadWarnings() {
 	const int seen = threadWarnings.load();
 	check(seen == 0, QStringLiteral("phone: no Qt warnings about objects used across threads (%1 seen)").arg(seen));
@@ -11054,6 +11101,7 @@ int main(int argc, char **argv) {
 	RUN(checkLongTexts);
 	RUN(checkSmallPhones);
 	RUN(checkWriteOnce);
+	RUN(checkRecordMapChange);
 #undef RUN
 	runningCheck = "(the pictures and the end, after the checks)";
 	if (!qEnvironmentVariableIsEmpty("EVRE_PHONE_SHOT")) {

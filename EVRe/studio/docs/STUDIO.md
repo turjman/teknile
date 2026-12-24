@@ -8585,7 +8585,7 @@ The window lives in a block of its own and is destroyed before this check, so wa
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
 Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1150 checks; with
-the phone test's 185 (26.11), 1335. The
+the phone test's 186 (26.11), 1336. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
@@ -9234,9 +9234,10 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | long&nbsp;texts | a map of long names on 360x640 and, in Arabic, 760x356: the sheet's name whole and clear of its cross, long choices inside their rows, 32 bytes written, edited and copied whole, an exponent kept in a row and a tile, no Help page wider than the phone, no map without a name offered |
 | small&nbsp;phones | 568x320, 640x360 and 320x568, English and Arabic: the Chart's bar (alone and by the rail), the rail, the Y range with its error and the Monitor's bar: no button over another nor past the window |
 | Enter&nbsp;twice | the device stalled, Enter pressed twice on 44 in FAN_SPEED's field: one write is sent, not two; answering again, Enter writes |
+| map&nbsp;while&nbsp;recording | another map chosen while a recording runs: the recording ends and says what was saved (its columns are the map's before); the same map chosen again leaves it running |
 | threads | no Qt warning about objects used across threads (the render thread's) |
 
-It ends with "N passed, 0 failed" (185 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+It ends with "N passed, 0 failed" (186 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
 *CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
 ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
 `QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;
