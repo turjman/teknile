@@ -10888,6 +10888,49 @@ void checkUsbOtherBoard() {
 	QSettings().remove(QStringLiteral("phone/recents"));
 }
 
+/* a board on USB that refuses every request with "permission denied", as one whose map has a login */
+class RefusingUsbBridge : public FakeUsbBridge {
+public:
+	void send(const QByteArray &bytes) override {
+		parser.feed(bytes);
+		evre::Frame frame;
+		while (parser.next(frame))
+			if (Sink *to = sink) to->usbBytes(evre::build(frame.slave, evre::ERROR_RESP, frame.addr, frame.cnt, QByteArray(1, char(3))));
+	}
+};
+
+/* A token goes with a TCP link alone. A USB device in Recent that refused once was marked as wanting one: a tap on its
+ * row then asked for a token and Connect sent it to the host in the fields, another device. Its row opens the board */
+void checkUsbTokenNotAsked() {
+	RefusingUsbBridge bridge;
+	bridge.list = { { USB_DEVICE, 0x0483, 0x5740, QString() } };
+	PhoneSession::setUsbBridgeForTests(&bridge);
+	QSettings().setValue(QStringLiteral("phone/recents"),
+			QStringLiteral("[{\"usb\":true,\"name\":\"Example device\",\"vid\":1155,\"pid\":22336,\"baud\":115200}]"));
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		phone.openDrawer();
+		phone.tap(phone.item("recentRow"));
+		(void) QTest::qWaitFor([&] { return bridge.opens == 1 && bridge.sink; }, 3000);
+		bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbOpened(); });
+		const bool wants = QTest::qWaitFor([&] { return logLines(session, QStringLiteral("the device wants a login")) > 0; }, 3000);
+		if (session) session->disconnectLink();
+		phone.settle(1500); /* a page that closed itself on the link */
+		if (!phone.drawerOpen()) phone.openDrawer();
+		phone.tap(phone.item("recentRow"));
+		const bool opened = QTest::qWaitFor([&] { return bridge.opens == 2; }, 3000);
+		const QQuickItem *asked = phone.item("tokenAsked");
+		const bool asks = asked && asked->isVisible();
+		check(wants && opened && !asks,
+				QStringLiteral("phone, a USB board that refuses for want of a login: a tap on its Recent row opens it again (%1), no "
+						"token asked for that would go to the host in the fields (%2)").arg(opened).arg(asks));
+		if (session) session->disconnectLink();
+	}
+	PhoneSession::setUsbBridgeForTests(nullptr);
+	QSettings().remove(QStringLiteral("phone/recents"));
+}
+
 void checkThreadWarnings() {
 	const int seen = threadWarnings.load();
 	check(seen == 0, QStringLiteral("phone: no Qt warnings about objects used across threads (%1 seen)").arg(seen));
@@ -11163,6 +11206,7 @@ int main(int argc, char **argv) {
 	RUN(checkRecordMapChange);
 	RUN(checkMapWithoutRegisters);
 	RUN(checkUsbOtherBoard);
+	RUN(checkUsbTokenNotAsked);
 #undef RUN
 	runningCheck = "(the pictures and the end, after the checks)";
 	if (!qEnvironmentVariableIsEmpty("EVRE_PHONE_SHOT")) {
