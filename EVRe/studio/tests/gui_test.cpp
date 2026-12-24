@@ -684,6 +684,7 @@ public:
 		chartHeldSamplesGo();
 		closeKeepsUnsavedMap();
 		chartGridWithinRounding();
+		longWindowText();
 		mathLinesKept();
 		measureSinceFollows();
 		chartTotalsSlowPolls();
@@ -17445,6 +17446,18 @@ private:
 		chart.view->setYAuto();
 		for (const char *saved : { "chart/yAuto", "chart/yMin", "chart/yMax" }) QSettings().remove(QLatin1String(saved)); /* the wheel's Manual */
 		chart.tab.hide();
+	}
+
+	/* The Window and Memory boxes over 2 h 47 min: "1.081e+04 s", which the box itself does not read back */
+	void longWindowText() {
+		const QString text = secondsText(10810.4), day = secondsText(86399);
+		if (text != QLatin1String("10810 s") || day != QLatin1String("86399 s"))
+			std::printf("     (\"%s\", \"%s\")\n", qPrintable(text), qPrintable(day));
+		check(text == QLatin1String("10810 s") && day == QLatin1String("86399 s") && parseSeconds(text) == 10810
+						&& parseSeconds(day) == 86399 && secondsText(7523) == QLatin1String("7523 s")
+						&& secondsText(9999.7) == QLatin1String("10000 s") && secondsText(10800) == QLatin1String("3 h"),
+				"chart, the Window box: a length of 10000 s and more is written whole (10810 s, not 1.081e+04 s), as the box "
+				"reads it");
 	}
 
 	/* Math lines (9.1): a change to one line (a new one, Shown off, removed) leaves the others' samples on the chart;
