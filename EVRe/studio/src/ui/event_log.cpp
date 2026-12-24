@@ -128,6 +128,11 @@ EventLog::EventLog(QWidget *parent) : QWidget(parent), file_(std::make_unique<Da
 	view_->setLayoutDirection(Qt::LeftToRight);
 	layout->addWidget(view_, 1);
 	connect(clear, &QPushButton::clicked, this, [this] {
+		/* the same event after it is a line again, not one more of a line no longer there; the count so far: the file's */
+		if (repeats_ > 0)
+			writeToFile(QDateTime::currentDateTime(), { tr("        … the line above %1 more time(s)").arg(repeats_) });
+		repeats_ = 0;
+		lastEvent_.clear();
 		view_->clear();
 		lines_.clear();
 	});
