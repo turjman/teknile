@@ -7231,7 +7231,7 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   beside it; **Enter** on the keyboard writes too, once until the device has answered. A number typed with digits brings up the number pad
   (`ImhFormattedNumbersOnly`; a register shown in hex or binary keeps the letters' keyboard); an enum shows its values
   as a list, one chosen, each row 48 dp, **Write** under it. A number may be typed as a phone's keypad gives it: a
-  decimal comma (*1,5*) and Arabic digits (*١٢*) are read as 1.5 and 12; hex and binary (*0x1A*, *0b101*) as typed. A
+  decimal comma (*1,5*), Arabic digits (*١٢*) and their decimal point (*٢٫٥*) are read as 1.5, 12 and 2.5; hex and binary (*0x1A*, *0b101*) as typed. A
   value past the map's limits, or a danger register's write, is asked first in a warning box (amber edge, a drawn
   "!", *Check before writing*, then *FAN_SPEED = 150 is above the maximum 100 % the map gives it. ... Write it
   anyway?*): **Write anyway** or **Cancel**. The rules are the desktop's (6.4 step 3): a closed set and reserved bits

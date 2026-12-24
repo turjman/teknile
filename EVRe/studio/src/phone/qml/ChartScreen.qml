@@ -1523,7 +1523,7 @@ Item {
             ySheet.close()
         }
         function apply() {
-            const loText = minField.text.trim().replace(",", "."), hiText = maxField.text.trim().replace(",", ".")
+            const loText = PhoneSession.plainNumber(minField.text.trim()), hiText = PhoneSession.plainNumber(maxField.text.trim())
             const lo = Number(loText), hi = Number(hiText)
             if (loText.length === 0 || hiText.length === 0 || !isFinite(lo) || !isFinite(hi)) {
                 ySheet.error = qsTr("Type a number in both fields.")

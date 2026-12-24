@@ -1474,15 +1474,18 @@ QString PhoneSession::limitsText(int row) const {
 	return QString();
 }
 
-/* a number as a phone's keypad may type it, as the engine reads it: Arabic-Indic and Eastern Arabic digits as 0-9, a
- * decimal comma (a comma locale's keypad) as a point; hex and binary (0x, 0b) and a text register's bytes as typed */
-QString PhoneSession::typedNumber(const RegDef &def, const QString &text) {
-	if (!def.isNumeric()) return text;
+/* a text register's bytes as typed */
+QString PhoneSession::typedNumber(const RegDef &def, const QString &text) { return def.isNumeric() ? plainNumber(text) : text; }
+
+/* a number as a phone's keypad may type it, as the engine reads it: Arabic-Indic and Eastern Arabic digits as 0-9, their
+ * decimal separator and a decimal comma (a comma locale's keypad) as a point; hex and binary (0x, 0b) as typed */
+QString PhoneSession::plainNumber(const QString &text) {
 	QString out = text;
 	for (QChar &c : out) {
 		const ushort u = c.unicode();
 		if (u >= 0x0660 && u <= 0x0669) c = QChar(u'0' + (u - 0x0660));
 		else if (u >= 0x06F0 && u <= 0x06F9) c = QChar(u'0' + (u - 0x06F0));
+		else if (u == 0x066B) c = QLatin1Char('.');
 	}
 	const QString plain = out.trimmed().toLower();
 	if (!plain.startsWith(QLatin1String("0x")) && !plain.startsWith(QLatin1String("0b")) && out.count(QLatin1Char(',')) == 1
