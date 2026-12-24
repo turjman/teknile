@@ -10931,6 +10931,30 @@ void checkUsbTokenNotAsked() {
 	QSettings().remove(QStringLiteral("phone/recents"));
 }
 
+/* Android 12 and newer refuse a foreground service started from the background (a device that came while the app was
+ * away), and nothing says so here: the app in front again asks for it again while a link is up, and only then */
+void checkServiceHeldAgain() {
+	FakeSystem system;
+	PhoneSession::setSystemBridgeForTests(&system);
+	{
+		Phone phone(PORTRAIT);
+		emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+		const int before = system.holds; /* no link: nothing to hold */
+		PhoneSession *session = connectFake(phone);
+		const QString text = system.text;
+		system.serviceUp = false; /* refused */
+		const int asked = system.holds;
+		emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+		const bool again = system.serviceUp && system.holds == asked + 1 && system.text == text;
+		if (session) session->disconnectLink();
+		emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+		check(before == 0 && asked > 0 && again && !system.serviceUp,
+				QStringLiteral("phone, the service refused in the background: asked for again as the app comes to the front with a "
+						"link (%1, \"%2\"), not without one (%3, %4)").arg(again).arg(text).arg(before).arg(system.serviceUp));
+	}
+	PhoneSession::setSystemBridgeForTests(nullptr);
+}
+
 void checkThreadWarnings() {
 	const int seen = threadWarnings.load();
 	check(seen == 0, QStringLiteral("phone: no Qt warnings about objects used across threads (%1 seen)").arg(seen));
@@ -11207,6 +11231,7 @@ int main(int argc, char **argv) {
 	RUN(checkMapWithoutRegisters);
 	RUN(checkUsbOtherBoard);
 	RUN(checkUsbTokenNotAsked);
+	RUN(checkServiceHeldAgain);
 #undef RUN
 	runningCheck = "(the pictures and the end, after the checks)";
 	if (!qEnvironmentVariableIsEmpty("EVRE_PHONE_SHOT")) {
