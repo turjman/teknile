@@ -364,6 +364,8 @@ void ChartView::removeSeries(int key) {
 	const auto it = series_.constFind(key);
 	if (it != series_.constEnd()) keptTotals_.insert(key, { it->name, it->unit, it->total, it->totalT, it->totalV });
 	series_.remove(key);
+	/* its samples held back while the lines are measured go with it: not into another line drawn under its key */
+	heldSamples_.removeIf([key](const HeldSample &sample) { return sample.key == key; });
 	seriesGeneration_++;
 	/* the engine stops looking for the crossings of a fast line that is gone (fastTriggerWatch: none) */
 	if (trigger_.on && key == trigger_.key) postWatch();
@@ -374,6 +376,7 @@ void ChartView::removeSeries(int key) {
 void ChartView::clearSeries() {
 	const bool watched = trigger_.on && series_.contains(trigger_.key);
 	series_.clear();
+	heldSamples_.clear();
 	if (watched) postWatch();
 	keptTotals_.clear(); /* another set of lines: the totals from 0 */
 	totalsSince_ = NAN;
@@ -384,6 +387,7 @@ void ChartView::clearSeries() {
 }
 
 void ChartView::clearData() {
+	heldSamples_.clear(); /* held back while the lines are measured: from before the Clear too */
 	for (Series &s : series_) {
 		s.times.clear();
 		s.values.clear();
