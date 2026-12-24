@@ -681,6 +681,7 @@ public:
 		chartYRangeTyped();
 		chartPanRefused();
 		chartStreamRedefined();
+		chartHeldSamplesGo();
 		mathLinesKept();
 		measureSinceFollows();
 		chartTotalsSlowPolls();
@@ -17333,6 +17334,36 @@ private:
 		check(ok, "chart, a fast stream redefined in the map: a channel's new scale is the chart's too (and its math line's), "
 				"and the lines of channels that are gone go, though the block's bytes are the same");
 		QSettings().remove(group);
+	}
+
+	/* The samples held back while the lines are measured on the threads went in once they were done, also after a Clear or
+	 * into another line drawn under the same key: older samples back on a cleared chart, a recording's columns fed twice */
+	void chartHeldSamplesGo() {
+		LoneChart chart(QStringLiteral("HELD"), QStringLiteral("V"));
+		const int key = chart.key();
+		for (int i = 0; i < 100; i++) chart.view->append(key, 90 + i * 0.01, 1);
+		QVector<double> cleared, replaced, values;
+		chart.view->measureAsync({ key }, [](const QVector<ChartView::Stats> &, double) {});
+		const bool first = chart.view->measuring();
+		chart.view->append(key, 91.5, 2); /* held back */
+		chart.view->clearData();
+		chart.view->append(key, 95, 3);
+		measured(chart.view);
+		chart.view->lineSamples(key, 0, 200, cleared, values);
+		chart.view->measureAsync({ key }, [](const QVector<ChartView::Stats> &, double) {});
+		const bool second = chart.view->measuring();
+		chart.view->append(key, 96, 4); /* held back, of the line taken off next */
+		chart.view->removeSeries(key);
+		chart.view->addSeries(key, QStringLiteral("OTHER"), QStringLiteral("A"), Qt::red);
+		chart.view->append(key, 97, 5);
+		measured(chart.view);
+		chart.view->lineSamples(key, 0, 200, replaced, values);
+		if (cleared != QVector<double>{ 95 } || replaced != QVector<double>{ 97 })
+			std::printf("     (after the Clear %lld samples, the first at %g; the other line %lld, the first at %g)\n",
+					(long long) cleared.size(), cleared.value(0), (long long) replaced.size(), replaced.value(0));
+		check(first && second && cleared == QVector<double>{ 95 } && replaced == QVector<double>{ 97 },
+				"chart: samples held back while the lines are measured go with a Clear, and with their line taken off (not "
+				"into another line under its key)");
 	}
 
 	/* Math lines (9.1): a change to one line (a new one, Shown off, removed) leaves the others' samples on the chart;
