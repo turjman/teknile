@@ -8579,7 +8579,8 @@ Clearing a selection (4.11), a check per view, each after the step of its view; 
   with map edits whose save fails (`closeKeepsUnsavedMap`), a Y range within the rounding of its numbers
   (`chartGridWithinRounding`: without its fix it hangs, taking memory), the Window box over 10000 s (`longWindowText`),
   an event again after the Log's Clear (`logClearedSaysAgain`), Enter in the trigger's level box with nothing typed
-  (`chartTriggerLevelUntouched`), and a fast channel renamed in the map (`fastCardFollowsMap`).
+  (`chartTriggerLevelUntouched`), a fast channel renamed in the map (`fastCardFollowsMap`), Value… of a 32-bit field
+  (`wideFieldValue`), and a notes file that cannot be read (`unreadNotesKept`).
 
 The last check counts Qt's warnings about objects used across threads. It installs a message handler at start and
 looks for messages that contain one of these phrases:
@@ -8594,8 +8595,8 @@ looks for messages that contain one of these phrases:
 The window lives in a block of its own and is destroyed before this check, so warnings raised while the window and
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
-Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1158 checks; with
-the phone test's 184 (26.11), 1342. The
+Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1160 checks; with
+the phone test's 192 (26.11), 1352. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 

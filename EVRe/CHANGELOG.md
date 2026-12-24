@@ -16,6 +16,10 @@
 - The Window and Memory boxes write 10000 s and more whole (*10810 s*, not *1.081e+04 s*).
 - The trigger's level keeps all its digits when Enter is pressed in its box with nothing typed.
 - The Fast streams card follows a channel renamed or described anew in the map.
+- **Value…** of a bit field 32 bits wide offers and takes its whole range. A value over 2147483647 was offered as 0, and
+  OK wrote that.
+- A recording's notes file that cannot be read is kept (`….notes.json.unread`) when a note is added, and the Log says so.
+  The new notes were written over it.
 
 ### Phone app
 
