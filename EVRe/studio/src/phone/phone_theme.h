@@ -49,7 +49,9 @@ public:
 	explicit PhoneTheme(QObject *parent = nullptr);
 
 	/* a text whose long names and paths may wrap after a "_", "/" or "\" (an invisible break there): without one a name longer than the
-	 * line broke through a word */
+	 * line broke through a word. An Arabic sentence that begins with a register's name or another Latin word gets a mark
+	 * that it reads from the right (a QML Text goes by its first letter: "FAN_SPEED: ..." ran from the left, its words in
+	 * the wrong order; the desktop's widgets take the window's direction) */
 	Q_INVOKABLE static QString breakable(const QString &text);
 
 	bool dark() const { return dark_; }

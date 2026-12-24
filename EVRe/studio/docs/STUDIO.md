@@ -8585,7 +8585,7 @@ The window lives in a block of its own and is destroyed before this check, so wa
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
 Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1150 checks; with
-the phone test's 183 (26.11), 1333. The
+the phone test's 184 (26.11), 1334. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
@@ -9114,6 +9114,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | clock&nbsp;times | at 760 x 384, 384 x 832 and 320 x 640, at 10 s, 1 min and 5 min: every time label a clock time (HH:mm:ss) of its grid line, no two closer than 8 dp, never more at 320 dp than at 760; cursor A's readout the clock time to the hundredths |
 | menus&nbsp;inside | English and Arabic, dark and light: a chip's "⋯" menu inside the window less 8 dp, under the button; an edge in the control colour, 3:1 to the page, in the picture |
 | menus'&nbsp;look | English and Arabic, dark and light, at 384 x 832, 760 x 356 and 320 x 640: every row 48 dp or more with an icon and a thin line over it, seen in the picture, but a menu's first; a line's menu says its colour, name and value, the line lit while it is open; the time shown in three squares, one lit, the first at the reading side; the map, baud rate and language lists as sheets at the window's foot, one choice picked, a map's file under its name; no text cut |
+| Arabic&nbsp;from&nbsp;the&nbsp;right | a value refused before it is sent, in Arabic: the Log's line, which begins with the register's name, reads from the right; an English line, a name and a line that begins in Arabic stay as they are |
 | cursors&nbsp;and&nbsp;Monitor&nbsp;texts | at 412 px in English and Arabic, dark and light: every Text inside its parent and not cut, every text translated, the frames left to right in the text colour on the background |
 | Log&nbsp;screen | the session's lines (the map loaded, one that did not), an error in red, the count; Clear empties it |
 | connect | the host and port typed in Connect: connected, the page's text, the link's line the device's name in green, the Log, the host saved |
@@ -9234,7 +9235,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | small&nbsp;phones | 568x320, 640x360 and 320x568, English and Arabic: the Chart's bar (alone and by the rail), the rail, the Y range with its error and the Monitor's bar: no button over another nor past the window |
 | threads | no Qt warning about objects used across threads (the render thread's) |
 
-It ends with "N passed, 0 failed" (183 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+It ends with "N passed, 0 failed" (184 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
 *CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
 ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
 `QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;

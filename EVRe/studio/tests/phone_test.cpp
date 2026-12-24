@@ -66,6 +66,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
+#include <QJSValue>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -3823,6 +3824,13 @@ void checkTurnKeeps() {
 	const auto turn = [](const Phone &phone, QSize size) {
 		phone.window->resize(size);
 		phone.settle(700);
+		/* the list holds its place until the turn's layout is over (its `kept`), longer on a busy PC: moved from here before
+		 * that, with no finger to end the hold, it went back to the place it held */
+		const QObject *list = phone.object("registerList");
+		(void) QTest::qWaitFor([&] {
+			const QVariant kept = list ? list->property("kept") : QVariant();
+			return kept.isNull() || kept.value<QJSValue>().isNull(); /* a null of the script's is either */
+		}, 5000);
 	};
 	{
 		Phone phone(PORTRAIT);
@@ -9787,6 +9795,35 @@ void saveMenuPictures(const QString &prefix) {
 	PhoneSession::setUsbBridgeForTests(nullptr);
 }
 
+/* An Arabic sentence that begins with a register's name reads from the right all the same: a value refused before it is sent
+ * ("FAN_SPEED: ..."), in the Log and as the app's other words are made (PhoneTheme::breakable); an English one, a name and an
+ * Arabic one that begins in Arabic stay as they are */
+void checkArabicFromTheRight() {
+	QStringList bad;
+	QString line;
+	language::apply(*qApp, QStringLiteral("ar"));
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = connectFake(phone);
+		session->setWritesEnabled(true);
+		session->log()->clear();
+		session->write(modelRow(session, QStringLiteral("FAN_SPEED")), QStringLiteral("300"));
+		phone.tap(phone.item("tabLog"));
+		phone.settle(400);
+		for (QQuickItem *text : visibleNamed(phone.item("logList"), QStringLiteral("logText"))) {
+			const QString said = text->property("text").toString();
+			if (said.contains(QStringLiteral("FAN_SPEED:"))) line = said;
+		}
+		if (line.isEmpty() || !line.isRightToLeft()) bad << QStringLiteral("the Log's line \"%1\"").arg(line);
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	for (const QString &same : { QStringLiteral("FAN_SPEED: 300 not written"), QStringLiteral("SUPPLY_V"), QString(),
+				 QStringLiteral("لم يُكتب FAN_SPEED") })
+		if (PhoneTheme::breakable(same) != same) bad << QStringLiteral("\"%1\" changed").arg(same);
+	check(bad.isEmpty(), QStringLiteral("phone, Arabic: a sentence that begins with a register's name reads from the right (\"%1\") %2")
+			.arg(line, bad.join(QStringLiteral(" | "))));
+}
+
 /* The Monitor's "paused" whole or not at all: upright the TX and RX chips (six digits' room) leave it too little and it
  * read "paus…"; there it is not drawn (Resume, lit, says it), across it shows whole; English and Arabic */
 void checkMonitorPausedWhole() {
@@ -10972,6 +11009,7 @@ int main(int argc, char **argv) {
 	RUN(checkDrawerOpensAtTop);
 	RUN(checkPopupsMirrored);
 	RUN(checkMenuLook);
+	RUN(checkArabicFromTheRight);
 	RUN(checkMonitorPausedWhole);
 	RUN(checkLinesSheetNamesAtStart);
 	RUN(checkConnectInSight);
