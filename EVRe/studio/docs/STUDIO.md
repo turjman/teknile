@@ -2964,7 +2964,9 @@ time_s,datetime,DEVICE_ID,STATUS,CONFIG,MSG_CNT,UPTIME [ms],SUPPLY_V [V],SUPPLY_
 
 The chart's notes (7.11) are kept in a file beside the recording, its name with `.notes.json` added
 (`run.csv.notes.json`). While a recording runs, the live chart's notes from its start on are written there at
-every change and when it stops; an export writes the notes of its span. No note: no file.
+every change and when it stops; an export writes the notes of its span. No note: no file. A file there that cannot be
+read (the window's line says why) is kept as `run.csv.notes.json.unread` when a note is added, moved or removed, and the
+notes go into a new one; the Log says so.
 
 ```json
 {
