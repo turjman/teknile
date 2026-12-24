@@ -823,6 +823,12 @@ private slots:
 				QCOMPARE(b.fields[f].values, a.fields[f].values);
 			}
 		}
+		/* a bracket in a field's name: escaped like the rest, not the start of its value names */
+		map.regs[1].fields[1].name = QStringLiteral("CODE {raw}");
+		QVERIFY2(importCsv(exportCsv(map), back, err), qPrintable(err));
+		QCOMPARE(back[1].fields.size(), 2);
+		QCOMPARE(back[1].fields[1].name, map.regs[1].fields[1].name);
+		QCOMPARE(back[1].fields[1].values, map.regs[1].fields[1].values);
 		/* a sheet with only some columns */
 		QVERIFY2(importCsv("Name,Addr,Unit\nSPEED,0x20,rpm\nTEMP,34,C\n", back, err), qPrintable(err));
 		QCOMPARE(back.size(), 2);
