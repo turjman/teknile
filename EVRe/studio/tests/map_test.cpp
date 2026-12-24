@@ -365,6 +365,35 @@ private slots:
 		QCOMPARE(after.count("\"note\""), 2); /* the copy has the unknown key too */
 	}
 
+	/* "default" written as a name: the name goes when the edited names no longer give it that value, or the map just
+	 * saved would not load again; any other edit leaves it as written */
+	void defaultNameFollows() {
+		const QByteArray text = R"JSON({ "format": "evre-map/1", "device": "Names", "registers": [
+  { "addr": "0xD000", "name": "MODE", "type": "u8", "access": "rw", "default": "off", "enum": { "0": "off", "1": "on" } }
+] }
+)JSON";
+		const QString file = path(QStringLiteral("names.json"));
+		const auto savedWith = [&](const QMap<qint64, QString> &names, const QString &unit) {
+			DeviceMap map = loadText(QStringLiteral("names.json"), text);
+			map.regs[0].enumValues = names;
+			map.regs[0].unit = unit;
+			return map.toJson(file);
+		};
+		const auto loadedDefault = [&](const QByteArray &json, QString &err) {
+			writeFile(file, json);
+			DeviceMap map;
+			return map.load(file, err) && map.regs.size() == 1 ? map.regs[0].defaultValue : -1.0;
+		};
+		QString err;
+		const QMap<qint64, QString> asRead{ { 0, QStringLiteral("off") }, { 1, QStringLiteral("on") } };
+		QVERIFY(savedWith(asRead, QStringLiteral("x")).contains("\"default\": \"off\""));
+		/* the name changed: the file named a value no name has, and did not load */
+		const double renamed = loadedDefault(savedWith({ { 0, QStringLiteral("idle") }, { 1, QStringLiteral("on") } }, QString()), err);
+		QVERIFY2(renamed == 0, qPrintable(err));
+		/* the name given to another value: the default went with it */
+		QCOMPARE(loadedDefault(savedWith({ { 0, QStringLiteral("on") }, { 1, QStringLiteral("off") } }, QString()), err), 0.0);
+	}
+
 	/* min, max, default, special and decimals */
 	void newKeys() {
 		DeviceMap map = loadText(QStringLiteral("limits.json"), LIMITS_MAP);
