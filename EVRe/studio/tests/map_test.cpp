@@ -394,6 +394,38 @@ private slots:
 		QCOMPARE(loadedDefault(savedWith({ { 0, QStringLiteral("on") }, { 1, QStringLiteral("off") } }, QString()), err), 0.0);
 	}
 
+	/* The hex the table shows of a signed register is a value it takes: -2 in an i16 shows 0xFFFE, and Enter on it
+	 * unchanged was refused (65534 is out of range for i16). Past the register's bits it still is */
+	void signedHex() {
+		const struct {
+			RegType type;
+			int size;
+			QByteArray raw;
+		} cases[] = { { RegType::I8, 1, QByteArray::fromHex("ff") }, { RegType::I16, 2, QByteArray::fromHex("feff") },
+			{ RegType::I16, 2, QByteArray::fromHex("ff7f") }, { RegType::I32, 4, QByteArray::fromHex("00000080") },
+			{ RegType::U16, 2, QByteArray::fromHex("feff") } };
+		for (const auto &one : cases) {
+			RegDef def;
+			def.name = QStringLiteral("X");
+			def.type = one.type;
+			def.size = one.size;
+			def.hex = true;
+			QByteArray out;
+			QString err;
+			QVERIFY2(encodeValue(def, wholeValue(def, one.raw), out, err), qPrintable(err));
+			QCOMPARE(out, one.raw);
+		}
+		RegDef def;
+		def.type = RegType::I16;
+		def.size = 2;
+		QByteArray out;
+		QString err;
+		QVERIFY(encodeValue(def, QStringLiteral("0b1111111111111110"), out, err));
+		QCOMPARE(out, QByteArray::fromHex("feff"));
+		QVERIFY(!encodeValue(def, QStringLiteral("0x1FFFE"), out, err));
+		QVERIFY(!encodeValue(def, QStringLiteral("65534"), out, err)); /* a number typed is the value, not its bits */
+	}
+
 	/* min, max, default, special and decimals */
 	void newKeys() {
 		DeviceMap map = loadText(QStringLiteral("limits.json"), LIMITS_MAP);
