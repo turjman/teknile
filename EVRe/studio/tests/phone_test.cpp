@@ -10749,6 +10749,39 @@ void saveSeamlessPictures(const QString &prefix) {
 	language::apply(*qApp, QStringLiteral("en"));
 }
 
+/* how many of the Log's lines hold this text */
+int logLines(PhoneSession *session, const QString &part) {
+	return session ? int(session->log()->text().split(QLatin1Char('\n')).filter(part).size()) : 0;
+}
+
+/* The keyboard's Send tapped twice before the device answers: one write goes out, as the Write button, off until the
+ * answer, sends one. The device is stalled, so neither can be answered between the two; each write sent would end in a
+ * line of its own in the Log. Answering again, Enter writes again */
+void checkWriteOnce() {
+	OnThread<StallingProxy> proxy;
+	Phone phone(PORTRAIT);
+	PhoneSession *session = connectFake(phone, proxy.stand->port);
+	if (session) session->setWritesEnabled(true);
+	openSheet(phone, QStringLiteral("FAN_SPEED"));
+	phone.type("sheetField", QStringLiteral("44"));
+	focusField(phone, "sheetField");
+	proxy.stand->stall = true;
+	QTest::keyClick(phone.window, Qt::Key_Return);
+	QTest::keyClick(phone.window, Qt::Key_Return);
+	const QString refused = QStringLiteral("write refused: FAN_SPEED = 44");
+	const bool ended = QTest::qWaitFor([&] { return logLines(session, refused) > 0; }, 8000);
+	QTest::qWait(4000); /* a second one's end */
+	const int sent = logLines(session, refused);
+	proxy.stand->stall = false;
+	(void) QTest::qWaitFor([&] { return session && !session->silent(); }, 5000);
+	QTest::keyClick(phone.window, Qt::Key_Return);
+	const bool again = QTest::qWaitFor([&] { return logLines(session, QStringLiteral("written: FAN_SPEED = 44")) == 1; }, 8000);
+	check(ended && sent == 1 && again,
+			QStringLiteral("phone, Enter twice before the answer: one write goes to the device (%1 sent), and Enter writes "
+					"again once it has ended (%2)").arg(sent).arg(again));
+	if (session) session->disconnectLink();
+}
+
 void checkThreadWarnings() {
 	const int seen = threadWarnings.load();
 	check(seen == 0, QStringLiteral("phone: no Qt warnings about objects used across threads (%1 seen)").arg(seen));
@@ -11020,6 +11053,7 @@ int main(int argc, char **argv) {
 	RUN(checkFoldedFits);
 	RUN(checkLongTexts);
 	RUN(checkSmallPhones);
+	RUN(checkWriteOnce);
 #undef RUN
 	runningCheck = "(the pictures and the end, after the checks)";
 	if (!qEnvironmentVariableIsEmpty("EVRE_PHONE_SHOT")) {
