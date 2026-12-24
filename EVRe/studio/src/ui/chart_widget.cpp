@@ -2482,9 +2482,12 @@ void ChartView::zoomY(double factor, double mouseY) {
 	const bool log = logOf(scale) && scale.lo > 0 && scale.hi > scale.lo; /* Log: around the value under the mouse in decades */
 	const double lo = toScale(scale.lo, log), hi = toScale(scale.hi, log);
 	const double at = hi - (y - rect.top()) / rect.height() * (hi - lo);
+	const double low = fromScale(at - (at - lo) * factor, log), high = fromScale(at + (hi - at) * factor, log);
+	/* zooming in ends where the range would close on the rounding of its numbers (it would have no height left) */
+	if (factor < 1 && !(high - low > std::max(std::fabs(low), std::fabs(high)) * 1e-13)) return;
 	scale.autoRange = false;
-	scale.lo = fromScale(at - (at - lo) * factor, log);
-	scale.hi = fromScale(at + (hi - at) * factor, log);
+	scale.lo = low;
+	scale.hi = high;
 }
 
 void ChartView::mouseDoubleClickEvent(QMouseEvent *e) {
@@ -3811,6 +3814,7 @@ ChartView::GridTicks ChartView::gridTicks(const Axes &axes) const {
 			v += ticks.valueStep) {
 		const double y = axes.y(v);
 		if (y >= axes.rect.top() - 1 && y <= axes.rect.bottom() + 1) ticks.values << v;
+		if (v + ticks.valueStep == v) break; /* a range within the rounding of its numbers: no next line, no end */
 	}
 	return ticks;
 }
