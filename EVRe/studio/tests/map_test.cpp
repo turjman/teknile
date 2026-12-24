@@ -23,6 +23,11 @@
 #include <QTranslator>
 #include <QtTest>
 #include <cstring>
+#include <filesystem>
+#ifdef Q_OS_LINUX
+#include <csignal>
+#include <sys/resource.h>
+#endif
 
 #include "model/bus_file.h"
 #include "model/device_map.h"
@@ -220,6 +225,42 @@ private slots:
 		/* a copy of the map saves the same */
 		const DeviceMap copy = map;
 		QCOMPARE(copy.toJson(file), before);
+	}
+
+	/* A save replaces the file whole or leaves it as it was. Written in place, a save on a full disk left the map cut or
+	 * empty, and said it was saved: the few KB waited in QFile's buffer, and their failure at the close went unseen */
+	void saveWholeOrNot() {
+		const QString file = path(QStringLiteral("whole.json")), link = path(QStringLiteral("whole_link.json"));
+		DeviceMap map = loadText(QStringLiteral("whole.json"), PRETTY_MAP);
+		RegDef *voltage = byName(map, QStringLiteral("VOLTAGE"));
+		QVERIFY(voltage);
+		voltage->unit = QStringLiteral("mV");
+		/* a second name of the same file: it holds the map as it was only when the save made a new file beside it */
+		std::error_code failed;
+		std::filesystem::create_hard_link(std::filesystem::path(file.toStdU16String()),
+				std::filesystem::path(link.toStdU16String()), failed);
+		QVERIFY2(!failed, failed.message().c_str());
+		QString err;
+		QVERIFY2(map.save(file, err), qPrintable(err));
+		QVERIFY(readFile(file).contains("\"unit\": \"mV\""));
+		QCOMPARE(readFile(link), QByteArray(PRETTY_MAP));
+#ifdef Q_OS_LINUX
+		/* the disk full, as this process sees it: no file grows past 100 bytes */
+		const QByteArray saved = readFile(file);
+		voltage->unit = QStringLiteral("kV");
+		struct rlimit was, full;
+		QCOMPARE(getrlimit(RLIMIT_FSIZE, &was), 0);
+		full = was;
+		full.rlim_cur = 100;
+		const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+		QCOMPARE(setrlimit(RLIMIT_FSIZE, &full), 0);
+		err.clear();
+		const bool said = map.save(file, err);
+		(void) setrlimit(RLIMIT_FSIZE, &was);
+		std::signal(SIGXFSZ, handler);
+		QVERIFY(!said && !err.isEmpty());
+		QCOMPARE(readFile(file), saved);
+#endif
 	}
 
 	/* one register edited in a compact map: its line changes, nothing else */
