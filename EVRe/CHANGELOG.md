@@ -23,6 +23,8 @@
 - Two recordings started in the same second have a file each.
 - A number typed with the Arabic decimal point (*٢٫٥*) is taken, and the Chart's Y range takes Arabic digits as a
   register's value does.
+- A Connect refused at once with **Reconnect by itself** off could close the app: Android ends an app whose service is
+  stopped before it has come up.
 
 ## 1.7.0 (2026-12-23)
 
