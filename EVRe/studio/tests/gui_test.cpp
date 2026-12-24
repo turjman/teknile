@@ -680,6 +680,7 @@ public:
 		chartInfoLine();
 		chartYRangeTyped();
 		chartPanRefused();
+		chartStreamRedefined();
 		mathLinesKept();
 		measureSinceFollows();
 		chartTotalsSlowPolls();
@@ -17264,6 +17265,74 @@ private:
 				"the view");
 		QToolTip::hideText();
 		chart.tab.hide();
+	}
+
+	/* A fast stream's channel redefined in the map (its scale; two i16 channels made one u32: the block's bytes the same):
+	 * the store was kept with the channels as they were, so the chart went on in the old scale, and a line of a channel
+	 * that is gone stayed on a store that has none */
+	void chartStreamRedefined() {
+		const QString group = QStringLiteral("streamRedefinedTest");
+		QSettings().remove(group);
+		StreamDef def;
+		def.name = QStringLiteral("ADC");
+		def.addr = 0xDC00;
+		def.size = 1024;
+		def.rate = 1000;
+		for (const char *name : { "I_LOAD", "V_BUS" }) {
+			StreamChannel channel;
+			channel.name = QString::fromLatin1(name);
+			channel.type = RegType::I16;
+			def.channels << channel;
+		}
+		def.channels[0].scale = 0.001;
+		QByteArray records; /* 100 records: I_LOAD 1000 raw, V_BUS 2 */
+		for (int i = 0; i < 100; i++) records += QByteArray::fromHex("e8030200");
+		double now = 100.5;
+		ChartTab tab{ [&now] { return now; }, nullptr, group };
+		tab.setFastStreams({ def });
+		tab.plotFastChannel(0, 0, true);
+		tab.plotFastChannel(0, 1, true);
+		MathLine twice;
+		twice.name = QStringLiteral("M");
+		twice.formula = QStringLiteral("ADC.I_LOAD * 2");
+		tab.addMathLine(twice);
+		const auto feed = [&](quint64 first, bool start) {
+			tab.appendFast(0, first, 100, records, start, 0, true, first + 100, 100.0 + double(first + 100) / 1000, 1e-3);
+		};
+		const auto newest = [&](int stream) {
+			const fast::Store *store = tab.view()->fastStore(stream);
+			return store && store->size() > 0 ? store->value(0, store->size() - 1) : NAN;
+		};
+		const auto is = [](double value, double want) { return std::fabs(value - want) < 1e-6; };
+		const int mathStream = MathLines::fastStream(0);
+		feed(0, true);
+		const double before = newest(0), mathBefore = newest(mathStream);
+
+		StreamDef rescaled = def;
+		rescaled.channels[0].scale = 0.004;
+		tab.setFastStreams({ rescaled });
+		tab.plotFastChannel(0, 0, true);
+		tab.plotFastChannel(0, 1, true);
+		feed(100, true);
+		const double after = newest(0), mathAfter = newest(mathStream);
+		const double total = tab.view()->total(ChartView::fastKey(0, 0)); /* 99 ms of 4 A, nothing of the 1 A before */
+		const fast::Store *mathStore = tab.view()->fastStore(mathStream);
+		const bool mathAfresh = mathStore && mathStore->size() == 100;
+
+		StreamDef merged = rescaled;
+		merged.channels.resize(1);
+		merged.channels[0].name = QStringLiteral("COUNT");
+		merged.channels[0].type = RegType::U32;
+		tab.setFastStreams({ merged });
+		int left = 0;
+		for (const ChartView::Info &line : tab.view()->lines()) left += ChartView::isFastKey(line.key);
+		const bool ok = is(before, 1) && is(mathBefore, 2) && is(after, 4) && is(mathAfter, 8) && mathAfresh && is(total, 0.396)
+				&& left == 0;
+		if (!ok) std::printf("     (1 A then 4 A: %g, %g; twice it: %g, %g, afresh %d; total %g; lines left of the channels gone: %d)\n",
+					before, after, mathBefore, mathAfter, int(mathAfresh), total, left);
+		check(ok, "chart, a fast stream redefined in the map: a channel's new scale is the chart's too (and its math line's), "
+				"and the lines of channels that are gone go, though the block's bytes are the same");
+		QSettings().remove(group);
 	}
 
 	/* Math lines (9.1): a change to one line (a new one, Shown off, removed) leaves the others' samples on the chart;
