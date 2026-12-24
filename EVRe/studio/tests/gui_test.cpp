@@ -689,6 +689,7 @@ public:
 		chartTriggerLevelUntouched();
 		fastCardFollowsMap();
 		wideFieldValue();
+		unreadNotesKept();
 		mathLinesKept();
 		measureSinceFollows();
 		chartTotalsSlowPolls();
@@ -17596,6 +17597,50 @@ private:
 			std::printf("     (the box: \"%s\"; %d writes, the last %llu)\n", qPrintable(shown), writes, (unsigned long long) written);
 		check(writes == 1 && written == 0xF0000000u && shown == QLatin1String("4026531840"), "bit fields: Value… of a field 32 "
 				"bits wide offers its value over 2147483647 as it is (4026531840), and OK writes that, not 0");
+	}
+
+	/* A recording whose notes file cannot be read (a comma too many after an edit by hand, a newer format): the next note
+	 * was saved over it, and the notes in it were lost */
+	void unreadNotesKept() {
+		QTemporaryDir folder;
+		const QString path = folder.filePath(QStringLiteral("run.csv"));
+		recording::Line volts{ QStringLiteral("VOLTS"), QStringLiteral("V"), {}, {} };
+		for (int i = 0; i < 50; i++) {
+			volts.times << i * 0.1;
+			volts.values << 12.0 + i % 3;
+		}
+		std::atomic<bool> cancel{ false };
+		qint64 rows = 0;
+		QString error;
+		recording::Data data;
+		bool ready = recording::write(path, { volts }, 1'760'000'000'000, cancel, [](double) {}, rows, error)
+				&& recording::read(path, 0, cancel, [](double) {}, data, error);
+		const QByteArray byHand = "{ \"format\": \"evre-notes/1\", \"notes\": [ { \"time_s\": 1.5, \"text\": \"by hand\" }, ] }";
+		QFile file(recording::notesPath(path));
+		ready = ready && file.open(QIODevice::WriteOnly) && file.write(byHand) == byHand.size();
+		file.close();
+		QStringList said;
+		QVector<ChartNote> saved;
+		bool untouched = false, kept = false;
+		{
+			RecordingWindow window(path, std::move(data), {}, 512);
+			QObject::connect(&window, &RecordingWindow::logged, &window, [&said](int, const QString &text) { said << text; });
+			const auto holds = [&byHand](const QString &name) {
+				QFile f(name);
+				return f.open(QIODevice::ReadOnly) && f.readAll() == byHand;
+			};
+			untouched = holds(recording::notesPath(path)); /* opened only: nothing moved */
+			window.chartTab()->view()->addNote(2.0, QStringLiteral("new"));
+			window.chartTab()->view()->addNote(3.0, QStringLiteral("newer"));
+			for (const QFileInfo &info : QDir(folder.path()).entryInfoList(QDir::Files)) kept = kept || holds(info.filePath());
+		}
+		const bool read = recording::loadNotes(path, saved, error);
+		const bool told = said.size() == 1 && said[0].contains(QStringLiteral("run.csv.notes.json.unread"));
+		if (!ready || !untouched || !kept || !told || saved.size() != 2)
+			std::printf("     (ready %d, untouched %d, kept %d; %lld notes read back; said: %s)\n", int(ready), int(untouched),
+					int(kept), (long long) saved.size(), qPrintable(said.join(QStringLiteral(" | "))));
+		check(ready && untouched && kept && told && read && saved.size() == 2, "recording window: a notes file that cannot be "
+				"read is kept beside the new one when a note is added, and the Log says where; the new notes are saved");
 	}
 
 	/* Math lines (9.1): a change to one line (a new one, Shown off, removed) leaves the others' samples on the chart;
