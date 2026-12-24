@@ -10,6 +10,8 @@
   without opening the list again. A map's **Open a file…** is the last row of its list.
 - In Arabic, a message that begins with a register's name (*FAN_SPEED: ...* in the Log) reads in the right order.
 - **Enter** pressed twice on a register's new value writes it once: the second waited for nothing and was sent too.
+- Another map chosen while a recording runs ends the recording: the file went on with the new map's registers under the
+  names of the old.
 
 ## 1.7.0 (2026-12-23)
 

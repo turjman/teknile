@@ -7154,6 +7154,7 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   app's data folder. The file's name is the time (`evre_20261113_140312.csv`). While it records the button shows the time
   so far (*00:12*, `PhoneSession.recordTime`) on the danger's soft tone, as wide as before; a tap stops it and a word
   at the screen's foot says what was saved. Off while there is no link: there is nothing to record (a recording under way can still be stopped).
+  Another map chosen ends it: its columns are the registers of the map before.
 - **The Log** (its tab) lists what happened, newest last, as the desktop's Log: each line its level's icon in the
   level's colour (information an *i* in a filled rounded square, in the accent; a warning a triangle with "!", amber;
   an error a cross in a filled rounded square, red: the marks and the triangle tell a level without its colour too),

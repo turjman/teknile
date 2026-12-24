@@ -297,6 +297,9 @@ bool PhoneSession::loadMap(const QString &file) {
 				engine_->post([engine = engine_, i] { engine->setFastStream(i, false); });
 				break;
 			}
+	/* a recording's columns are the map's before, known by their addresses: it would go on with this map's registers
+	 * under their names */
+	if (path != mapFile_) stopRecord();
 	valuesOf_.clear(); /* the rows are new, empty */
 	restoring_ = true; /* the lines of the map before go from the chart, not from what is kept of them */
 	map_ = loaded;
