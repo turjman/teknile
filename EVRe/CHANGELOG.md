@@ -16,6 +16,8 @@
   app, at the next start too.
 - With two boards of the same kind on the phone, the one connected to unplugged: the app no longer goes on with the other
   by itself.
+- A USB board that refused for want of a login is opened again from **Recent**. Its row asked for a token, which then went
+  to the host typed under **New address**.
 
 ## 1.7.0 (2026-12-23)
 

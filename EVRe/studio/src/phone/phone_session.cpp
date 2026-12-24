@@ -773,7 +773,7 @@ void PhoneSession::readRecents() {
 		const QJsonObject o = value.toObject();
 		Recent recent;
 		recent.usb = o.value(QLatin1String("usb")).toBool();
-		recent.token = o.value(QLatin1String("token")).toBool();
+		recent.token = !recent.usb && o.value(QLatin1String("token")).toBool();
 		recent.name = o.value(QLatin1String("name")).toString();
 		recent.map = o.value(QLatin1String("map")).toString();
 		recent.host = o.value(QLatin1String("host")).toString();
@@ -837,8 +837,10 @@ void PhoneSession::noteRecent() {
 	saveRecents();
 }
 
-/* the device refused the link for its token: asked for before the next try */
+/* the device refused the link for its token: asked for before the next try. Over TCP alone: a USB link takes none, and
+ * the token typed for its row went to the host in the fields */
 void PhoneSession::noteTokenWanted() {
+	if (!tcp_) return;
 	const int at = recentOfLink();
 	if (at < 0 || recents_[at].token) return;
 	recents_[at].token = true;
