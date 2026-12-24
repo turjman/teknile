@@ -10955,6 +10955,46 @@ void checkServiceHeldAgain() {
 	PhoneSession::setSystemBridgeForTests(nullptr);
 }
 
+/* a recording stopped and another started in the same second: the second has a file of its own, the first keeps its
+ * rows (the names are the time in seconds, and a file that is there was written over) */
+void checkRecordNames() {
+	Phone phone(PORTRAIT);
+	PhoneSession *session = connectFake(phone);
+	QString first, second;
+	qint64 rows = 0;
+	bool sameSecond = false;
+	const auto record = [&](bool on) {
+		if (!session) return false;
+		if (on) session->startRecord();
+		else session->stopRecord();
+		return QTest::qWaitFor([&] { return session->recording() == on; }, 3000);
+	};
+	for (int tries = 0; session && !sameSecond && tries < 10; ++tries) {
+		(void) QTest::qWaitFor([] { return QTime::currentTime().msec() < 60; }, 3000);
+		const int at = QTime::currentTime().second();
+		(void) record(true);
+		first = session->recordFile();
+		QTest::qWait(300);
+		(void) record(false);
+		rows = QFileInfo(first).size();
+		(void) record(true);
+		second = session->recordFile();
+		sameSecond = QTime::currentTime().second() == at;
+		(void) record(false);
+		if (!sameSecond) {
+			QFile::remove(first);
+			QFile::remove(second);
+		}
+	}
+	const bool kept = first != second && QFileInfo(first).size() == rows && QFileInfo::exists(second);
+	check(sameSecond && rows > 0 && kept,
+			QStringLiteral("phone, two recordings in one second (%1): a file each, the first one's %2 bytes kept: %3, %4")
+					.arg(sameSecond).arg(rows).arg(QFileInfo(first).fileName(), QFileInfo(second).fileName()));
+	QFile::remove(first);
+	QFile::remove(second);
+	if (session) session->disconnectLink();
+}
+
 void checkThreadWarnings() {
 	const int seen = threadWarnings.load();
 	check(seen == 0, QStringLiteral("phone: no Qt warnings about objects used across threads (%1 seen)").arg(seen));
@@ -11232,6 +11272,7 @@ int main(int argc, char **argv) {
 	RUN(checkUsbOtherBoard);
 	RUN(checkUsbTokenNotAsked);
 	RUN(checkServiceHeldAgain);
+	RUN(checkRecordNames);
 #undef RUN
 	runningCheck = "(the pictures and the end, after the checks)";
 	if (!qEnvironmentVariableIsEmpty("EVRE_PHONE_SHOT")) {

@@ -8585,7 +8585,7 @@ The window lives in a block of its own and is destroyed before this check, so wa
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
 Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1150 checks; with
-the phone test's 190 (26.11), 1340. The
+the phone test's 191 (26.11), 1341. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
@@ -9239,9 +9239,10 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | two&nbsp;boards&nbsp;alike | the same USB IDs twice: the board connected to unplugged, the other is not opened in its place; plugged in again under a new name, it is |
 | no&nbsp;token&nbsp;over&nbsp;USB | a USB board that refuses for want of a login: its Recent row opens it again and asks for no token (it would have gone to the TCP host in the fields) |
 | service&nbsp;again | Android refused the service (the link came up in the background): the app in front again asks for it again, and not without a link |
+| recording's&nbsp;name | a recording stopped and another started in the same second: a file each, the first keeps its rows |
 | threads | no Qt warning about objects used across threads (the render thread's) |
 
-It ends with "N passed, 0 failed" (190 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+It ends with "N passed, 0 failed" (191 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
 *CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
 ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
 `QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;
