@@ -7151,7 +7151,7 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
 - **Record** (`RecordButton.qml`), in the header and on the rail: a red rounded square and the word; a tap writes a CSV of
   the registers ticked Log, one row a poll, into the app's own folder (A-8): `recordings` in Android's folder for the
   app (`Android/data/com.teknile.evrestudio/files`, reached by a file manager and by a PC over USB), on a desktop in the
-  app's data folder. The file's name is the time (`evre_20261113_140312.csv`). While it records the button shows the time
+  app's data folder. The file's name is the time (`evre_20261113_140312.csv`; with `_2` when that is there). While it records the button shows the time
   so far (*00:12*, `PhoneSession.recordTime`) on the danger's soft tone, as wide as before; a tap stops it and a word
   at the screen's foot says what was saved. Off while there is no link: there is nothing to record (a recording under way can still be stopped).
   Another map chosen ends it: its columns are the registers of the map before.

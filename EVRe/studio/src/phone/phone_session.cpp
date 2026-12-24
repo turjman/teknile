@@ -1324,8 +1324,11 @@ void PhoneSession::startRecord() {
 	if (recording_) return;
 	const QString folder = recordingsFolder();
 	QDir().mkpath(folder);
-	const QString file = folder + QStringLiteral("/evre_%1.csv")
-			.arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss")));
+	const QString name = folder + QStringLiteral("/evre_")
+			+ QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"));
+	/* one there already (two in a second, a clock set back) is not written over */
+	QString file = name + QStringLiteral(".csv");
+	for (int i = 2; QFileInfo::exists(file); ++i) file = name + QStringLiteral("_%1.csv").arg(i);
 	QVector<RegKey> columns;
 	for (const RegisterModel::Row &row : model_->rows()) {
 		if (!row.log || row.unavailable || !isPollable(row.def)) continue;
