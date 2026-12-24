@@ -650,11 +650,21 @@ void ChartView::appendNow(int key, double t, double v) {
 
 /* ----------------------------------------------------------- the fast lines */
 
+bool ChartView::sameStream(const StreamDef &a, const StreamDef &b) {
+	return a.name == b.name && a.addr == b.addr
+			&& std::equal(a.channels.begin(), a.channels.end(), b.channels.begin(), b.channels.end(),
+					[](const StreamChannel &x, const StreamChannel &y) {
+						return x.name == y.name && x.type == y.type && x.unit == y.unit && x.scale == y.scale && x.offset == y.offset;
+					});
+}
+
 void ChartView::setFastStream(int stream, const StreamDef &def) {
 	const std::shared_ptr<fast::Store> kept = fastStores_.value(stream);
-	if (kept && kept->def().name == def.name && kept->def().addr == def.addr && kept->recordSize() == def.recordSize()
-			&& kept->channels() == def.channels.size())
-		return;
+	if (kept && sameStream(kept->def(), def)) return;
+	/* another stream's lines: their totals from 0 (one line put back under the same name kept it, in the scale before) */
+	keptTotals_.removeIf([stream](QHash<int, KeptTotal>::iterator line) {
+		return isFastKey(line.key()) && streamOf(line.key()) == stream;
+	});
 	auto store = std::make_shared<fast::Store>(def);
 	fastStores_.insert(stream, store);
 	for (auto it = series_.begin(); it != series_.end(); ++it)
