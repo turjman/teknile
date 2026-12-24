@@ -10995,6 +10995,38 @@ void checkRecordNames() {
 	if (session) session->disconnectLink();
 }
 
+/* A number as an Arabic keyboard writes it has its own decimal point (U+066B, Arabic digits around it), in a register's
+ * sheet; and the Y range takes the digits, the point and the comma the sheet takes (it asked for "a number") */
+void checkArabicPoint() {
+	QString said;
+	bool written = false;
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = connectFake(phone);
+		if (session) session->setWritesEnabled(true);
+		openSheet(phone, QStringLiteral("SETPOINT"));
+		phone.type("sheetField", QStringLiteral("٢٫٥"));
+		phone.tap(phone.item("sheetApply"));
+		written = QTest::qWaitFor([&] { return modelValue(session, QStringLiteral("SETPOINT")) == QLatin1String("2.5"); }, 3000);
+		said = phone.text("sheetAnswer");
+		if (session) session->disconnectLink();
+	}
+	const OnePlot one;
+	Phone phone(LANDSCAPE);
+	ChartItem *chart = showFedChart(phone);
+	if (chart) chart->addLine(1, QColor(Qt::red), QStringLiteral("LINE"), QStringLiteral("V"));
+	phone.settle(200);
+	tapMore(phone, "yButton");
+	phone.type("yMinField", QStringLiteral("٠"));
+	phone.type("yMaxField", QStringLiteral("١٢٫٥"));
+	phone.tap(phone.item("ySheetApply"));
+	phone.settle(300);
+	const double low = chart ? chart->yLow() : -1, high = chart ? chart->yHigh() : -1;
+	check(written && chart && !chart->yAuto() && low == 0 && high == 12.5,
+			QStringLiteral("phone, the Arabic decimal point: SETPOINT written as 2.5 (%1, \"%2\"); the Y range typed in Arabic digits "
+					"holds %3 to %4 (\"%5\")").arg(written).arg(said).arg(low).arg(high).arg(phone.text("ySheetError")));
+}
+
 void checkThreadWarnings() {
 	const int seen = threadWarnings.load();
 	check(seen == 0, QStringLiteral("phone: no Qt warnings about objects used across threads (%1 seen)").arg(seen));
@@ -11273,6 +11305,7 @@ int main(int argc, char **argv) {
 	RUN(checkUsbTokenNotAsked);
 	RUN(checkServiceHeldAgain);
 	RUN(checkRecordNames);
+	RUN(checkArabicPoint);
 #undef RUN
 	runningCheck = "(the pictures and the end, after the checks)";
 	if (!qEnvironmentVariableIsEmpty("EVRE_PHONE_SHOT")) {
