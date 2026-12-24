@@ -688,6 +688,7 @@ public:
 		logClearedSaysAgain();
 		chartTriggerLevelUntouched();
 		fastCardFollowsMap();
+		wideFieldValue();
 		mathLinesKept();
 		measureSinceFollows();
 		chartTotalsSlowPolls();
@@ -17543,6 +17544,58 @@ private:
 		if (!ok) std::printf("     (\"%s\"; \"%s\")\n", qPrintable(text), qPrintable(tip));
 		check(ok, "Fast streams: a channel renamed or described anew in the map: its tick and its tooltip say so "
 				"at once");
+	}
+
+	/* A bit field of a whole u32 at 0xF0000000: Value… offered 0 (the value taken as an int, then its lowest), and OK
+	 * wrote it; the box ended at 2147483647 */
+	void wideFieldValue() {
+		RegDef def;
+		def.name = QStringLiteral("SERIAL");
+		def.type = RegType::U32;
+		def.size = 4;
+		BitField whole;
+		whole.name = QStringLiteral("NUMBER");
+		whole.width = 32;
+		def.fields << whole;
+		BitView bits;
+		bits.setRegister(def);
+		bits.setValue(0xF0000000u, true);
+		bits.resize(bits.sizeHint());
+		bits.show();
+		(void) QTest::qWaitForWindowExposed(&bits);
+		quint64 written = 0;
+		int writes = 0;
+		QObject::connect(&bits, &BitView::writeField, &bits, [&](int, int, quint64 value) {
+			written = value;
+			writes++;
+		});
+		/* the field's menu, then the dialog it opens: a timer each, the first still in its own call while the dialog runs */
+		QString shown;
+		QTimer menuTimer, dialogTimer;
+		QObject::connect(&menuTimer, &QTimer::timeout, &bits, [&] {
+			auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+			if (!menu) return;
+			menuTimer.stop();
+			QAction *value = menu->actions().isEmpty() ? nullptr : menu->actions().last();
+			dialogTimer.start(50);
+			menu->close();
+			if (value) value->trigger();
+		});
+		QObject::connect(&dialogTimer, &QTimer::timeout, &bits, [&] {
+			auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+			if (!dialog) return;
+			dialogTimer.stop();
+			if (const auto *box = dialog->findChild<QAbstractSpinBox *>()) shown = box->text();
+			dialog->accept(); /* OK with nothing changed */
+		});
+		menuTimer.start(50);
+		QTest::mouseClick(&bits, Qt::LeftButton, Qt::NoModifier, bits.fieldCell(whole.name).center());
+		menuTimer.stop();
+		dialogTimer.stop();
+		if (writes != 1 || written != 0xF0000000u || shown != QLatin1String("4026531840"))
+			std::printf("     (the box: \"%s\"; %d writes, the last %llu)\n", qPrintable(shown), writes, (unsigned long long) written);
+		check(writes == 1 && written == 0xF0000000u && shown == QLatin1String("4026531840"), "bit fields: Value… of a field 32 "
+				"bits wide offers its value over 2147483647 as it is (4026531840), and OK writes that, not 0");
 	}
 
 	/* Math lines (9.1): a change to one line (a new one, Shown off, removed) leaves the others' samples on the chart;
