@@ -504,6 +504,7 @@ private:
 	QTimer reconnectTimer_;
 	QTimer statsTimer_;
 	quint16 usbVid_ = 0, usbPid_ = 0; /* the USB device's IDs at Connect: found again by them */
+	QStringList usbOthers_;      /* the other devices with these IDs then: never taken for it */
 	QTimer serviceTimer_;        /* the notification's recording time, once a second */
 	QElapsedTimer recordClock_;
 	bool keepScreenOn_ = true;

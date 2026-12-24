@@ -672,12 +672,17 @@ void PhoneSession::openUsb(const QString &device, int baud) {
 	baud_ = baud > 0 ? baud : 115200;
 	/* its USB IDs: a retry finds the board by them when it comes back under another name (reset, plugged again) */
 	usbVid_ = usbPid_ = 0;
-	if (evre::UsbBridge *bridge = usbBridge())
-		for (const evre::UsbBridge::Device &each : bridge->devices())
+	usbOthers_.clear();
+	if (evre::UsbBridge *bridge = usbBridge()) {
+		const QVector<evre::UsbBridge::Device> devices = bridge->devices();
+		for (const evre::UsbBridge::Device &each : devices)
 			if (each.name == device) {
 				usbVid_ = each.vid;
 				usbPid_ = each.pid;
 			}
+		for (const evre::UsbBridge::Device &each : devices)
+			if (each.name != device && each.vid == usbVid_ && each.pid == usbPid_) usbOthers_ << each.name;
+	}
 	QSettings settings;
 	settings.setValue(KEY_TCP, false);
 	settings.setValue(KEY_USB, usbDevice_);
@@ -912,7 +917,8 @@ void PhoneSession::retryConnect() {
 }
 
 /* a USB board reset or plugged in again comes back under another name (/dev/bus/usb/001/002 becomes .../003): the
- * device with the IDs it had at Connect, when its old name is gone; Android asks its permission again */
+ * device with the IDs it had at Connect, when its old name is gone; Android asks its permission again. Another board of the
+ * same kind that was there at Connect too is not it: the writes would go to that one */
 void PhoneSession::findUsbAgain() {
 	evre::UsbBridge *bridge = usbBridge();
 	if (!bridge || (usbVid_ == 0 && usbPid_ == 0)) return;
@@ -920,7 +926,7 @@ void PhoneSession::findUsbAgain() {
 	for (const evre::UsbBridge::Device &each : devices)
 		if (each.name == usbDevice_) return; /* still there */
 	for (const evre::UsbBridge::Device &each : devices) {
-		if (each.vid != usbVid_ || each.pid != usbPid_) continue;
+		if (each.vid != usbVid_ || each.pid != usbPid_ || usbOthers_.contains(each.name)) continue;
 		addLog(LogModel::Info, tr("%1 is back as %2").arg(usbDevice_, each.name));
 		usbDevice_ = each.name;
 		QSettings().setValue(KEY_USB, usbDevice_);
