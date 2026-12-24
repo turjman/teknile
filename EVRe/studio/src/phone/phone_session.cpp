@@ -289,6 +289,16 @@ bool PhoneSession::loadMap(const QString &file) {
 		emit mapChanged();
 		return false;
 	}
+	if (loaded.regs.isEmpty()) { /* a bus file, or no map at all: it opened as a map of nothing */
+		mapErrorWords_ = [path] {
+			return tr("map not loaded: %1: %2").arg(QDir::toNativeSeparators(path),
+					tr("no registers in it; a bus file opens on the desktop only"));
+		};
+		mapError_ = say(mapErrorWords_);
+		addLog(LogModel::Error, mapError_);
+		emit mapChanged();
+		return false;
+	}
 	/* the streams of the map before whose lines are on the chart: off (the engine keeps a wish for a stream of the same
 	 * name in the next map) */
 	for (int i = 0; chart_ && i < map_.streams.size(); ++i)

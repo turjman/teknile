@@ -12,6 +12,8 @@
 - **Enter** pressed twice on a register's new value writes it once: the second waited for nothing and was sent too.
 - Another map chosen while a recording runs ends the recording: the file went on with the new map's registers under the
   names of the old.
+- A file with no registers chosen as the map (a bus file) is refused with the reason, and the map stays. It emptied the
+  app, at the next start too.
 
 ## 1.7.0 (2026-12-23)
 
