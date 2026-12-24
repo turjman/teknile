@@ -12,6 +12,7 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QObject>
+#include <QSaveFile>
 #include <QStringList>
 #include <algorithm>
 #include <cmath>
@@ -1045,12 +1046,11 @@ QByteArray DeviceMap::toJson(const QString &file, bool flatten) const {
 
 bool DeviceMap::save(const QString &file, QString &err, bool flatten) const {
 	const QByteArray text = toJson(file, flatten);
-	QFile output(file);
-	if (!output.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-		err = output.errorString();
-		return false;
-	}
-	if (output.write(text) != text.size()) {
+	/* beside the file, then in its place: written in place, a save that failed on the way (a full disk) left the map
+	 * cut. In a folder that takes no new file, in place all the same */
+	QSaveFile output(file);
+	output.setDirectWriteFallback(true);
+	if (!output.open(QIODevice::WriteOnly) || output.write(text) != text.size() || !output.flush() || !output.commit()) {
 		err = output.errorString();
 		return false;
 	}

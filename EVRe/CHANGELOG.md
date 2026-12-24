@@ -9,6 +9,11 @@
   the fast lines come as a sheet from the foot of the screen, with the choice ticked. Several fast lines can be ticked
   without opening the list again. A map's **Open a file…** is the last row of its list.
 
+### EVRe Studio
+
+- Saving a map on a full disk no longer empties the map file, and no longer says it was saved: the new map takes the
+  file's place only once it is written whole.
+
 ## 1.7.0 (2026-12-23)
 
 The device library 1.1 with EVRe Guard (an optional login and register checks), the phone app's new design, and every

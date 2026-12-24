@@ -8802,6 +8802,8 @@ settings but takes no picture and does not quit.
 `EVRE_MAP_TEST_FILES` (separated by `;`), and checks:
 
 - **save byte for byte:** each map saved without a change is the same file (and a copy of the map too)
+- **a save whole or not at all:** the new map takes the old one's place, it is not written into it (a hard link keeps
+  the old one); on Linux a save past the size a file may have fails, says so and leaves the map as it was
 - **edits:** one register changed in a compact map changes one line; in a map written one key per line, only the
   lines of that key; keys the Studio does not know stay; hex value names stay hex; a register added lands in
   address order and a removed one takes nothing else with it; the blank lines between groups stay
