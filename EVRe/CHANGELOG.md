@@ -13,6 +13,8 @@
 
 - Saving a map on a full disk no longer empties the map file, and no longer says it was saved: the new map takes the
   file's place only once it is written whole.
+- Map editor: a register whose `default` is written as a value's name, that name changed: the map saved did not load
+  again (*"default" names no value of it*). The default is saved as its number then.
 
 ## 1.7.0 (2026-12-23)
 

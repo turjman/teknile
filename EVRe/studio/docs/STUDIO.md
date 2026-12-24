@@ -8807,6 +8807,7 @@ settings but takes no picture and does not quit.
 - **edits:** one register changed in a compact map changes one line; in a map written one key per line, only the
   lines of that key; keys the Studio does not know stay; hex value names stay hex; a register added lands in
   address order and a removed one takes nothing else with it; the blank lines between groups stay
+- **a default by its name:** kept as written, but the number once the name was changed or given to another value
 - **the keys:** min, max, default (a number or a name), special, decimals, write, persist, notes, protocol, groups,
   `wo` never polled; a new map saved and loaded back; a UTF-8 BOM and Windows line ends kept
 - **overlays:** merged on load, saved as differences, `extends` written again from another folder, flattened, a

@@ -702,11 +702,19 @@ Value fieldsAsWritten(const RegDef &def, const Value *written) {
 Value registerAsWritten(const RegDef &def, const Value *written, const RegDef *loaded) {
 	const Value now = registerJson(def);
 	if (!written || !loaded) return now;
-	return keepAsWritten(written, registerJson(*loaded), now, REGISTER_KEYS,
+	Value out = keepAsWritten(written, registerJson(*loaded), now, REGISTER_KEYS,
 			[&def](const QString &key, const Value &nowValue, const Value *writtenValue) {
 				if (key == QLatin1String("fields")) return fieldsAsWritten(def, writtenValue);
 				return nowValue;
 			});
+	/* "default" by a name: that name may be another value's by now, or nobody's (a map with it does not load) */
+	if (Value *fallback = out.find(QStringLiteral("default")); fallback && fallback->kind == Value::String) {
+		RegDef read;
+		QString err;
+		if (!parseRegister(jsondoc::toQt(out).toObject(), read, err) || read.defaultValue != def.defaultValue)
+			*fallback = num(def.defaultValue);
+	}
+	return out;
 }
 
 /* which written item each item of `now` is (both arrays of objects with a "name"): the written one of the same name
