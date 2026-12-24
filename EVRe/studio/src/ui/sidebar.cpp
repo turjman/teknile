@@ -1496,7 +1496,11 @@ void Sidebar::setFastStreams(const QVector<StreamDef> &streams) {
 		same = streams[i].name == fastRows_[i].def.name && streams[i].rate == fastRows_[i].def.rate
 				&& streams[i].enable == fastRows_[i].def.enable && streams[i].channels.size() == fastRows_[i].def.channels.size();
 	if (same) {
-		for (int i = 0; i < streams.size(); i++) fastRows_[i].def = streams[i];
+		for (int i = 0; i < streams.size(); i++) {
+			fastRows_[i].def = streams[i];
+			showFastTips(i);
+		}
+		fitFastNames(); /* a channel renamed: its tick */
 		return;
 	}
 	while (QLayoutItem *item = fastRowsLayout_->takeAt(0)) {
@@ -1516,10 +1520,6 @@ void Sidebar::setFastStreams(const QVector<StreamDef> &streams) {
 		 * read as a thing of the example's ADC, not of any stream. The header is one line, as the map card's: the name
 		 * in the card's name weight, then muted what the stream is, cut ("...") when the sidebar is narrow; all of it
 		 * and the map's description in the tooltip */
-		QStringList channelNames;
-		for (const StreamChannel &channel : streams[i].channels) channelNames << channel.name;
-		row.channelsTip = QStringLiteral("%1\n%2").arg(tr("Channels: %1").arg(channelNames.join(QStringLiteral(", "))),
-				streams[i].desc.isEmpty() ? tr("A fast stream of the map") : streams[i].desc);
 		row.title = new QLabel(streams[i].name);
 		row.title->setObjectName(QStringLiteral("fastStreamName"));
 		row.about = new ElidedLabel;
@@ -1574,14 +1574,10 @@ void Sidebar::setFastStreams(const QVector<StreamDef> &streams) {
 			auto *plot = new QCheckBox(channel.name);
 			plot->setObjectName(QStringLiteral("fastPlot"));
 			plot->setCursor(Qt::PointingHandCursor);
-			plot->setToolTip(tr("Plot %1.%2 on the chart: every sample at its own time, the line broken where samples "
-					"were lost.%3").arg(streams[i].name, channel.name,
-							channel.desc.isEmpty() ? QString() : QLatin1Char('\n') + channel.desc));
 			connect(plot, &QCheckBox::toggled, this, [this, i, c](bool on) { emit fastPlotToggled(i, c, on); });
 			auto *value = mutedLabel(QStringLiteral(" "));
 			value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 			value->setMinimumWidth(value->fontMetrics().horizontalAdvance(QStringLiteral("-88.888 ") + channel.unit) + 4); /* never cut, nor moving the name */
-			value->setToolTip(tr("The newest sample of %1.%2").arg(streams[i].name, channel.name));
 			auto *channelRow = new QHBoxLayout;
 			channelRow->addSpacing(4);
 			channelRow->addWidget(plot);
@@ -1592,12 +1588,28 @@ void Sidebar::setFastStreams(const QVector<StreamDef> &streams) {
 			row.values << value;
 		}
 		fastRows_.push_back(row);
+		showFastTips(i);
 		showFastAbout(i, streams[i].rate, false);
 	}
 	fastCard_->setVisible(!fastRows_.isEmpty());
 	fitFastNames();
 	setFastOffered(fastOffered_, fastWhy_, fastShortWhy_);
 	emit cardsChanged();
+}
+
+void Sidebar::showFastTips(int stream) {
+	FastRow &row = fastRows_[stream];
+	QStringList names;
+	for (int c = 0; c < row.def.channels.size() && c < row.plots.size(); c++) {
+		const StreamChannel &channel = row.def.channels[c];
+		names << channel.name;
+		row.plots[c]->setToolTip(tr("Plot %1.%2 on the chart: every sample at its own time, the line broken where samples "
+				"were lost.%3").arg(row.def.name, channel.name,
+						channel.desc.isEmpty() ? QString() : QLatin1Char('\n') + channel.desc));
+		row.values[c]->setToolTip(tr("The newest sample of %1.%2").arg(row.def.name, channel.name));
+	}
+	row.channelsTip = QStringLiteral("%1\n%2").arg(tr("Channels: %1").arg(names.join(QStringLiteral(", "))),
+			row.def.desc.isEmpty() ? tr("A fast stream of the map") : row.def.desc);
 }
 
 /* A long stream's or channel's name is cut in its middle, whole in the tooltip: a label and a check box cut it through a
