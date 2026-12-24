@@ -17,6 +17,8 @@
   again (*"default" names no value of it*). The default is saved as its number then.
 - A map's CSV with a `{` in a bit field's name is read back; it was refused (*field "…" has no bits*).
 - A signed register shown in hex takes the hex it shows: `0xFFFE` for -2 in an `i16` was *out of range*.
+- A recording whose file name has a bracket in it (`run [1].csv`) opens with its fast streams; `run.csv` no longer opens
+  with those of `run.2.csv` too.
 
 ## 1.7.0 (2026-12-23)
 

@@ -8899,7 +8899,8 @@ python3 tests/fast_lib_test.py build            # [--lib DIR]: the EVRe library 
   restart) and read back mapped: as many records as a store fed live, the same values, the same gaps and records
   lost, times within 0.1 ms (1.8e-15 s here), the same min and max; a copy cut 5 bytes into its last piece reads one
   block less and says it is cut; a CSV is refused; `recordingsBeside` finds it beside its CSV
-  (`recordingReadBack`)
+  (`recordingReadBack`), also beside `run [1].csv`, and those of `run.2.csv` not beside `run.csv`
+  (`recordingsOfTheirCsv`)
 
 `tests/fast_lib_test.py` compiles `EVRe/lib/fast/evre_fast.cpp` with the library and a test program as C++11, 14, 17
 and 20 at -O0, -O1, -O2, -O3 and -Os, the helper with `-Wall -Wextra -Wpedantic -Werror`, and runs each build: a
