@@ -685,6 +685,7 @@ public:
 		closeKeepsUnsavedMap();
 		chartGridWithinRounding();
 		longWindowText();
+		logClearedSaysAgain();
 		mathLinesKept();
 		measureSinceFollows();
 		chartTotalsSlowPolls();
@@ -17458,6 +17459,33 @@ private:
 						&& secondsText(9999.7) == QLatin1String("10000 s") && secondsText(10800) == QLatin1String("3 h"),
 				"chart, the Window box: a length of 10000 s and more is written whole (10810 s, not 1.081e+04 s), as the box "
 				"reads it");
+	}
+
+	/* The Log cleared, then the same event again: it was counted on the line that is gone, and the tab stayed empty while
+	 * the fault went on */
+	void logClearedSaysAgain() {
+		EventLog log;
+		auto *view = log.findChild<QPlainTextEdit *>(QStringLiteral("eventLog"));
+		QPushButton *clear = nullptr;
+		for (QPushButton *button : log.findChildren<QPushButton *>())
+			if (button->text() == QLatin1String("Clear")) clear = button;
+		if (!view || !clear) {
+			check(false, "Log: its lines and Clear found");
+			return;
+		}
+		const QString fault = QStringLiteral("the same fault (a test)");
+		log.add(LogLevel::Warning, fault, false);
+		log.add(LogLevel::Warning, fault, false);
+		const bool once = view->toPlainText().count(fault) == 1;
+		clear->click();
+		const bool empty = view->toPlainText().isEmpty();
+		log.add(LogLevel::Warning, fault, false);
+		const QString after = view->toPlainText();
+		log.add(LogLevel::Info, QStringLiteral("another line (a test)"), false);
+		const bool noCount = !view->toPlainText().contains(QStringLiteral("the line above"));
+		if (after.count(fault) != 1) std::printf("     (after Clear: \"%s\")\n", qPrintable(after));
+		check(once && empty && after.count(fault) == 1 && noCount,
+				"Log: the event before Clear, come again after it, is a line again (it was only counted, the tab empty)");
 	}
 
 	/* Math lines (9.1): a change to one line (a new one, Shown off, removed) leaves the others' samples on the chart;
