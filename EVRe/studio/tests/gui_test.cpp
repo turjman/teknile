@@ -686,6 +686,7 @@ public:
 		chartGridWithinRounding();
 		longWindowText();
 		logClearedSaysAgain();
+		chartTriggerLevelUntouched();
 		mathLinesKept();
 		measureSinceFollows();
 		chartTotalsSlowPolls();
@@ -17486,6 +17487,34 @@ private:
 		if (after.count(fault) != 1) std::printf("     (after Clear: \"%s\")\n", qPrintable(after));
 		check(once && empty && after.count(fault) == 1 && noCount,
 				"Log: the event before Clear, come again after it, is a line again (it was only counted, the tab empty)");
+	}
+
+	/* The level box shows six digits: Enter in it with nothing typed wrote those back, so a level dragged to 0.1234567
+	 * became 0.123457 and the T went hollow (another level than the crossing's) */
+	void chartTriggerLevelUntouched() {
+		clearTriggerSettings();
+		LoneChart chart(QStringLiteral("LEVEL"), QStringLiteral("V"));
+		for (int i = 0; i < 100; i++) chart.view->append(chart.key(), 90 + i * 0.05, i % 2);
+		auto *action = chart.tab.findChild<QAction *>(QStringLiteral("chartTrigger"));
+		auto *box = chart.tab.findChild<QLineEdit *>(QStringLiteral("triggerLevel"));
+		if (!action || !box) {
+			check(false, "chart, Trigger: its entry and its level box found");
+			return;
+		}
+		action->setChecked(true);
+		chart.view->setTriggerLevel(0.1234567);
+		emit chart.view->triggerSettingsChanged(); /* as after a drag of the level's line */
+		const QString shown = box->text();
+		emit box->editingFinished();
+		const double kept = chart.view->triggerLevel();
+		box->setText(QStringLiteral("0.25"));
+		emit box->editingFinished();
+		const double typed = chart.view->triggerLevel();
+		if (kept != 0.1234567 || typed != 0.25) std::printf("     (\"%s\": %.9g; typed: %.9g)\n", qPrintable(shown), kept, typed);
+		check(shown == QLatin1String("0.123457") && kept == 0.1234567 && typed == 0.25, "chart, Trigger: Enter in the level "
+				"box with nothing typed leaves the level as it was dragged (0.1234567, shown as 0.123457); a level typed is taken");
+		action->setChecked(false);
+		clearTriggerSettings();
 	}
 
 	/* Math lines (9.1): a change to one line (a new one, Shown off, removed) leaves the others' samples on the chart;
