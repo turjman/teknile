@@ -7424,7 +7424,8 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
 - **With the screen off** the link and a recording go on: while a link is wanted the app runs Android's foreground
   service of type `connectedDevice` (`EvreService.java`, A.4 and A-6) with a notification that says the link's state
   and, while recording, its time (*Connected: 127.0.0.1:1210 · recording 00:12:34*, once a second). It goes with
-  Disconnect. Android 13 and newer ask once, at the first link, whether the app may show notifications; without it the
+  Disconnect. Android 12 and newer refuse it to an app in the background (a link that came up there): it is asked for
+  again as the app comes to the front. Android 13 and newer ask once, at the first link, whether the app may show notifications; without it the
   service still runs. The manifest declares the service, `FOREGROUND_SERVICE_CONNECTED_DEVICE` and, as that type's
   prerequisite for a TCP link on Android 14, `CHANGE_NETWORK_STATE`.
 - **The screen stays on** while connected (A-5): Settings' *Keep the screen on while connected*

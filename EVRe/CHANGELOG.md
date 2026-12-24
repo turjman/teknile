@@ -18,6 +18,8 @@
   by itself.
 - A USB board that refused for want of a login is opened again from **Recent**. Its row asked for a token, which then went
   to the host typed under **New address**.
+- A link that came up while the app was in the background is kept with the screen off too, once the app has been in front:
+  Android refuses its service in the background, and it was not asked for again.
 
 ## 1.7.0 (2026-12-23)
 

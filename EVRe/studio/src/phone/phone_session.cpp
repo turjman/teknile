@@ -156,8 +156,13 @@ PhoneSession::PhoneSession(QObject *parent)
 	readMotion();
 	/* Remove animations may be switched while the app is in the background */
 	connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
-		if (state == Qt::ApplicationActive) readMotion();
-		else if (windowTimer_.isActive()) saveChartWindow(); /* Android may end the app from here on */
+		if (state == Qt::ApplicationActive) {
+			readMotion();
+			/* Android refuses a service started from the background (a link that came up there) and nothing says so:
+			 * asked again in front; one that is up is told its text once more */
+			if (SystemBridge *bridge = systemBridge(); bridge && !serviceText_.isEmpty())
+				bridge->holdService(QStringLiteral("EVRe Studio"), serviceText_);
+		} else if (windowTimer_.isActive()) saveChartWindow(); /* Android may end the app from here on */
 	});
 	startEngine();
 	reconnectTimer_.setSingleShot(true);
