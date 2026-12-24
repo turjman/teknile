@@ -10829,6 +10829,31 @@ void checkRecordMapChange() {
 	}
 }
 
+/* a file with no registers chosen as the map (a bus of the desktop's): refused with a reason, the map and its registers
+ * stay, at the next start too. It opened as a map of nothing: every row and line gone, and no word why */
+void checkMapWithoutRegisters() {
+	const QString bus = phone::mapsFolder() + QStringLiteral("/example_bus.json");
+	bool refused = false, kept = false, next = false;
+	QString said;
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		const QString map = session ? session->mapFile() : QString();
+		const qsizetype rows = session ? session->registers()->rows().size() : 0;
+		refused = session && QFile::exists(bus) && !session->loadMap(bus);
+		said = session ? session->mapError() : QString();
+		kept = session && rows > 0 && session->registers()->rows().size() == rows && session->mapFile() == map;
+	}
+	{
+		Phone phone(PORTRAIT);
+		next = phone.session() && phone.session()->registers()->rows().size() > 0;
+		if (phone.session()) phone.session()->loadMap(phone::mapsFolder() + QStringLiteral("/example_device.json"));
+	}
+	check(refused && kept && next && said.contains(QLatin1String("no registers in it")),
+			QStringLiteral("phone, a file with no registers as the map: refused (%1, \"%2\"), the registers stay (%3), at the next "
+					"start too (%4)").arg(refused).arg(said).arg(kept).arg(next));
+}
+
 void checkThreadWarnings() {
 	const int seen = threadWarnings.load();
 	check(seen == 0, QStringLiteral("phone: no Qt warnings about objects used across threads (%1 seen)").arg(seen));
@@ -11102,6 +11127,7 @@ int main(int argc, char **argv) {
 	RUN(checkSmallPhones);
 	RUN(checkWriteOnce);
 	RUN(checkRecordMapChange);
+	RUN(checkMapWithoutRegisters);
 #undef RUN
 	runningCheck = "(the pictures and the end, after the checks)";
 	if (!qEnvironmentVariableIsEmpty("EVRE_PHONE_SHOT")) {
