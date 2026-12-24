@@ -258,6 +258,37 @@ class Answers(unittest.TestCase):
             evre.Master(_CannedLink(own), slave=1, timeout=0.5).write(0xD084, b'\x01')
         self.assertEqual(refused.exception.code, 3)
 
+    def test_a_broken_count_costs_one_answer(self):
+        """a bit flipped in an answer's count makes it look 32 KB long: the next requests are answered all the same"""
+        answer = evre.build(1, frame.READ_RESP, 0xD000, 4, b'\xAA\xBB\xCC\xDD')
+        broken = bytearray(answer)
+        broken[6] |= 0x80
+        link = _CannedLink(bytes(broken))
+        master = evre.Master(link, slave=1, timeout=0.05)
+        with self.assertRaises(evre.EvreError):
+            master.read(0xD000, 4)
+        link.pieces.append(answer)
+        self.assertEqual(master.read(0xD000, 4), b'\xAA\xBB\xCC\xDD')
+
+
+class Opening(unittest.TestCase):
+    def test_a_refused_token_closes_the_link(self):
+        """as a Bus: a port left open could not be opened again with the right token"""
+        closed = []
+
+        class Link(_CannedLink):
+            def __init__(self, *_):
+                super().__init__(evre.build(1, frame.ERROR_RESP, 0xF000, 16, b'\x03'))
+
+            def close(self):
+                closed.append(self)
+
+        for name, connect in (('TcpLink', lambda: evre.connect_tcp('127.0.0.1', 1, MAP, token='wrong')),
+                              ('SerialLink', lambda: evre.connect_serial('COM1', device_map=MAP, token='wrong'))):
+            with mock.patch('evre.device.' + name, Link), self.assertRaises(evre.EvreError):
+                connect()
+        self.assertEqual(len(closed), 2)
+
 
 class _FakeStudio(threading.Thread):
     """EVRe Studio's JSON port as the Studio answers, canned: one client, the answers of STUDIO.md 17.3"""
@@ -270,6 +301,7 @@ class _FakeStudio(threading.Thread):
         self.server.bind(('127.0.0.1', 0))
         self.server.listen(1)
         self.port = self.server.getsockname()[1]
+        self.period_s = 0  # the time to a stream's first line
 
     def run(self):
         conn, _ = self.server.accept()
@@ -289,6 +321,7 @@ class _FakeStudio(threading.Thread):
                       'times': {n: 1790000000.25 for n in q['names'] if '.' in n}})
             elif q['cmd'] == 'stream':
                 send({'ok': True, 'streaming': len(q['names']), 'fast': 1, 'period_ms': q.get('period_ms', q['ms'])})
+                time.sleep(self.period_s)
                 send({'t': 1.0, 'values': {'SUPPLY_V': 12.0}})
                 send({'t': 1.1, 'fast': {'ADC.I_LOAD': {'n': 2, 'min': -1.0, 'max': 1.0, 'mean': 0.0, 'first': 10}}})
                 send({'t': 1.2, 'fast': {'ADC.I_LOAD': {'n': 0, 'min': None, 'max': None, 'mean': None}}})
@@ -336,6 +369,18 @@ class StudioApi(unittest.TestCase):
             if len(got) == 2:
                 break
         self.assertEqual(got, [(1.1, 2), (1.2, 0)])
+
+    def test_a_period_longer_than_the_timeout(self):
+        """a line every 0.6 s with a timeout of 0.3 s: the wait for a line is the period's, not an answer's"""
+        fake = _FakeStudio()
+        fake.period_s = 0.6
+        fake.start()
+        with evre.connect_studio('127.0.0.1', fake.port, timeout=0.3) as studio:
+            for line in studio.stream(['SUPPLY_V'], ms=600):
+                self.assertEqual(line.values, {'SUPPLY_V': 12.0})
+                break
+            self.assertEqual(studio.get('SUPPLY_V'), {'SUPPLY_V': 0.5})
+            self.assertEqual(studio.sock.gettimeout(), 0.3)
 
 
 BUILD = os.environ.get('EVRE_BUILD')

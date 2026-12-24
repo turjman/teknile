@@ -1266,6 +1266,114 @@ private slots:
 		QVERIFY(broadcastRefusal({ &volts }, 0xD010, QByteArray::fromHex("0000c07f")).contains(QLatin1String("not a finite number")));
 		QVERIFY(broadcastRefusal({ &volts }, 0xD010, QByteArray::fromHex("0000c040")).isEmpty()); /* 6.0 */
 	}
+
+	/* an enum names raw values (MAP_FORMAT.md): written by its name, the raw number goes out, whatever the scale; a
+	 * special value's name stands for a shown one */
+	void enumNameWithScale() {
+		RegDef gain;
+		gain.name = QStringLiteral("GAIN");
+		gain.type = RegType::I16;
+		gain.size = 2;
+		gain.rw = true;
+		gain.scale = 0.1;
+		gain.enumValues = { { 1, QStringLiteral("low") }, { 3, QStringLiteral("high") } };
+		gain.special = { { 5.0, QStringLiteral("auto") } };
+		QByteArray raw;
+		QString err;
+		QVERIFY(encodeValue(gain, QStringLiteral("high"), raw, err));
+		QCOMPARE(raw, QByteArray::fromHex("0300"));
+		QCOMPARE(formatDecoded(gain, raw), QStringLiteral("high"));
+		QVERIFY(encodeValue(gain, QStringLiteral("auto"), raw, err));
+		QCOMPARE(raw, QByteArray::fromHex("3200"));
+		QVERIFY(encodeValue(gain, QStringLiteral("0.3"), raw, err)); /* a number typed is a shown one, as before */
+		QCOMPARE(raw, QByteArray::fromHex("0300"));
+	}
+
+	/* a field's name with a brace in it goes out to a sheet and comes back */
+	void csvFieldBraces() {
+		DeviceMap map;
+		RegDef state;
+		state.addr = 0xD000;
+		state.name = QStringLiteral("STATE");
+		BitField field;
+		field.name = QStringLiteral("MODE {x}");
+		field.lsb = 3;
+		field.width = 2;
+		field.values = { { 1, QStringLiteral("run {fast}") } };
+		state.fields = { field };
+		map.regs = { state };
+		QVector<RegDef> back;
+		QString err;
+		QVERIFY2(importCsv(exportCsv(map), back, err), qPrintable(err));
+		QCOMPARE(back[0].fields.size(), 1);
+		QCOMPARE(back[0].fields[0].name, field.name);
+		QCOMPARE(back[0].fields[0].lsb, 3);
+		QCOMPARE(back[0].fields[0].width, 2);
+		QCOMPARE(back[0].fields[0].values, field.values);
+	}
+
+	/* a field's name with a % and a digit in it stays as it is in the Python module */
+	void pythonFieldName() {
+		DeviceMap map;
+		RegDef state;
+		state.addr = 0xD000;
+		state.name = QStringLiteral("STATE");
+		BitField field;
+		field.name = QStringLiteral("LOAD %2");
+		field.lsb = 5;
+		field.width = 1;
+		state.fields = { field };
+		map.regs = { state };
+		const QByteArray text = exportPython(map, ExportOptions());
+		QVERIFY2(text.contains("{\"name\": \"LOAD %2\", \"lsb\": 5, \"width\": 1}"), text.constData());
+	}
+
+	/* the library counts a range table's ranges in a byte: a map that needs more has no table for it (256 would be
+	 * written as 0, and the device would refuse its whole bank) */
+	void tooManyRanges() {
+		DeviceMap map;
+		for (int i = 0; i < 255; i++) {
+			RegDef def;
+			def.addr = uint16_t(0xD000 + i);
+			def.name = QStringLiteral("R%1").arg(i);
+			def.type = RegType::U8;
+			def.size = 1;
+			def.rw = i % 2;
+			map.regs << def;
+		}
+		QByteArray out;
+		QStringList problems;
+		QVERIFY2(exportDeviceTable11(map, ExportOptions(), out, problems), qPrintable(problems.join(QLatin1Char('\n'))));
+		RegDef last = map.regs.last();
+		last.addr++;
+		last.name = QStringLiteral("LAST");
+		last.rw = !last.rw;
+		map.regs << last;
+		QVERIFY(!exportDeviceTable11(map, ExportOptions(), out, problems));
+		QVERIFY2(problems.join(QString()).contains(QLatin1String("256 ranges")), qPrintable(problems.join(QLatin1Char('\n'))));
+	}
+
+	/* value names that are numbers (a gain of 1, 2, 4), and two that name each other's: written, not looked up again
+	 * and again. Last: without the rule this ends the program (the stack runs out) */
+	void enumNamedLikeANumber() {
+		RegDef gain;
+		gain.name = QStringLiteral("GAIN");
+		gain.type = RegType::U8;
+		gain.size = 1;
+		gain.rw = true;
+		gain.enumValues = { { 1, QStringLiteral("1") }, { 2, QStringLiteral("2") }, { 4, QStringLiteral("4") } };
+		QByteArray raw;
+		QString err;
+		QVERIFY(encodeValue(gain, QStringLiteral("4"), raw, err));
+		QCOMPARE(raw, QByteArray::fromHex("04"));
+		gain.enumValues = { { 0, QStringLiteral("1") }, { 1, QStringLiteral("0") } };
+		QVERIFY(encodeValue(gain, QStringLiteral("1"), raw, err));
+		QCOMPARE(raw, QByteArray::fromHex("00"));
+		gain.enumValues.clear();
+		gain.special = { { 0.0, QStringLiteral("0") } };
+		QVERIFY(encodeValue(gain, QStringLiteral("0"), raw, err));
+		QCOMPARE(raw, QByteArray::fromHex("00"));
+	}
 };
 
 QTEST_GUILESS_MAIN(MapTest)
