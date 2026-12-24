@@ -683,6 +683,7 @@ public:
 		chartStreamRedefined();
 		chartHeldSamplesGo();
 		closeKeepsUnsavedMap();
+		chartGridWithinRounding();
 		mathLinesKept();
 		measureSinceFollows();
 		chartTotalsSlowPolls();
@@ -17412,6 +17413,38 @@ private:
 			if (button) button->click();
 			else box->reject();
 		});
+	}
+
+	/* A Y range as narrow as the numbers' own rounding (a math line that comes out a hair apart, Ctrl + wheel kept
+	 * turning): the grid's next line was the same number, so the loop never ended and the window hung */
+	void chartGridWithinRounding() {
+		LoneChart chart(QStringLiteral("CLOCK_HZ"), QStringLiteral("Hz"));
+		chart.view->setYLog(false);
+		chart.view->setYAuto();
+		const double low = 1e8, high = std::nextafter(low, 2e8); /* 1.5e-8 apart */
+		for (int i = 0; i < 200; i++) chart.view->append(chart.key(), 90 + i * 0.05, i % 2 ? high : low);
+		chart.tab.show();
+		(void) QTest::qWaitForWindowExposed(&chart.tab);
+		(void) chart.view->grab();
+		const bool drawn = chart.view->yHi() > chart.view->yLo();
+		/* the values a unit apart, the wheel turned 300 notches in */
+		chart.view->clearData();
+		for (int i = 0; i < 200; i++) chart.view->append(chart.key(), 90 + i * 0.05, 12 + i % 2);
+		(void) chart.view->grab();
+		const QPointF at = chart.view->lastPlot().center();
+		for (int i = 0; i < 300; i++) {
+			QWheelEvent wheel(at, chart.view->mapToGlobal(at), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::ControlModifier,
+					Qt::NoScrollPhase, false);
+			QApplication::sendEvent(chart.view, &wheel);
+		}
+		(void) chart.view->grab();
+		const double lo = chart.view->yLo(), hi = chart.view->yHi();
+		if (!drawn || !(hi > lo)) std::printf("     (drawn %d; zoomed in to %.17g .. %.17g)\n", int(drawn), lo, hi);
+		check(drawn && hi > lo && hi - lo < 1e-6, "chart: a Y range as narrow as the numbers' own rounding is drawn (its grid "
+				"ended, the window went on), and Ctrl + wheel stops zooming in where the range would close");
+		chart.view->setYAuto();
+		for (const char *saved : { "chart/yAuto", "chart/yMin", "chart/yMax" }) QSettings().remove(QLatin1String(saved)); /* the wheel's Manual */
+		chart.tab.hide();
 	}
 
 	/* Math lines (9.1): a change to one line (a new one, Shown off, removed) leaves the others' samples on the chart;
