@@ -7227,7 +7227,7 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
 
   A writable register's sheet then has the desktop's quick write, under a line and *Write* with the map's limits
   (*The map's limits: from 0 to 100 %*): a field that starts with the value now, its unit after it and **Write**
-  beside it; **Enter** on the keyboard writes too. A number typed with digits brings up the number pad
+  beside it; **Enter** on the keyboard writes too, once until the device has answered. A number typed with digits brings up the number pad
   (`ImhFormattedNumbersOnly`; a register shown in hex or binary keeps the letters' keyboard); an enum shows its values
   as a list, one chosen, each row 48 dp, **Write** under it. A number may be typed as a phone's keypad gives it: a
   decimal comma (*1,5*) and Arabic digits (*١٢*) are read as 1.5 and 12; hex and binary (*0x1A*, *0b101*) as typed. A

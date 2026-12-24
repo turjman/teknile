@@ -9,6 +9,7 @@
   the fast lines come as a sheet from the foot of the screen, with the choice ticked. Several fast lines can be ticked
   without opening the list again. A map's **Open a file…** is the last row of its list.
 - In Arabic, a message that begins with a register's name (*FAN_SPEED: ...* in the Log) reads in the right order.
+- **Enter** pressed twice on a register's new value writes it once: the second waited for nothing and was sent too.
 
 ## 1.7.0 (2026-12-23)
 

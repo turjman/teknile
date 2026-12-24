@@ -819,7 +819,8 @@ Drawer {
                             inputMethodHints: sheet.numberPad ? Qt.ImhFormattedNumbersOnly | Qt.ImhNoPredictiveText
                                                               : Qt.ImhPreferNumbers | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
                             EnterKey.type: Qt.EnterKeySend
-                            onAccepted: if (sheet.question.length === 0) sheet.apply()
+                            // not while a write waits for its answer (Write is off then): Send tapped twice wrote twice
+                            onAccepted: if (sheet.question.length === 0 && !sheet.waiting) sheet.apply()
                             onActiveFocusChanged: if (activeFocus) Qt.callLater(sheet.revealField)
                         }
                         Label {
