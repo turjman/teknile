@@ -16,6 +16,7 @@
 - Map editor: a register whose `default` is written as a value's name, that name changed: the map saved did not load
   again (*"default" names no value of it*). The default is saved as its number then.
 - A map's CSV with a `{` in a bit field's name is read back; it was refused (*field "…" has no bits*).
+- A signed register shown in hex takes the hex it shows: `0xFFFE` for -2 in an `i16` was *out of range*.
 
 ## 1.7.0 (2026-12-23)
 

@@ -1357,7 +1357,7 @@ Every quick write follows exactly the same path as an edit in the table: the dan
 | Typed | Meaning | Example on the example map |
 |---|---|---|
 | A&nbsp;plain&nbsp;number | The value **as shown**: scale and offset are undone before writing. Use a dot for decimals, in any locale. | `22.5` on SETPOINT; `1.5` on a register with scale 0.01 writes the raw integer 150 |
-| `0x…` | Hex: the raw integer, with no scale or offset undone | `0x02` on LED_MODE |
+| `0x…` | Hex: the raw integer, with no scale or offset undone. On a signed register the bits, as the table shows them: `0xFFFE` is -2 in an `i16` | `0x02` on LED_MODE |
 | `0b…` | Binary: the raw integer, with no scale or offset undone | `0b101` |
 | A&nbsp;value&nbsp;name | Its number (names match in any case) | `blink` on LED_MODE |
 | A&nbsp;special&nbsp;value's&nbsp;name | Its&nbsp;shown&nbsp;value | `off` on a register with `"special": { "0": "off" }` |
@@ -8807,6 +8807,7 @@ settings but takes no picture and does not quit.
 - **edits:** one register changed in a compact map changes one line; in a map written one key per line, only the
   lines of that key; keys the Studio does not know stay; hex value names stay hex; a register added lands in
   address order and a removed one takes nothing else with it; the blank lines between groups stay
+- **hex of a signed register:** what the table shows of -2 in an `i16`, `0xFFFE`, is a value it takes; one bit more is not
 - **a default by its name:** kept as written, but the number once the name was changed or given to another value
 - **the keys:** min, max, default (a number or a name), special, decimals, write, persist, notes, protocol, groups,
   `wo` never polled; a new map saved and loaded back; a UTF-8 BOM and Windows line ends kept

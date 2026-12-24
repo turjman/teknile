@@ -256,9 +256,12 @@ bool encodeValue(const RegDef &def, const QString &text, QByteArray &out, QStrin
 		std::memcpy(bytes, &number, 4);
 		return true;
 	}
-	const double rounded = std::round(value);
+	double rounded = std::round(value);
 	double lo, hi;
 	integerRange(def.type, lo, hi);
+	/* a signed register's bits, as its hex shows them: 0xFFFE is -2 in an i16 */
+	const double bitsEnd = double(bitMask(8 * def.size)) + 1;
+	if ((hex || binary) && rounded > hi && rounded < bitsEnd) rounded -= bitsEnd;
 	if (rounded < lo || rounded > hi) {
 		err = QObject::tr("%1 is out of range for %2 (%3 … %4)").arg(rounded).arg(typeName(def.type)).arg(lo).arg(hi);
 		return false;
