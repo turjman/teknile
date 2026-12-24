@@ -10854,6 +10854,40 @@ void checkMapWithoutRegisters() {
 					"start too (%4)").arg(refused).arg(said).arg(kept).arg(next));
 }
 
+/* Two boards of the same kind on a hub (the same USB IDs), connected to the first: unplugged, the app must not go on
+ * with the second by itself, writes and all. The first plugged in again, under a new name, is connected to */
+void checkUsbOtherBoard() {
+	const QString other = QStringLiteral("/dev/bus/usb/001/003"), back = QStringLiteral("/dev/bus/usb/001/004");
+	FakeUsbBridge bridge;
+	bridge.list = { { USB_DEVICE, 0x0483, 0x5740, QString() }, { other, 0x0483, 0x5740, QString() } };
+	PhoneSession::setUsbBridgeForTests(&bridge);
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		if (session) {
+			session->setAutoReconnect(true);
+			session->connectUsb(USB_DEVICE, 115200);
+		}
+		(void) QTest::qWaitFor([&] { return bridge.opens == 1 && bridge.sink; }, 3000);
+		bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbOpened(); });
+		const bool up = waitForState(session, PhoneSession::Connected, 3000);
+		bridge.list = { { other, 0x0483, 0x5740, QString() } };
+		bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbGone(); });
+		const bool tried = QTest::qWaitFor([&] { return bridge.opens == 2 && bridge.sink; }, 3000);
+		const QString after = bridge.lastOpened();
+		bridge.list = { { other, 0x0483, 0x5740, QString() }, { back, 0x0483, 0x5740, QString() } };
+		bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbFailed(QStringLiteral("not plugged in")); });
+		(void) QTest::qWaitFor([&] { return bridge.opens == 3; }, 4000);
+		const QString then = bridge.lastOpened();
+		check(up && tried && after == USB_DEVICE && then == back,
+				QStringLiteral("phone, two boards alike: the one connected to unplugged, the other is not taken for it (opened "
+						"%1); back under a new name, it is (%2)").arg(after, then));
+		if (session) session->disconnectLink();
+	}
+	PhoneSession::setUsbBridgeForTests(nullptr);
+	QSettings().remove(QStringLiteral("phone/recents"));
+}
+
 void checkThreadWarnings() {
 	const int seen = threadWarnings.load();
 	check(seen == 0, QStringLiteral("phone: no Qt warnings about objects used across threads (%1 seen)").arg(seen));
@@ -11128,6 +11162,7 @@ int main(int argc, char **argv) {
 	RUN(checkWriteOnce);
 	RUN(checkRecordMapChange);
 	RUN(checkMapWithoutRegisters);
+	RUN(checkUsbOtherBoard);
 #undef RUN
 	runningCheck = "(the pictures and the end, after the checks)";
 	if (!qEnvironmentVariableIsEmpty("EVRE_PHONE_SHOT")) {
