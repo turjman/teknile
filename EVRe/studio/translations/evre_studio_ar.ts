@@ -8001,6 +8001,10 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
         <translation>لا مسجّل في بنك الجهاز 0xD000..0xDFFF</translation>
     </message>
     <message>
+        <source>%1 ranges: the EVRe library&apos;s range table holds 255. Put read-only registers together, and writable ones</source>
+        <translation>عدد النطاقات %1: جدول النطاقات في مكتبة EVRe يتسع إلى 255. اجمع المسجّلات المخصّصة للقراءة فقط معًا، والقابلة للكتابة معًا</translation>
+    </message>
+    <message>
         <source>%1 (%2) overlaps %3 (%4)</source>
         <translation>%1 (%2) يتداخل مع %3 (%4)</translation>
     </message>

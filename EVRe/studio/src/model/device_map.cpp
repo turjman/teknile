@@ -205,46 +205,9 @@ QByteArray encodeLoginToken(const QString &token, int size) {
 	return bytes;
 }
 
-bool encodeValue(const RegDef &def, const QString &text, QByteArray &out, QString &err) {
-	const QString typed = text.trimmed();
-	if (def.type == RegType::Bytes) {
-		out = QByteArray::fromHex(typed.toLatin1());
-		if (out.size() != def.size) {
-			err = QObject::tr("%1 hex bytes needed, got %2").arg(def.size).arg(out.size());
-			return false;
-		}
-		return true;
-	}
-	/* a special value's name: its shown value; an enum name: its number */
-	for (const SpecialValue &special : def.special) {
-		if (special.name.compare(typed, Qt::CaseInsensitive) == 0)
-			return encodeValue(def, shortNumber(special.value), out, err);
-	}
-	for (auto it = def.enumValues.begin(); it != def.enumValues.end(); ++it) {
-		if (it.value().compare(typed, Qt::CaseInsensitive) == 0)
-			return encodeValue(def, QString::number(it.key()), out, err);
-	}
-	/* 0x.. and 0b.. are the raw bits; a plain number is the value as shown,
-	 * so scale and offset are undone */
-	const bool hex = typed.startsWith(QLatin1String("0x"), Qt::CaseInsensitive);
-	const bool binary = typed.startsWith(QLatin1String("0b"), Qt::CaseInsensitive);
-	bool ok = false;
-	double value;
-	if (hex || binary) {
-		value = double(typed.mid(2).toULongLong(&ok, hex ? 16 : 2));
-	} else {
-		value = QLocale::c().toDouble(typed, &ok);
-	}
-	if (!ok) {
-		err = QObject::tr("not a number: \"%1\"").arg(typed);
-		return false;
-	}
-	/* NaN and the infinities are no value a device takes (EVRe Guard refuses them, 15): never sent */
-	if (!std::isfinite(value)) {
-		err = QObject::tr("not a finite number: \"%1\"").arg(typed);
-		return false;
-	}
-	if (!hex && !binary) value = (value - def.offset) / (def.scale == 0 ? 1 : def.scale);
+/* a raw number as the register's bytes: an integer rounded to a whole one; `typed` is what was asked for, for the
+ * message */
+static bool encodeRaw(const RegDef &def, double value, const QString &typed, QByteArray &out, QString &err) {
 	out.resize(def.size);
 	auto *bytes = reinterpret_cast<uint8_t *>(out.data());
 	if (def.type == RegType::F32) {
@@ -266,6 +229,50 @@ bool encodeValue(const RegDef &def, const QString &text, QByteArray &out, QStrin
 	const quint64 bits = quint64(qint64(rounded));
 	for (int i = 0; i < def.size; i++) bytes[i] = uint8_t(bits >> (8 * i));
 	return true;
+}
+
+bool encodeValue(const RegDef &def, const QString &text, QByteArray &out, QString &err) {
+	const QString typed = text.trimmed();
+	if (def.type == RegType::Bytes) {
+		out = QByteArray::fromHex(typed.toLatin1());
+		if (out.size() != def.size) {
+			err = QObject::tr("%1 hex bytes needed, got %2").arg(def.size).arg(out.size());
+			return false;
+		}
+		return true;
+	}
+	const auto rawOf = [&def](double shown) { return (shown - def.offset) / (def.scale == 0 ? 1 : def.scale); };
+	/* a special value's name: its shown value; an enum name: its raw number, whatever the scale. The number itself,
+	 * never its text looked up again: a name can be a number too (a gain of "1", "2", "4") */
+	for (const SpecialValue &special : def.special) {
+		if (special.name.compare(typed, Qt::CaseInsensitive) == 0)
+			return encodeRaw(def, rawOf(special.value), typed, out, err);
+	}
+	for (auto it = def.enumValues.begin(); it != def.enumValues.end(); ++it) {
+		if (it.value().compare(typed, Qt::CaseInsensitive) == 0)
+			return encodeRaw(def, double(it.key()), typed, out, err);
+	}
+	/* 0x.. and 0b.. are the raw bits; a plain number is the value as shown,
+	 * so scale and offset are undone */
+	const bool hex = typed.startsWith(QLatin1String("0x"), Qt::CaseInsensitive);
+	const bool binary = typed.startsWith(QLatin1String("0b"), Qt::CaseInsensitive);
+	bool ok = false;
+	double value;
+	if (hex || binary) {
+		value = double(typed.mid(2).toULongLong(&ok, hex ? 16 : 2));
+	} else {
+		value = QLocale::c().toDouble(typed, &ok);
+	}
+	if (!ok) {
+		err = QObject::tr("not a number: \"%1\"").arg(typed);
+		return false;
+	}
+	/* NaN and the infinities are no value a device takes (EVRe Guard refuses them, 15): never sent */
+	if (!std::isfinite(value)) {
+		err = QObject::tr("not a finite number: \"%1\"").arg(typed);
+		return false;
+	}
+	return encodeRaw(def, hex || binary ? value : rawOf(value), typed, out, err);
 }
 
 QString limitProblem(const RegDef &def, double shown) {

@@ -9,6 +9,20 @@
   the fast lines come as a sheet from the foot of the screen, with the choice ticked. Several fast lines can be ticked
   without opening the list again. A map's **Open a file…** is the last row of its list.
 
+### Maps and tools
+
+- A value name written on a register with a scale or an offset sends the raw number the map gives it (a name of 3 on a
+  scale of 0.1 went out as 30), and a name that is itself a number ("1", "2", "4") no longer ends the program.
+- A CSV sheet with a brace in a field's name is read back. A field's name with a `%` and a digit in it stays whole in
+  the Python module. A map that needs more than 255 ranges is refused by the device table for library 1.1 (256 was
+  written as 0, and the device then refused its whole bank).
+- `evre`: `--slave` takes 1 to 255 (257 went to slave 1); a register named twice in `read` is shown twice, not four
+  times.
+- `evre-sim`: DEVICE_ID and STATUS refuse a write also when the map does not list them, an answer sent to it is not
+  answered, and a moving value with a `min` or a `max` alone stays inside it.
+- Python package: a count broken on the line costs one answer, not every answer after it; a refused token closes the
+  link; a `Studio.stream` with a period longer than the timeout waits for its lines.
+
 ## 1.7.0 (2026-12-23)
 
 The device library 1.1 with EVRe Guard (an optional login and register checks), the phone app's new design, and every

@@ -9877,7 +9877,7 @@ evre record LINK --map MAP --stream NAME -o FILE [--seconds S]   a fast stream's
 |---|---|
 | `--tcp HOST:PORT` or `--serial PORT[:BAUD]` | the link (baud 115200 when not given) |
 | `--bus BUS` | in place of `--map MAP` for `read`, `dump`, `watch`, `write` and `broadcast`: several devices on one link (a bus file, 3.9). The registers are named after their devices (`D1_SPEED`, `D2_SPEED`), each request goes to its device's slave, and every device with a login register is logged in |
-| `--slave N`,&nbsp;`--timeout MS` | else the map's slave address and `protocol.timeout_ms` (1, 1000 ms) |
+| `--slave N`,&nbsp;`--timeout MS` | else the map's slave address and `protocol.timeout_ms` (1, 1000 ms). N is 1 to 255; another value ends it with exit code 2 |
 | `--json` | one JSON object per line: for scripts |
 | `EVRE_TOKEN` | the login token, sent first when the map has a `login` register. Never an option: a command line can be seen by other users of the computer |
 
@@ -9982,15 +9982,15 @@ evre-sim MAP [--port 1210] [--any] [--slave N] [--token T] [--require-login] [--
 ```
 
 It answers its own slave address only: the map's `"slave"`, or `--slave N` (1 to 255; another value ends it with exit code 2). A frame for another slave
-gets no answer; a broadcast (slave 0) WRITE is taken as a WRITE to it and not answered.
+gets no answer, nor does an answer sent to it; a broadcast (slave 0) WRITE is taken as a WRITE to it and not answered.
 
 The device does what its map says:
 
 | The&nbsp;map&nbsp;says | The simulator |
 |---|---|
-| `device_id` | DEVICE_ID; STATUS reads `0x0001`: protocol revision 1 and no optional capability (no auto send, so the Studio's Auto send is not offered, 13.8). The protocol's bank (`0xA000`…) is never moved or reset, even when the map lists its registers |
+| `device_id` | DEVICE_ID; STATUS reads `0x0001`: protocol revision 1 and no optional capability (no auto send, so the Studio's Auto send is not offered, 13.8). The protocol's bank (`0xA000`…) is never moved or reset, even when the map lists its registers; a write to DEVICE_ID or STATUS is refused (3), listed or not |
 | `default` | the register's value at the start (else 0) |
-| a&nbsp;read-only&nbsp;number | moves: a float as a slow sine wave, an integer as a slow wave, inside `min` … `max` when given; a `u32` in `ms` counts milliseconds. Registers with value names, fields or a default stay put |
+| a&nbsp;read-only&nbsp;number | moves: a float as a slow sine wave, an integer as a slow wave, inside `min` … `max` when given (one of them alone too); a `u32` in `ms` counts milliseconds. Registers with value names, fields or a default stay put |
 | `"access": "wo"` | takes writes, refuses reads (ERROR_RESP 3) |
 | `"access": "ro"` | refuses writes (ERROR_RESP 3) |
 | `"write": "action"` | holds the value written 200 ms, then reads back idle (its default, else 0) |
