@@ -682,6 +682,7 @@ public:
 		chartPanRefused();
 		chartStreamRedefined();
 		chartHeldSamplesGo();
+		closeKeepsUnsavedMap();
 		mathLinesKept();
 		measureSinceFollows();
 		chartTotalsSlowPolls();
@@ -17364,6 +17365,53 @@ private:
 		check(first && second && cleared == QVector<double>{ 95 } && replaced == QVector<double>{ 97 },
 				"chart: samples held back while the lines are measured go with a Clear, and with their line taken off (not "
 				"into another line under its key)");
+	}
+
+	/* The window closed with map edits, Save answered, and the save failed (or its file dialog was cancelled): the window
+	 * closed all the same and the edits were lost. The map is saved to a folder that is gone here */
+	void closeKeepsUnsavedMap() {
+		QTemporaryDir folder;
+		const QString inside = folder.filePath(QStringLiteral("gone")), file = inside + QStringLiteral("/map.json");
+		QDir().mkpath(inside);
+		const bool copied = QFile::copy(map_.path, file);
+		bool closed = true, modified = false;
+		QStringList asked;
+		{
+			MainWindow other(file);
+			other.show();
+			(void) QTest::qWaitForWindowExposed(&other);
+			auto *doc = other.findChild<MapDocument *>();
+			if (doc) doc->edit(QStringLiteral("test"), [](DeviceMap &m) { m.desc = QStringLiteral("edited, not saved"); });
+			QFile::setPermissions(file, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+			const bool gone = QFile::remove(file) && QDir().rmdir(inside);
+			QTimer answer;
+			answer.setInterval(50);
+			connectAnswer(answer, asked);
+			answer.start();
+			closed = other.close();
+			answer.stop();
+			modified = doc && doc->isModified();
+			if (!copied || !gone) std::printf("     (the map's folder not made or not removed: %d %d)\n", int(copied), int(gone));
+		}
+		const QStringList want{ QStringLiteral("Unsaved map"), QStringLiteral("Map not saved") };
+		if (closed || asked != want)
+			std::printf("     (closed %d, still modified %d, asked: %s)\n", int(closed), int(modified),
+					qPrintable(asked.join(QStringLiteral(" | "))));
+		check(!closed && modified && asked == want, "closing with map edits: Save answered and the save failed (its folder "
+				"gone): the window stays open with the edits, it no longer closes without them");
+	}
+
+	/* the message boxes of a close, answered in turn: Save where it is offered, else the only button; their titles kept */
+	static void connectAnswer(QTimer &timer, QStringList &asked) {
+		QObject::connect(&timer, &QTimer::timeout, &timer, [&asked] {
+			auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if (!box) return;
+			asked << box->windowTitle();
+			QAbstractButton *button = box->button(QMessageBox::Save);
+			if (!button) button = box->buttons().value(0);
+			if (button) button->click();
+			else box->reject();
+		});
 	}
 
 	/* Math lines (9.1): a change to one line (a new one, Shown off, removed) leaves the others' samples on the chart;
