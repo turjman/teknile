@@ -687,6 +687,7 @@ public:
 		longWindowText();
 		logClearedSaysAgain();
 		chartTriggerLevelUntouched();
+		fastCardFollowsMap();
 		mathLinesKept();
 		measureSinceFollows();
 		chartTotalsSlowPolls();
@@ -17515,6 +17516,33 @@ private:
 				"box with nothing typed leaves the level as it was dragged (0.1234567, shown as 0.123457); a level typed is taken");
 		action->setChecked(false);
 		clearTriggerSettings();
+	}
+
+	/* A channel renamed in the map: its tick in the Fast streams card kept the old name (until the sidebar was resized),
+	 * and its tooltip for good */
+	void fastCardFollowsMap() {
+		StreamDef stream;
+		stream.name = QStringLiteral("ADC");
+		StreamChannel channel;
+		channel.name = QStringLiteral("I_LOAD");
+		channel.desc = QStringLiteral("the load's current");
+		stream.channels << channel;
+		Sidebar side;
+		side.resize(360, 900);
+		side.setFastStreams({ stream });
+		side.show();
+		(void) QTest::qWaitForWindowExposed(&side);
+		QTest::qWait(100);
+		stream.channels[0].name = QStringLiteral("I_OUT");
+		stream.channels[0].desc = QStringLiteral("the output's current");
+		side.setFastStreams({ stream });
+		const QCheckBox *box = side.fastPlotBox(0, 0);
+		const QString text = box ? box->text() : QString(), tip = box ? box->toolTip() : QString();
+		const bool ok = text == QLatin1String("I_OUT") && tip.contains(QStringLiteral("ADC.I_OUT"))
+				&& tip.contains(QStringLiteral("the output's current"));
+		if (!ok) std::printf("     (\"%s\"; \"%s\")\n", qPrintable(text), qPrintable(tip));
+		check(ok, "Fast streams: a channel renamed or described anew in the map: its tick and its tooltip say so "
+				"at once");
 	}
 
 	/* Math lines (9.1): a change to one line (a new one, Shown off, removed) leaves the others' samples on the chart;
