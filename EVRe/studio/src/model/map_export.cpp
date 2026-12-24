@@ -1377,6 +1377,15 @@ QStringList splitEscaped(const QString &text, QChar separator) {
 	return parts;
 }
 
+/* where `c` is first, not escaped; -1: nowhere */
+int findUnescaped(const QString &text, QChar c) {
+	for (int i = 0; i < text.size(); i++) {
+		if (text[i] == QLatin1Char('\\')) i++;
+		else if (text[i] == c) return i;
+	}
+	return -1;
+}
+
 QString unesc(const QString &text) {
 	QString out;
 	for (int i = 0; i < text.size(); i++) {
@@ -1593,7 +1602,7 @@ bool importCsv(const QByteArray &text, QVector<RegDef> &regs, QString &err) {
 			const QStringList descSplit = splitEscaped(rest, QLatin1Char('#'));
 			if (descSplit.size() > 1) field.desc = unesc(descSplit.mid(1).join(QLatin1Char('#')));
 			rest = descSplit.value(0);
-			const int brace = int(rest.indexOf(QLatin1Char('{')));
+			const int brace = findUnescaped(rest, QLatin1Char('{'));
 			if (brace >= 0) {
 				const QString values = rest.mid(brace + 1, rest.lastIndexOf(QLatin1Char('}')) - brace - 1);
 				for (const auto &name : namesFrom(values)) {
