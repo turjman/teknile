@@ -1667,8 +1667,13 @@ QWidget *ChartTab::buildTriggerRow() {
 			return;
 		}
 		ChartView *view = chart_->view();
-		if (view->triggerOn() && view->triggerKey() == key) view->setTriggerLevel(level);
-		else view->setTriggerSettings(key, { level, ChartView::TriggerEdge(triggerEdge_->currentData().toInt()) });
+		if (view->triggerOn() && view->triggerKey() == key) {
+			/* the six digits of the level as it is, nothing typed: it keeps the rest of its digits (applyTrigger) */
+			if (triggerLevel_->text().trimmed() == ChartView::levelText(view->triggerSettings(key).level)) return;
+			view->setTriggerLevel(level);
+		} else {
+			view->setTriggerSettings(key, { level, ChartView::TriggerEdge(triggerEdge_->currentData().toInt()) });
+		}
 		saveTriggerSettings();
 	});
 	connect(triggerArm_, &QPushButton::clicked, this, [this] {
