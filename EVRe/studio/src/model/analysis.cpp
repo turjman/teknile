@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace analysis {
 
@@ -99,6 +100,10 @@ Spectrum spectrum(const QVector<double> &times, const QVector<double> &values, b
 		const double ta = times[k], tb = times[k + 1];
 		steps[i] = tb > ta ? values[k] + (values[k + 1] - values[k]) * std::clamp((t - ta) / (tb - ta), 0.0, 1.0) : values[k];
 	}
+	/* the mean out before the window, back at 0 Hz alone: windowed, it leaks into the bin after 0 at its whole size */
+	double mean = 0;
+	for (const double v : std::as_const(steps)) mean += v / double(m);
+	for (double &v : steps) v -= mean;
 	/* segments of a power of two, about 8 of them overlapping by half (a shorter one: finer, but noisier) */
 	const qsizetype length = std::clamp<qsizetype>(powerOfTwoBelow(double(m) / 4.5), 8, MAX_SEGMENT);
 	const qsizetype segment = std::min(length, powerOfTwoBelow(double(m)));
@@ -123,11 +128,12 @@ Spectrum spectrum(const QVector<double> &times, const QVector<double> &values, b
 	out.frequency.resize(power.size());
 	out.amplitude.resize(power.size());
 	for (qsizetype j = 0; j < power.size(); j++) {
-		/* a sine's peak: twice the windowed bin over the window's sum; 0 Hz and half the rate once */
+		/* a sine's peak: twice the windowed bin over the window's sum; half the rate once */
 		const double magnitude = std::sqrt(power[j] / count) / windowSum;
 		out.frequency[j] = double(j) * out.rate / double(segment);
-		out.amplitude[j] = (j == 0 || j == segment / 2) ? magnitude : 2 * magnitude;
+		out.amplitude[j] = j == segment / 2 ? magnitude : 2 * magnitude;
 	}
+	out.amplitude[0] = std::fabs(mean);
 	return out;
 }
 

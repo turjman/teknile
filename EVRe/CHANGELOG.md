@@ -35,6 +35,7 @@
 - A recording cut off in the middle of its last row (a crash, a full disk) opens with every column: a lone `-` at its
   end left the whole column out.
 - A notes file with a note whose `time_s` is no number is said to be unreadable, not read without that note.
+- Spectrum: a line's mean stays at 0 Hz. 12 V with 2 V of ripple at 50 Hz read a peak of 12 V at 0.49 Hz.
 
 ## 1.7.0 (2026-12-23)
 
