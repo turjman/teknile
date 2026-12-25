@@ -907,6 +907,7 @@ public:
 		recordFastMapChanged();
 		fastWishKept();
 		apiReadsOverGap();
+		apiSetsWriteOnly();
 		listenCard();
 		listenWindow(); /* it ends with the window on the example map again, connected to the fake device as before */
 		listenArabic();
@@ -7189,6 +7190,26 @@ private:
 				&& values.value(QLatin1String("RIGHT")).toInt() == 9;
 		if (!ok) std::printf("     (%s)\n", qPrintable(SmallApi::text(got)));
 		check(open && ok, "API get: two registers with a gap between them the device refuses to read over are read one by one");
+		api.engine.shutdown();
+	}
+
+	/* a write-only register written with `set`: done, and not read back (no device answers that read) */
+	void apiSetsWriteOnly() {
+		SmallApi api;
+		const bool open = api.open();
+		const QJsonObject alone = open ? api.ask(R"({"cmd":"set","values":{"RESET":1}})") : QJsonObject();
+		const bool written = api.device.registers.value(0xD010) == QByteArray(1, '\1');
+		const QJsonObject both = open ? api.ask(R"({"cmd":"set","values":{"FAN":30,"RESET":2}})") : QJsonObject();
+		const QJsonObject values = both.value(QLatin1String("values")).toObject();
+		const bool ok = alone.value(QLatin1String("ok")).toBool() && both.value(QLatin1String("ok")).toBool()
+				&& values.size() == 1 && values.value(QLatin1String("FAN")).toInt() == 30;
+		if (!ok) std::printf("     (%s; %s)\n", qPrintable(SmallApi::text(alone)), qPrintable(SmallApi::text(both)));
+		/* its refusal still comes back: the answer waits for the write */
+		api.device.registers.remove(0xD010);
+		const QJsonObject refused = open ? api.ask(R"({"cmd":"set","values":{"RESET":1}})") : QJsonObject();
+		check(open && written && ok && !refused.value(QLatin1String("ok")).toBool(true)
+						&& refused.value(QLatin1String("error")).toString().contains(QLatin1String("offset out of range")),
+				"API set: a write-only register is written and not read back, alone or with others; the device's refusal is said");
 		api.engine.shutdown();
 	}
 
