@@ -19537,6 +19537,16 @@ private:
 				&& recording::loadNotes(path, back, error) && back == notes;
 		const bool removed = recording::saveNotes(path, {}, epoch, error) && !QFile::exists(recording::notesPath(path))
 				&& !recording::loadNotes(path, back, error) && error.isEmpty();
+		/* a note without its time: the file is not read as if that note were not there (the next save would drop it) */
+		QFile halfNotes(recording::notesPath(path));
+		if (halfNotes.open(QIODevice::WriteOnly))
+			halfNotes.write("{ \"format\": \"evre-notes/1\", \"notes\": [ { \"time_s\": 1.5, \"text\": \"one\" }, "
+					"{ \"time_s\": \"2.5\", \"text\": \"typed by hand\" } ] }");
+		halfNotes.close();
+		error.clear();
+		const bool notRead = !recording::loadNotes(path, back, error) && back.isEmpty() && !error.isEmpty();
+		check(notRead, "recording files: a note whose time_s is no number: the notes are not read, and it is said");
+		(void) QFile::remove(recording::notesPath(path));
 		check(saved && removed, "recording files: the notes saved beside it (<file>.notes.json) and read back; none left: "
 				"the file removed");
 	}
