@@ -34,6 +34,7 @@
 - API: `write` takes `"hex":"0x02"` as the one byte 02. It wrote two, 00 and 02, the second into the next register.
 - A recording cut off in the middle of its last row (a crash, a full disk) opens with every column: a lone `-` at its
   end left the whole column out.
+- A notes file with a note whose `time_s` is no number is said to be unreadable, not read without that note.
 
 ## 1.7.0 (2026-12-23)
 

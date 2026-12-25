@@ -10949,6 +10949,10 @@ Not remembered: it changes the device, so it is off at every start.</source>
         <translation>ليس ملف ملاحظات (&quot;format&quot;: &quot;evre-notes/1&quot;)</translation>
     </message>
     <message>
+        <source>note %1 has no &quot;time_s&quot; that is a number</source>
+        <translation>الملاحظة %1 بلا &quot;time_s&quot; رقمي</translation>
+    </message>
+    <message>
         <source>cannot remove %1</source>
         <translation>لا يمكن إزالة %1</translation>
     </message>

@@ -256,7 +256,11 @@ bool loadNotes(const QString &recordingPath, QVector<ChartNote> &notes, QString 
 	}
 	for (const QJsonValue &value : doc.object().value(QStringLiteral("notes")).toArray()) {
 		const QJsonObject note = value.toObject();
-		if (!note.value(QStringLiteral("time_s")).isDouble()) continue;
+		if (!note.value(QStringLiteral("time_s")).isDouble()) { /* left out, the next save would drop it from the file */
+			error = QCoreApplication::translate("recording", "note %1 has no \"time_s\" that is a number").arg(notes.size() + 1);
+			notes.clear();
+			return false;
+		}
 		notes << ChartNote{ note.value(QStringLiteral("time_s")).toDouble(), note.value(QStringLiteral("text")).toString() };
 	}
 	return true;
