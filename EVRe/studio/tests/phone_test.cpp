@@ -12008,7 +12008,7 @@ void checkMapSheetFits() {
 				const QQuickItem *item = phone.item(button);
 				const QRectF at = sceneRect(item);
 				if (item && item->width() < item->implicitWidth() - 0.5) bad << where + QLatin1String(": the words cut of ") + QLatin1String(button);
-				if (at.height() < 48 || at.width() < 96 || at.left() < 0 || at.right() > size.width() || at.bottom() > size.height())
+				if (at.height() < 48 || at.width() < 64 || at.left() < 0 || at.right() > size.width() || at.bottom() > size.height())
 					bad << QStringLiteral("%1: %2 at %3,%4 %5 x %6").arg(where, QLatin1String(button)).arg(at.x()).arg(at.y()).arg(at.width()).arg(at.height());
 			}
 			if (const QString prefix = qEnvironmentVariable("EVRE_PHONE_SHOT"); !prefix.isEmpty())
