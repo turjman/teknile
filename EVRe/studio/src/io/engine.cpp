@@ -17,6 +17,7 @@
 #include "api/api_server.h"
 #include "model/bus_file.h"
 #include "model/fast_recording.h"
+#include "model/recording_file.h"
 #include "evre/frame.h"
 #include "evre/link_android.h"
 
@@ -60,7 +61,8 @@ QString csvTitle(const RegDef &d) {
 
 /* a CSV cell: the number as shown (scale and offset applied), or the bytes in hex */
 QString csvCell(const RegDef &def, const QByteArray &raw) {
-	return def.isNumeric() ? QString::number(decodeNumber(def, raw), 'g', 9) : QString::fromLatin1(raw.toHex());
+	return def.isNumeric() ? recording::valueText(decodeNumber(def, raw), def.type == RegType::F32 ? 9 : 10)
+			: QString::fromLatin1(raw.toHex());
 }
 
 /* a block's place in the Dump tab's store: its device and address; AUTO_SEND's frame apart from a polled read at the

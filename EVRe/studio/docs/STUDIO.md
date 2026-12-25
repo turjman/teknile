@@ -2939,7 +2939,7 @@ A register's column title is `NAME [unit]`, or `NAME` when it has no unit. A com
 - **Line endings:** the platform's (CRLF on Windows, LF on Linux).
 - **`time_s`:** seconds on the Studio's own clock, with 6 decimals. It is the same time base as the chart, and it starts when the program starts, not when the recording starts.
 - **`datetime`:** local clock time in ISO 8601 with milliseconds, for example `2026-09-25T14:03:12.345`.
-- **A numeric register:** the value **as shown**, with scale and offset applied, to 9 significant digits. Integers are written in decimal, even when the table shows them in hex.
+- **A numeric register:** the value **as shown**, with scale and offset applied, to 9 significant digits (10 for an integer with a scale); a whole number with all its digits. Integers are written in decimal, even when the table shows them in hex.
 - **A byte array (up to 32 bytes):** hex digits without spaces.
 - **A register with no good value yet, or whose last read failed** (the device did not answer, or refused it): an empty cell, until it is read again. The last value is not repeated.
 
@@ -7874,6 +7874,8 @@ Four more steps cover several devices on one link (3.9, 3.10), auto send (13.8) 
 - **A recording keeps its columns** (`recordKeepsItsColumns`). An engine of the test's own on a small device
   (`SmallDevice`, in the test): another map, then another scale, while a CSV records; no other register's value and no
   other scale comes under the column's title.
+- **Whole numbers recorded** (`recordWholeNumbers`). 4000000001 in a `u32`, and the same with a scale of 0.001, in a
+  recording and in an export: read back without a digit lost.
 - **Listen, the card** (`listenCard`). A sidebar of its own, no link: a refusal on two lines holding the pill's height and
   giving it back; the third segment and its tooltip; chosen, Baud and
   Link hidden and the Listen line under the port box, Connect reads Listen, In flight muted with its tooltip; Serial /

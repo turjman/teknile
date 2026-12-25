@@ -21,6 +21,8 @@
   with those of `run.2.csv` too.
 - A recording keeps its columns: with another map loaded, or a scale changed, while it runs, a register's new value no
   longer lands under the old name or in another scale.
+- Recordings and CSV exports keep every digit of a whole number: a `u32` past 999 999 999 was rounded to nine
+  (4000000001 was written *4e+09*).
 
 ## 1.7.0 (2026-12-23)
 
