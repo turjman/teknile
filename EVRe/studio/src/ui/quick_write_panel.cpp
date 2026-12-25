@@ -474,15 +474,26 @@ void QuickWritePanel::writeNamedValue(int listIndex) {
 	if (row_ < 0 && rows_.isEmpty()) return;
 	/* "s3.5": a special value, in shown units; a number: an enum's raw value */
 	const QVariant data = namedValues_->itemData(listIndex);
-	if (data.typeId() == QMetaType::QString) requestWrite(data.toString().mid(1));
-	else if (data.toLongLong() >= 0 && rawIsShown()) requestWrite(QString::number(data.toLongLong())); /* the Log: "= 2" */
-	else if (data.toLongLong() >= 0) requestWrite(QStringLiteral("0x%1").arg(quint64(data.toLongLong()), 0, 16));
-	else requestWrite(QString::number(data.toLongLong())); /* a negative raw value: as a number */
+	if (data.typeId() == QMetaType::QString) {
+		requestWrite(data.toString().mid(1));
+		return;
+	}
+	const qint64 raw = data.toLongLong();
+	const RegDef &def = model_->rows()[rows_.isEmpty() ? row_ : rows_.first()].def;
+	if (readsAsRaw(QString::number(raw), raw)) requestWrite(QString::number(raw)); /* the Log: "= 2" */
+	else requestWrite(QStringLiteral("0x%1").arg(quint64(raw) & bitMask(8 * def.size), 0, 16)); /* the bits themselves */
 }
 
-bool QuickWritePanel::rawIsShown() const {
+/* the text is this raw value on every register written: a number is a shown value (another raw one with a scale), and a
+ * value's name can be a number too */
+bool QuickWritePanel::readsAsRaw(const QString &text, qint64 raw) const {
 	const QVector<int> rows = rows_.isEmpty() ? QVector<int>{ row_ } : rows_;
-	return std::none_of(rows.begin(), rows.end(), [this](int row) { return model_->rows()[row].def.isFloat(); });
+	return std::all_of(rows.begin(), rows.end(), [&](int row) {
+		const RegDef &def = model_->rows()[row].def;
+		QByteArray bytes;
+		QString err;
+		return encodeValue(def, text, bytes, err) && decodeRaw(def, bytes) == raw;
+	});
 }
 
 /* `width` bits from `lsb` up become value: the rest is what the device holds now (nothing read yet: no write) */

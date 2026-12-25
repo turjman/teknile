@@ -7890,6 +7890,8 @@ Four more steps cover several devices on one link (3.9, 3.10), auto send (13.8) 
 - **The API on a small device** (`apiReadsOverGap`). `get` of two registers with a gap of two bytes the device refuses to
   read over: both values, read one by one. `set` of a write-only register (`apiSetsWriteOnly`): written, not read back,
   and a refusal of the write said. `write` with `0x02` (`apiRawHexPrefix`): one byte, the next register as it was.
+- **The quick-write list's raw values** (`quickWriteNamedRaw`). A name of -1 on a register with a scale of 0.1, and names
+  that are numbers themselves (`0` named *1*): what the panel asks to write is the name's raw number.
 - **A count broken on the line** (`masterBrokenCount`). A `READ_RESP` whose count asks for 16 KB: its request times out,
   the next one is answered; and a frame half arrived when a request times out is taken when its rest comes.
 - **Listen, the card** (`listenCard`). A sidebar of its own, no link: a refusal on two lines holding the pill's height and
