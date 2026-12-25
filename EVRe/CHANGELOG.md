@@ -24,6 +24,8 @@
 - Recordings and CSV exports keep every digit of a whole number: a `u32` past 999 999 999 was rounded to nine
   (4000000001 was written *4e+09*).
 - A recording on a full disk ends and says so. It went on counting rows that were nowhere, and said they were saved.
+- A fast stream's recording keeps what it holds when another map is loaded and the first one again: its file began anew,
+  and the blocks before were lost.
 
 ## 1.7.0 (2026-12-23)
 

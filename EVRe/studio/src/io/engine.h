@@ -601,6 +601,7 @@ private:
 	QTextStream csvStream_;
 	QVector<RegDef> csvColumns_;                 /* the registers as they were when it started */
 	QStringList fastNotLogged_;                  /* the streams not written beside it, by name */
+	QStringList recordedStreams_;                /* the streams whose file this recording made, by name */
 	quint64 csvRows_ = 0;
 
 	/* what the other threads take, under crossThreadMutex_ */

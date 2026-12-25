@@ -3099,6 +3099,9 @@ the window:
   the data's end, not a line cut. When the stream ends first, the line above the chart says so: *· ADC: 298 410 884
   samples, its last 4.8 ms before the CSV's last row*; its tooltip gives both spans, *The CSV's rows: 14:15:13.123 –
   14:20:12.456* and *ADC's samples (run.ADC.evrs): …*.
+- **The map changed while recording.** A stream taken away by another map, or whose records are laid out otherwise, ends
+  its file there, with all it holds; when its blocks come again the Log says *its recording stopped: the map changed*.
+  The next recording writes it again.
 - **A file cut off** (a crash, a full disk) opens up to its last whole piece, and that line says *(the file ends cut
   off: read up to its last whole piece)*. A file that is not a recording says so.
 - **Lines** lists the channels too, each with its tick. A fast line in the window is measured, exported and analysed
@@ -7880,6 +7883,8 @@ Four more steps cover several devices on one link (3.9, 3.10), auto send (13.8) 
   recording and in an export: read back without a digit lost.
 - **A recording on a full disk** (`recordDiskFull`). The CSV's file takes no more bytes (Linux: the process's limit on a
   file's size; Windows: the bytes after its end locked by another handle): the recording ends by itself, once.
+- **A fast stream's recording and the map** (`recordFastMapChanged`). While it records: a map without the stream, the first
+  map again, then a channel more; the `.evrs` keeps exactly the blocks it had before.
 - **Listen, the card** (`listenCard`). A sidebar of its own, no link: a refusal on two lines holding the pill's height and
   giving it back; the third segment and its tooltip; chosen, Baud and
   Link hidden and the Listen line under the port box, Connect reads Listen, In flight muted with its tooltip; Serial /

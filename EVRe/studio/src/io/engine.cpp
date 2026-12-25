@@ -440,6 +440,7 @@ void IoEngine::setMap(const QVector<RegDef> &defs, quint64 generation, const QSt
 				if (old.def.name == def.name) run = old;
 			/* another layout: the trigger's watch and the record kept were for the one before (the window watches
 			 * again once it has the new streams) */
+			if (run.writer && run.def.recordSize() != def.recordSize()) run.writer.reset(); /* its file's head says the old one */
 			if (run.def.addr != def.addr || run.def.recordSize() != def.recordSize()) {
 				run.state.reset(def);
 				run.starts++;
@@ -1649,6 +1650,14 @@ void IoEngine::recordBlock(int stream, const fast::BlockTaken &taken, const QByt
 	if (run.writeFailed) return;
 	bool marked = taken.newMark;
 	if (!run.writer) {
+		/* the map took the stream away, or changed its records, since this recording began: opened again, its file would
+		 * lose the blocks it holds */
+		if (recordedStreams_.contains(run.def.name)) {
+			run.writeFailed = true;
+			emit fastStreamNote(stream, tr("fast stream %1: its recording stopped: %2").arg(run.def.name,
+					tr("the map changed")), false);
+			return;
+		}
 		run.writer = std::make_shared<fast::RecordingWriter>();
 		run.recordedBlocks = 0;
 		QString err;
@@ -1659,6 +1668,7 @@ void IoEngine::recordBlock(int stream, const fast::BlockTaken &taken, const QByt
 			emit fastStreamNote(stream, tr("fast stream %1 not recorded: %2: %3").arg(run.def.name, file, err), false);
 			return;
 		}
+		recordedStreams_ << run.def.name;
 		marked = true;
 	}
 	bool ok = true;
@@ -2029,6 +2039,7 @@ bool IoEngine::pollTickerRunning() {
 /* the columns: time_s, datetime, then each register asked for that the map has */
 void IoEngine::startRecord(const QString &file, const QVector<RegKey> &cols, const QStringList &notLogged) {
 	stopRecord();
+	recordedStreams_.clear();
 	fastNotLogged_ = notLogged;
 	csvFile_->setFileName(file);
 	if (!csvFile_->open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {

@@ -5085,6 +5085,10 @@ A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمت�
         <translation>التدفق السريع %1: توقف تسجيله: %2</translation>
     </message>
     <message>
+        <source>the map changed</source>
+        <translation>تغيّرت الخريطة</translation>
+    </message>
+    <message>
         <source>fast stream %1 recorded: %2 (%3 blocks, %4 MB)</source>
         <translation>التدفق السريع %1 سُجِّل: %2 (الكتل: %3، ⁦%4 MB⁩)</translation>
     </message>
