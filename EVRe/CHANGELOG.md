@@ -9,6 +9,22 @@
   the fast lines come as a sheet from the foot of the screen, with the choice ticked. Several fast lines can be ticked
   without opening the list again. A map's **Open a file…** is the last row of its list.
 - In Arabic, a message that begins with a register's name (*FAN_SPEED: ...* in the Log) reads in the right order.
+- **Enter** pressed twice on a register's new value writes it once: the second waited for nothing and was sent too.
+- Another map chosen while a recording runs ends the recording: the file went on with the new map's registers under the
+  names of the old.
+- A file with no registers chosen as the map (a bus file) is refused with the reason, and the map stays. It emptied the
+  app, at the next start too.
+- With two boards of the same kind on the phone, the one connected to unplugged: the app no longer goes on with the other
+  by itself.
+- A USB board that refused for want of a login is opened again from **Recent**. Its row asked for a token, which then went
+  to the host typed under **New address**.
+- A link that came up while the app was in the background is kept with the screen off too, once the app has been in front:
+  Android refuses its service in the background, and it was not asked for again.
+- Two recordings started in the same second have a file each.
+- A number typed with the Arabic decimal point (*٢٫٥*) is taken, and the Chart's Y range takes Arabic digits as a
+  register's value does.
+- A Connect refused at once with **Reconnect by itself** off could close the app: Android ends an app whose service is
+  stopped before it has come up.
 
 ## 1.7.0 (2026-12-23)
 
