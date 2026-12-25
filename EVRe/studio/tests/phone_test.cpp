@@ -3172,7 +3172,7 @@ void checkLastDevice() {
 		const QQuickItem *asked = phone.item("tokenAsked"), *field = phone.item("tokenField");
 		if (!open || !asked || !asked->isVisible() || !field || !field->hasActiveFocus() || phone.session()->state() != PhoneSession::Off)
 			say(QStringLiteral("a token wanted: Connect open %1, asked %2, state %3").arg(open).arg(asked && asked->isVisible())
-							.arg(phone.session()->state()));
+							.arg(int(phone.session()->state())));
 	}
 	FakeUsbBridge bridge;
 	PhoneSession::setUsbBridgeForTests(&bridge);
@@ -10134,6 +10134,89 @@ void saveMenuPictures(const QString &prefix) {
 	PhoneSession::setUsbBridgeForTests(nullptr);
 }
 
+/* pictures of 1.8.0's five changes, for the eye (EVRE_PHONE_SHOT with EVRE_PHONE_ONLY=chosen), upright (384 x 832), across
+ * (760 x 356) and on a narrow phone (320 x 568), as <prefix>_<en|ar>_<dark|light>_<up|across|small>_<name>.png: strip (the last
+ * device), registers (connected, the protocol folded), blocked and allowed (FAN_SPEED's sheet with writes off, then
+ * allowed), empty (the Chart), lanes and oneplot (the Lines button), lines (its sheet), limit (its words), display (Settings'
+ * Theme on System), token and unplugged (Connect at the last device) */
+void saveChosenPictures(const QString &prefix) {
+	const QString folds = QStringLiteral("phone/foldedGroups/Example device"), recents = QStringLiteral("phone/recents");
+	PhoneSession::setFirstFoldsForTests(true);
+	QSettings().remove(QStringLiteral("ui/dark"));
+	for (const QString &code : qEnvironmentVariable("EVRE_SHOT_CODES", QStringLiteral("en,ar")).split(QLatin1Char(','))) {
+		language::apply(*qApp, code);
+		for (bool dark : { true, false }) {
+			PhoneTheme::setSystemDarkForTests(dark); /* the look by System, as a new install has it */
+			for (QSize size : { QSize(384, 832), QSize(760, 356), QSize(320, 568) }) {
+				const QString name = QStringLiteral("%1_%2_%3_%4_").arg(prefix, code, dark ? "dark" : "light",
+						size.width() > 500 ? "across" : size.width() < 350 ? "small" : "up");
+				const auto opened = [](const Phone &phone, const char *popup) {
+					const QObject *object = phone.object(popup);
+					(void) QTest::qWaitFor([&] { return object && object->property("opened").toBool(); }, 3000);
+					phone.settle(400);
+				};
+				QSettings().remove(folds);
+				leaveRecent(recentTcp(FAKE_DEVICE_PORT));
+				{
+					Phone phone(size);
+					const auto save = [&](const char *what) { phone.grab().save(name + QLatin1String(what) + QStringLiteral(".png")); };
+					phone.settle(300);
+					save("strip");
+					PhoneSession *session = connectFake(phone);
+					if (!session) continue;
+					QTest::qWait(3000);
+					save("registers");
+					openSheet(phone, QStringLiteral("FAN_SPEED"));
+					save("blocked");
+					phone.tap(phone.item("sheetConnect"));
+					phone.settle(400);
+					save("allowed");
+					closeSheet(phone);
+					search(phone, QString());
+					showChart(phone);
+					phone.settle(400);
+					save("empty");
+					for (const char *reg : { "SUPPLY_V", "SUPPLY_I", "PRESSURE" }) session->setPlot(modelRow(session, QLatin1String(reg)), true);
+					QTest::qWait(3000);
+					save("lanes");
+					phone.tap(phone.item("addLines"));
+					opened(phone, "plotSheet");
+					save("lines");
+					session->registers()->setPlotLimit(3);
+					phone.tap(plotRow(phone, QStringLiteral("TEMPERATURE")));
+					save("limit");
+					session->registers()->setPlotLimit(RegisterModel::MAX_PLOTTED);
+					phone.tap(phone.item("plotSheetClose"));
+					phone.settle(400);
+					session->setChartLanes(false);
+					phone.settle(400);
+					save("oneplot");
+					session->setChartLanes(true);
+					phone.tap(phone.item("tabRegisters"));
+					phone.openSettings();
+					phone.reveal(phone.item("themeRow"));
+					phone.settle(200);
+					save("display");
+					session->disconnectLink();
+				}
+				for (const bool token : { true, false }) {
+					if (token) leaveRecent(recentTcp(FAKE_DEVICE_PORT, true));
+					else QSettings().setValue(recents, QStringLiteral("[{\"usb\":true,\"name\":\"Example device\",\"vid\":1155,\"pid\":22336,\"baud\":57600}]"));
+					Phone phone(size);
+					phone.tap(phone.item("registersConnect"));
+					opened(phone, "connectDrawer");
+					phone.grab().save(name + (token ? QStringLiteral("token.png") : QStringLiteral("unplugged.png")));
+				}
+			}
+		}
+	}
+	PhoneTheme::setSystemDarkForTests(true);
+	PhoneSession::setFirstFoldsForTests(false);
+	QSettings().remove(folds);
+	QSettings().remove(recents);
+	language::apply(*qApp, QStringLiteral("en"));
+}
+
 /* An Arabic sentence that begins with a register's name reads from the right all the same: a value refused before it is sent
  * ("FAN_SPEED: ..."), in the Log and as the app's other words are made (PhoneTheme::breakable); an English one, a name and an
  * Arabic one that begins in Arabic stay as they are */
@@ -11557,6 +11640,12 @@ int main(int argc, char **argv) {
 	/* the menus' pictures alone */
 	if (qEnvironmentVariable("EVRE_PHONE_ONLY") == QLatin1String("menus")) {
 		saveMenuPictures(qEnvironmentVariable("EVRE_PHONE_SHOT"));
+		QSettings().clear();
+		return 0;
+	}
+	/* the pictures of 1.8.0's five changes alone */
+	if (qEnvironmentVariable("EVRE_PHONE_ONLY") == QLatin1String("chosen")) {
+		saveChosenPictures(qEnvironmentVariable("EVRE_PHONE_SHOT"));
 		QSettings().clear();
 		return 0;
 	}
