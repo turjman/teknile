@@ -520,6 +520,87 @@ void checkDrawer() {
 			"its cross closes it (%1) %2").arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
 }
 
+/* Settings' Theme: System at a new install (nothing saved), following the phone's day and night while the app runs, its
+ * tile the one lit; a look chosen stays when the phone turns and at the next start; one saved before (1.7's switch) is
+ * the choice shown; System chosen again follows at once and is kept as nothing saved. The three tiles 48 dp high, each
+ * in the card, their words whole, on a narrow phone and in Arabic too */
+void checkThemeSystem() {
+	const QString key = QStringLiteral("ui/dark");
+	QStringList bad;
+	const auto lit = [](const Phone &phone) {
+		QStringList codes;
+		for (const char *name : { "theme_system", "theme_light", "theme_dark" })
+			if (const QQuickItem *tile = phone.item(name); tile && tile->property("chosen").toBool())
+				codes << QString::fromLatin1(name).mid(6);
+		return codes.join(QLatin1Char('+'));
+	};
+	const auto shown = [](const Phone &phone) {
+		const QColor bg = phone.window ? phone.window->color() : QColor();
+		return bg == Theme::colorsFor(true).bg ? QStringLiteral("dark") : bg == Theme::colorsFor(false).bg ? QStringLiteral("light") : bg.name();
+	};
+	const auto want = [&](const Phone &phone, const char *when, const char *code, const char *look) {
+		const QString is = lit(phone) + QLatin1Char(' ') + shown(phone), should = QStringLiteral("%1 %2").arg(QLatin1String(code), QLatin1String(look));
+		if (is != should) bad << QStringLiteral("%1: %2, not %3").arg(QLatin1String(when), is, should);
+	};
+	QSettings().remove(key);
+	{
+		Phone phone(PORTRAIT);
+		auto *theme = phone.engine->singletonInstance<PhoneTheme *>("EVRe.Phone", "PhoneTheme");
+		const auto phoneTurns = [&](bool dark) {
+			PhoneTheme::setSystemDarkForTests(dark);
+			if (theme) theme->followSystem();
+			phone.settle(100);
+		};
+		want(phone, "a new install", "system", "dark");
+		phoneTurns(false);
+		want(phone, "the phone's day", "system", "light");
+		if (QSettings().contains(key)) bad << QStringLiteral("System saved as a look");
+		phone.openSettings();
+		phone.tap(phone.item("theme_dark"));
+		want(phone, "Dark by day", "dark", "dark");
+		phoneTurns(true);
+		phoneTurns(false);
+		want(phone, "Dark, the phone turned", "dark", "dark");
+	}
+	{
+		Phone phone(PORTRAIT);
+		want(phone, "Dark at the next start, by day", "dark", "dark");
+		phone.openSettings();
+		phone.tap(phone.item("theme_system"));
+		want(phone, "System again, by day", "system", "light");
+		if (QSettings().contains(key)) bad << QStringLiteral("a look still saved under System");
+	}
+	PhoneTheme::setSystemDarkForTests(true);
+	QSettings().setValue(key, false);
+	{
+		Phone phone(PORTRAIT);
+		want(phone, "light saved before, by night", "light", "light");
+	}
+	QSettings().remove(key);
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (QSize size : { QSize(320, 568), QSize(384, 832), QSize(760, 384) }) {
+			Phone phone(size);
+			phone.openSettings();
+			const QQuickItem *row = phone.item("themeRow");
+			phone.reveal(row);
+			const QRectF card = sceneRect(row);
+			for (const char *name : { "theme_system", "theme_light", "theme_dark" }) {
+				QQuickItem *tile = phone.item(name);
+				const QQuickItem *text = within(tile, QStringLiteral("themeText"));
+				const QRectF at = sceneRect(tile);
+				if (!tile || !text || at.height() < 48 || at.width() < 48 || at.left() < card.left() - 0.5 || at.right() > card.right() + 0.5
+						|| text->width() > at.width() - 8)
+					bad << QStringLiteral("%1 %2 %3: %4 x %5 at %6 in %7 to %8").arg(code).arg(size.width()).arg(QLatin1String(name))
+									.arg(at.width()).arg(at.height()).arg(at.left()).arg(card.left()).arg(card.right());
+			}
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	check(bad.isEmpty(), QStringLiteral("phone, Settings' Theme: System follows the phone's day and night while the app runs, a look "
+			"chosen or saved before stays; the three tiles 48 dp, whole on a narrow phone and in Arabic %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
 /* behind an open sheet the screen darkens in both themes: Material's grey wash lightened the dark one (the drawers
  * cover the whole window) */
 void checkScrim() {
@@ -559,23 +640,24 @@ void checkTheme() {
 	const QColor bgBefore = Phone::pixel(before, inScreen), headerBefore = Phone::pixel(before, inHeader);
 
 	phone.openSettings();
-	QQuickItem *themeSwitch = phone.item("themeSwitch");
-	phone.tap(themeSwitch);
-	const bool switchedOff = themeSwitch && !themeSwitch->property("checked").toBool();
+	QQuickItem *lightTile = phone.item("theme_light"), *darkTile = phone.item("theme_dark");
+	phone.tap(lightTile);
+	const bool switchedOff = lightTile && lightTile->property("chosen").toBool();
 	const bool saved = !QSettings().value(QStringLiteral("ui/dark"), true).toBool();
 	phone.closeSettings();
 	const QImage after = phone.grab();
 	const QColor bgAfter = Phone::pixel(after, inScreen), headerAfter = Phone::pixel(after, inHeader);
 
 	phone.openSettings();
-	phone.tap(themeSwitch);
+	phone.tap(darkTile);
 	const bool back = QSettings().value(QStringLiteral("ui/dark"), false).toBool();
 	phone.closeSettings();
 	const QColor bgBack = Phone::pixel(phone.grab(), inScreen);
+	QSettings().remove(QStringLiteral("ui/dark"));
 
 	check(near(bgBefore, dark.bg) && near(headerBefore, dark.surface) && switchedOff && saved
 			&& near(bgAfter, light.bg) && near(headerAfter, light.surface) && back && near(bgBack, dark.bg),
-			QStringLiteral("phone, theme: Settings' switch turns dark to light and back; the window's background and "
+			QStringLiteral("phone, theme: Settings' Light and Dark turn the look and back; the window's background and "
 					"the header follow in the picture (dpr %1: %2 -> %3 -> %4, header %5 -> %6), saved in ui/dark")
 					.arg(before.devicePixelRatio()).arg(bgBefore.name(), bgAfter.name(), bgBack.name(),
 							headerBefore.name(), headerAfter.name()));
@@ -11067,6 +11149,7 @@ int main(int argc, char **argv) {
 	phone::useOwnFolder(own.path());
 	QSettings().clear();
 	language::apply(app, QStringLiteral("en"));
+	PhoneTheme::setSystemDarkForTests(true); /* not this PC's day and night: dark unless a check chooses */
 	phone::setStyle();
 	/* the pictures alone, without the checks (EVRE_PHONE_SHOT with EVRE_PHONE_ONLY=shots): for the eye, quickly */
 	if (qEnvironmentVariable("EVRE_PHONE_ONLY") == QLatin1String("shots")) {
@@ -11133,6 +11216,7 @@ int main(int argc, char **argv) {
 	RUN(checkTabs);
 	RUN(checkDrawer);
 	RUN(checkTheme);
+	RUN(checkThemeSystem);
 	RUN(checkScrim);
 	RUN(checkArabic);
 	RUN(checkTexts);

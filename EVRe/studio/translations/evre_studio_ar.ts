@@ -4813,7 +4813,8 @@ line turns amber and the page says why; after a quiet while it is green again.&l
 that was reset or plugged in again.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Connect to the last device when the app opens&lt;/b&gt; (on at first).&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Polling&lt;/b&gt;: on or off, and its interval (0 ms: as fast as the device answers).&lt;/li&gt;
-&lt;li&gt;The dark theme, the language (applied at once),
+&lt;li&gt;The &lt;b&gt;Theme&lt;/b&gt; (&lt;b&gt;System&lt;/b&gt; follows the phone&apos;s day and night; or &lt;b&gt;Light&lt;/b&gt; or &lt;b&gt;Dark&lt;/b&gt;), the language
+(applied at once),
 &lt;b&gt;Keep the screen on while connected&lt;/b&gt;, and &lt;b&gt;Help&lt;/b&gt;.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;Registers&lt;/h3&gt;
@@ -4926,7 +4927,7 @@ both go on; with no link it closes the app.&lt;/p&gt;
 لوحة أُعيد تشغيلها أو وُصلت من جديد.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;الاتصال بآخر جهاز عند فتح التطبيق&lt;/b&gt; (مفعّل في البداية).&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;الاستطلاع&lt;/b&gt;: تشغيله أو إيقافه، وفاصله (القيمة ⁦0 ms⁩: بأسرع ما يجيب الجهاز).&lt;/li&gt;
-&lt;li&gt;السمة الداكنة، واللغة (تُطبَّق في الحال)،
+&lt;li&gt;&lt;b&gt;السمة&lt;/b&gt; (&lt;b&gt;النظام&lt;/b&gt; تتبع نهار الهاتف وليله؛ أو &lt;b&gt;فاتحة&lt;/b&gt; أو &lt;b&gt;داكنة&lt;/b&gt;)، واللغة (تُطبَّق في الحال)،
 و&lt;b&gt;إبقاء الشاشة مضاءة أثناء الاتصال&lt;/b&gt;، و&lt;b&gt;مساعدة&lt;/b&gt;.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;المسجّلات&lt;/h3&gt;
@@ -9837,10 +9838,6 @@ Right-click the table to remove them again.</source>
         <translation>العرض</translation>
     </message>
     <message>
-        <source>Dark theme</source>
-        <translation>سمة داكنة</translation>
-    </message>
-    <message>
         <source>Language</source>
         <translation>اللغة</translation>
     </message>
@@ -9863,6 +9860,18 @@ Right-click the table to remove them again.</source>
     <message>
         <source>As the phone&apos;s</source>
         <translation>كلغة الهاتف</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>السمة</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>فاتحة</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>داكنة</translation>
     </message>
 </context>
 <context>

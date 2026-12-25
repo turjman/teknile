@@ -25,6 +25,8 @@
   register's value does.
 - A Connect refused at once with **Reconnect by itself** off could close the app: Android ends an app whose service is
   stopped before it has come up.
+- **Theme** in Settings is **System**, **Light** or **Dark**. System, a new install's, follows the phone's day and night
+  while the app runs; a look chosen before is kept.
 
 ## 1.7.0 (2026-12-23)
 

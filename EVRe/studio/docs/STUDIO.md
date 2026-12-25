@@ -3476,7 +3476,7 @@ The Studio saves its settings with Qt's `QSettings`, under the organisation `tek
 | `phone/chartTurned` | `false` | on&nbsp;change | The phone's Chart turned across by its turn button, whichever way the phone is held (25.6). |
 | `phone/foldedGroups/<device>` | empty | on&nbsp;change | The groups folded on the phone's Registers screen, for the map of that device name (its `/` and `\` made `_`): their headers' fold (25.6). |
 | `android/keepScreenOn` | `true` | on&nbsp;change | The phone keeps its screen on while connected (25.6). |
-| `ui/dark` | `true` | on&nbsp;close | Dark theme. |
+| `ui/dark` | `true` | on&nbsp;close | Dark theme. On the phone saved at once, and not there while its Theme is System (25.6). |
 | `ui/language` | `system` | on&nbsp;change | The language: `system`, `en` or `ar`; applied at the next start (14.4). |
 | `ui/geometry` | none | on&nbsp;close | The window's size and place. |
 | `ui/decodedColumn` | `false` | on&nbsp;change | Decoded column shown. |
@@ -5246,7 +5246,7 @@ so the queue waits for it. The client hears of the result only if it asked for a
 | `src/ui/theme_colors.cpp` | `Theme::colorsFor(dark)`: the dark and the light look's colours, one table for both interfaces (in `evre_engine`, without Qt Widgets) |
 | `src/phone/main_phone.cpp` | `EVReStudioPhone`: the application's names (the desktop's settings), the saved language, the Material style, `Main.qml` (25.6) |
 | `src/phone/phone_app.h`,&nbsp;`.cpp` | `phone::`: `mapsFolder`, `setStyle`, `p9Asked` (`EVRE_P9`, the intent's extra `p9`), `perfAsked` (`EVRE_PERF`, the intent's extra `perf`), `chartDemoAsked` (`EVRE_CHARTDEMO`, the intent's extra `chartdemo`), `useOwnFolder` (the settings and recordings in a folder of their own: the test's run, `EVRE_SETTINGS_DIR`), `loadMain` (the window, as the program and its test load it; its frames run `PhoneSession::sync`; Android's back to `Main.qml` first; `NoRippleWave`: Material's ripples without their wave, a Switch's halo off, before each press) |
-| `src/phone/phone_theme.h`,&nbsp;`.cpp` | `PhoneTheme`: the colours of `Theme::colorsFor` and `dark` (`ui/dark`) for QML |
+| `src/phone/phone_theme.h`,&nbsp;`.cpp` | `PhoneTheme`: the colours of `Theme::colorsFor`, `dark` and the `choice` System, Light or Dark (`ui/dark`) for QML |
 | `src/phone/phone_language.h`,&nbsp;`.cpp` | `PhoneLanguage`: Settings' language choice (`ui/language`), applied at once |
 | `src/phone/phone_session.h`,&nbsp;`.cpp` | `PhoneSession`: the phone's part of `MainWindow` (Q-6): the engine on its thread, the map, the link (USB, TCP) and its states, Reconnect by itself, polling, Allow writes, recording into the app's folder (25.6) |
 | `src/phone/port_list.h`,&nbsp;`.cpp` | `PortList`: the USB devices plugged in (`UsbBridge::devices()`), the map's own named by it |
@@ -5887,7 +5887,7 @@ the models, the theme's colours, the language) get no QML macros: QML reaches th
 | Class | Responsibility | Main&nbsp;functions&nbsp;and&nbsp;signals | Tested&nbsp;by |
 |---|---|---|---|
 | `PhoneHelp` | singleton: the Help screen's topics and pages (`help_topics.cpp`): *Using the phone app*, then the desktop's that apply on a phone; right to left in Arabic | `titles`; `page(index, dark)` | phone test (Help) |
-| `PhoneTheme` | singleton: the colours of `Theme::colorsFor(dark)` and `dark`, saved in `ui/dark`; Material follows it in `Main.qml` | `dark`, `bg`, `surface`, `surface2`, `border`, `text`, `muted`, `accent`, `accentFill`, `badFill`, `control`, `good`, `warn`, `bad`, `grid`, `series`, and the phone's soft tones `accentSoft`, `goodSoft`, `warnSoft`, `badSoft` (the state's colour over the surface at 14 % dark, 8 % light: behind chips, the pill, the chosen tab, the warning); signal `changed` | phone test (theme) |
+| `PhoneTheme` | singleton: the colours of `Theme::colorsFor(dark)`, `dark` and the `choice` it comes from (*system*, *light*, *dark*; `ui/dark`, not there for System); Material follows it in `Main.qml` | `dark`, `choice`, `followSystem`, `bg`, `surface`, `surface2`, `border`, `text`, `muted`, `accent`, `accentFill`, `badFill`, `control`, `good`, `warn`, `bad`, `grid`, `series`, and the phone's soft tones `accentSoft`, `goodSoft`, `warnSoft`, `badSoft` (the state's colour over the surface at 14 % dark, 8 % light: behind chips, the pill, the chosen tab, the warning); signals `changed`, `choiceChanged` | phone test (theme) |
 | `PhoneLanguage` | singleton: Settings' language choice, saved in `ui/language` and applied at once: `language::apply`, then every text said again (`phone_app.cpp`: `PhoneSession::retranslate`, `PhoneHelp`, `QQmlEngine::retranslate`) | `codes`, `choice`; signals `changed`, `applying`, `applied` | phone test (language at once) |
 | `PhoneSession` | singleton: the phone's part of `MainWindow` (Q-6), the desktop untouched: owns the `IoEngine` on its thread, the map and its `RegisterModel`; the link's states (`Off`, `Waiting`, `Connecting`, `Connected`, `Reconnecting`, `Closed`) with their words; Reconnect by itself, stopped by a refused token, a device that wants one or a refused USB permission; polling, Allow writes, recording into `recordingsFolder()`; DEVICE_ID read again after no answer; the values copied once a frame (`sync`), writes as `MainWindow::onWriteRequested`, Plot with the lines' limit; the chart's feed: a line per plotted register in the theme's next series colour, each poll's samples (`takeSamples`) once a frame on the engine's clock, a disconnect keeping the lines; fast lines: a channel plotted switches its stream on, the blocks (`takeFastBlocks`) into a `fast::Store` per stream, kept for the chart's memory; the Monitor's frames (`takeFrames`) while its screen shows and they are not paused (`IoEngine::setMonitor`); the system (`SystemBridge`): the foreground service while a link is wanted, the screen kept on while connected, a screen's orientation, a buzz when the link comes up and when a write is taken, the app's motion off with Android's animations removed; a poll's samples timed at its request (`IoEngine::setSampleAtRequest`), the chart's polled lines broken at a lost link and after a stale gap; the link's health as the desktop's status bar from the engine's counters, troubled while timeouts, error answers or bad frames rose in the last `QUIET_MS` | `state`, `pillText`, `healthText`, `linkTroubled`, `troubleText`, `linkText`, `linkDetail`, `connectText`, `connected`, `deviceId`, `deviceText`, `mapName`, `mapNames`, `tcp`, `polling`, `intervalMs`, `pollHz`, `writesEnabled`, `recording`, `recordText`, `recordTime`, `ports`, `recents`, `log`, `registerList`, `pins`; `connectUsb`, `connectTcp`, `connectRecent`, `forgetRecent`, `disconnectLink`, `loadMap`, `refreshPorts`, `startRecord`, `stopRecord`, `editText`, `choices`, `limitsText`, `writeQuestion`, `write`, `setPlot`, `setPin`, `pinned`, `chart`, `fastChannels`, `setFastPlot`, `unplotLine`, `fastLineId`, `frames`, `monitorShown`, `monitoring`; `keepScreenOn`, `serviceText`, `screenKeptOn`, `orientation`, `statusBarColor`, `motion`, `chartHintSeen`, `chartLanes`, `chartTurned`; `attachWindow`, `sync`; signals `message(level, text)`, `writeAnswered(row, ok, text)`, `readBack(row, text)` (the first value read after a write, at the table time of its answer or later), `notice(text)`; `setUsbBridgeForTests`, `setSystemBridgeForTests` | phone test (connect to USB gone, DEVICE_ID again, the Registers checks, the chart's lines, fast lines, service, orientation, Monitor) |
 | `PortList` | list model: the USB devices plugged in, from `UsbBridge::devices()`; a device with the map's USB IDs named by the map; changed only when the devices are | roles `name`, `product`, `vid`, `pid`, `mapped`, `label`, `ids`; `indexOf`, `nameOf` | phone test (USB ports) |
@@ -7137,7 +7137,7 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   | **Connect&nbsp;to&nbsp;the&nbsp;last&nbsp;device** | *Connect to the last device when the app opens*, on by default (`phone/connectAtStart`; above) |
   | **Polling** | on or off, and its interval in ms (0: as fast as the device answers): by its − and + or typed, a typed number taken once the typing rests (0.6 s; a phone's keyboard gives no Enter to a number box); the polls a second measured under it while connected |
   | **Recording** | where the file goes, or what the last one is (*Saved evre_20261113_140312.csv · rows: 512*); **Record** itself is in the header |
-  | **Dark&nbsp;theme** | `ui/dark`, the desktop's key, saved at once; Material's theme, accent and background follow `PhoneTheme` |
+  | **Theme** | **System**, **Light** or **Dark**, side by side, the one chosen lit (on a narrow phone under their name). System follows the phone's day and night, also while the app runs; a new install starts with it. Light and Dark stay, saved at once in `ui/dark`, the desktop's key; System is that key not there, so a look chosen in an older version is kept. Material's theme, accent and background follow `PhoneTheme` |
   | **Language** | System, English, العربية (`ui/language`), applied at once, the mirroring too (the desktop applies it at its next start): the translators and the direction change, the texts made in C++ are said again, then every `qsTr` of the QML (`QQmlEngine::retranslate`). Nothing is loaded again: the link, the lists' places and this page stay. Written before, and kept as they were: the Log's lines (a record, as a file's), and the reason a closed link gave until its next try |
   | **Keep&nbsp;the&nbsp;screen&nbsp;on** | while connected (`android/keepScreenOn`, on by default) |
   | **Help** | the Help over the whole window (below) |
@@ -7452,9 +7452,9 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   `phonePage` give the phone's list. A tap on a topic opens its page, the header's back chevron goes back to the list.
   In Arabic every paragraph runs right to left, the code blocks left to right, as on the desktop.
 - **The start.** The app opens on the screen it was left on (`phone/tab`), at once, without a move; Allow writes starts
-  off. Until the first frame Android and Qt show the app's own background, dark or light as the app's theme is (not the
-  phone's): the activity's themes (`res/values/themes.xml`: `EvreDark`, `EvreLight`, the colours of `Theme::colorsFor`),
-  the light one taken by `EvreApplication` when the app's theme is light (kept by `EvreService.statusBar`, on Android 12 and
+  off. Until the first frame Android and Qt show the app's own background, dark or light as the app was last shown (at the
+  first start as the phone is): the activity's themes (`res/values/themes.xml`: `EvreDark`, `EvreLight`, the colours of `Theme::colorsFor`),
+  the light one taken by `EvreApplication` when that look is light (kept by `EvreService.statusBar`, on Android 12 and
   newer for the system's start picture too), and Qt's splash (`res/drawable/evre_start.xml`), which lies over the window's
   black surface until `phone_app.cpp` has seen a frame.
 - **The phone turned** keeps the list's first row in view, the Chart's view, window and top lane, an open sheet or page
@@ -8587,7 +8587,7 @@ The window lives in a block of its own and is destroyed before this check, so wa
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
 Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1150 checks; with
-the phone test's 192 (26.11), 1342. The
+the phone test's 193 (26.11), 1343. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
@@ -9060,7 +9060,8 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | tabs | a tap on each tab shows its screen alone and names it in the header |
 | drawers | upright and across: a tap on the name and link line opens Connect from the left, Settings' button Settings from the right, each over the whole window with its title, its cross closes it |
 | scrim | behind an open sheet the screen is darker than the background, in the dark theme and the light |
-| theme | Settings' switch turns dark to light and back: the window's background and the header in the picture, `ui/dark` saved |
+| theme | Settings' Light and Dark turn the look and back: the window's background and the header in the picture, `ui/dark` saved |
+| theme:&nbsp;System | nothing saved: the phone's day and night shown, also when it turns while the app runs; a look chosen, or saved by an older version, stays; System again saves nothing; the three tiles 48 dp and whole on a narrow phone and in Arabic |
 | Arabic | the header and the tab bar mirrored (the name and link line at the right, Settings at the left, Registers the right-most tab), Connect from the right and Settings from the left, every text shown translated |
 | texts | every `Text` inside its parent and not cut, at both sizes, in English and Arabic, on each screen, in Connect and in Settings |
 | P-9 | with `p9` the proof's list alone, its rows the example map's registers, values changing 20 times a second, a line a second for logcat |
@@ -9245,7 +9246,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | Arabic&nbsp;point | *٢٫٥* (the Arabic decimal point) written to SETPOINT as 2.5; the Y range typed in Arabic digits, *٠* to *١٢٫٥* |
 | threads | no Qt warning about objects used across threads (the render thread's) |
 
-It ends with "N passed, 0 failed" (192 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+It ends with "N passed, 0 failed" (193 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
 *CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
 ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
 `QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;

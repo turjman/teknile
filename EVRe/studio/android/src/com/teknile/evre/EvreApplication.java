@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // The app's process (AndroidManifest.xml): Qt's application, and the activity's theme before its first frame. The manifest's
-// theme is the dark one, the app's own at first; with the light one chosen in Settings the activity takes EvreLight here,
-// as it is made, so the app opens in its own colour (no dark flash before the light screens). The choice is noted by
+// theme is the dark one; when the app was last shown light the activity takes EvreLight here,
+// as it is made, so the app opens in its own colour (no dark flash before the light screens). The look is noted by
 // EvreService.statusBar, which the app calls at its start and whenever its theme changes: Qt's settings are not Java's to
-// read.
+// read. The first start has no note yet: the app follows the phone then, and so does this.
 package com.teknile.evre;
 
 import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.os.Bundle;
 
 import org.qtproject.qt.android.bindings.QtApplication;
@@ -35,7 +36,8 @@ public final class EvreApplication extends QtApplication implements Application.
     // inside Activity.onCreate, before Qt takes the window's background from the theme and before anything is drawn
     @Override
     public void onActivityCreated(Activity activity, Bundle state) {
-        if (!getSharedPreferences(LOOK, Context.MODE_PRIVATE).getBoolean(LIGHT, false)) return;
+        int night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        if (!getSharedPreferences(LOOK, Context.MODE_PRIVATE).getBoolean(LIGHT, night == Configuration.UI_MODE_NIGHT_NO)) return;
         int theme = themeOf(this, true);
         if (theme != 0) activity.setTheme(theme);
     }
