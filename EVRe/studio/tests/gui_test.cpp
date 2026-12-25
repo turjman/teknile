@@ -292,6 +292,102 @@ public:
 	}
 };
 
+/* ---- a small device for an engine of a check's own, both on the check's thread: its registers' bytes by address. A
+ * request that touches a byte of none is refused (offset out of range, 4), as a device refuses a read over a gap; a read
+ * of a write-only one too (permission denied, 3). `mute`: a request at that address is taken and never answered */
+
+class SmallDevice {
+public:
+	QMap<int, QByteArray> registers;
+	QSet<int> writeOnly;
+	int mute = -1;
+	QList<evre::Frame> heard;
+
+	SmallDevice() {
+		QObject::connect(&server_, &QTcpServer::newConnection, &server_, [this] {
+			while (QTcpSocket *socket = server_.nextPendingConnection()) {
+				socket_ = socket;
+				parser_.clear();
+				QObject::connect(socket, &QTcpSocket::readyRead, socket, [this, socket] {
+					parser_.feed(socket->readAll());
+					evre::Frame frame;
+					while (parser_.next(frame)) {
+						heard << frame;
+						const QByteArray reply = answer(frame);
+						if (frame.addr != mute && frame.fn != evre::WRITE) socket->write(reply);
+					}
+				});
+				QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+			}
+		});
+		registers[evre::DEVICE_ID] = QByteArray::fromHex("01100000"); /* and STATUS: the keep-alive and the connect read them */
+	}
+	/* every register of the map, zeros */
+	explicit SmallDevice(const DeviceMap &map) : SmallDevice() {
+		for (const RegDef &def : map.regs)
+			if (def.addr >= 0xD000) registers[def.addr] = QByteArray(def.size, '\0');
+	}
+	bool connectTo(IoEngine &engine) {
+		if (!server_.isListening() && !server_.listen(QHostAddress::LocalHost)) return false;
+		socket_.clear(); /* the one of the link before */
+		QSignalSpy opened(&engine, &IoEngine::opened);
+		engine.connectTcp(QStringLiteral("127.0.0.1"), server_.serverPort(), QString());
+		return QTest::qWaitFor([&] { return !opened.isEmpty() && socket_; }, 3000);
+	}
+	void send(const QByteArray &frames) {
+		if (socket_) socket_->write(frames);
+	}
+	void hangUp() {
+		if (socket_) socket_->disconnectFromHost();
+	}
+	bool heardAt(uint8_t fn, int addr) const {
+		return std::any_of(heard.begin(), heard.end(), [&](const evre::Frame &f) { return f.fn == fn && f.addr == addr; });
+	}
+
+private:
+	QByteArray answer(const evre::Frame &frame) {
+		const auto refused = [&frame](char code) {
+			return evre::build(frame.slave, evre::ERROR_RESP, frame.addr, frame.cnt, QByteArray(1, code));
+		};
+		QByteArray data;
+		for (int i = 0; i < frame.cnt; i++) {
+			const int at = int(frame.addr) + i;
+			auto reg = registers.upperBound(at);
+			if (reg == registers.begin()) return refused(4);
+			--reg;
+			const int in = at - reg.key();
+			if (in >= reg.value().size()) return refused(4);
+			if (frame.fn != evre::READ) reg.value()[in] = frame.data.at(i);
+			else if (writeOnly.contains(reg.key())) return refused(3);
+			else data.append(reg.value().at(in));
+		}
+		return frame.fn == evre::READ ? evre::build(frame.slave, evre::READ_RESP, frame.addr, frame.cnt, data)
+				: evre::build(frame.slave, evre::WRITE_ACK_RESP, frame.addr, frame.cnt);
+	}
+
+	QTcpServer server_;
+	QPointer<QTcpSocket> socket_;
+	evre::Parser parser_;
+};
+
+/* the one device of a map, as an engine is given it */
+EngineDevice engineDevice(const DeviceMap &map) {
+	EngineDevice device;
+	device.name = map.device;
+	device.map = std::make_shared<const DeviceMap>(map);
+	return device;
+}
+
+RegDef smallRegister(uint16_t addr, const char *name, RegType type, bool rw = false) {
+	RegDef def;
+	def.addr = addr;
+	def.name = QLatin1String(name);
+	def.type = type;
+	def.size = typeSize(type);
+	def.rw = rw;
+	return def;
+}
+
 /* ---- the other client: plain blocking EVRe over its own socket */
 
 class OtherClient {
@@ -787,6 +883,7 @@ public:
 		listenHeardFrames();
 		listenRounds();
 		listenNothingSent();
+		recordKeepsItsColumns();
 		listenCard();
 		listenWindow(); /* it ends with the window on the example map again, connected to the fake device as before */
 		listenArabic();
@@ -6777,6 +6874,52 @@ private:
 		check(belt.sendAttempts() == 1 && !belt.isOpen(), "Listen, the link's send: counted and dropped");
 		engine.shutdown();
 		QTest::qWait(0);
+	}
+
+	/* A recording's columns are fixed when it starts: another map loaded meanwhile puts no other register's value under a
+	 * name of the file, and a scale changed in the Map editor leaves the column in the scale its rows before it have */
+	void recordKeepsItsColumns() {
+		DeviceMap map;
+		map.device = QStringLiteral("small");
+		map.regs = { smallRegister(0xD000, "VOLTS", RegType::F32) };
+		SmallDevice device(map);
+		device.registers[0xD000] = QByteArray::fromHex("0000c03f"); /* 1.5; its first two bytes as a u16: 0 */
+		QTemporaryDir folder;
+		const QString csv = folder.filePath(QStringLiteral("columns.csv"));
+		IoEngine engine;
+		engine.setMap(map.regs, 1, map.device, { engineDevice(map) });
+		engine.setLinkOptions(1, 2000, 4);
+		engine.setPolling(true, 5);
+		const bool up = device.connectTo(engine);
+		engine.startRecord(csv, { regKey(map.regs[0]) });
+		const auto moreRows = [&] {
+			const quint64 rows = engine.stats().csvRows;
+			return QTest::qWaitFor([&] { return engine.stats().csvRows > rows + 5; }, 3000);
+		};
+		bool rows = up && moreRows();
+		DeviceMap other = map;
+		other.regs = { smallRegister(0xD000, "MODE", RegType::U16) };
+		engine.setMap(other.regs, 2, other.device, { engineDevice(other) });
+		rows = rows && moreRows();
+		DeviceMap scaled = map;
+		scaled.regs[0].scale = 2;
+		engine.setMap(scaled.regs, 3, scaled.device, { engineDevice(scaled) });
+		rows = rows && moreRows();
+		engine.stopRecord();
+		engine.shutdown();
+		QFile file(csv);
+		QStringList lines;
+		if (file.open(QIODevice::ReadOnly | QIODevice::Text))
+			lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+		const QString title = lines.isEmpty() ? QString() : lines.takeFirst();
+		QMap<QString, int> cells;
+		for (const QString &line : std::as_const(lines)) cells[line.section(QLatin1Char(','), 2)]++;
+		const bool own = cells.value(QStringLiteral("1.5")) >= 10 && cells.value(QString()) >= 1 && cells.size() == 2;
+		if (!own)
+			for (auto it = cells.cbegin(); it != cells.cend(); ++it)
+				std::printf("     (%d cells \"%s\" under VOLTS)\n", it.value(), qPrintable(it.key()));
+		check(rows && title == QLatin1String("time_s,datetime,VOLTS") && own, "recording, another map meanwhile: its values are "
+				"not put under the columns' names (their cells stay empty), and a scale changed later changes no column");
 	}
 
 	/* The owner's finding: a stopped stream must not look live. evre_fake_fast at the map's 10 000 records a second,
