@@ -7208,7 +7208,7 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   | **Pins** | a long press on a row, or **Pin** in its sheet, puts the register in a tile over the list (`PinTile`), eight at most (`PinList::MAX_PINS`), in the order they were pinned: two columns upright, four across. The tile has the row's value large (shrunk to fit, not cut), its unit and its trend, its name in its line's colour while it is on the chart. A tap opens the sheet; a long press on the tile or the row, or **Unpin**, takes it off; the register stays in the list. The tiles scroll with the list and the search under them stops at the top; while a search is typed they make room for its matches. Kept per map (`phone/pins/<the map's device>`). One quiet line says how to pin (*Hold a register to pin it at the top*) in the first run that has values, once (`phone/pinHintSeen`) |
   | **The&nbsp;glow** | a value that changes after holding still 2 s glows as on the desktop: the row tinted toward the accent and a bar at its start edge, with an arrow up or down before a plain number, fading over 1.5 s |
   | **Stale,&nbsp;error** | a value not refreshed for a while greys; its second line says *not refreshed* in amber when it is the row's own affair: others got newer values meanwhile, or polling is off (when all grow old together, the link lost or silent, the header says why and no row changes its lines); a register the device refused, or a read that failed, shows its value and why in red, a red bar at its start edge |
-  | **Not&nbsp;connected** | a slim strip (56 dp) over the list's foot: *Not connected* (or the header's words while it tries, after 2 s of it), *The values show once the link is up.*, and **Connect…**, which opens Connect. It lies over the list, whose foot has its room, so it comes and goes and no row moves. With no map the screen says *No registers* with **Open the Connect drawer** |
+  | **Not&nbsp;connected** | a slim strip (56 dp; a little more where its words wrap) over the list's foot: the last device's name over *Not connected · 192.0.2.20* (*USB 0483:5740, not plugged in*; the reason in red when that device was tried and refused, or lost), **Other…**, which opens Connect, and **Connect**, which takes that device up again at one tap, under the map open now (`PhoneSession::connectLast`). One that wants its token opens Connect at the token's field, a USB board that is not plugged in at its row under Recent, lit for a moment. With no device yet, while a try goes on (after 2 s of it, in the header's words) and while the app waits for a USB board, it says so with **Connect…**, which opens Connect. It lies over the list, whose foot has its room, so it comes and goes and no row moves. With no map the screen says *No registers* with **Open the Connect drawer** |
   | **A&nbsp;lost&nbsp;link** | the last values stay where they are with their decoded text, greyed, in the rows, the tiles and an open sheet (*The last values stay until the link is back.*); back, each goes on in place with its first new value (the engine empties its table for a new link; `sync` leaves such a row alone). Another device's rows start empty. A sheet open at a write keeps its field and what is typed in it: **Write** waits, *waits for the link* beside its title |
 
   **A register's sheet** rises from the screen's foot when its row is tapped (`RegisterSheet.qml`; across in two
@@ -8588,7 +8588,7 @@ The window lives in a block of its own and is destroyed before this check, so wa
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
 Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1150 checks; with
-the phone test's 195 (26.11), 1345. The
+the phone test's 196 (26.11), 1346. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
@@ -9161,7 +9161,8 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | perf | with `perf` a line a second (`EVRE_PERF`) while the Registers screen shows, a bar running; none on the Log screen |
 | keyboard | a keyboard stood for (`Main.qml`'s `testKeyboardHeight`: a desktop has none), at both sizes: the sheet's field and Write and Connect's token field above it; the window made smaller for it (as `adjustResize` does): the sheet's field and Write inside it |
 | search's&nbsp;clear | the magnifier drawn; the cross drawn (two strokes, no text), 48 dp, shown only while the field holds a text; a tap empties it and shows every register |
-| not&nbsp;connected | a slim strip over the list (72 dp at most) says so; its Connect button (48 dp) opens the drawer |
+| not&nbsp;connected | no device yet: a slim strip over the list (72 dp at most) says so; its Connect button (48 dp) opens the drawer |
+| last&nbsp;device | the strip with the last device by its name, whole upright, across and on a narrow phone, in both languages: one tap on Connect connects to it, the map stays, no page opens; Other… opens Connect; after a Disconnect nothing connects by itself, at the next start neither; one that wants its token opens Connect at the token's field, a USB board not plugged in at its row, lit, without a try; plugged in, the strip says so and the tap opens it |
 | tab&nbsp;icons | each tab's icon drawn (rectangles, no glyph) and in the picture, over its name (in the tab bar upright, the rail across); the chosen tab's in the accent, the others muted |
 | touch&nbsp;targets | the link's line, Record, Settings, a register's row, search's clear, the sheet's Write, Close, Plot, Copy, Write anyway, Cancel, an enum's choice, the tabs: each at least 48 x 48 dp |
 | enum | LED_MODE's sheet lists its 3 values to choose from, no field; a tap chooses one (its row's tick the only one shown, no radio's circle), Write writes it |
@@ -9249,7 +9250,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | enum&nbsp;scaled | LED_MODE with a scale of 0.1, then with a value named *2*: *blink* chosen writes the raw 2 in both, *on* the raw 1, and the sheet opened again has that row ticked |
 | threads | no Qt warning about objects used across threads (the render thread's) |
 
-It ends with "N passed, 0 failed" (195 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+It ends with "N passed, 0 failed" (196 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
 *CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
 ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
 `QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;

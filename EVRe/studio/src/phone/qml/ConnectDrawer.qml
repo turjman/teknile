@@ -8,7 +8,8 @@
 // words, the device's ID, the link's health, what troubles it, and Disconnect (Cancel, Stop reconnecting); the map can
 // be changed with the link up. A link that closed says why at the top, over the lists.
 // At the app's start the last device connects by itself; one that wants its token opens this page on it, its field ready
-// (openAtToken).
+// (openAtToken); so does a tap on Connect in the Registers' strip, and for a USB device that is not plugged in the page opens
+// at its row under Recent, lit for a moment (openAtRecent).
 // A link asked for here closes the page once it is up, after a moment in which its green state is seen: the values are
 // under it. Not when the try fails (the reason stays in view), when a reconnect by itself comes through, or when the page
 // was opened with the link up (to look at it, or to disconnect).
@@ -33,6 +34,13 @@ DrawerPage {
         drawer.askedHere = false
         upSeen.stop()
         if (atToken) drawer.askToken(PhoneSession.recents[0])
+        if (atRecent) Qt.callLater(() => {
+            const row = recentRows.itemAt(0)
+            if (!row) return
+            drawer.show(row, 16)
+            row.flash()
+        })
+        atRecent = false
     }
     // the field once the page is in: the focus is the popup's until then
     onOpened: {
@@ -46,6 +54,11 @@ DrawerPage {
     property bool atToken: false
     function openAtToken() {
         atToken = true
+        open()
+    }
+    property bool atRecent: false
+    function openAtRecent() {
+        atRecent = true
         open()
     }
 
@@ -137,6 +150,8 @@ DrawerPage {
         property bool forgettable: false
         signal chosen()
         signal forgotten()
+        // lit for a moment: the finger was sent here
+        function flash() { glowMotion.restart() }
         Layout.fillWidth: true
         implicitHeight: 64
         AbstractButton {
@@ -203,6 +218,22 @@ DrawerPage {
                     size: 18
                     color: PhoneTheme.muted
                 }
+            }
+        }
+        Rectangle {
+            id: glow
+            objectName: "deviceGlow"
+            anchors.fill: parent
+            radius: 10
+            color: Qt.alpha(PhoneTheme.accent, 0.12)
+            border.color: PhoneTheme.accent
+            border.width: 2
+            opacity: 0
+            SequentialAnimation {
+                id: glowMotion
+                NumberAnimation { target: glow; property: "opacity"; to: 1; duration: PhoneSession.motion ? 250 : 0 }
+                PauseAnimation { duration: 1600 }
+                NumberAnimation { target: glow; property: "opacity"; to: 0; duration: PhoneSession.motion ? 700 : 0 }
             }
         }
         ToolButton {
@@ -446,6 +477,7 @@ DrawerPage {
             bare: true
             text: qsTr("Recent")
             Repeater {
+                id: recentRows
                 model: PhoneSession.recents
                 DeviceRow {
                     id: recentRow

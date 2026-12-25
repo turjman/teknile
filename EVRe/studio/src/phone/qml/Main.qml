@@ -462,6 +462,7 @@ ApplicationWindow {
             objectName: "screenRegisters"
             perf: root.perf
             onConnectAsked: drawer.open()
+            onLastAsked: PhoneSession.recents[0].token ? drawer.openAtToken() : drawer.openAtRecent()
             onSheetAsked: source => registerSheet.openFor(source)
         }
         ChartScreen {

@@ -896,6 +896,21 @@ bool PhoneSession::connectRecent(int index) {
 	return true;
 }
 
+bool PhoneSession::connectLast() {
+	if (recents_.isEmpty()) return false;
+	refreshPorts();
+	const Recent last = recents_.first();
+	if (last.token) return false;
+	if (!last.usb) {
+		connectTcp(last.host, last.port, QString());
+		return true;
+	}
+	const QString device = ports_->nameOf(last.vid, last.pid);
+	if (device.isEmpty()) return false;
+	connectUsb(device, last.baud);
+	return true;
+}
+
 void PhoneSession::forgetRecent(int index) {
 	if (index < 0 || index >= recents_.size()) return;
 	recents_.removeAt(index);

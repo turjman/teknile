@@ -5,7 +5,8 @@
 // link is up (PhoneSession.registerList, RegisterModel's values copied once a frame). A tap on a row opens the register's
 // sheet (Main.qml: its value, trend, Plot, Pin, Copy and Write). A search field at the top (the desktop's search: name,
 // description, group, unit or address), its magnifier and its clear cross drawn; how many registers show, quietly at the
-// list's foot. While no link is up a slim strip over the list's foot says so, with a button to the Connect drawer; no row
+// list's foot. While no link is up a slim strip over the list's foot says so: with the last device by its name, a
+// Connect that takes it up again at one tap and "Other…" for the Connect drawer; with none yet, a button to the drawer. No row
 // moves for it, and the last values stay (greyed). With no map, or
 // a search that finds nothing, the screen says so with one button (the drawer, or clearing the search). What a sheet's
 // Plot, Pin or Copy did shows a moment at the bottom too.
@@ -64,6 +65,8 @@ Item {
     function clearSearch() { searchField.text = "" }
 
     signal connectAsked()
+    // the last device, which one tap cannot connect to: it wants its token, or is not plugged in (Main.qml)
+    signal lastAsked()
     signal sheetAsked(int source)
 
     function showNotice(text) {
@@ -467,6 +470,25 @@ Item {
                 readonly property bool trying: PhoneSession.state !== PhoneSession.Off && PhoneSession.state !== PhoneSession.Closed
                 readonly property bool due: !PhoneSession.connected && screen.registers.total > 0 && (!trying || tryingLong)
                 property bool tryingLong: false
+                // the device connected to last, offered by its name; not while a try goes on, nor while the app waits for it
+                // to be plugged in
+                readonly property var last: PhoneSession.recents.length > 0 ? PhoneSession.recents[0] : null
+                readonly property bool known: last !== null && !trying && PhoneSession.waitingFor.length === 0
+                // it was the one tried and refused, or lost: why
+                readonly property bool lastFailed: known && PhoneSession.state === PhoneSession.Closed
+                        && (last.usb ? !PhoneSession.tcp
+                                     : PhoneSession.tcp && last.host === PhoneSession.host && last.port === PhoneSession.port)
+                readonly property string lastWhere: !known ? ""
+                        : !last.usb ? qsTr("Not connected · %1").arg(last.host)
+                        : last.plugged ? qsTr("Not connected · %1").arg("USB " + last.ids)
+                                       : qsTr("USB %1, not plugged in").arg(last.ids)
+                // a board plugged in or out shows here too
+                Timer {
+                    interval: 2000
+                    repeat: true
+                    running: offline.due && offline.known && offline.last.usb && Qt.application.state === Qt.ApplicationActive
+                    onTriggered: PhoneSession.refreshPorts()
+                }
                 Timer {
                     interval: 2000
                     running: !PhoneSession.connected && offline.trying
@@ -523,10 +545,11 @@ Item {
                         Layout.fillWidth: true
                         spacing: 0
                         Label {
-                            objectName: "offlineTitle"
+                            objectName: offline.known ? "offlineDevice" : "offlineTitle"
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignLeft
-                            text: PhoneSession.pillText
+                            text: !offline.known ? PhoneSession.pillText
+                                  : offline.last.name.length > 0 ? offline.last.name : offline.last.usb ? offline.last.ids : offline.last.host
                             color: PhoneTheme.text
                             font.pixelSize: 14
                             font.weight: Font.Medium
@@ -536,23 +559,44 @@ Item {
                             objectName: "offlineText"
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignLeft
-                            text: PhoneSession.waitingFor.length > 0
+                            text: offline.lastFailed && PhoneSession.linkText.length > 0 ? PhoneTheme.breakable(PhoneSession.linkText)
+                                  : offline.known ? offline.lastWhere
+                                  : PhoneSession.waitingFor.length > 0
                                   ? qsTr("Connects by itself once %1 is plugged in.").arg(PhoneSession.waitingFor)
                                   : PhoneSession.valuesKept ? qsTr("The last values stay until the link is back.")
                                                             : qsTr("The values show once the link is up.")
-                            color: PhoneTheme.muted
+                            color: offline.lastFailed ? PhoneTheme.bad : PhoneTheme.muted
                             font.pixelSize: 12
                             wrapMode: Text.Wrap
+                            maximumLineCount: 3
+                            elide: Text.ElideRight
                         }
+                    }
+                    Button {
+                        objectName: "registersOther"
+                        Material.roundedScale: Material.SmallScale
+                        Layout.preferredHeight: 48
+                        Layout.rightMargin: -6
+                        leftPadding: 8
+                        rightPadding: 8
+                        visible: offline.known
+                        flat: true
+                        Material.foreground: PhoneTheme.accent
+                        text: qsTr("Other…")
+                        Accessible.name: qsTr("Another device: open Connect")
+                        onClicked: screen.connectAsked()
                     }
                     Button {
                         objectName: "registersConnect"
                         Material.roundedScale: Material.SmallScale
                         Layout.preferredHeight: 48
-                        text: qsTr("Connect…")
+                        text: offline.known ? qsTr("Connect") : qsTr("Connect…")
                         highlighted: true
                         Material.accent: PhoneTheme.accentFill
-                        onClicked: screen.connectAsked()
+                        onClicked: {
+                            if (!offline.known) screen.connectAsked()
+                            else if (!PhoneSession.connectLast()) screen.lastAsked()
+                        }
                     }
                 }
             }

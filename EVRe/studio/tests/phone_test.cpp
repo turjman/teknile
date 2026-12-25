@@ -105,6 +105,7 @@
 #include <memory>
 #include <thread>
 #include <tuple>
+#include <utility>
 
 #include "evre/frame.h"
 #include "evre/registers.h"
@@ -410,7 +411,7 @@ QStringList latinTexts(QQuickWindow *window) {
 		QStringLiteral("regAddr"), QStringLiteral("regError"), QStringLiteral("sheetName"), QStringLiteral("sheetAddr"),
 		QStringLiteral("sheetValue"), QStringLiteral("sheetValueUnit"), QStringLiteral("sheetUnit"), QStringLiteral("sheetDecoded"),
 		QStringLiteral("sheetError"), QStringLiteral("sheetTrendMin"), QStringLiteral("sheetTrendMax"), QStringLiteral("linkPillText"), QStringLiteral("linkPillRate"),
-		QStringLiteral("chipName"), QStringLiteral("chipValue"),
+		QStringLiteral("offlineDevice"), QStringLiteral("chipName"), QStringLiteral("chipValue"),
 		QStringLiteral("fastChannel"), QStringLiteral("frameTime"), QStringLiteral("frameDirection"),
 		QStringLiteral("frameBytes"), QStringLiteral("frameNote"), QStringLiteral("cursorName"), QStringLiteral("laneName"), QStringLiteral("laneValue"),
 		QStringLiteral("measureName"), QStringLiteral("measureA"), QStringLiteral("measureB"), QStringLiteral("measureDelta"),
@@ -2540,8 +2541,9 @@ void checkSearchClear() {
 					"shown only while the field holds a text; a tap empties the field and shows every register").arg(strokes));
 }
 
-/* no link: the strip over the foot of the Registers' list says so, its button opens the drawer */
+/* no link, and no device yet: the strip over the foot of the Registers' list says so, its button opens the drawer */
 void checkOfflineButton() {
+	QSettings().remove(QStringLiteral("phone/recents")); /* what the checks before connected to */
 	Phone phone(PORTRAIT);
 	QQuickItem *card = phone.item("registersOffline");
 	const bool shown = card && card->isVisible() && !phone.text("offlineText").isEmpty();
@@ -3107,6 +3109,99 @@ void checkRecentUsb() {
 			QStringLiteral("phone, Recent over USB: known by its IDs, a tap opens it under its name now at its baud rate (%1, %2); "
 					"unplugged the row says so and is off (%3, %4), its cross still forgets it (%5)")
 					.arg(plugged.join(QStringLiteral(", "))).arg(connects).arg(gone.join(QStringLiteral(", "))).arg(off).arg(forgets));
+}
+
+/* Not connected, the strip has the last device by its name: one tap on Connect takes it up again, under the map open now,
+ * and no page opens; Other… opens Connect. One that wants its token opens Connect at the token, a USB board not plugged in
+ * at its row, lit; neither tries. A Disconnect still keeps the app from connecting by itself. The strip whole upright,
+ * across and on a narrow phone, in both languages */
+void checkLastDevice() {
+	QStringList bad;
+	const auto say = [&](const QString &what) { bad << what; };
+	const QString example = phone::mapsFolder() + QStringLiteral("/example_device.json");
+	QJsonObject fake = recentTcp(FAKE_DEVICE_PORT);
+	fake.insert(QStringLiteral("map"), QString(phone::mapsFolder() + QStringLiteral("/example_fast.json"))); /* the map it had; not the one open */
+	leaveRecent(fake);
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (QSize size : { PORTRAIT, QSize(760, 384), QSize(320, 568) }) {
+			Phone phone(size);
+			const QQuickItem *strip = phone.item("registersOffline"), *other = phone.item("registersOther"), *connect = phone.item("registersConnect");
+			const QRectF s = sceneRect(strip), o = sceneRect(other), c = sceneRect(connect), words = sceneRect(phone.item("offlineDevice"));
+			const QString where = code + QLatin1Char(' ') + sizeText(size);
+			if (phone.text("offlineDevice") != QLatin1String("Example device") || !phone.text("offlineText").contains(QLatin1String("127.0.0.1")))
+				say(QStringLiteral("%1: \"%2\", \"%3\"").arg(where, phone.text("offlineDevice"), phone.text("offlineText")));
+			if (!strip || !strip->isVisible() || !other || !other->isVisible() || o.height() < 48 || o.width() < 48 || c.height() < 48
+					|| !s.contains(o.center()) || o.left() < s.left() || c.left() < s.left() || o.right() > s.right() + 0.5 || c.right() > s.right() + 0.5
+					|| o.intersects(c) || o.intersects(words) || words.width() < 60 || s.height() > 80)
+				say(QStringLiteral("%1: the strip %2 x %3, the words %4 wide, Other… %5 to %6, Connect %7 to %8").arg(where).arg(s.width())
+								.arg(s.height()).arg(words.width()).arg(o.left()).arg(o.right()).arg(c.left()).arg(c.right()));
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		phone.tap(phone.item("registersOther"));
+		if (!QTest::qWaitFor([&] { return phone.drawerOpen(); }, 3000)) say(QStringLiteral("Other… opens nothing"));
+		if (session && session->state() != PhoneSession::Off) say(QStringLiteral("Other… connects"));
+		phone.closeDrawer();
+		phone.tap(phone.item("registersConnect"));
+		if (!waitForState(session, PhoneSession::Connected) || !phone.drawerClosed()) say(QStringLiteral("one tap does not connect"));
+		if (session && QFileInfo(session->mapFile()) != QFileInfo(example)) say(QStringLiteral("the map changed to ") + session->mapFile());
+		if (session) session->disconnectLink();
+		phone.settle(1500);
+		if (!session || session->state() != PhoneSession::Off || phone.text("offlineDevice") != QLatin1String("Example device"))
+			say(QStringLiteral("after Disconnect: state %1, \"%2\"").arg(session ? session->state() : -1).arg(phone.text("offlineDevice")));
+	}
+	{
+		const bool was = std::exchange(startsAsLeft, true); /* the next start, as left: disconnected by hand */
+		QSettings().remove(QStringLiteral("phone/connectAtStart"));
+		Phone phone(PORTRAIT);
+		phone.settle(800);
+		if (!phone.session() || phone.session()->state() != PhoneSession::Off) say(QStringLiteral("connects by itself after a Disconnect"));
+		startsAsLeft = was;
+	}
+	leaveRecent(recentTcp(FAKE_DEVICE_PORT, true));
+	{
+		Phone phone(PORTRAIT);
+		phone.tap(phone.item("registersConnect"));
+		const bool open = QTest::qWaitFor([&] { return phone.drawerOpen(); }, 3000);
+		phone.settle(200);
+		const QQuickItem *asked = phone.item("tokenAsked"), *field = phone.item("tokenField");
+		if (!open || !asked || !asked->isVisible() || !field || !field->hasActiveFocus() || phone.session()->state() != PhoneSession::Off)
+			say(QStringLiteral("a token wanted: Connect open %1, asked %2, state %3").arg(open).arg(asked && asked->isVisible())
+							.arg(phone.session()->state()));
+	}
+	FakeUsbBridge bridge;
+	PhoneSession::setUsbBridgeForTests(&bridge);
+	QSettings().setValue(QStringLiteral("phone/recents"),
+			QStringLiteral("[{\"usb\":true,\"name\":\"Example device\",\"vid\":1155,\"pid\":22336,\"baud\":57600}]"));
+	{
+		Phone phone(QSize(384, 832));
+		const QString said = phone.text("offlineText");
+		phone.tap(phone.item("registersConnect"));
+		const bool open = QTest::qWaitFor([&] { return phone.drawerOpen(); }, 3000);
+		phone.settle(300);
+		QQuickItem *row = phone.item("recentRow");
+		const QQuickItem *glow = within(row, QStringLiteral("deviceGlow"));
+		const QRectF view = sceneRect(phone.item("drawerFlick")), at = sceneRect(row);
+		if (!open || bridge.opens != 0 || !row || !glow || glow->opacity() < 0.5 || at.top() < view.top() - 0.5 || at.bottom() > view.bottom() + 0.5
+				|| said != QLatin1String("USB 0483:5740, not plugged in"))
+			say(QStringLiteral("a board not plugged in: \"%1\", Connect open %2, its row lit %3").arg(said).arg(open).arg(glow ? glow->opacity() : -1));
+		phone.closeDrawer();
+		bridge.list = { { USB_DEVICE, 0x0483, 0x5740, QString() } };
+		if (!QTest::qWaitFor([&] { return phone.text("offlineText") == QLatin1String("Not connected · USB 0483:5740"); }, 4000))
+			say(QStringLiteral("plugged in, the strip says \"%1\"").arg(phone.text("offlineText")));
+		phone.tap(phone.item("registersConnect"));
+		if (!QTest::qWaitFor([&] { return bridge.opens == 1; }, 3000) || bridge.lastOpened() != USB_DEVICE) say(QStringLiteral("plugged in, not opened"));
+		if (PhoneSession *session = phone.session()) session->disconnectLink();
+	}
+	PhoneSession::setUsbBridgeForTests(nullptr);
+	QSettings().remove(QStringLiteral("phone/recents"));
+	check(bad.isEmpty(), QStringLiteral("phone, the last device on the strip: by its name, one tap connects under the map open now, Other… "
+			"opens Connect; one that wants its token, or is not plugged in, opens Connect at that place; whole on a narrow phone "
+			"and in Arabic %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
 /* this run's settings and recordings are its own (phone::useOwnFolder): an ini file in a folder of the run, not the
@@ -9470,6 +9565,10 @@ void checkPressShape() {
 	{
 		Phone phone(QSize(384, 832));
 		phone.settle(500);
+		while (PhoneSession *session = phone.session()) { /* the strip as with no device yet: its button opens Connect */
+			if (session->recents().isEmpty()) break;
+			session->forgetRecent(0);
+		}
 		/* a long press pins the row's register: a little down the list the new tile moves no row */
 		if (QQuickItem *list = phone.item("registerList")) list->setProperty("contentY", list->property("originY").toDouble() + 20);
 		phone.settle(200);
@@ -11461,6 +11560,7 @@ int main(int argc, char **argv) {
 	RUN(checkStartNotThere);
 	RUN(checkStartUsb);
 	RUN(checkStartToken);
+	RUN(checkLastDevice);
 	RUN(checkLeftOpen);
 	RUN(checkLeftFast);
 	RUN(checkLanguageAtOnce);

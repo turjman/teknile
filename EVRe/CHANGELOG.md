@@ -34,6 +34,9 @@
   off at every start.
 - The protocol's own registers (DEVICE_ID, STATUS and so on) start folded, so the device's come first; a tap on **Protocol**
   opens them, and that is remembered. Groups folded before stay as they were left.
+- Not connected, the strip under the registers names the last device: **Connect** takes it up again at one tap, **Other…**
+  opens the Connect page. One that wants its token opens the page at the token, a USB board that is not plugged in at its
+  row.
 
 ## 1.7.0 (2026-12-23)
 

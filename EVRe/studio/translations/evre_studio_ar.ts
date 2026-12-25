@@ -4790,7 +4790,8 @@ it is the &lt;b&gt;Connect&lt;/b&gt; and &lt;b&gt;Settings&lt;/b&gt; pages; a cl
 &lt;b&gt;Settings&lt;/b&gt; behind the two sliders.&lt;/p&gt;
 &lt;h3&gt;Connecting&lt;/h3&gt;
 &lt;p&gt;The app connects to the last device by itself when it opens (a switch in &lt;b&gt;Settings&lt;/b&gt;), and waits for a USB one until
-it is plugged in; not after you pressed &lt;b&gt;Disconnect&lt;/b&gt;. A tap on the line under the screen&apos;s name opens &lt;b&gt;Connect&lt;/b&gt;. Once the link you asked for is up, the page closes by
+it is plugged in; not after you pressed &lt;b&gt;Disconnect&lt;/b&gt;. Not connected, the strip under the registers names the last
+device: &lt;b&gt;Connect&lt;/b&gt; there takes it up again at one tap, &lt;b&gt;Other…&lt;/b&gt; opens &lt;b&gt;Connect&lt;/b&gt;. A tap on the line under the screen&apos;s name opens &lt;b&gt;Connect&lt;/b&gt;. Once the link you asked for is up, the page closes by
 itself and the values are there.&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;b&gt;Plugged in now&lt;/b&gt;: the USB devices on the phone (a board through a USB OTG adapter); a tap connects. Android asks
@@ -4906,7 +4907,8 @@ both go on; with no link it closes the app.&lt;/p&gt;
 المنزلقَين.&lt;/p&gt;
 &lt;h3&gt;الاتصال&lt;/h3&gt;
 &lt;p&gt;يتصل التطبيق بآخر جهاز تلقائيًا عند فتحه (بمفتاح في &lt;b&gt;الإعدادات&lt;/b&gt;)، وينتظر جهاز USB حتى يُوصَل؛ لا بعد أن تضغط
-&lt;b&gt;قطع الاتصال&lt;/b&gt;. لمسة على السطر تحت اسم الشاشة تفتح &lt;b&gt;اتصال&lt;/b&gt;. وحين تقوم الوصلة التي طلبتها تُغلق الصفحة من تلقاء نفسها وتظهر
+&lt;b&gt;قطع الاتصال&lt;/b&gt;. وعند عدم الاتصال يذكر الشريط تحت المسجّلات اسم آخر جهاز:
+&lt;b&gt;اتصال&lt;/b&gt; هناك تعيد الاتصال به بلمسة واحدة، و&lt;b&gt;جهاز آخر…&lt;/b&gt; تفتح &lt;b&gt;اتصال&lt;/b&gt;. لمسة على السطر تحت اسم الشاشة تفتح &lt;b&gt;اتصال&lt;/b&gt;. وحين تقوم الوصلة التي طلبتها تُغلق الصفحة من تلقاء نفسها وتظهر
 القيم.&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;b&gt;موصول الآن&lt;/b&gt;: أجهزة USB على الهاتف (لوحة عبر محوّل USB OTG)؛ لمسة تتصل. يسأل أندرويد هل يُسمح لـ EVRe Studio
@@ -9414,6 +9416,26 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
     <message>
         <source>The last values stay until the link is back.</source>
         <translation>تبقى آخر القيم حتى تعود الوصلة.</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>اتصال</translation>
+    </message>
+    <message>
+        <source>Other…</source>
+        <translation>جهاز آخر…</translation>
+    </message>
+    <message>
+        <source>Another device: open Connect</source>
+        <translation>جهاز آخر: فتح الاتصال</translation>
+    </message>
+    <message>
+        <source>Not connected · %1</source>
+        <translation>غير متصل · ⁦%1⁩</translation>
+    </message>
+    <message>
+        <source>USB %1, not plugged in</source>
+        <translation>‏USB ⁦%1⁩، غير موصول</translation>
     </message>
 </context>
 <context>

@@ -285,6 +285,9 @@ public:
 	/* one of them connected to again, under the map it answered with; false: not connected to, a USB device that is
 	 * not plugged in, or one that wants its token (its map is loaded, the token typed goes with connectTcp) */
 	Q_INVOKABLE bool connectRecent(int index);
+	/* the newest of them connected to again by one tap on the Registers' strip, under the map open now (another one opened
+	 * meanwhile is what the person wants to see, as at the start); false: it wants its token, or is not plugged in */
+	Q_INVOKABLE bool connectLast();
 	Q_INVOKABLE void forgetRecent(int index);
 	Q_INVOKABLE void disconnectLink(); /* Disconnect, Cancel and Stop reconnecting: no try comes by itself */
 	/* a map file: a path, a file: URL or a content:// one from the picker; false (and mapError) when it did not load */

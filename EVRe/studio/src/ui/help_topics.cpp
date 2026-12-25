@@ -901,7 +901,8 @@ it is the <b>Connect</b> and <b>Settings</b> pages; a click is a tap.</p>
 <b>Settings</b> behind the two sliders.</p>
 <h3>Connecting</h3>
 <p>The app connects to the last device by itself when it opens (a switch in <b>Settings</b>), and waits for a USB one until
-it is plugged in; not after you pressed <b>Disconnect</b>. A tap on the line under the screen's name opens <b>Connect</b>. Once the link you asked for is up, the page closes by
+it is plugged in; not after you pressed <b>Disconnect</b>. Not connected, the strip under the registers names the last
+device: <b>Connect</b> there takes it up again at one tap, <b>Other…</b> opens <b>Connect</b>. A tap on the line under the screen's name opens <b>Connect</b>. Once the link you asked for is up, the page closes by
 itself and the values are there.</p>
 <ul>
 <li><b>Plugged in now</b>: the USB devices on the phone (a board through a USB OTG adapter); a tap connects. Android asks
