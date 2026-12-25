@@ -749,6 +749,7 @@ public:
 		}
 		studioIcon();
 		masterSlaves();
+		masterBrokenCount();
 		connectedAndPolling();
 		tokenSentAfterConnecting();
 		writeSwitch();
@@ -8787,6 +8788,50 @@ private:
 		check(flagged && std::none_of(asItIs.begin(), asItIs.end(),
 						  [](const MapIssue &i) { return i.text.contains(QLatin1String("broadcast")); }),
 				"map check: slave 0 is an error (the broadcast address, no device answers it)");
+	}
+
+	/* A count broken on the line (04 00 read as 04 40) asks the parser for 16 KB: every answer since went into it and
+	 * every request timed out, until those bytes had come. The request it broke is lost, not the ones after it; and a frame
+	 * that is only on its way when a request times out still arrives */
+	void masterBrokenCount() {
+		evre::Master master;
+		LoopLink link;
+		master.setKeepAlive(false);
+		master.setTimeoutMs(100);
+		master.setLink(&link);
+		int timeouts = 0, unsolicited = 0;
+		QByteArray data;
+		QObject::connect(&master, &evre::Master::unsolicited, [&](const evre::Frame &) { unsolicited++; });
+		const auto take = [&](const evre::Result &r) {
+			timeouts += r.timedOut ? 1 : 0;
+			if (r.ok) data = r.data;
+		};
+		master.readFrom(1, 0xD000, 4, take);
+		QByteArray broken = evre::build(1, evre::READ_RESP, 0xD000, 4, QByteArray::fromHex("01020304"));
+		broken[6] = char(broken[6] ^ 0x40);
+		emit link.received(broken);
+		const bool lost = QTest::qWaitFor([&] { return timeouts == 1; }, 2000) && data.isEmpty();
+		for (int i = 0; i < 3 && data.isEmpty(); i++) {
+			const int before = timeouts;
+			master.readFrom(1, 0xD000, 4, take);
+			link.answer(1, evre::READ_RESP, 0xD000, 4, QByteArray::fromHex("05060708"));
+			(void) QTest::qWaitFor([&] { return !data.isEmpty() || timeouts > before; }, 2000);
+		}
+		const bool next = data == QByteArray::fromHex("05060708") && timeouts == 1;
+		if (!lost || !next) std::printf("     (%d timeouts; read %s)\n", timeouts, data.toHex().constData());
+		check(lost && next, "master: an answer with its count broken on the line costs that request, not the ones after it");
+
+		/* half of a frame nobody asked for, a little before a request times out, and the rest after */
+		master.setTimeoutMs(1000);
+		timeouts = unsolicited = 0;
+		const QByteArray block = evre::build(1, evre::READ_RESP, 0xD000, 22, QByteArray(22, '\x11'));
+		master.readFrom(1, 0xD100, 4, take);
+		QTest::qWait(800);
+		emit link.received(block.left(12));
+		const bool out = QTest::qWaitFor([&] { return timeouts == 1; }, 2000);
+		emit link.received(block.mid(12));
+		check(out && unsolicited == 1, "master: a frame half arrived when a request times out is not given up");
+		master.setLink(nullptr);
 	}
 
 	/* The formula box's completion (the Math line dialog): the order of the candidates, the word at the cursor,
