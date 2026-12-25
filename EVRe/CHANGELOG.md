@@ -30,6 +30,7 @@
   it was given up as if the device had refused it.
 - API: `get`, `stream` and `set` of registers with a gap between them that the device refuses to read over work, each
   register read alone then, as the polls do. They failed with *offset out of range*.
+- API: `set` of a write-only register answers `ok`; it said *written, but the read-back failed*.
 
 ## 1.7.0 (2026-12-23)
 

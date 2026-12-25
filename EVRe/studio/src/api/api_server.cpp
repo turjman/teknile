@@ -732,20 +732,8 @@ void ApiServer::cmdSet(const ClientPtr &client, const QJsonObject &request, cons
 		}
 		writes.push_back(write);
 	}
-	/* written in order; the read-back is queued after the writes, so it runs
-	 * once they are done */
 	auto writeError = std::make_shared<QString>();
-	QVector<RegKey> keys;
-	for (const Write &write : writes) {
-		keys << write.key;
-		const uint8_t slave = regKeySlave(write.key);
-		const uint16_t addr = regKeyAddr(write.key);
-		master_->writeTo(target(slave), addr, write.bytes, [writeError, addr](const evre::Result &r) {
-			if (!r.ok && writeError->isEmpty())
-				*writeError = QStringLiteral("0x%1: %2").arg(addr, 4, 16, QLatin1Char('0')).arg(r.message);
-		});
-	}
-	readRegisters(keys, [this, weak = WeakClient(client), writeError, id](const ReadResult &read) {
+	const auto answer = [this, weak = WeakClient(client), writeError, id](const ReadResult &read) {
 		const ClientPtr asker = stillThere(weak);
 		if (!asker) return;
 		if (!writeError->isEmpty()) {
@@ -756,7 +744,26 @@ void ApiServer::cmdSet(const ClientPtr &client, const QJsonObject &request, cons
 			/* what the device holds now: it may have clamped the value */
 			replyOk(*asker, id, { { QStringLiteral("values"), valuesJson(read.raw) } });
 		}
-	});
+	};
+	/* a write-only register is not read back: the device refuses that */
+	QVector<RegKey> keys;
+	for (const Write &write : std::as_const(writes)) {
+		const int row = rowByKey(write.key);
+		if (row >= 0 && table_->rows()[row].def.readable) keys << write.key;
+	}
+	/* written in order; the read-back is queued after the writes, so it runs once they are done. Nothing to read back:
+	 * the last write's answer is the end */
+	for (qsizetype i = 0; i < writes.size(); i++) {
+		const uint8_t slave = regKeySlave(writes[i].key);
+		const uint16_t addr = regKeyAddr(writes[i].key);
+		const bool last = keys.isEmpty() && i + 1 == writes.size();
+		master_->writeTo(target(slave), addr, writes[i].bytes, [writeError, addr, last, answer](const evre::Result &r) {
+			if (!r.ok && writeError->isEmpty())
+				*writeError = QStringLiteral("0x%1: %2").arg(addr, 4, 16, QLatin1Char('0')).arg(r.message);
+			if (last) answer(ReadResult());
+		});
+	}
+	if (!keys.isEmpty()) readRegisters(keys, answer);
 }
 
 QString ApiServer::encodeForSet(const QString &name, const QJsonValue &value, RegKey &key,

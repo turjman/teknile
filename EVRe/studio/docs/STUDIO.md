@@ -4256,7 +4256,7 @@ Writes values by name, then answers with what the device holds after the writes.
 - **Limits:** a value past the register's `min` or `max` is refused: *NAME: 150 is above the maximum 100 % (the
   map's limit)*. There is no one to ask *write anyway* (6.4). A special value is always allowed.
 - **Order:** each write is acknowledged (`WRITE_ACK`). They go out in the key order of the parsed object, which is alphabetical. When the order of writes matters, send separate `set` requests.
-- **Read-back:** after the writes, all the registers are read back, and the answer carries those values. A device that clamps a value answers with the clamped one.
+- **Read-back:** after the writes, all the registers are read back, and the answer carries those values. A device that clamps a value answers with the clamped one. A write-only (`wo`) register is not read back and not in the answer's `values`.
 - **Errors:**
   - `no register "X" in the map`
   - `NAME is read-only`
@@ -7888,7 +7888,8 @@ Four more steps cover several devices on one link (3.9, 3.10), auto send (13.8) 
 - **A fast stream's wish** (`fastWishKept`). The link lost while the stream's rate is read, then while its enable is
   written: no failure is said, it stays wanted, and the next connect switches it on.
 - **The API on a small device** (`apiReadsOverGap`). `get` of two registers with a gap of two bytes the device refuses to
-  read over: both values, read one by one.
+  read over: both values, read one by one. `set` of a write-only register (`apiSetsWriteOnly`): written, not read back,
+  and a refusal of the write said.
 - **Listen, the card** (`listenCard`). A sidebar of its own, no link: a refusal on two lines holding the pill's height and
   giving it back; the third segment and its tooltip; chosen, Baud and
   Link hidden and the Listen line under the port box, Connect reads Listen, In flight muted with its tooltip; Serial /
