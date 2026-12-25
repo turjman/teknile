@@ -78,6 +78,9 @@ public:
 	void useTcp(const QString &hostPort);      /* host, or host:port */
 	void useSerial(const QString &portBaud);   /* port, or port:baud; a port not in the list is added to it */
 	void setToken(const QString &token);
+	/* Remember on this PC: offered where the system has a safe place (TokenVault); a token kept for the address shown */
+	void offerRemember(bool on);
+	void setTokenKept(bool kept);
 	void setPollInterval(double ms);
 	void setInFlight(int requests);
 	void tickApiSwitches(bool serve, bool writes, bool danger); /* each one true is ticked, the others stay */
@@ -88,6 +91,7 @@ public:
 	QString host() const;        /* without spaces around it */
 	quint16 port() const;
 	QString token() const;       /* empty: none */
+	bool rememberToken() const;
 	QString serialPort() const;  /* empty: none found */
 	qint32 baud() const;         /* 0: not a number (an emptied box) */
 	/* the rates the Baud box takes: 20000000 is the Map settings dialog's ceiling too */
@@ -250,6 +254,8 @@ signals:
 	void linkShown();              /* the pill or the poll rate shown anew */
 	void cardsChanged();           /* a card shown or hidden (Fast streams, for a map with streams or without) */
 	void connectClicked();
+	void addressChanged();         /* the TCP host or port */
+	void tokenForgotten();         /* Remember unticked */
 	void linkChoiceChanged();      /* TCP, Serial / USB or Listen chosen */
 	void refreshPortsClicked();
 	void slaveChanged(int slave);  /* the Slave box (one device: the user's choice; a bus sets it, disabled) */
@@ -326,6 +332,9 @@ private:
 	QPushButton *tcpButton_, *serialButton_, *listenButton_;
 	QStackedWidget *linkStack_;  /* the TCP fields or the serial ones */
 	QLineEdit *host_, *token_;
+	QCheckBox *remember_;
+	bool tokenKept_ = false;
+	void showTokenHint();
 	QSpinBox *port_;
 	QComboBox *serialPort_, *baud_;
 	QComboBox *serialKind_;      /* the Link row: Auto, USB CDC, UART */

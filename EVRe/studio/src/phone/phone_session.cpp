@@ -227,11 +227,24 @@ void PhoneSession::startEngine() {
 			});
 	});
 	connect(engine_, &IoEngine::deviceInfo, this, &PhoneSession::onDeviceInfo);
-	connect(engine_, &IoEngine::loginRefused, this, [this](int, const QString &err) {
+	connect(engine_, &IoEngine::loginRefused, this, [this](int, const QString &err, bool denied) {
 		setDevice(-1, [err] { return tr("token refused: %1").arg(err); });
 		addLog(LogModel::Error, tr("token refused: %1").arg(err));
+		if (denied && tcp_ && tokenKept(host_, port_)) {
+			forgetToken(host_, port_);
+			addLog(LogModel::Warning, tr("the token kept for %1:%2 was refused and is forgotten").arg(host_).arg(port_));
+		}
 		noteTokenWanted();
 		loginStop_ = [] { return tr("token refused: type the right token, then Connect"); };
+	});
+	connect(engine_, &IoEngine::loginTaken, this, [this](int) {
+		TokenVault *vault = TokenVault::current();
+		if (!vault || !tcp_ || !remember_ || token_.isEmpty()) return;
+		const QString place = TokenVault::place(host_, port_);
+		if (vault->get(place) == token_) return;
+		if (vault->put(place, token_)) addLog(LogModel::Info, tr("the token is remembered for %1:%2").arg(host_).arg(port_));
+		else addLog(LogModel::Warning, tr("the token could not be remembered: the system did not take it"));
+		emit tokensChanged();
 	});
 	connect(engine_, &IoEngine::loginNeeded, this, [this](int) {
 		addLog(LogModel::Error, tr("the device wants a login: its map has a login register, and no token was given"));
@@ -757,21 +770,39 @@ void PhoneSession::openUsb(const QString &device, int baud) {
 	connectLink();
 }
 
-void PhoneSession::connectTcp(const QString &host, int port, const QString &token) {
+void PhoneSession::connectTcp(const QString &host, int port, const QString &token, bool remember) {
 	const QString name = host.trimmed();
 	if (name.isEmpty() || port < 1 || port > 65535) {
 		setState(Closed, [] { return tr("Type the device's host and a port from 1 to 65535"); });
 		return;
 	}
 	askedByHand();
-	openTcp(name, port, token);
+	remember_ = remember;
+	openTcp(name, port, token.isEmpty() && remember ? keptToken(name, port) : token);
+}
+
+bool PhoneSession::tokenKept(const QString &host, int port) const {
+	TokenVault *vault = TokenVault::current();
+	return vault && vault->has(TokenVault::place(host, port));
+}
+
+QString PhoneSession::keptToken(const QString &host, int port) const {
+	TokenVault *vault = TokenVault::current();
+	return vault ? vault->get(TokenVault::place(host, port)) : QString();
+}
+
+void PhoneSession::forgetToken(const QString &host, int port) {
+	if (host.trimmed().toLower() == host_.toLower() && port == port_) remember_ = false; /* nor again at a reconnect */
+	if (!tokenKept(host, port)) return;
+	TokenVault::current()->drop(TokenVault::place(host, port));
+	emit tokensChanged();
 }
 
 void PhoneSession::openTcp(const QString &host, int port, const QString &token) {
 	tcp_ = true;
 	host_ = host;
 	port_ = port;
-	token_ = token; /* never saved */
+	token_ = token; /* saved by the vault alone, when it was asked to (loginTaken) */
 	QSettings settings;
 	settings.setValue(KEY_TCP, true);
 	settings.setValue(KEY_HOST, host_);
@@ -797,7 +828,10 @@ bool PhoneSession::startLink() {
 	if (std::exchange(started_, true)) return false;
 	if (!connectAtStart_ || recents_.isEmpty() || QSettings().value(KEY_DISCONNECTED, false).toBool()) return false;
 	const Recent last = recents_.first();
-	if (last.token) return !last.usb; /* a token goes with a TCP link alone */
+	/* a token goes with a TCP link alone */
+	const QString token = last.token && !last.usb ? keptToken(last.host, last.port) : QString();
+	if (last.token && token.isEmpty()) return !last.usb;
+	remember_ = !token.isEmpty();
 	startTry_ = true;
 	if (last.usb) {
 		awaited_ = last;
@@ -806,7 +840,7 @@ bool PhoneSession::startLink() {
 		lookForAwaited();
 		if (!awaited_.name.isEmpty()) emit linkChanged(); /* waitingFor */
 	} else {
-		openTcp(last.host, last.port, QString());
+		openTcp(last.host, last.port, token);
 	}
 	return false;
 }
@@ -898,7 +932,10 @@ void PhoneSession::noteRecent() {
 	recent.pid = tcp_ ? 0 : usbPid_;
 	recent.baud = baud_;
 	recents_.prepend(recent);
-	if (recents_.size() > RECENTS) recents_.resize(RECENTS);
+	while (recents_.size() > RECENTS) {
+		if (!recents_.last().usb) forgetToken(recents_.last().host, recents_.last().port); /* its row was where to forget it */
+		recents_.removeLast();
+	}
 	saveRecents();
 }
 
@@ -929,9 +966,10 @@ bool PhoneSession::connectRecent(int index) {
 	const QString device = recent.usb ? ports_->nameOf(recent.vid, recent.pid) : QString();
 	if (recent.usb && device.isEmpty()) return false;
 	if (!recent.map.isEmpty() && recent.map != mapFile_) loadMap(recent.map); /* gone since: the map stays, the drawer says so */
-	if (recent.token) return false;
+	const bool kept = recent.token && !keptToken(recent.host, recent.port).isEmpty();
+	if (recent.token && !kept) return false;
 	if (recent.usb) connectUsb(device, recent.baud);
-	else connectTcp(recent.host, recent.port, QString());
+	else connectTcp(recent.host, recent.port, QString(), kept);
 	return true;
 }
 
@@ -939,9 +977,10 @@ bool PhoneSession::connectLast() {
 	if (recents_.isEmpty()) return false;
 	refreshPorts();
 	const Recent last = recents_.first();
-	if (last.token) return false;
+	const bool kept = last.token && !keptToken(last.host, last.port).isEmpty();
+	if (last.token && !kept) return false;
 	if (!last.usb) {
-		connectTcp(last.host, last.port, QString());
+		connectTcp(last.host, last.port, QString(), kept);
 		return true;
 	}
 	const QString device = ports_->nameOf(last.vid, last.pid);
@@ -952,6 +991,7 @@ bool PhoneSession::connectLast() {
 
 void PhoneSession::forgetRecent(int index) {
 	if (index < 0 || index >= recents_.size()) return;
+	if (!recents_[index].usb) forgetToken(recents_[index].host, recents_[index].port);
 	recents_.removeAt(index);
 	/* the last one: the next start does not go to the one before it by itself */
 	if (index == 0) {

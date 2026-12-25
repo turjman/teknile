@@ -242,9 +242,20 @@ QWidget *Sidebar::buildTcpFields() {
 	port_->setRange(1, 65535);
 	port_->setFixedWidth(80);
 	token_ = new QLineEdit;
-	token_->setPlaceholderText(tr("Token (not stored)"));
-	token_->setToolTip(tr("Sent to the map's login register after connecting; never saved"));
+	token_->setToolTip(tr("Sent to the map's login register after connecting; saved only with Remember on this PC"));
 	token_->setEchoMode(QLineEdit::Password);
+	remember_ = new QCheckBox(tr("Remember on this PC"));
+	remember_->setObjectName(QStringLiteral("rememberToken"));
+	remember_->setToolTip(tr("Keeps the token for this address once the device has taken it, encrypted for your Windows account; "
+			"unticked, it is forgotten"));
+	remember_->hide(); /* offerRemember */
+	showTokenHint();
+	connect(remember_, &QCheckBox::toggled, this, &Sidebar::showTokenHint);
+	connect(remember_, &QCheckBox::clicked, this, [this](bool on) {
+		if (!on) emit tokenForgotten();
+	});
+	connect(host_, &QLineEdit::textChanged, this, &Sidebar::addressChanged);
+	connect(port_, &QSpinBox::valueChanged, this, &Sidebar::addressChanged);
 	auto *fields = new QWidget;
 	auto *layout = new QVBoxLayout(fields);
 	layout->setContentsMargins(0, 0, 0, 0);
@@ -253,6 +264,7 @@ QWidget *Sidebar::buildTcpFields() {
 	hostRow->addWidget(port_);
 	layout->addLayout(hostRow);
 	layout->addWidget(token_);
+	layout->addWidget(remember_);
 	return fields;
 }
 
@@ -773,6 +785,19 @@ void Sidebar::useSerial(const QString &portBaud) {
 
 void Sidebar::setToken(const QString &token) { token_->setText(token); }
 
+void Sidebar::offerRemember(bool on) { remember_->setVisible(on); }
+
+void Sidebar::setTokenKept(bool kept) {
+	/* a tick set for an address still being typed stays */
+	if (std::exchange(tokenKept_, kept) != kept) remember_->setChecked(kept);
+	showTokenHint();
+}
+
+/* what an empty box means: the token kept is sent, or none */
+void Sidebar::showTokenHint() {
+	token_->setPlaceholderText(!remember_->isChecked() ? tr("Token (not stored)") : tokenKept_ ? tr("Token saved on this PC") : tr("Token"));
+}
+
 void Sidebar::setPollInterval(double ms) { interval_->setValue(ms); }
 
 void Sidebar::setInFlight(int requests) { inFlight_->setValue(requests); }
@@ -794,6 +819,8 @@ QString Sidebar::host() const { return host_->text().trimmed(); }
 quint16 Sidebar::port() const { return quint16(port_->value()); }
 
 QString Sidebar::token() const { return token_->text(); }
+
+bool Sidebar::rememberToken() const { return remember_->isChecked(); }
 
 QString Sidebar::serialPort() const { return serialPort_->currentData().toString(); }
 

@@ -2146,6 +2146,22 @@ It costs more drawing time: turn it off when a busy chart (many lines, fast stre
 <context>
     <name>ConnectDrawer</name>
     <message>
+        <source>Saved</source>
+        <translation>محفوظ</translation>
+    </message>
+    <message>
+        <source>Token, if asked for</source>
+        <translation>الرمز، إن طُلب</translation>
+    </message>
+    <message>
+        <source>Remember</source>
+        <translation>تذكّره</translation>
+    </message>
+    <message>
+        <source>Remember the token on this phone</source>
+        <translation>تذكّر رمز الدخول على هذا الهاتف</translation>
+    </message>
+    <message>
         <source>Connect</source>
         <translation>اتصال</translation>
     </message>
@@ -2222,8 +2238,8 @@ It costs more drawing time: turn it off when a busy chart (many lines, fast stre
         <translation>رمز الدخول، فقط إن طلبه الجهاز</translation>
     </message>
     <message>
-        <source>%1 wants its token, which is never kept: type it, then Connect.</source>
-        <translation>يطلب %1 رمز دخوله، وهو لا يُحفظ أبدًا: اكتبه ثم اضغط اتصال.</translation>
+        <source>%1 wants its token: type it, then Connect.</source>
+        <translation>يطلب %1 رمز دخوله: اكتبه ثم اضغط اتصال.</translation>
     </message>
     <message>
         <source>Open a file…</source>
@@ -4253,7 +4269,9 @@ exp log log10 sin cos tan asin acos atan atan2 min max pow floor ceil round sign
 &lt;p&gt;Host and port of any EVRe-over-TCP server: a device with a network port, a TCP gateway to a device,
 or another EVRe Studio&apos;s API (port 1219).
 A device that asks for a &lt;b&gt;token&lt;/b&gt; gets it from the token box: after connecting, the Studio writes it to
-the &lt;b&gt;login register&lt;/b&gt; the map declares (&lt;code&gt;&quot;login&quot;&lt;/code&gt;, see &lt;i&gt;Device maps&lt;/i&gt;). It is not stored.
+the &lt;b&gt;login register&lt;/b&gt; the map declares (&lt;code&gt;&quot;login&quot;&lt;/code&gt;, see &lt;i&gt;Device maps&lt;/i&gt;). It is not stored,
+unless you tick &lt;b&gt;Remember on this PC&lt;/b&gt; (Windows): then it is kept for this address once the device has taken it, encrypted for
+your Windows account, and forgotten when you take the tick off or the device refuses it.
 With no login register in the map the token is not sent, and the Log says so.&lt;/p&gt;
 &lt;h3&gt;Serial / USB&lt;/h3&gt;
 &lt;p&gt;Ports are listed as &lt;i&gt;COM10 · its description · 0483:5740&lt;/i&gt;: the name, the driver&apos;s description and the USB
@@ -4376,7 +4394,8 @@ its token and connect again: the Studio sends the token once, when it connects, 
 &lt;p&gt;المضيف والمنفذ لأي خادم EVRe عبر TCP: جهاز بمنفذ شبكة، أو بوابة TCP إلى جهاز،
 أو API لبرنامج EVRe Studio آخر (المنفذ 1219).
 الجهاز الذي يطلب &lt;b&gt;رمز دخول&lt;/b&gt; يأخذه من مربع رمز الدخول: بعد الاتصال يكتبه البرنامج في
-&lt;b&gt;مسجّل الدخول&lt;/b&gt; الذي تعلنه الخريطة (&lt;code&gt;&quot;login&quot;&lt;/code&gt;، انظر &lt;i&gt;خرائط الأجهزة&lt;/i&gt;). لا يُحفظ.
+&lt;b&gt;مسجّل الدخول&lt;/b&gt; الذي تعلنه الخريطة (&lt;code&gt;&quot;login&quot;&lt;/code&gt;، انظر &lt;i&gt;خرائط الأجهزة&lt;/i&gt;). ولا يُحفظ، إلا إن وضعت علامة
+&lt;b&gt;تذكّره على هذا الحاسوب&lt;/b&gt; (ويندوز): فيُحفظ لهذا العنوان بعد أن يقبله الجهاز، مشفّرًا لحسابك في ويندوز، ويُنسى حين ترفع العلامة أو يرفضه الجهاز.
 إن لم يكن في الخريطة مسجّل دخول لا يُرسل الرمز، ويقول السجل ذلك.&lt;/p&gt;
 &lt;h3&gt;تسلسلي / USB&lt;/h3&gt;
 &lt;p&gt;تُعرض المنافذ هكذا: &lt;i&gt;⁦COM10 · وصفه · 0483:5740⁩&lt;/i&gt;: الاسم، ووصف برنامج التشغيل، ومعرّفات USB.
@@ -4818,7 +4837,9 @@ itself and the values are there.&lt;/p&gt;
 whether EVRe Studio may use it: the line reads &lt;i&gt;Waiting for permission…&lt;/i&gt; until you answer its dialog. A USB CDC
 board ignores the baud rate.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Recent&lt;/b&gt;: the last devices that answered, five at most; a tap connects with the map they had, the cross takes one
-off the list. A device that wants a token asks for it each time: the token is never stored.&lt;/li&gt;
+off the list. A device that wants a token asks for it each time, unless you tick &lt;b&gt;Remember&lt;/b&gt; beside it: the token is
+then kept on this phone once the device has taken it, encrypted, and the app connects with it by itself. The tick taken off, the
+cross, or a device that refuses the token makes the phone forget it.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;New address&lt;/b&gt;: the &lt;b&gt;host&lt;/b&gt; and &lt;b&gt;port&lt;/b&gt; of the device or its gateway, the &lt;b&gt;token&lt;/b&gt; when the device asks
 for one, the map (&lt;b&gt;Open a file…&lt;/b&gt;, under its list, chooses another &lt;code&gt;.json&lt;/code&gt;), then &lt;b&gt;Connect&lt;/b&gt;.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;A map from another app&lt;/b&gt;: tap a &lt;code&gt;.json&lt;/code&gt; map in a chat, a mail or the files app and choose &lt;b&gt;EVRe
@@ -4939,7 +4960,8 @@ both go on; with no link it closes the app.&lt;/p&gt;
 &lt;li&gt;&lt;b&gt;موصول الآن&lt;/b&gt;: أجهزة USB على الهاتف (لوحة عبر محوّل USB OTG)؛ لمسة تتصل. يسأل أندرويد هل يُسمح لـ EVRe Studio
 باستخدامها: يقول السطر &lt;i&gt;بانتظار الإذن…&lt;/i&gt; حتى تجيب عن نافذة الحوار. لوحة USB CDC تتجاهل معدّل البود.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;الأخيرة&lt;/b&gt;: آخر الأجهزة التي أجابت، خمسة على الأكثر؛ لمسة تتصل بالخريطة التي كانت لها، وعلامة التقاطع تزيل
-الجهاز من القائمة. والجهاز الذي يطلب رمز دخول يسأل عنه كل مرة: لا يُحفظ الرمز أبدًا.&lt;/li&gt;
+الجهاز من القائمة. والجهاز الذي يطلب رمز دخول يسأل عنه كل مرة، إلا إن وضعت علامة &lt;b&gt;تذكّره&lt;/b&gt;
+بجانبه: فيُحفظ الرمز على هذا الهاتف مشفّرًا بعد أن يقبله الجهاز، ويتصل به التطبيق وحده. ورفع العلامة، أو علامة التقاطع، أو جهاز يرفض الرمز، ينسيه الهاتف.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;عنوان جديد&lt;/b&gt;: &lt;b&gt;المضيف&lt;/b&gt; و&lt;b&gt;المنفذ&lt;/b&gt; للجهاز أو لبوابته، و&lt;b&gt;رمز الدخول&lt;/b&gt; حين يطلبه الجهاز، والخريطة
 (&lt;b&gt;فتح ملف…&lt;/b&gt;، تحت قائمتها، يختار ملف &lt;code&gt;.json&lt;/code&gt; آخر)، ثم &lt;b&gt;اتصال&lt;/b&gt;.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;خريطة من تطبيق آخر&lt;/b&gt;: المس خريطة &lt;code&gt;.json&lt;/code&gt; في محادثة أو بريد أو في تطبيق الملفات واختر &lt;b&gt;EVRe
@@ -5315,6 +5337,18 @@ A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمت�
 </context>
 <context>
     <name>MainWindow</name>
+    <message>
+        <source>the token saved for %1 was refused and is forgotten</source>
+        <translation>رُفض رمز الدخول المحفوظ لـ %1 فنُسي</translation>
+    </message>
+    <message>
+        <source>the token is saved on this PC for %1</source>
+        <translation>حُفظ رمز الدخول على هذا الحاسوب لـ %1</translation>
+    </message>
+    <message>
+        <source>the token could not be saved: Windows did not take it</source>
+        <translation>تعذّر حفظ رمز الدخول: لم يقبله ويندوز</translation>
+    </message>
     <message>
         <source>--plot: not plottable (the map): %1</source>
         <translation>--plot: غير قابل للرسم (الخريطة): %1</translation>
@@ -7295,6 +7329,18 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
 </context>
 <context>
     <name>PhoneSession</name>
+    <message>
+        <source>the token kept for %1:%2 was refused and is forgotten</source>
+        <translation>رُفض رمز الدخول المحفوظ لـ %1:%2 فنُسي</translation>
+    </message>
+    <message>
+        <source>the token is remembered for %1:%2</source>
+        <translation>حُفظ رمز الدخول لـ %1:%2</translation>
+    </message>
+    <message>
+        <source>the token could not be remembered: the system did not take it</source>
+        <translation>تعذّر حفظ رمز الدخول: لم يقبله النظام</translation>
+    </message>
     <message>
         <source>Map opened: %1</source>
         <translation>فُتحت الخريطة: %1</translation>
@@ -10069,6 +10115,22 @@ Right-click the table to remove them again.</source>
 <context>
     <name>Sidebar</name>
     <message>
+        <source>Remember on this PC</source>
+        <translation>تذكّره على هذا الحاسوب</translation>
+    </message>
+    <message>
+        <source>Keeps the token for this address once the device has taken it, encrypted for your Windows account; unticked, it is forgotten</source>
+        <translation>يحفظ الرمز لهذا العنوان بعد أن يقبله الجهاز، مشفّرًا لحسابك في ويندوز؛ ومن دون العلامة يُنسى</translation>
+    </message>
+    <message>
+        <source>Token saved on this PC</source>
+        <translation>رمز الدخول محفوظ على هذا الحاسوب</translation>
+    </message>
+    <message>
+        <source>Token</source>
+        <translation>رمز الدخول</translation>
+    </message>
+    <message>
         <source>registers · live charts · CSV</source>
         <translation>مسجّلات · مخططات حية · CSV</translation>
     </message>
@@ -10097,8 +10159,8 @@ Right-click the table to remove them again.</source>
         <translation>رمز الدخول (لا يُحفظ)</translation>
     </message>
     <message>
-        <source>Sent to the map&apos;s login register after connecting; never saved</source>
-        <translation>يُرسل إلى مسجّل الدخول في الخريطة بعد الاتصال؛ لا يُحفظ أبدًا</translation>
+        <source>Sent to the map&apos;s login register after connecting; saved only with Remember on this PC</source>
+        <translation>يُرسل إلى مسجّل الدخول في الخريطة بعد الاتصال؛ ولا يُحفظ إلا مع «تذكّره على هذا الحاسوب»</translation>
     </message>
     <message>
         <source>Look for ports again</source>

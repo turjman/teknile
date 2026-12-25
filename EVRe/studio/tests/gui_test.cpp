@@ -52,6 +52,7 @@
 #include <QFrame>
 #include <QHeaderView>
 #include <QHash>
+#include <QCryptographicHash>
 #include <QHelpEvent>
 #include <QImage>
 #include <QJsonDocument>
@@ -120,6 +121,7 @@
 #include "io/engine.h"
 #include "io/fast_stream.h"
 #include "io/reg_table.h"
+#include "io/token_vault.h"
 #include "model/bus_file.h"
 #include "model/device_map.h"
 #include "model/map_document.h"
@@ -510,6 +512,18 @@ void prepareSettings(const TestRegisters &regs) {
 	 * Display menu's check turns it on and off */
 	settings.setValue(QStringLiteral("chart/fineDetail"), false);
 }
+
+/* a vault in memory (TokenVault), so a check sees what is kept and nothing goes to this account's own */
+struct MemoryVault : TokenVault {
+	QHash<QString, QString> kept;
+	bool put(const QString &place, const QString &token) override {
+		kept.insert(place, token);
+		return true;
+	}
+	QString get(const QString &place) override { return kept.value(place); }
+	bool has(const QString &place) override { return kept.contains(place); }
+	void drop(const QString &place) override { kept.remove(place); }
+};
 
 /* a token as the login register receives it: cut or zero-padded to its size (STUDIO.md section 3.6) */
 QByteArray loginBytes(const QByteArray &token, int size) {
@@ -930,6 +944,7 @@ public:
 		androidUsbLink();
 		other_.writeI16(regs_.danger.addr, 0);
 		wrongTokenRefused();
+		tokenRemembered();
 		loginRequired(); /* it ends connected to the fake device as before */
 		loginStopsReconnect();
 		silentDeviceNoPoints();
@@ -27818,6 +27833,85 @@ private:
 			monitor.logFrames->setChecked(false);
 			monitor.clear->click();
 		}
+	}
+
+	/* Remember on this PC: a token kept once the device has taken it, used with the box empty, dropped when it is refused or the
+	 * tick is taken off; in no setting as text and in no Log line; the real vault, where the system has one */
+	void tokenRemembered() {
+		auto *sidebar = window_.findChild<Sidebar *>();
+		auto *tick = window_.findChild<QCheckBox *>(QStringLiteral("rememberToken"));
+		QLineEdit *box = nullptr;
+		for (QLineEdit *line : window_.findChildren<QLineEdit *>())
+			if (line->placeholderText() == QLatin1String("Token (not stored)")) box = line;
+		if (!sidebar || !tick || !box || map_.loginAddr == 0) {
+			check(false, "Remember on this PC: the tick and the token box found, the map with a login register");
+			return;
+		}
+		const QString was = box->text(), token = QString::fromUtf8(fakeDeviceToken), place = TokenVault::place(sidebar->host(), sidebar->port());
+		MemoryVault vault;
+		TokenVault::setForTests(&vault);
+		sidebar->offerRemember(true);
+		const MonitorWidgets monitor = findMonitor();
+		const auto times = [&](const QString &words) { return logText().count(words); };
+		box->setText(token);
+		reconnect(monitor);
+		QTest::qWait(800);
+		check(!tick->isChecked() && tick->isVisibleTo(sidebar) && vault.kept.isEmpty(), "Remember on this PC: offered, off by itself, nothing kept without it");
+		tick->click();
+		reconnect(monitor);
+		const bool kept = QTest::qWaitFor([&] { return vault.kept.value(place) == token; }, 4000);
+		QTest::qWait(100);
+		bool secret = !logText().contains(token);
+		const QSettings settings;
+		for (const QString &key : settings.allKeys()) secret = secret && !settings.value(key).toString().contains(token);
+		check(kept && secret && logText().contains(QStringLiteral("the token is saved on this PC for ") + place),
+				"Remember on this PC: kept once the device took it, said in the Log, the token itself in no Log line and no setting");
+		box->clear();
+		const auto sent = times(QStringLiteral("(with a token)"));
+		const auto refusals = times(tokenRefusedText);
+		reconnect(monitor);
+		QTest::qWait(800);
+		check(box->placeholderText() == QLatin1String("Token saved on this PC") && times(QStringLiteral("(with a token)")) == sent + 1
+						&& times(tokenRefusedText) == refusals && deviceLogin() == loginBytes(fakeDeviceToken, map_.loginSize),
+				"Remember on this PC: the box empty, the token kept is sent and taken");
+		vault.kept[place] = QString::fromUtf8(wrongToken);
+		reconnect(monitor);
+		const bool dropped = QTest::qWaitFor([&] { return !vault.kept.contains(place); }, 4000);
+		QTest::qWait(100);
+		check(dropped && !tick->isChecked() && box->placeholderText() == QLatin1String("Token (not stored)")
+						&& logText().contains(QStringLiteral(" was refused and is forgotten")),
+				"Remember on this PC: a token kept that the device refuses is forgotten, and the Log says so");
+		vault.kept[place] = token;
+		sidebar->setTokenKept(true);
+		tick->click();
+		check(vault.kept.isEmpty() && !tick->isChecked(), "Remember on this PC: unticked, forgotten at once");
+		TokenVault::setForTests(nullptr, true);
+		sidebar->offerRemember(TokenVault::current() != nullptr);
+		check(tick->isHidden(), "Remember on this PC: not offered where the system has no safe place");
+		TokenVault::setForTests(nullptr);
+		TokenVault *real = TokenVault::system();
+		if (!real) {
+			check(true, "the system's vault: none on this system");
+		} else {
+			const QString here = QStringLiteral("gui-test.invalid:1"), other = QStringLiteral("gui-test.invalid:2"), secretText = QStringLiteral("sécret ٣ token");
+			bool ok = real->put(here, secretText) && real->has(here) && real->get(here) == secretText && !real->has(other) && real->get(other).isEmpty();
+			QSettings store;
+			QString entry;
+			for (const QString &key : store.allKeys())
+				if (key.startsWith(QLatin1String("tokens/")) && !store.value(key).toString().isEmpty()) entry = key;
+			ok = ok && !entry.isEmpty() && !QByteArray::fromBase64(store.value(entry).toString().toLatin1()).contains(secretText.toUtf8());
+			/* the entry copied to another address does not open */
+			store.setValue(QStringLiteral("tokens/") + QString::fromLatin1(QCryptographicHash::hash(other.toUtf8(), QCryptographicHash::Sha256).toHex()), store.value(entry));
+			ok = ok && real->has(other) && real->get(other).isEmpty();
+			real->drop(here);
+			real->drop(other);
+			check(ok && !real->has(here) && !real->has(other), "the system's vault: a token comes back, sealed in the settings, bound to its address, dropped");
+		}
+		sidebar->offerRemember(TokenVault::current() != nullptr);
+		sidebar->setTokenKept(false);
+		box->setText(was);
+		reconnect(monitor);
+		QTest::qWait(500);
 	}
 
 	/* A device that requires a login (evre_fake_fast --login-required) and the wrong token in the box: the token is

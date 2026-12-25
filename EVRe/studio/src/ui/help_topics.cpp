@@ -72,7 +72,9 @@ none). Every key and mouse action: <b>Keys &amp; mouse</b>.</li>
 <p>Host and port of any EVRe-over-TCP server: a device with a network port, a TCP gateway to a device,
 or another EVRe Studio's API (port 1219).
 A device that asks for a <b>token</b> gets it from the token box: after connecting, the Studio writes it to
-the <b>login register</b> the map declares (<code>"login"</code>, see <i>Device maps</i>). It is not stored.
+the <b>login register</b> the map declares (<code>"login"</code>, see <i>Device maps</i>). It is not stored,
+unless you tick <b>Remember on this PC</b> (Windows): then it is kept for this address once the device has taken it, encrypted for
+your Windows account, and forgotten when you take the tick off or the device refuses it.
 With no login register in the map the token is not sent, and the Log says so.</p>
 <h3>Serial / USB</h3>
 <p>Ports are listed as <i>COM10 · its description · 0483:5740</i>: the name, the driver's description and the USB
@@ -909,7 +911,9 @@ itself and the values are there.</p>
 whether EVRe Studio may use it: the line reads <i>Waiting for permission…</i> until you answer its dialog. A USB CDC
 board ignores the baud rate.</li>
 <li><b>Recent</b>: the last devices that answered, five at most; a tap connects with the map they had, the cross takes one
-off the list. A device that wants a token asks for it each time: the token is never stored.</li>
+off the list. A device that wants a token asks for it each time, unless you tick <b>Remember</b> beside it: the token is
+then kept on this phone once the device has taken it, encrypted, and the app connects with it by itself. The tick taken off, the
+cross, or a device that refuses the token makes the phone forget it.</li>
 <li><b>New address</b>: the <b>host</b> and <b>port</b> of the device or its gateway, the <b>token</b> when the device asks
 for one, the map (<b>Open a file…</b>, under its list, chooses another <code>.json</code>), then <b>Connect</b>.</li>
 <li><b>A map from another app</b>: tap a <code>.json</code> map in a chat, a mail or the files app and choose <b>EVRe
