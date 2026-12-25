@@ -55,7 +55,8 @@
 namespace {
 
 QString secondsPlain(double seconds) {
-	const auto number = [](double v) { return QString::number(v, 'g', 4); };
+	/* four digits; from what they round up to 10000 on, whole: "1.081e+04 s" is no length parseSeconds reads */
+	const auto number = [](double v) { return v >= 9999.5 ? QString::number(v, 'f', 0) : QString::number(v, 'g', 4); };
 	if (seconds < 1e-3) return QStringLiteral("%1 µs").arg(number(seconds * 1e6));
 	if (seconds < 1) return QStringLiteral("%1 ms").arg(number(seconds * 1000));
 	if (seconds < 60 || std::fmod(seconds, 60) != 0) return QStringLiteral("%1 s").arg(number(seconds));

@@ -401,6 +401,7 @@ private:
 	QWidget *fastCard_;
 	QVBoxLayout *fastRowsLayout_;
 	QVector<FastRow> fastRows_;
+	void showFastTips(int stream); /* the channels' tooltips and the header's lines on them, from the stream's definition */
 	/* a stream's header: "· 2 channels · 1 MS/s" with the measured rate (3 digits), or "· 2 channels · 10 kS/s set"
 	 * with the rate set (the device's rate register as last read, else the map's) */
 	void showFastAbout(int stream, double hz, bool measured, bool fromDevice = false);

@@ -209,11 +209,12 @@ void MainWindow::closeEvent(QCloseEvent *event) {
 		const auto answer = QMessageBox::question(this, tr("Unsaved map"),
 				tr("The register map has changes that are not saved. Save them?"),
 				QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
-		if (answer == QMessageBox::Cancel) {
+		if (answer == QMessageBox::Save) saveMap(false);
+		/* cancelled, or not saved after all (the file dialog cancelled, the file not writable): as keepMapEdits */
+		if (answer != QMessageBox::Discard && doc_->isModified()) {
 			event->ignore();
 			return;
 		}
-		if (answer == QMessageBox::Save) saveMap(false);
 	}
 	if (!keepBusEdits()) {
 		event->ignore();

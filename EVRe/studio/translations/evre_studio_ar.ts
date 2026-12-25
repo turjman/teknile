@@ -8690,6 +8690,14 @@ Keep the last part: about the last %5 of %6?</source>
         <translation>لم تُحفظ الملاحظات بجانب %1: %2</translation>
     </message>
     <message>
+        <source>the notes file there cannot be read, and could not be renamed to keep it</source>
+        <translation>ملف الملاحظات هناك لا يمكن قراءته، وتعذّرت إعادة تسميته للاحتفاظ به</translation>
+    </message>
+    <message>
+        <source>the notes file that could not be read is kept as %1; the notes from now on are in a new one</source>
+        <translation>ملف الملاحظات الذي تعذّرت قراءته محفوظ باسم %1؛ والملاحظات من الآن في ملف جديد</translation>
+    </message>
+    <message>
         <source>Recordings (*.csv *.evrs);;All files (*)</source>
         <translation>التسجيلات (*.csv *.evrs);;كل الملفات (*)</translation>
     </message>

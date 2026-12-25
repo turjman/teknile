@@ -2861,7 +2861,7 @@ The tab's bar shows where the file is (*Also saved to …*) and has four control
 - **Pop-ups**: on by default, and saved (`ui/popups`)
 - **Show info**: on by default, not saved. Off, the tab shows only warnings and errors, while the file still gets everything. It applies to the lines already in the tab too: off hides their info lines, and on brings them back.
 - **Open folder**: opens the folder of the log file
-- **Clear**: empties the tab, not the file
+- **Clear**: empties the tab, not the file. The event before it, come again, is a new line
 
 The tab keeps the newest 5000 lines, and the file keeps everything.
 
@@ -2964,7 +2964,9 @@ time_s,datetime,DEVICE_ID,STATUS,CONFIG,MSG_CNT,UPTIME [ms],SUPPLY_V [V],SUPPLY_
 
 The chart's notes (7.11) are kept in a file beside the recording, its name with `.notes.json` added
 (`run.csv.notes.json`). While a recording runs, the live chart's notes from its start on are written there at
-every change and when it stops; an export writes the notes of its span. No note: no file.
+every change and when it stops; an export writes the notes of its span. No note: no file. A file there that cannot be
+read (the window's line says why) is kept as `run.csv.notes.json.unread` when a note is added, moved or removed, and the
+notes go into a new one; the Log says so.
 
 ```json
 {
@@ -3354,7 +3356,9 @@ What the Studio does with a stream on:
 - **On the chart**, a stream not fed (off, or the link down) has its lines said stopped: *ADC stopped · last record
   ...* in the corner, their values greyed, the live view going on with the clock (7.14).
 - **The Monitor** names a block *READ_RESP (fast stream ADC)* (with *Log frames* ticked).
-- **A map edited** keeps each stream's state by name; a stream removed from the map while on is told 0 first.
+- **A map edited** keeps each stream's state by name; a stream removed from the map while on is told 0 first. A channel
+  given another name, type, unit, scale or offset is another line: the stream's lines leave the chart (their records were
+  read as defined before) and are ticked again.
 
 - **The trigger** (7.13) on a fast line: the engine looks for the crossing in each block as it comes, at its record,
   and hands it to the chart with the block, which holds on it at the next frame.
@@ -8572,6 +8576,13 @@ Clearing a selection (4.11), a check per view, each after the step of its view; 
   device picker, the quick write's name cut in its middle and its lists, the wheel over the Map editor's form, a Latin
   name cut in Arabic, the editor's height and its form's width, the checks wrapped in their list, a fast stream's long
   names in the narrowest sidebar, and the Chart as narrow with fast streams as without.
+- **Faults found by reading the code after 1.7.0** (before `mathLinesKept`), one check each: a fast stream redefined in
+  the map (`chartStreamRedefined`), the samples held back by a measurement and a Clear (`chartHeldSamplesGo`), closing
+  with map edits whose save fails (`closeKeepsUnsavedMap`), a Y range within the rounding of its numbers
+  (`chartGridWithinRounding`: without its fix it hangs, taking memory), the Window box over 10000 s (`longWindowText`),
+  an event again after the Log's Clear (`logClearedSaysAgain`), Enter in the trigger's level box with nothing typed
+  (`chartTriggerLevelUntouched`), a fast channel renamed in the map (`fastCardFollowsMap`), Value… of a 32-bit field
+  (`wideFieldValue`), and a notes file that cannot be read (`unreadNotesKept`).
 
 The last check counts Qt's warnings about objects used across threads. It installs a message handler at start and
 looks for messages that contain one of these phrases:
@@ -8586,8 +8597,8 @@ looks for messages that contain one of these phrases:
 The window lives in a block of its own and is destroyed before this check, so warnings raised while the window and
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
-Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1150 checks; with
-the phone test's 192 (26.11), 1342. The
+Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1160 checks; with
+the phone test's 192 (26.11), 1352. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 

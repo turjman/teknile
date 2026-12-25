@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Studio
+
+- Closing the window with map edits: when **Save** is answered and the map is not saved after all (the file dialog
+  cancelled, the file not writable), the window stays open. It closed and the edits were lost.
+- A fast stream's channel given another type, scale, offset or unit in the map is drawn as defined now. The chart kept
+  reading it as before until the next start; the stream's lines now leave the chart and are ticked again.
+- A Y range as narrow as the rounding of its numbers (Ctrl + wheel kept turning, a math line that comes out a hair
+  apart) no longer hangs the window.
+- The chart's **Clear**, or a line taken off, also takes the samples that waited while the lines were measured. They came
+  back on the cleared chart, and a recording's columns could stand on it twice.
+- The Log shows an event again that comes again after **Clear**; the tab stayed empty while the same fault went on.
+- The Window and Memory boxes write 10000 s and more whole (*10810 s*, not *1.081e+04 s*).
+- The trigger's level keeps all its digits when Enter is pressed in its box with nothing typed.
+- The Fast streams card follows a channel renamed or described anew in the map.
+- **Value…** of a bit field 32 bits wide offers and takes its whole range. A value over 2147483647 was offered as 0, and
+  OK wrote that.
+- A recording's notes file that cannot be read is kept (`….notes.json.unread`) when a note is added, and the Log says so.
+  The new notes were written over it.
+
 ### Phone app
 
 - The menus have a new look: an icon on every row, a thin line between two, and what a row is set to at its end. A line's
