@@ -160,6 +160,22 @@
 #include "ui/value_delegate.h"
 #include "ui/value_pace.h"
 
+/* a full disk, as recordDiskFull makes one. Last, for its macros: near and far are names of this file's own */
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#undef near
+#undef far
+#elif defined(Q_OS_LINUX)
+#include <csignal>
+#include <sys/resource.h>
+#endif
+
 namespace {
 
 /* EVRE_FAKE_PORT: the fake device on another port (a second run on the same PC) */
@@ -885,6 +901,7 @@ public:
 		listenNothingSent();
 		recordKeepsItsColumns();
 		recordWholeNumbers();
+		recordDiskFull();
 		listenCard();
 		listenWindow(); /* it ends with the window on the example map again, connected to the fake device as before */
 		listenArabic();
@@ -6959,6 +6976,57 @@ private:
 			std::printf("     (recorded %.3f and %.6f; exported %s)\n", uptime, energy, kept ? "whole" : "rounded");
 		check(rows && uptime == 4000000001.0 && std::fabs(energy - 4000000.001) < 1e-6 && kept,
 				"recording and export: 4000000001 of a u32 is written with every digit, and 4000000.001 of a scaled one");
+	}
+
+	/* A recording whose file takes no more bytes (a full disk) ends, and says so; it went on counting rows that were
+	 * nowhere, and Stop said how many were saved. The disk is full as this process sees it: on Linux no file may grow
+	 * past the CSV's size, on Windows the bytes after its end are locked by another handle */
+	void recordDiskFull() {
+		DeviceMap map;
+		map.device = QStringLiteral("small");
+		map.regs = { smallRegister(0xD000, "VOLTS", RegType::F32) };
+		SmallDevice device(map);
+		QTemporaryDir folder;
+		const QString csv = folder.filePath(QStringLiteral("full.csv"));
+		IoEngine engine;
+		engine.setMap(map.regs, 1, map.device, { engineDevice(map) });
+		engine.setPolling(true, 5);
+		const bool up = device.connectTo(engine);
+		QSignalSpy stopped(&engine, &IoEngine::recordStopped);
+		engine.startRecord(csv, { regKey(map.regs[0]) });
+		const bool rows = up && QTest::qWaitFor([&] { return engine.stats().csvRows > 3; }, 3000);
+		const bool ran = rows && engine.stats().recording && stopped.isEmpty();
+		bool full = false;
+#ifdef Q_OS_WIN
+		HANDLE other = CreateFileW(reinterpret_cast<const wchar_t *>(QDir::toNativeSeparators(csv).utf16()),
+				GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+		OVERLAPPED from = {};
+		from.Offset = DWORD(QFileInfo(csv).size());
+		full = other != INVALID_HANDLE_VALUE
+				&& LockFileEx(other, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1u << 30, 0, &from);
+#elif defined(Q_OS_LINUX)
+		struct rlimit was, limit;
+		full = getrlimit(RLIMIT_FSIZE, &was) == 0;
+		limit = was;
+		limit.rlim_cur = rlim_t(QFileInfo(csv).size());
+		const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+		full = full && setrlimit(RLIMIT_FSIZE, &limit) == 0;
+#endif
+		const bool ended = QTest::qWaitFor([&] { return !engine.stats().recording; }, 2000);
+#ifdef Q_OS_WIN
+		if (other != INVALID_HANDLE_VALUE) CloseHandle(other);
+#elif defined(Q_OS_LINUX)
+		(void) setrlimit(RLIMIT_FSIZE, &was);
+		std::signal(SIGXFSZ, handler);
+#endif
+		const quint64 counted = engine.stats().csvRows;
+		engine.stopRecord();
+		engine.shutdown();
+		if (!ended) std::printf("     (full %d; still recording after 2 s, %llu rows counted)\n", int(full), (unsigned long long) counted);
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
+		check(ran && full && ended && stopped.count() == 1, "recording on a full disk: it ends by itself within 2 s, once, "
+				"instead of counting rows no file holds");
+#endif
 	}
 
 	/* The owner's finding: a stopped stream must not look live. evre_fake_fast at the map's 10 000 records a second,
