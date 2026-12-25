@@ -118,11 +118,13 @@
 #include "evre/link.h"
 #include "evre/link_android.h"
 #include "io/engine.h"
+#include "io/fast_stream.h"
 #include "io/reg_table.h"
 #include "model/bus_file.h"
 #include "model/device_map.h"
 #include "model/map_document.h"
 #include "ui/map_settings_dialog.h"
+#include "model/fast_recording.h"
 #include "model/recording_file.h"
 #include "model/json_doc.h"
 #include "model/register_model.h"
@@ -902,6 +904,7 @@ public:
 		recordKeepsItsColumns();
 		recordWholeNumbers();
 		recordDiskFull();
+		recordFastMapChanged();
 		listenCard();
 		listenWindow(); /* it ends with the window on the example map again, connected to the fake device as before */
 		listenArabic();
@@ -7027,6 +7030,67 @@ private:
 		check(ran && full && ended && stopped.count() == 1, "recording on a full disk: it ends by itself within 2 s, once, "
 				"instead of counting rows no file holds");
 #endif
+	}
+
+	/* A fast stream's recording and the map: the stream gone with a map and back with the next, its file began anew and
+	 * the blocks before were lost; its records laid out otherwise, blocks of the new layout went in after the old one's.
+	 * Its file ends there now, with all it held */
+	void recordFastMapChanged() {
+		DeviceMap map;
+		QString error;
+		const bool loaded = map.load(QCoreApplication::applicationDirPath() + QStringLiteral("/maps/example_fast.json"), error)
+				&& map.streams.size() == 1;
+		QTemporaryDir folder;
+		const QString csv = folder.filePath(QStringLiteral("run.csv"));
+		SmallDevice device(map);
+		IoEngine engine;
+		engine.setPolling(false, 100);
+		engine.setMap(map.regs, 1, map.device, { engineDevice(map) });
+		engine.setFastStream(0, true);
+		const auto stream = [&] {
+			engine.trySendingForTests(IoEngine::SendPath::None); /* the stats, as they are now */
+			return engine.stats().fast.value(0);
+		};
+		/* the blocks of so many ms sent, and all of them taken: as many as it says, 0 when they were not */
+		const auto sendFor = [&](const StreamDef &def, qint64 ms) {
+			fast::FastSource source(def, 1);
+			source.start({}, 0);
+			const QByteArray frames = source.due(ms * 1000000);
+			evre::Parser parser;
+			parser.feed(frames);
+			evre::Frame frame;
+			quint64 sent = 0;
+			while (parser.next(frame)) sent++;
+			const quint64 before = stream().blocks;
+			device.send(frames);
+			return QTest::qWaitFor([&] { return stream().blocks >= before + sent; }, 3000) ? sent : 0;
+		};
+		const auto on = [&] { return QTest::qWaitFor([&] { return stream().on; }, 3000); };
+		bool ran = loaded && device.connectTo(engine) && on();
+		engine.startRecord(csv, {});
+		const quint64 first = ran ? sendFor(map.streams[0], 200) : 0;
+		DeviceMap none = map;
+		none.streams.clear();
+		engine.setMap(none.regs, 2, none.device, { engineDevice(none) });
+		engine.setMap(map.regs, 3, map.device, { engineDevice(map) });
+		engine.setFastStream(0, true);
+		ran = ran && on() && sendFor(map.streams[0], 30) > 0;
+		DeviceMap wider = map; /* a channel more: records of 6 bytes, not 4 */
+		StreamChannel more = wider.streams[0].channels[0];
+		more.name = QStringLiteral("SPARE");
+		wider.streams[0].channels << more;
+		engine.setMap(wider.regs, 4, wider.device, { engineDevice(wider) });
+		ran = ran && on() && sendFor(wider.streams[0], 30) > 0;
+		engine.stopRecord();
+		engine.shutdown();
+		std::atomic<bool> cancel{ false };
+		fast::Recording kept;
+		const bool read = fast::readRecording(folder.filePath(QStringLiteral("run.ADC.evrs")), cancel, {}, kept, error);
+		if (!read || quint64(kept.blocks) != first || kept.badBlocks != 0)
+			std::printf("     (ran %d; %llu blocks at first; the file: %llu, %llu bad; %s)\n", int(ran), (unsigned long long) first,
+					(unsigned long long) kept.blocks, (unsigned long long) kept.badBlocks, qPrintable(error));
+		check(ran && first >= 5 && read && quint64(kept.blocks) == first && kept.badBlocks == 0, "a fast stream's recording: a map "
+				"without the stream, back again, then with another layout: its file keeps the blocks it had, and no other's");
 	}
 
 	/* The owner's finding: a stopped stream must not look live. evre_fake_fast at the map's 10 000 records a second,
