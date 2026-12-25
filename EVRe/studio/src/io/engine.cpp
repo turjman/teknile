@@ -2094,7 +2094,8 @@ void IoEngine::writeCsvRow(double t, const QSet<int> *only) {
 void IoEngine::dropUnwritten() {
 	QBuffer nowhere;
 	(void) nowhere.open(QIODevice::WriteOnly);
-	csvStream_.setDevice(&nowhere); /* the stream's state is good again with a new device */
+	csvStream_.setDevice(&nowhere);
+	csvStream_.resetStatus();
 	csvStream_.flush();
 	csvStream_.setDevice(nullptr);
 }
