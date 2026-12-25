@@ -17,7 +17,10 @@ Drawer {
 
     edge: Qt.BottomEdge
     interactive: opened
-    height: Math.min(parent ? parent.height - 24 : 600, 56 + 24 + (list.count > 0 ? list.contentHeight : 120) + foot.implicitHeight + 28)
+    // the header, the line under it, the rows and the foot with its margins: a few dp short, and a scroll bar stood beside rows
+    // that all fit
+    height: Math.min(parent ? parent.height - 24 : 600,
+                     topPadding + bottomPadding + 20 + 48 + 1 + (list.count > 0 ? list.contentHeight : 120) + (foot.visible ? foot.height + 24 : 0))
     onAboutToShow: {
         asking = -1
         PhoneSession.recordings.refresh()
