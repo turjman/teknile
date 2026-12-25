@@ -7137,7 +7137,7 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   | Part | What it does |
   |---|---|
   | **Allow&nbsp;writes** | off at every start, as on the desktop. A register's sheet that asks for writes opens Settings here, the row lit for a moment |
-  | **Reconnect&nbsp;by&nbsp;itself** | after a lost link a try 0.5 s later, after a failed try every 2 s, as on the desktop. A USB board that comes back under another name (reset, plugged in again: Android numbers it anew) is found by the USB IDs it had at Connect, and Android asks its permission again. A refused token, a device that wants a token, and a USB permission refused stop the tries: the same try would be refused again (the permission asked again every 2 s) |
+  | **Reconnect&nbsp;by&nbsp;itself** | after a lost link a try 0.5 s later, after a failed try every 2 s, as on the desktop. A USB board that comes back under another name (reset, plugged in again: Android numbers it anew) is found by the USB IDs it had at Connect, and Android asks its permission again; another board of the same kind that was plugged in then is not taken for it. A refused token, a device that wants a token, and a USB permission refused stop the tries: the same try would be refused again (the permission asked again every 2 s) |
   | **Connect&nbsp;to&nbsp;the&nbsp;last&nbsp;device** | *Connect to the last device when the app opens*, on by default (`phone/connectAtStart`; above) |
   | **Polling** | on or off, and its interval in ms (0: as fast as the device answers): by its − and + or typed, a typed number taken once the typing rests (0.6 s; a phone's keyboard gives no Enter to a number box); the polls a second measured under it while connected |
   | **Recording** | where the file goes, or what the last one is (*Saved evre_20261113_140312.csv · rows: 512*); **Record** itself is in the header |
@@ -7155,9 +7155,10 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
 - **Record** (`RecordButton.qml`), in the header and on the rail: a red rounded square and the word; a tap writes a CSV of
   the registers ticked Log, one row a poll, into the app's own folder (A-8): `recordings` in Android's folder for the
   app (`Android/data/com.teknile.evrestudio/files`, reached by a file manager and by a PC over USB), on a desktop in the
-  app's data folder. The file's name is the time (`evre_20261113_140312.csv`). While it records the button shows the time
+  app's data folder. The file's name is the time (`evre_20261113_140312.csv`; with `_2` when that is there). While it records the button shows the time
   so far (*00:12*, `PhoneSession.recordTime`) on the danger's soft tone, as wide as before; a tap stops it and a word
   at the screen's foot says what was saved. Off while there is no link: there is nothing to record (a recording under way can still be stopped).
+  Another map chosen ends it: its columns are the registers of the map before.
 - **The Log** (its tab) lists what happened, newest last, as the desktop's Log: each line its level's icon in the
   level's colour (information an *i* in a filled rounded square, in the accent; a warning a triangle with "!", amber;
   an error a cross in a filled rounded square, red: the marks and the triangle tell a level without its colour too),
@@ -7231,10 +7232,10 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
 
   A writable register's sheet then has the desktop's quick write, under a line and *Write* with the map's limits
   (*The map's limits: from 0 to 100 %*): a field that starts with the value now, its unit after it and **Write**
-  beside it; **Enter** on the keyboard writes too. A number typed with digits brings up the number pad
+  beside it; **Enter** on the keyboard writes too, once until the device has answered. A number typed with digits brings up the number pad
   (`ImhFormattedNumbersOnly`; a register shown in hex or binary keeps the letters' keyboard); an enum shows its values
   as a list, one chosen, each row 48 dp, **Write** under it. A number may be typed as a phone's keypad gives it: a
-  decimal comma (*1,5*) and Arabic digits (*١٢*) are read as 1.5 and 12; hex and binary (*0x1A*, *0b101*) as typed. A
+  decimal comma (*1,5*), Arabic digits (*١٢*) and their decimal point (*٢٫٥*) are read as 1.5, 12 and 2.5; hex and binary (*0x1A*, *0b101*) as typed. A
   value past the map's limits, or a danger register's write, is asked first in a warning box (amber edge, a drawn
   "!", *Check before writing*, then *FAN_SPEED = 150 is above the maximum 100 % the map gives it. ... Write it
   anyway?*): **Write anyway** or **Cancel**. The rules are the desktop's (6.4 step 3): a closed set and reserved bits
@@ -7427,7 +7428,8 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
 - **With the screen off** the link and a recording go on: while a link is wanted the app runs Android's foreground
   service of type `connectedDevice` (`EvreService.java`, A.4 and A-6) with a notification that says the link's state
   and, while recording, its time (*Connected: 127.0.0.1:1210 · recording 00:12:34*, once a second). It goes with
-  Disconnect. Android 13 and newer ask once, at the first link, whether the app may show notifications; without it the
+  Disconnect. Android 12 and newer refuse it to an app in the background (a link that came up there): it is asked for
+  again as the app comes to the front. Android 13 and newer ask once, at the first link, whether the app may show notifications; without it the
   service still runs. The manifest declares the service, `FOREGROUND_SERVICE_CONNECTED_DEVICE` and, as that type's
   prerequisite for a TCP link on Android 14, `CHANGE_NETWORK_STATE`.
 - **The screen stays on** while connected (A-5): Settings' *Keep the screen on while connected*
@@ -9244,9 +9246,17 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | group&nbsp;folds | upright and across, English and Arabic: a group's header (40 dp, across 36) with its count and its chevron (down open; folded next, back in Arabic); a tap folds it (the first row watched every few ms through the fold and through the opening: never shown while cut, its height part way with its content not faded out, and moving; then its rows gone, *· 3* beside its name, the header where it was) and opens it; two folds kept for the map in a new window, the folded registers still polled; a search finds a folded group's register, the fold back when it is cleared |
 | long&nbsp;texts | a map of long names on 360x640 and, in Arabic, 760x356: the sheet's name whole and clear of its cross, long choices inside their rows, 32 bytes written, edited and copied whole, an exponent kept in a row and a tile, no Help page wider than the phone, no map without a name offered |
 | small&nbsp;phones | 568x320, 640x360 and 320x568, English and Arabic: the Chart's bar (alone and by the rail), the rail, the Y range with its error and the Monitor's bar: no button over another nor past the window |
+| Enter&nbsp;twice | the device stalled, Enter pressed twice on 44 in FAN_SPEED's field: one write is sent, not two; answering again, Enter writes |
+| map&nbsp;while&nbsp;recording | another map chosen while a recording runs: the recording ends and says what was saved (its columns are the map's before); the same map chosen again leaves it running |
+| no&nbsp;registers | a bus file chosen as the map: refused with the reason, the map and its registers stay, at the next start too |
+| two&nbsp;boards&nbsp;alike | the same USB IDs twice: the board connected to unplugged, the other is not opened in its place; plugged in again under a new name, it is |
+| no&nbsp;token&nbsp;over&nbsp;USB | a USB board that refuses for want of a login: its Recent row opens it again and asks for no token (it would have gone to the TCP host in the fields) |
+| service&nbsp;again | Android refused the service (the link came up in the background): the app in front again asks for it again, and not without a link |
+| recording's&nbsp;name | a recording stopped and another started in the same second: a file each, the first keeps its rows |
+| Arabic&nbsp;point | *٢٫٥* (the Arabic decimal point) written to SETPOINT as 2.5; the Y range typed in Arabic digits, *٠* to *١٢٫٥* |
 | threads | no Qt warning about objects used across threads (the render thread's) |
 
-It ends with "N passed, 0 failed" (184 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+It ends with "N passed, 0 failed" (192 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
 *CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
 ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
 `QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;

@@ -7222,6 +7222,10 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
         <translation>الخريطة لا تعلن مسجّل دخول: لم يُرسل رمز الدخول</translation>
     </message>
     <message>
+        <source>no registers in it; a bus file opens on the desktop only</source>
+        <translation>لا مسجّلات فيه؛ ملف الناقل يُفتح على الحاسوب فقط</translation>
+    </message>
+    <message>
         <source>map not loaded: %1: %2</source>
         <translation>لم تُحمَّل الخريطة: %1: %2</translation>
     </message>

@@ -10749,6 +10749,284 @@ void saveSeamlessPictures(const QString &prefix) {
 	language::apply(*qApp, QStringLiteral("en"));
 }
 
+/* how many of the Log's lines hold this text */
+int logLines(PhoneSession *session, const QString &part) {
+	return session ? int(session->log()->text().split(QLatin1Char('\n')).filter(part).size()) : 0;
+}
+
+/* The keyboard's Send tapped twice before the device answers: one write goes out, as the Write button, off until the
+ * answer, sends one. The device is stalled, so neither can be answered between the two; each write sent would end in a
+ * line of its own in the Log. Answering again, Enter writes again */
+void checkWriteOnce() {
+	OnThread<StallingProxy> proxy;
+	Phone phone(PORTRAIT);
+	PhoneSession *session = connectFake(phone, proxy.stand->port);
+	if (session) session->setWritesEnabled(true);
+	openSheet(phone, QStringLiteral("FAN_SPEED"));
+	phone.type("sheetField", QStringLiteral("44"));
+	focusField(phone, "sheetField");
+	proxy.stand->stall = true;
+	QTest::keyClick(phone.window, Qt::Key_Return);
+	QTest::keyClick(phone.window, Qt::Key_Return);
+	const QString refused = QStringLiteral("write refused: FAN_SPEED = 44");
+	const bool ended = QTest::qWaitFor([&] { return logLines(session, refused) > 0; }, 8000);
+	QTest::qWait(4000); /* a second one's end */
+	const int sent = logLines(session, refused);
+	proxy.stand->stall = false;
+	(void) QTest::qWaitFor([&] { return session && !session->silent(); }, 5000);
+	QTest::keyClick(phone.window, Qt::Key_Return);
+	const bool again = QTest::qWaitFor([&] { return logLines(session, QStringLiteral("written: FAN_SPEED = 44")) == 1; }, 8000);
+	check(ended && sent == 1 && again,
+			QStringLiteral("phone, Enter twice before the answer: one write goes to the device (%1 sent), and Enter writes "
+					"again once it has ended (%2)").arg(sent).arg(again));
+	if (session) session->disconnectLink();
+}
+
+/* Another map chosen while a recording runs (Connect offers the map with the link up). The columns are the map's before,
+ * known by their addresses: the file went on with the new map's register at an address under the old one's name. The
+ * recording ends with its map, and says so; the same map chosen again leaves it running */
+void checkRecordMapChange() {
+	QTemporaryDir dir;
+	const QString example = phone::mapsFolder() + QStringLiteral("/example_device.json");
+	QFile in(example);
+	QByteArray json = in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray();
+	json.replace("\"name\": \"FAN_SPEED\"", "\"name\": \"VALVE\"");
+	const QString other = dir.filePath(QStringLiteral("other.json"));
+	QFile out(other);
+	if (out.open(QIODevice::WriteOnly)) out.write(json);
+	out.close();
+	Phone phone(PORTRAIT);
+	PhoneSession *session = connectFake(phone);
+	if (session) session->startRecord();
+	const bool started = QTest::qWaitFor([&] { return session && session->recording(); }, 3000);
+	QTest::qWait(500);
+	if (session) session->loadMap(example);
+	QTest::qWait(500);
+	const bool goesOn = session && session->recording();
+	const bool loaded = session && session->loadMap(other) && modelRow(session, QStringLiteral("VALVE")) >= 0;
+	const bool ended = QTest::qWaitFor([&] { return session && !session->recording(); }, 2000);
+	const QString said = session ? session->recordText() : QString();
+	QTest::qWait(500);
+	if (session && !ended) {
+		session->stopRecord();
+		(void) QTest::qWaitFor([&] { return !session->recording(); }, 3000);
+	}
+	/* what the file's last row has under FAN_SPEED, a register the map of that moment does not have */
+	QFile csv(session ? session->recordFile() : QString());
+	const QStringList lines = csv.open(QIODevice::ReadOnly)
+			? QString::fromUtf8(csv.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts) : QStringList();
+	csv.close();
+	const qsizetype column = lines.isEmpty() ? -1 : lines.first().split(QLatin1Char(',')).indexOf(QStringLiteral("FAN_SPEED [%]"));
+	const QString last = column < 0 ? QString() : lines.last().split(QLatin1Char(',')).value(column);
+	check(started && goesOn && loaded && column > 0 && lines.size() > 2 && ended && said.startsWith(QLatin1String("Saved evre_")),
+			QStringLiteral("phone, another map while recording: the recording ends with its map (%1, \"%2\"; else VALVE's values "
+					"went on under FAN_SPEED: \"%3\" in the last of %4 lines), the same map again leaves it running (%5)")
+					.arg(ended).arg(said, last).arg(lines.size()).arg(goesOn));
+	if (session) {
+		QFile::remove(session->recordFile());
+		session->disconnectLink();
+		session->loadMap(example);
+	}
+}
+
+/* a file with no registers chosen as the map (a bus of the desktop's): refused with a reason, the map and its registers
+ * stay, at the next start too. It opened as a map of nothing: every row and line gone, and no word why */
+void checkMapWithoutRegisters() {
+	const QString bus = phone::mapsFolder() + QStringLiteral("/example_bus.json");
+	bool refused = false, kept = false, next = false;
+	QString said;
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		const QString map = session ? session->mapFile() : QString();
+		const qsizetype rows = session ? session->registers()->rows().size() : 0;
+		refused = session && QFile::exists(bus) && !session->loadMap(bus);
+		said = session ? session->mapError() : QString();
+		kept = session && rows > 0 && session->registers()->rows().size() == rows && session->mapFile() == map;
+	}
+	{
+		Phone phone(PORTRAIT);
+		next = phone.session() && phone.session()->registers()->rows().size() > 0;
+		if (phone.session()) phone.session()->loadMap(phone::mapsFolder() + QStringLiteral("/example_device.json"));
+	}
+	check(refused && kept && next && said.contains(QLatin1String("no registers in it")),
+			QStringLiteral("phone, a file with no registers as the map: refused (%1, \"%2\"), the registers stay (%3), at the next "
+					"start too (%4)").arg(refused).arg(said).arg(kept).arg(next));
+}
+
+/* Two boards of the same kind on a hub (the same USB IDs), connected to the first: unplugged, the app must not go on
+ * with the second by itself, writes and all. The first plugged in again, under a new name, is connected to */
+void checkUsbOtherBoard() {
+	const QString other = QStringLiteral("/dev/bus/usb/001/003"), back = QStringLiteral("/dev/bus/usb/001/004");
+	FakeUsbBridge bridge;
+	bridge.list = { { USB_DEVICE, 0x0483, 0x5740, QString() }, { other, 0x0483, 0x5740, QString() } };
+	PhoneSession::setUsbBridgeForTests(&bridge);
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		if (session) {
+			session->setAutoReconnect(true);
+			session->connectUsb(USB_DEVICE, 115200);
+		}
+		(void) QTest::qWaitFor([&] { return bridge.opens == 1 && bridge.sink; }, 3000);
+		bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbOpened(); });
+		const bool up = waitForState(session, PhoneSession::Connected, 3000);
+		bridge.list = { { other, 0x0483, 0x5740, QString() } };
+		bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbGone(); });
+		const bool tried = QTest::qWaitFor([&] { return bridge.opens == 2 && bridge.sink; }, 3000);
+		const QString after = bridge.lastOpened();
+		bridge.list = { { other, 0x0483, 0x5740, QString() }, { back, 0x0483, 0x5740, QString() } };
+		bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbFailed(QStringLiteral("not plugged in")); });
+		(void) QTest::qWaitFor([&] { return bridge.opens == 3; }, 4000);
+		const QString then = bridge.lastOpened();
+		check(up && tried && after == USB_DEVICE && then == back,
+				QStringLiteral("phone, two boards alike: the one connected to unplugged, the other is not taken for it (opened "
+						"%1); back under a new name, it is (%2)").arg(after, then));
+		if (session) session->disconnectLink();
+	}
+	PhoneSession::setUsbBridgeForTests(nullptr);
+	QSettings().remove(QStringLiteral("phone/recents"));
+}
+
+/* a board on USB that refuses every request with "permission denied", as one whose map has a login */
+class RefusingUsbBridge : public FakeUsbBridge {
+public:
+	void send(const QByteArray &bytes) override {
+		parser.feed(bytes);
+		evre::Frame frame;
+		while (parser.next(frame))
+			if (Sink *to = sink) to->usbBytes(evre::build(frame.slave, evre::ERROR_RESP, frame.addr, frame.cnt, QByteArray(1, char(3))));
+	}
+};
+
+/* A token goes with a TCP link alone. A USB device in Recent that refused once was marked as wanting one: a tap on its
+ * row then asked for a token and Connect sent it to the host in the fields, another device. Its row opens the board */
+void checkUsbTokenNotAsked() {
+	RefusingUsbBridge bridge;
+	bridge.list = { { USB_DEVICE, 0x0483, 0x5740, QString() } };
+	PhoneSession::setUsbBridgeForTests(&bridge);
+	QSettings().setValue(QStringLiteral("phone/recents"),
+			QStringLiteral("[{\"usb\":true,\"name\":\"Example device\",\"vid\":1155,\"pid\":22336,\"baud\":115200}]"));
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		phone.openDrawer();
+		phone.tap(phone.item("recentRow"));
+		(void) QTest::qWaitFor([&] { return bridge.opens == 1 && bridge.sink; }, 3000);
+		bridge.fromJava([](evre::UsbBridge::Sink *sink) { sink->usbOpened(); });
+		const bool wants = QTest::qWaitFor([&] { return logLines(session, QStringLiteral("the device wants a login")) > 0; }, 3000);
+		if (session) session->disconnectLink();
+		phone.settle(1500); /* a page that closed itself on the link */
+		if (!phone.drawerOpen()) phone.openDrawer();
+		phone.tap(phone.item("recentRow"));
+		const bool opened = QTest::qWaitFor([&] { return bridge.opens == 2; }, 3000);
+		const QQuickItem *asked = phone.item("tokenAsked");
+		const bool asks = asked && asked->isVisible();
+		check(wants && opened && !asks,
+				QStringLiteral("phone, a USB board that refuses for want of a login: a tap on its Recent row opens it again (%1), no "
+						"token asked for that would go to the host in the fields (%2)").arg(opened).arg(asks));
+		if (session) session->disconnectLink();
+	}
+	PhoneSession::setUsbBridgeForTests(nullptr);
+	QSettings().remove(QStringLiteral("phone/recents"));
+}
+
+/* Android 12 and newer refuse a foreground service started from the background (a device that came while the app was
+ * away), and nothing says so here: the app in front again asks for it again while a link is up, and only then */
+void checkServiceHeldAgain() {
+	FakeSystem system;
+	PhoneSession::setSystemBridgeForTests(&system);
+	{
+		Phone phone(PORTRAIT);
+		emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+		const int before = system.holds; /* no link: nothing to hold */
+		PhoneSession *session = connectFake(phone);
+		const QString text = system.text;
+		system.serviceUp = false; /* refused */
+		const int asked = system.holds;
+		emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+		const bool again = system.serviceUp && system.holds == asked + 1 && system.text == text;
+		if (session) session->disconnectLink();
+		emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+		check(before == 0 && asked > 0 && again && !system.serviceUp,
+				QStringLiteral("phone, the service refused in the background: asked for again as the app comes to the front with a "
+						"link (%1, \"%2\"), not without one (%3, %4)").arg(again).arg(text).arg(before).arg(system.serviceUp));
+	}
+	PhoneSession::setSystemBridgeForTests(nullptr);
+}
+
+/* a recording stopped and another started in the same second: the second has a file of its own, the first keeps its
+ * rows (the names are the time in seconds, and a file that is there was written over) */
+void checkRecordNames() {
+	Phone phone(PORTRAIT);
+	PhoneSession *session = connectFake(phone);
+	QString first, second;
+	qint64 rows = 0;
+	bool sameSecond = false;
+	const auto record = [&](bool on) {
+		if (!session) return false;
+		if (on) session->startRecord();
+		else session->stopRecord();
+		return QTest::qWaitFor([&] { return session->recording() == on; }, 3000);
+	};
+	for (int tries = 0; session && !sameSecond && tries < 10; ++tries) {
+		(void) QTest::qWaitFor([] { return QTime::currentTime().msec() < 60; }, 3000);
+		const int at = QTime::currentTime().second();
+		(void) record(true);
+		first = session->recordFile();
+		QTest::qWait(300);
+		(void) record(false);
+		rows = QFileInfo(first).size();
+		(void) record(true);
+		second = session->recordFile();
+		sameSecond = QTime::currentTime().second() == at;
+		(void) record(false);
+		if (!sameSecond) {
+			QFile::remove(first);
+			QFile::remove(second);
+		}
+	}
+	const bool kept = first != second && QFileInfo(first).size() == rows && QFileInfo::exists(second);
+	check(sameSecond && rows > 0 && kept,
+			QStringLiteral("phone, two recordings in one second (%1): a file each, the first one's %2 bytes kept: %3, %4")
+					.arg(sameSecond).arg(rows).arg(QFileInfo(first).fileName(), QFileInfo(second).fileName()));
+	QFile::remove(first);
+	QFile::remove(second);
+	if (session) session->disconnectLink();
+}
+
+/* A number as an Arabic keyboard writes it has its own decimal point (U+066B, Arabic digits around it), in a register's
+ * sheet; and the Y range takes the digits, the point and the comma the sheet takes (it asked for "a number") */
+void checkArabicPoint() {
+	QString said;
+	bool written = false;
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = connectFake(phone);
+		if (session) session->setWritesEnabled(true);
+		openSheet(phone, QStringLiteral("SETPOINT"));
+		phone.type("sheetField", QStringLiteral("٢٫٥"));
+		phone.tap(phone.item("sheetApply"));
+		written = QTest::qWaitFor([&] { return modelValue(session, QStringLiteral("SETPOINT")) == QLatin1String("2.5"); }, 3000);
+		said = phone.text("sheetAnswer");
+		if (session) session->disconnectLink();
+	}
+	const OnePlot one;
+	Phone phone(LANDSCAPE);
+	ChartItem *chart = showFedChart(phone);
+	if (chart) chart->addLine(1, QColor(Qt::red), QStringLiteral("LINE"), QStringLiteral("V"));
+	phone.settle(200);
+	tapMore(phone, "yButton");
+	phone.type("yMinField", QStringLiteral("٠"));
+	phone.type("yMaxField", QStringLiteral("١٢٫٥"));
+	phone.tap(phone.item("ySheetApply"));
+	phone.settle(300);
+	const double low = chart ? chart->yLow() : -1, high = chart ? chart->yHigh() : -1;
+	check(written && chart && !chart->yAuto() && low == 0 && high == 12.5,
+			QStringLiteral("phone, the Arabic decimal point: SETPOINT written as 2.5 (%1, \"%2\"); the Y range typed in Arabic digits "
+					"holds %3 to %4 (\"%5\")").arg(written).arg(said).arg(low).arg(high).arg(phone.text("ySheetError")));
+}
+
 void checkThreadWarnings() {
 	const int seen = threadWarnings.load();
 	check(seen == 0, QStringLiteral("phone: no Qt warnings about objects used across threads (%1 seen)").arg(seen));
@@ -11020,6 +11298,14 @@ int main(int argc, char **argv) {
 	RUN(checkFoldedFits);
 	RUN(checkLongTexts);
 	RUN(checkSmallPhones);
+	RUN(checkWriteOnce);
+	RUN(checkRecordMapChange);
+	RUN(checkMapWithoutRegisters);
+	RUN(checkUsbOtherBoard);
+	RUN(checkUsbTokenNotAsked);
+	RUN(checkServiceHeldAgain);
+	RUN(checkRecordNames);
+	RUN(checkArabicPoint);
 #undef RUN
 	runningCheck = "(the pictures and the end, after the checks)";
 	if (!qEnvironmentVariableIsEmpty("EVRE_PHONE_SHOT")) {

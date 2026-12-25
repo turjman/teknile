@@ -38,7 +38,10 @@ public final class EvreService extends Service {
 
     private static String title = "EVRe Studio";
     private static String text = "";
-    private static volatile boolean running;
+    private static final Object lock = new Object(); // the app's thread asks, Android's main thread starts and ends it
+    private static boolean running;
+    private static int starting; // times asked for whose onStartCommand is still to come
+    private static boolean wanted;
     private static boolean asked;
 
     // the service started with its notification, or the notification's text changed while it runs
@@ -46,7 +49,12 @@ public final class EvreService extends Service {
         title = newTitle;
         text = newText;
         Context app = context.getApplicationContext();
-        if (running) {
+        boolean up;
+        synchronized (lock) {
+            wanted = true;
+            up = running;
+        }
+        if (up) {
             NotificationManager manager = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
             if (manager != null) manager.notify(NOTIFICATION, build(app));
             return;
@@ -54,15 +62,27 @@ public final class EvreService extends Service {
         askNotifications(context);
         Intent intent = new Intent(app, EvreService.class);
         try {
+            synchronized (lock) {
+                ++starting;
+            }
             if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(intent);
             else app.startService(intent);
         } catch (RuntimeException e) {
+            synchronized (lock) {
+                --starting;
+            }
             Log.w(TAG, "the link's service did not start: " + e);
         }
     }
 
-    // the service and its notification gone
+    // the service and its notification gone. One asked for and not up yet ends itself as it comes up: Android ends the app
+    // when a foreground service is stopped before it was in the foreground (a Connect refused at once)
     public static void release(Context context) {
+        synchronized (lock) {
+            wanted = false;
+            running = false;
+            if (starting > 0) return;
+        }
         Context app = context.getApplicationContext();
         app.stopService(new Intent(app, EvreService.class));
     }
@@ -175,9 +195,18 @@ public final class EvreService extends Service {
                 startForeground(NOTIFICATION, build(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
             else
                 startForeground(NOTIFICATION, build(this));
-            running = true;
+            boolean stays;
+            synchronized (lock) {
+                --starting;
+                running = stays = wanted;
+            }
+            if (!stays) stopSelf(startId); // not when it was asked for again meanwhile
         } catch (RuntimeException e) {
             Log.w(TAG, "the link's service could not come to the foreground: " + e);
+            synchronized (lock) {
+                --starting;
+                running = false;
+            }
             stopSelf();
         }
         return START_NOT_STICKY;
@@ -185,7 +214,9 @@ public final class EvreService extends Service {
 
     @Override
     public void onDestroy() {
-        running = false;
+        synchronized (lock) {
+            running = false;
+        }
         super.onDestroy();
     }
 
