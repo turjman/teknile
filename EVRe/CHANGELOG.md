@@ -19,6 +19,8 @@
 - A signed register shown in hex takes the hex it shows: `0xFFFE` for -2 in an `i16` was *out of range*.
 - A recording whose file name has a bracket in it (`run [1].csv`) opens with its fast streams; `run.csv` no longer opens
   with those of `run.2.csv` too.
+- A recording keeps its columns: with another map loaded, or a scale changed, while it runs, a register's new value no
+  longer lands under the old name or in another scale.
 
 ## 1.7.0 (2026-12-23)
 

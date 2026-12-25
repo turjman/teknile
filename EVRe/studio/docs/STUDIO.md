@@ -2921,7 +2921,8 @@ While another tab is shown, the Log tab's title counts the warnings and errors l
 
 ### 12.2 Which columns
 
-The columns are fixed when the recording starts:
+The columns are fixed when the recording starts, with each register's type, scale and offset as they are then. Another
+map loaded meanwhile changes no column: a register of another size at the address leaves the cell empty. They are:
 
 1. `time_s`
 2. `datetime`
@@ -7870,6 +7871,9 @@ Four more steps cover several devices on one link (3.9, 3.10), auto send (13.8) 
   acknowledge), `read`, `setAutoSend`, `setFastStream` and `apiStart` refused with their texts; a map without the
   stream, a map loaded while listening; no `TX` line; Disconnect with AUTO_SEND's off and a stream's 0 due; and the
   link's own `send()`, counted and dropped. (`trySendingForTests` sets up what each path needs to send.)
+- **A recording keeps its columns** (`recordKeepsItsColumns`). An engine of the test's own on a small device
+  (`SmallDevice`, in the test): another map, then another scale, while a CSV records; no other register's value and no
+  other scale comes under the column's title.
 - **Listen, the card** (`listenCard`). A sidebar of its own, no link: a refusal on two lines holding the pill's height and
   giving it back; the third segment and its tooltip; chosen, Baud and
   Link hidden and the Listen line under the port box, Connect reads Listen, In flight muted with its tooltip; Serial /

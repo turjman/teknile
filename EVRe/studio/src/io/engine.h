@@ -596,7 +596,7 @@ private:
 	/* CSV recording */
 	QFile *csvFile_;
 	QTextStream csvStream_;
-	QVector<RegKey> csvColumns_;                 /* by register key */
+	QVector<RegDef> csvColumns_;                 /* the registers as they were when it started */
 	QStringList fastNotLogged_;                  /* the streams not written beside it, by name */
 	quint64 csvRows_ = 0;
 

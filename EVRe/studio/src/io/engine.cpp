@@ -59,8 +59,8 @@ QString csvTitle(const RegDef &d) {
 }
 
 /* a CSV cell: the number as shown (scale and offset applied), or the bytes in hex */
-QString csvCell(const RegValue &v) {
-	return v.def.isNumeric() ? QString::number(decodeNumber(v.def, v.raw), 'g', 9) : QString::fromLatin1(v.raw.toHex());
+QString csvCell(const RegDef &def, const QByteArray &raw) {
+	return def.isNumeric() ? QString::number(decodeNumber(def, raw), 'g', 9) : QString::fromLatin1(raw.toHex());
 }
 
 /* a block's place in the Dump tab's store: its device and address; AUTO_SEND's frame apart from a polled read at the
@@ -2029,8 +2029,8 @@ void IoEngine::startRecord(const QString &file, const QVector<RegKey> &cols, con
 	for (RegKey key : cols) {
 		const int row = rowOfKey_.value(key, -1);
 		if (row < 0) continue;
-		csvColumns_ << key;
-		csvStream_ << ',' << csvTitle(table_.rows()[row].def);
+		csvColumns_ << table_.rows()[row].def;
+		csvStream_ << ',' << csvTitle(csvColumns_.last());
 	}
 	csvStream_ << '\n';
 	csvRows_ = 0;
@@ -2038,18 +2038,21 @@ void IoEngine::startRecord(const QString &file, const QVector<RegKey> &cols, con
 	emit recordStarted(true, QString());
 }
 
-/* a register with no good value yet, or of an offline device, or left out of a heard round, leaves its cell empty */
+/* A register with no good value yet, or of an offline device, or left out of a heard round, leaves its cell empty. The
+ * bytes are read as the column's register was when the recording started: another map meanwhile may have another one at
+ * the address (of another size: an empty cell), and the title stays */
 void IoEngine::writeCsvRow(double t, const QSet<int> *only) {
 	if (!csvFile_->isOpen()) return;
 	const auto &rows = table_.rows();
 	/* a heard round is written after it ended: its datetime says the same moment as its time_s */
 	const QDateTime when = QDateTime::currentDateTime().addMSecs(only ? qRound64((t - now()) * 1000) : 0);
 	csvStream_ << QString::number(t, 'f', 6) << ',' << when.toString(Qt::ISODateWithMs);
-	for (RegKey key : csvColumns_) {
+	for (const RegDef &column : std::as_const(csvColumns_)) {
 		csvStream_ << ',';
-		const int row = rowOfKey_.value(key, -1);
-		if (row >= 0 && isNews(rows[row]) && !offline_.contains(rows[row].def.slave) && (!only || only->contains(row)))
-			csvStream_ << csvCell(rows[row]);
+		const int row = rowOfKey_.value(regKey(column), -1);
+		if (row >= 0 && isNews(rows[row]) && rows[row].raw.size() == column.size
+				&& !offline_.contains(rows[row].def.slave) && (!only || only->contains(row)))
+			csvStream_ << csvCell(column, rows[row].raw);
 	}
 	csvStream_ << '\n';
 	csvRows_++;
