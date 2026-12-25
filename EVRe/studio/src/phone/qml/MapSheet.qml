@@ -167,7 +167,8 @@ Drawer {
                     objectName: "mapSheetNo"
                     Material.roundedScale: Material.SmallScale
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 1
+                    // the two as wide as their words ask, the rest shared: halves cut the longer one's in Arabic
+                    Layout.preferredWidth: implicitWidth
                     implicitHeight: 52
                     flat: !sheet.wrong
                     text: sheet.wrong ? qsTr("Close") : qsTr("Not now")
@@ -178,7 +179,7 @@ Drawer {
                     objectName: "mapSheetUse"
                     Material.roundedScale: Material.SmallScale
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 1
+                    Layout.preferredWidth: implicitWidth
                     implicitHeight: 52
                     visible: !sheet.wrong
                     highlighted: true
