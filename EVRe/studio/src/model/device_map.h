@@ -251,6 +251,8 @@ QString limitProblem(const RegDef &def, double shown);
 QString writeProblem(const RegDef &def, const QByteArray &raw);
 /* the raw value an action register reads back idle: its default, else 0 */
 qint64 idleRaw(const RegDef &def);
+/* the bits that a written 1 clears ("w1c", the register's or a field's): a 0 leaves them */
+quint64 bitsClearedByOnes(const RegDef &def);
 /* the bits of a register with fields that no field covers */
 quint64 bitsNoFieldCovers(const RegDef &def);
 /* a host writes it: access rw or wo, or a field with access rw or w1c (EVRe Guard's table has an entry for it) */

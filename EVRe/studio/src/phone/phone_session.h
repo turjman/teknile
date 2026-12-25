@@ -333,6 +333,8 @@ public:
 	static void setSystemBridgeForTests(SystemBridge *bridge);
 	/* tests: off, a map's groups all start open (the rows of the protocol's own are what many of them look at) */
 	static void setFirstFoldsForTests(bool on);
+	/* tests: the recording ended by the engine as on a full disk (IoEngine::updateStats) */
+	void failRecordForTests(const QString &why);
 
 	/* the screen kept on while connected (A-5): saved, on by default */
 	bool keepScreenOn() const { return keepScreenOn_; }
@@ -589,6 +591,7 @@ private:
 
 	bool recording_ = false;
 	QString recordFile_, recordText_, recordTime_;
+	QString recordFailure_;      /* why the file took no more (a full disk), until its recordStopped */
 	Words recordWords_;
 	QTimer recordTimer_;
 

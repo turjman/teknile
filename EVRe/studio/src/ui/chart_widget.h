@@ -135,6 +135,9 @@ public:
 	static int fastKey(int stream, int channel) { return FIRST_FAST_KEY + 256 * stream + channel; }
 	static bool isFastKey(int key) { return key >= FIRST_FAST_KEY; }
 	void setFastStream(int stream, const StreamDef &def); /* kept when it is the same stream again */
+	/* the same stream: its name and place, and its channels, so its records read the same (the same bytes a record may be
+	 * other channels, or the same ones in another scale) */
+	static bool sameStream(const StreamDef &a, const StreamDef &b);
 	void removeFastStream(int stream); /* gone from the map: its store too (its lines went before) */
 	/* a recording's store (fast::readRecording: its records in the mapped file) for the stream, its lines' too: not
 	 * cleared by Clear, its lines' totals over all of it */

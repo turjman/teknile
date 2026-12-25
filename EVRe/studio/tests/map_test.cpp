@@ -23,6 +23,11 @@
 #include <QTranslator>
 #include <QtTest>
 #include <cstring>
+#include <filesystem>
+#ifdef Q_OS_LINUX
+#include <csignal>
+#include <sys/resource.h>
+#endif
 
 #include "model/bus_file.h"
 #include "model/device_map.h"
@@ -222,6 +227,42 @@ private slots:
 		QCOMPARE(copy.toJson(file), before);
 	}
 
+	/* A save replaces the file whole or leaves it as it was. Written in place, a save on a full disk left the map cut or
+	 * empty, and said it was saved: the few KB waited in QFile's buffer, and their failure at the close went unseen */
+	void saveWholeOrNot() {
+		const QString file = path(QStringLiteral("whole.json")), link = path(QStringLiteral("whole_link.json"));
+		DeviceMap map = loadText(QStringLiteral("whole.json"), PRETTY_MAP);
+		RegDef *voltage = byName(map, QStringLiteral("VOLTAGE"));
+		QVERIFY(voltage);
+		voltage->unit = QStringLiteral("mV");
+		/* a second name of the same file: it holds the map as it was only when the save made a new file beside it */
+		std::error_code failed;
+		std::filesystem::create_hard_link(std::filesystem::path(file.toStdU16String()),
+				std::filesystem::path(link.toStdU16String()), failed);
+		QVERIFY2(!failed, failed.message().c_str());
+		QString err;
+		QVERIFY2(map.save(file, err), qPrintable(err));
+		QVERIFY(readFile(file).contains("\"unit\": \"mV\""));
+		QCOMPARE(readFile(link), QByteArray(PRETTY_MAP));
+#ifdef Q_OS_LINUX
+		/* the disk full, as this process sees it: no file grows past 100 bytes */
+		const QByteArray saved = readFile(file);
+		voltage->unit = QStringLiteral("kV");
+		struct rlimit was, full;
+		QCOMPARE(getrlimit(RLIMIT_FSIZE, &was), 0);
+		full = was;
+		full.rlim_cur = 100;
+		const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+		QCOMPARE(setrlimit(RLIMIT_FSIZE, &full), 0);
+		err.clear();
+		const bool said = map.save(file, err);
+		(void) setrlimit(RLIMIT_FSIZE, &was);
+		std::signal(SIGXFSZ, handler);
+		QVERIFY(!said && !err.isEmpty());
+		QCOMPARE(readFile(file), saved);
+#endif
+	}
+
 	/* one register edited in a compact map: its line changes, nothing else */
 	void compactEdit() {
 		const QString file = QCoreApplication::applicationDirPath() + QStringLiteral("/maps/example_device.json");
@@ -322,6 +363,67 @@ private slots:
 		QVERIFY2(removed.isEmpty(), qPrintable(removed.join('\n')));
 		QVERIFY(after.contains("\"name\": \"VOLTAGE_2\""));
 		QCOMPARE(after.count("\"note\""), 2); /* the copy has the unknown key too */
+	}
+
+	/* "default" written as a name: the name goes when the edited names no longer give it that value, or the map just
+	 * saved would not load again; any other edit leaves it as written */
+	void defaultNameFollows() {
+		const QByteArray text = R"JSON({ "format": "evre-map/1", "device": "Names", "registers": [
+  { "addr": "0xD000", "name": "MODE", "type": "u8", "access": "rw", "default": "off", "enum": { "0": "off", "1": "on" } }
+] }
+)JSON";
+		const QString file = path(QStringLiteral("names.json"));
+		const auto savedWith = [&](const QMap<qint64, QString> &names, const QString &unit) {
+			DeviceMap map = loadText(QStringLiteral("names.json"), text);
+			map.regs[0].enumValues = names;
+			map.regs[0].unit = unit;
+			return map.toJson(file);
+		};
+		const auto loadedDefault = [&](const QByteArray &json, QString &err) {
+			writeFile(file, json);
+			DeviceMap map;
+			return map.load(file, err) && map.regs.size() == 1 ? map.regs[0].defaultValue : -1.0;
+		};
+		QString err;
+		const QMap<qint64, QString> asRead{ { 0, QStringLiteral("off") }, { 1, QStringLiteral("on") } };
+		QVERIFY(savedWith(asRead, QStringLiteral("x")).contains("\"default\": \"off\""));
+		/* the name changed: the file named a value no name has, and did not load */
+		const double renamed = loadedDefault(savedWith({ { 0, QStringLiteral("idle") }, { 1, QStringLiteral("on") } }, QString()), err);
+		QVERIFY2(renamed == 0, qPrintable(err));
+		/* the name given to another value: the default went with it */
+		QCOMPARE(loadedDefault(savedWith({ { 0, QStringLiteral("on") }, { 1, QStringLiteral("off") } }, QString()), err), 0.0);
+	}
+
+	/* The hex the table shows of a signed register is a value it takes: -2 in an i16 shows 0xFFFE, and Enter on it
+	 * unchanged was refused (65534 is out of range for i16). Past the register's bits it still is */
+	void signedHex() {
+		const struct {
+			RegType type;
+			int size;
+			QByteArray raw;
+		} cases[] = { { RegType::I8, 1, QByteArray::fromHex("ff") }, { RegType::I16, 2, QByteArray::fromHex("feff") },
+			{ RegType::I16, 2, QByteArray::fromHex("ff7f") }, { RegType::I32, 4, QByteArray::fromHex("00000080") },
+			{ RegType::U16, 2, QByteArray::fromHex("feff") } };
+		for (const auto &one : cases) {
+			RegDef def;
+			def.name = QStringLiteral("X");
+			def.type = one.type;
+			def.size = one.size;
+			def.hex = true;
+			QByteArray out;
+			QString err;
+			QVERIFY2(encodeValue(def, wholeValue(def, one.raw), out, err), qPrintable(err));
+			QCOMPARE(out, one.raw);
+		}
+		RegDef def;
+		def.type = RegType::I16;
+		def.size = 2;
+		QByteArray out;
+		QString err;
+		QVERIFY(encodeValue(def, QStringLiteral("0b1111111111111110"), out, err));
+		QCOMPARE(out, QByteArray::fromHex("feff"));
+		QVERIFY(!encodeValue(def, QStringLiteral("0x1FFFE"), out, err));
+		QVERIFY(!encodeValue(def, QStringLiteral("65534"), out, err)); /* a number typed is the value, not its bits */
 	}
 
 	/* min, max, default, special and decimals */
@@ -1265,6 +1367,114 @@ private slots:
 		volts.regs[1].size = 4;
 		QVERIFY(broadcastRefusal({ &volts }, 0xD010, QByteArray::fromHex("0000c07f")).contains(QLatin1String("not a finite number")));
 		QVERIFY(broadcastRefusal({ &volts }, 0xD010, QByteArray::fromHex("0000c040")).isEmpty()); /* 6.0 */
+	}
+
+	/* an enum names raw values (MAP_FORMAT.md): written by its name, the raw number goes out, whatever the scale; a
+	 * special value's name stands for a shown one */
+	void enumNameWithScale() {
+		RegDef gain;
+		gain.name = QStringLiteral("GAIN");
+		gain.type = RegType::I16;
+		gain.size = 2;
+		gain.rw = true;
+		gain.scale = 0.1;
+		gain.enumValues = { { 1, QStringLiteral("low") }, { 3, QStringLiteral("high") } };
+		gain.special = { { 5.0, QStringLiteral("auto") } };
+		QByteArray raw;
+		QString err;
+		QVERIFY(encodeValue(gain, QStringLiteral("high"), raw, err));
+		QCOMPARE(raw, QByteArray::fromHex("0300"));
+		QCOMPARE(formatDecoded(gain, raw), QStringLiteral("high"));
+		QVERIFY(encodeValue(gain, QStringLiteral("auto"), raw, err));
+		QCOMPARE(raw, QByteArray::fromHex("3200"));
+		QVERIFY(encodeValue(gain, QStringLiteral("0.3"), raw, err)); /* a number typed is a shown one, as before */
+		QCOMPARE(raw, QByteArray::fromHex("0300"));
+	}
+
+	/* a field's name with a brace in it goes out to a sheet and comes back */
+	void csvFieldBraces() {
+		DeviceMap map;
+		RegDef state;
+		state.addr = 0xD000;
+		state.name = QStringLiteral("STATE");
+		BitField field;
+		field.name = QStringLiteral("MODE {x}");
+		field.lsb = 3;
+		field.width = 2;
+		field.values = { { 1, QStringLiteral("run {fast}") } };
+		state.fields = { field };
+		map.regs = { state };
+		QVector<RegDef> back;
+		QString err;
+		QVERIFY2(importCsv(exportCsv(map), back, err), qPrintable(err));
+		QCOMPARE(back[0].fields.size(), 1);
+		QCOMPARE(back[0].fields[0].name, field.name);
+		QCOMPARE(back[0].fields[0].lsb, 3);
+		QCOMPARE(back[0].fields[0].width, 2);
+		QCOMPARE(back[0].fields[0].values, field.values);
+	}
+
+	/* a field's name with a % and a digit in it stays as it is in the Python module */
+	void pythonFieldName() {
+		DeviceMap map;
+		RegDef state;
+		state.addr = 0xD000;
+		state.name = QStringLiteral("STATE");
+		BitField field;
+		field.name = QStringLiteral("LOAD %2");
+		field.lsb = 5;
+		field.width = 1;
+		state.fields = { field };
+		map.regs = { state };
+		const QByteArray text = exportPython(map, ExportOptions());
+		QVERIFY2(text.contains("{\"name\": \"LOAD %2\", \"lsb\": 5, \"width\": 1}"), text.constData());
+	}
+
+	/* the library counts a range table's ranges in a byte: a map that needs more has no table for it (256 would be
+	 * written as 0, and the device would refuse its whole bank) */
+	void tooManyRanges() {
+		DeviceMap map;
+		for (int i = 0; i < 255; i++) {
+			RegDef def;
+			def.addr = uint16_t(0xD000 + i);
+			def.name = QStringLiteral("R%1").arg(i);
+			def.type = RegType::U8;
+			def.size = 1;
+			def.rw = i % 2;
+			map.regs << def;
+		}
+		QByteArray out;
+		QStringList problems;
+		QVERIFY2(exportDeviceTable11(map, ExportOptions(), out, problems), qPrintable(problems.join(QLatin1Char('\n'))));
+		RegDef last = map.regs.last();
+		last.addr++;
+		last.name = QStringLiteral("LAST");
+		last.rw = !last.rw;
+		map.regs << last;
+		QVERIFY(!exportDeviceTable11(map, ExportOptions(), out, problems));
+		QVERIFY2(problems.join(QString()).contains(QLatin1String("256 ranges")), qPrintable(problems.join(QLatin1Char('\n'))));
+	}
+
+	/* value names that are numbers (a gain of 1, 2, 4), and two that name each other's: written, not looked up again
+	 * and again. Last: without the rule this ends the program (the stack runs out) */
+	void enumNamedLikeANumber() {
+		RegDef gain;
+		gain.name = QStringLiteral("GAIN");
+		gain.type = RegType::U8;
+		gain.size = 1;
+		gain.rw = true;
+		gain.enumValues = { { 1, QStringLiteral("1") }, { 2, QStringLiteral("2") }, { 4, QStringLiteral("4") } };
+		QByteArray raw;
+		QString err;
+		QVERIFY(encodeValue(gain, QStringLiteral("4"), raw, err));
+		QCOMPARE(raw, QByteArray::fromHex("04"));
+		gain.enumValues = { { 0, QStringLiteral("1") }, { 1, QStringLiteral("0") } };
+		QVERIFY(encodeValue(gain, QStringLiteral("1"), raw, err));
+		QCOMPARE(raw, QByteArray::fromHex("00"));
+		gain.enumValues.clear();
+		gain.special = { { 0.0, QStringLiteral("0") } };
+		QVERIFY(encodeValue(gain, QStringLiteral("0"), raw, err));
+		QCOMPARE(raw, QByteArray::fromHex("00"));
 	}
 };
 

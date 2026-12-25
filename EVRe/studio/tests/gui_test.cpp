@@ -118,11 +118,13 @@
 #include "evre/link.h"
 #include "evre/link_android.h"
 #include "io/engine.h"
+#include "io/fast_stream.h"
 #include "io/reg_table.h"
 #include "model/bus_file.h"
 #include "model/device_map.h"
 #include "model/map_document.h"
 #include "ui/map_settings_dialog.h"
+#include "model/fast_recording.h"
 #include "model/recording_file.h"
 #include "model/json_doc.h"
 #include "model/register_model.h"
@@ -159,6 +161,22 @@
 #include "ui/ui_helpers.h"
 #include "ui/value_delegate.h"
 #include "ui/value_pace.h"
+
+/* a full disk, as recordDiskFull makes one. Last, for its macros: near and far are names of this file's own */
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#undef near
+#undef far
+#elif defined(Q_OS_LINUX)
+#include <csignal>
+#include <sys/resource.h>
+#endif
 
 namespace {
 
@@ -291,6 +309,102 @@ public:
 		if (server->listen(QHostAddress::LocalHost)) port = server->serverPort();
 	}
 };
+
+/* ---- a small device for an engine of a check's own, both on the check's thread: its registers' bytes by address. A
+ * request that touches a byte of none is refused (offset out of range, 4), as a device refuses a read over a gap; a read
+ * of a write-only one too (permission denied, 3). `mute`: a request at that address is taken and never answered */
+
+class SmallDevice {
+public:
+	QMap<int, QByteArray> registers;
+	QSet<int> writeOnly;
+	int mute = -1;
+	QList<evre::Frame> heard;
+
+	SmallDevice() {
+		QObject::connect(&server_, &QTcpServer::newConnection, &server_, [this] {
+			while (QTcpSocket *socket = server_.nextPendingConnection()) {
+				socket_ = socket;
+				parser_.clear();
+				QObject::connect(socket, &QTcpSocket::readyRead, socket, [this, socket] {
+					parser_.feed(socket->readAll());
+					evre::Frame frame;
+					while (parser_.next(frame)) {
+						heard << frame;
+						const QByteArray reply = answer(frame);
+						if (frame.addr != mute && frame.fn != evre::WRITE) socket->write(reply);
+					}
+				});
+				QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+			}
+		});
+		registers[evre::DEVICE_ID] = QByteArray::fromHex("01100000"); /* and STATUS: the keep-alive and the connect read them */
+	}
+	/* every register of the map, zeros */
+	explicit SmallDevice(const DeviceMap &map) : SmallDevice() {
+		for (const RegDef &def : map.regs)
+			if (def.addr >= 0xD000) registers[def.addr] = QByteArray(def.size, '\0');
+	}
+	bool connectTo(IoEngine &engine) {
+		if (!server_.isListening() && !server_.listen(QHostAddress::LocalHost)) return false;
+		socket_.clear(); /* the one of the link before */
+		QSignalSpy opened(&engine, &IoEngine::opened);
+		engine.connectTcp(QStringLiteral("127.0.0.1"), server_.serverPort(), QString());
+		return QTest::qWaitFor([&] { return !opened.isEmpty() && socket_; }, 3000);
+	}
+	void send(const QByteArray &frames) {
+		if (socket_) socket_->write(frames);
+	}
+	void hangUp() {
+		if (socket_) socket_->disconnectFromHost();
+	}
+	bool heardAt(uint8_t fn, int addr) const {
+		return std::any_of(heard.begin(), heard.end(), [&](const evre::Frame &f) { return f.fn == fn && f.addr == addr; });
+	}
+
+private:
+	QByteArray answer(const evre::Frame &frame) {
+		const auto refused = [&frame](char code) {
+			return evre::build(frame.slave, evre::ERROR_RESP, frame.addr, frame.cnt, QByteArray(1, code));
+		};
+		QByteArray data;
+		for (int i = 0; i < frame.cnt; i++) {
+			const int at = int(frame.addr) + i;
+			auto reg = registers.upperBound(at);
+			if (reg == registers.begin()) return refused(4);
+			--reg;
+			const int in = at - reg.key();
+			if (in >= reg.value().size()) return refused(4);
+			if (frame.fn != evre::READ) reg.value()[in] = frame.data.at(i);
+			else if (writeOnly.contains(reg.key())) return refused(3);
+			else data.append(reg.value().at(in));
+		}
+		return frame.fn == evre::READ ? evre::build(frame.slave, evre::READ_RESP, frame.addr, frame.cnt, data)
+				: evre::build(frame.slave, evre::WRITE_ACK_RESP, frame.addr, frame.cnt);
+	}
+
+	QTcpServer server_;
+	QPointer<QTcpSocket> socket_;
+	evre::Parser parser_;
+};
+
+/* the one device of a map, as an engine is given it */
+EngineDevice engineDevice(const DeviceMap &map) {
+	EngineDevice device;
+	device.name = map.device;
+	device.map = std::make_shared<const DeviceMap>(map);
+	return device;
+}
+
+RegDef smallRegister(uint16_t addr, const char *name, RegType type, bool rw = false) {
+	RegDef def;
+	def.addr = addr;
+	def.name = QLatin1String(name);
+	def.type = type;
+	def.size = typeSize(type);
+	def.rw = rw;
+	return def;
+}
 
 /* ---- the other client: plain blocking EVRe over its own socket */
 
@@ -635,6 +749,7 @@ public:
 		}
 		studioIcon();
 		masterSlaves();
+		masterBrokenCount();
 		connectedAndPolling();
 		tokenSentAfterConnecting();
 		writeSwitch();
@@ -653,6 +768,8 @@ public:
 		staleValues();
 		decodedFields();
 		quickWrite();
+		quickWriteNamedRaw();
+		clearFlagWritesAlone();
 		registersFixes();
 		registersGlow();
 		currentRowKept();
@@ -680,6 +797,16 @@ public:
 		chartInfoLine();
 		chartYRangeTyped();
 		chartPanRefused();
+		chartStreamRedefined();
+		chartHeldSamplesGo();
+		closeKeepsUnsavedMap();
+		chartGridWithinRounding();
+		longWindowText();
+		logClearedSaysAgain();
+		chartTriggerLevelUntouched();
+		fastCardFollowsMap();
+		wideFieldValue();
+		unreadNotesKept();
 		mathLinesKept();
 		measureSinceFollows();
 		chartTotalsSlowPolls();
@@ -714,6 +841,7 @@ public:
 		measureInBackground();
 		perfLog();
 		analysisMath();
+		analysisEdges();
 		analysisWindows();
 		chartTrigger();
 		chartTriggerLines();
@@ -787,6 +915,14 @@ public:
 		listenHeardFrames();
 		listenRounds();
 		listenNothingSent();
+		recordKeepsItsColumns();
+		recordWholeNumbers();
+		recordDiskFull();
+		recordFastMapChanged();
+		fastWishKept();
+		apiReadsOverGap();
+		apiSetsWriteOnly();
+		apiRawHexPrefix();
 		listenCard();
 		listenWindow(); /* it ends with the window on the example map again, connected to the fake device as before */
 		listenArabic();
@@ -6779,6 +6915,335 @@ private:
 		QTest::qWait(0);
 	}
 
+	/* A recording's columns are fixed when it starts: another map loaded meanwhile puts no other register's value under a
+	 * name of the file, and a scale changed in the Map editor leaves the column in the scale its rows before it have */
+	void recordKeepsItsColumns() {
+		DeviceMap map;
+		map.device = QStringLiteral("small");
+		map.regs = { smallRegister(0xD000, "VOLTS", RegType::F32) };
+		SmallDevice device(map);
+		device.registers[0xD000] = QByteArray::fromHex("0000c03f"); /* 1.5; its first two bytes as a u16: 0 */
+		QTemporaryDir folder;
+		const QString csv = folder.filePath(QStringLiteral("columns.csv"));
+		IoEngine engine;
+		engine.setMap(map.regs, 1, map.device, { engineDevice(map) });
+		engine.setLinkOptions(1, 2000, 4);
+		engine.setPolling(true, 5);
+		const bool up = device.connectTo(engine);
+		engine.startRecord(csv, { regKey(map.regs[0]) });
+		const auto moreRows = [&] {
+			const quint64 rows = engine.stats().csvRows;
+			return QTest::qWaitFor([&] { return engine.stats().csvRows > rows + 5; }, 3000);
+		};
+		bool rows = up && moreRows();
+		DeviceMap other = map;
+		other.regs = { smallRegister(0xD000, "MODE", RegType::U16) };
+		engine.setMap(other.regs, 2, other.device, { engineDevice(other) });
+		rows = rows && moreRows();
+		DeviceMap scaled = map;
+		scaled.regs[0].scale = 2;
+		engine.setMap(scaled.regs, 3, scaled.device, { engineDevice(scaled) });
+		rows = rows && moreRows();
+		engine.stopRecord();
+		engine.shutdown();
+		QFile file(csv);
+		QStringList lines;
+		if (file.open(QIODevice::ReadOnly | QIODevice::Text))
+			lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+		const QString title = lines.isEmpty() ? QString() : lines.takeFirst();
+		QMap<QString, int> cells;
+		for (const QString &line : std::as_const(lines)) cells[line.section(QLatin1Char(','), 2)]++;
+		const bool own = cells.value(QStringLiteral("1.5")) >= 10 && cells.value(QString()) >= 1 && cells.size() == 2;
+		if (!own)
+			for (auto it = cells.cbegin(); it != cells.cend(); ++it)
+				std::printf("     (%d cells \"%s\" under VOLTS)\n", it.value(), qPrintable(it.key()));
+		check(rows && title == QLatin1String("time_s,datetime,VOLTS") && own, "recording, another map meanwhile: its values are "
+				"not put under the columns' names (their cells stay empty), and a scale changed later changes no column");
+	}
+
+	/* A whole number is recorded with all its digits: a u32 past 999 999 999 (an uptime in ms after 11.6 days) was
+	 * rounded to 9 significant ones, 4e+09 for 4000000001; a scaled one keeps its last step */
+	void recordWholeNumbers() {
+		DeviceMap map;
+		map.device = QStringLiteral("small");
+		map.regs = { smallRegister(0xD000, "UPTIME", RegType::U32), smallRegister(0xD004, "ENERGY", RegType::U32) };
+		map.regs[1].scale = 0.001;
+		SmallDevice device(map);
+		device.registers[0xD000] = device.registers[0xD004] = QByteArray::fromHex("01286bee"); /* 4000000001 */
+		QTemporaryDir folder;
+		const QString csv = folder.filePath(QStringLiteral("whole.csv"));
+		IoEngine engine;
+		engine.setMap(map.regs, 1, map.device, { engineDevice(map) });
+		engine.setPolling(true, 5);
+		const bool up = device.connectTo(engine);
+		engine.startRecord(csv, { regKey(map.regs[0]), regKey(map.regs[1]) });
+		const bool rows = up && QTest::qWaitFor([&] { return engine.stats().csvRows > 3; }, 3000);
+		engine.stopRecord();
+		engine.shutdown();
+		std::atomic<bool> cancel{ false };
+		QString error;
+		recording::Data data;
+		const bool read = recording::read(csv, 0, cancel, {}, data, error) && data.columns.size() == 2;
+		const double uptime = read ? data.columns[0].values.value(0) : 0, energy = read ? data.columns[1].values.value(0) : 0;
+		/* and the chart's export, in the same format */
+		recording::Line line{ QStringLiteral("UPTIME"), QString(), { 1.0, 2.0 }, { 4000000001.0, 4000000002.0 } };
+		qint64 written = 0;
+		recording::Data exported;
+		const QString file = folder.filePath(QStringLiteral("export.csv"));
+		const bool kept = recording::write(file, { line }, 0, cancel, {}, written, error)
+				&& recording::read(file, 0, cancel, {}, exported, error) && exported.columns.size() == 1
+				&& exported.columns[0].values == line.values;
+		if (uptime != 4000000001.0 || std::fabs(energy - 4000000.001) > 1e-6 || !kept)
+			std::printf("     (recorded %.3f and %.6f; exported %s)\n", uptime, energy, kept ? "whole" : "rounded");
+		check(rows && uptime == 4000000001.0 && std::fabs(energy - 4000000.001) < 1e-6 && kept,
+				"recording and export: 4000000001 of a u32 is written with every digit, and 4000000.001 of a scaled one");
+	}
+
+	/* A recording whose file takes no more bytes (a full disk) ends, and says so; it went on counting rows that were
+	 * nowhere, and Stop said how many were saved. The disk is full as this process sees it: on Linux no file may grow
+	 * past the CSV's size, on Windows the bytes after its end are locked by another handle */
+	void recordDiskFull() {
+		DeviceMap map;
+		map.device = QStringLiteral("small");
+		map.regs = { smallRegister(0xD000, "VOLTS", RegType::F32) };
+		SmallDevice device(map);
+		QTemporaryDir folder;
+		const QString csv = folder.filePath(QStringLiteral("full.csv"));
+		IoEngine engine;
+		engine.setMap(map.regs, 1, map.device, { engineDevice(map) });
+		engine.setPolling(true, 5);
+		const bool up = device.connectTo(engine);
+		QSignalSpy stopped(&engine, &IoEngine::recordStopped);
+		engine.startRecord(csv, { regKey(map.regs[0]) });
+		const bool rows = up && QTest::qWaitFor([&] { return engine.stats().csvRows > 3; }, 3000);
+		const bool ran = rows && engine.stats().recording && stopped.isEmpty();
+		bool full = false;
+#ifdef Q_OS_WIN
+		HANDLE other = CreateFileW(reinterpret_cast<const wchar_t *>(QDir::toNativeSeparators(csv).utf16()),
+				GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+		OVERLAPPED from = {};
+		from.Offset = DWORD(QFileInfo(csv).size());
+		full = other != INVALID_HANDLE_VALUE
+				&& LockFileEx(other, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1u << 30, 0, &from);
+#elif defined(Q_OS_LINUX)
+		struct rlimit was, limit;
+		full = getrlimit(RLIMIT_FSIZE, &was) == 0;
+		limit = was;
+		limit.rlim_cur = rlim_t(QFileInfo(csv).size());
+		const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+		full = full && setrlimit(RLIMIT_FSIZE, &limit) == 0;
+#endif
+		const bool ended = QTest::qWaitFor([&] { return !engine.stats().recording; }, 2000);
+#ifdef Q_OS_WIN
+		if (other != INVALID_HANDLE_VALUE) CloseHandle(other);
+#elif defined(Q_OS_LINUX)
+		(void) setrlimit(RLIMIT_FSIZE, &was);
+		std::signal(SIGXFSZ, handler);
+#endif
+		const quint64 counted = engine.stats().csvRows;
+		engine.stopRecord();
+		engine.shutdown();
+		if (!ended) std::printf("     (full %d; still recording after 2 s, %llu rows counted)\n", int(full), (unsigned long long) counted);
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
+		check(ran && full && ended && stopped.count() == 1, "recording on a full disk: it ends by itself within 2 s, once, "
+				"instead of counting rows no file holds");
+#endif
+	}
+
+	/* A fast stream's recording and the map: the stream gone with a map and back with the next, its file began anew and
+	 * the blocks before were lost; its records laid out otherwise, blocks of the new layout went in after the old one's.
+	 * Its file ends there now, with all it held */
+	void recordFastMapChanged() {
+		DeviceMap map;
+		QString error;
+		const bool loaded = map.load(QCoreApplication::applicationDirPath() + QStringLiteral("/maps/example_fast.json"), error)
+				&& map.streams.size() == 1;
+		QTemporaryDir folder;
+		const QString csv = folder.filePath(QStringLiteral("run.csv"));
+		SmallDevice device(map);
+		IoEngine engine;
+		engine.setPolling(false, 100);
+		engine.setMap(map.regs, 1, map.device, { engineDevice(map) });
+		engine.setFastStream(0, true);
+		const auto stream = [&] {
+			engine.trySendingForTests(IoEngine::SendPath::None); /* the stats, as they are now */
+			return engine.stats().fast.value(0);
+		};
+		/* the blocks of so many ms sent, and all of them taken: as many as it says, 0 when they were not */
+		const auto sendFor = [&](const StreamDef &def, qint64 ms) {
+			fast::FastSource source(def, 1);
+			source.start({}, 0);
+			const QByteArray frames = source.due(ms * 1000000);
+			evre::Parser parser;
+			parser.feed(frames);
+			evre::Frame frame;
+			quint64 sent = 0;
+			while (parser.next(frame)) sent++;
+			const quint64 before = stream().blocks;
+			device.send(frames);
+			return QTest::qWaitFor([&] { return stream().blocks >= before + sent; }, 3000) ? sent : 0;
+		};
+		const auto on = [&] { return QTest::qWaitFor([&] { return stream().on; }, 3000); };
+		bool ran = loaded && device.connectTo(engine) && on();
+		engine.startRecord(csv, {});
+		const quint64 first = ran ? sendFor(map.streams[0], 200) : 0;
+		DeviceMap none = map;
+		none.streams.clear();
+		engine.setMap(none.regs, 2, none.device, { engineDevice(none) });
+		engine.setMap(map.regs, 3, map.device, { engineDevice(map) });
+		engine.setFastStream(0, true);
+		ran = ran && on() && sendFor(map.streams[0], 30) > 0;
+		DeviceMap wider = map; /* a channel more: records of 6 bytes, not 4 */
+		StreamChannel more = wider.streams[0].channels[0];
+		more.name = QStringLiteral("SPARE");
+		wider.streams[0].channels << more;
+		engine.setMap(wider.regs, 4, wider.device, { engineDevice(wider) });
+		ran = ran && on() && sendFor(wider.streams[0], 30) > 0;
+		engine.stopRecord();
+		engine.shutdown();
+		std::atomic<bool> cancel{ false };
+		fast::Recording kept;
+		const bool read = fast::readRecording(folder.filePath(QStringLiteral("run.ADC.evrs")), cancel, {}, kept, error);
+		if (!read || quint64(kept.blocks) != first || kept.badBlocks != 0)
+			std::printf("     (ran %d; %llu blocks at first; the file: %llu, %llu bad; %s)\n", int(ran), (unsigned long long) first,
+					(unsigned long long) kept.blocks, (unsigned long long) kept.badBlocks, qPrintable(error));
+		check(ran && first >= 5 && read && quint64(kept.blocks) == first && kept.badBlocks == 0, "a fast stream's recording: a map "
+				"without the stream, back again, then with another layout: its file keeps the blocks it had, and no other's");
+	}
+
+	/* A link lost while a fast stream is being switched on is no refusal by the device: the stream stays wanted and is
+	 * switched on at the next connect (Reconnect by itself). Lost at its rate's read, and at its enable's write */
+	void fastWishKept() {
+		DeviceMap map;
+		QString error;
+		const bool loaded = map.load(QCoreApplication::applicationDirPath() + QStringLiteral("/maps/example_fast.json"), error)
+				&& map.streams.size() == 1;
+		const RegDef *enable = loaded ? map.registerNamed(map.streams[0].enable) : nullptr;
+		const RegDef *rate = loaded ? map.registerNamed(map.streams[0].rateReg) : nullptr;
+		bool kept = enable && rate;
+		QStringList seen;
+		for (const RegDef *lostAt : { rate, enable }) {
+			if (!enable || !rate) break;
+			SmallDevice device(map);
+			IoEngine engine;
+			engine.setPolling(false, 100);
+			engine.setMap(map.regs, 1, map.device, { engineDevice(map) });
+			engine.setLinkOptions(1, 5000, 4); /* no timeout meanwhile */
+			QSignalSpy set(&engine, &IoEngine::fastStreamSet), closed(&engine, &IoEngine::closed);
+			engine.setFastStream(0, true);
+			device.mute = lostAt->addr;
+			const uint8_t fn = lostAt == rate ? evre::READ : evre::WRITE_ACK;
+			const bool asked = device.connectTo(engine) && QTest::qWaitFor([&] { return device.heardAt(fn, lostAt->addr); }, 3000);
+			device.hangUp();
+			const bool lost = QTest::qWaitFor([&] { return !closed.isEmpty(); }, 3000);
+			const bool wanted = engine.stats().fast.value(0).wanted;
+			for (const QList<QVariant> &said : std::as_const(set)) seen << said.value(3).toString();
+			device.mute = -1;
+			device.heard.clear();
+			const bool again = device.connectTo(engine)
+					&& QTest::qWaitFor([&] { return !set.isEmpty() && device.registers[enable->addr] == QByteArray(1, '\1'); }, 3000);
+			kept = kept && asked && lost && set.count() == 1 && wanted && again; /* the one: switched on, after it */
+			engine.shutdown();
+		}
+		if (!kept) std::printf("     (said at the loss: \"%s\")\n", qPrintable(seen.join(QStringLiteral("\", \""))));
+		check(kept && seen.isEmpty(), "a fast stream wanted, the link lost while it is switched on (its rate read, its enable "
+				"written): nothing says it failed, and the next connect switches it on");
+	}
+
+	/* the API on a small device, an engine of the check's own: two registers with a gap of two bytes between them, a
+	 * write-only one, and two single bytes side by side */
+	struct SmallApi {
+		DeviceMap map;
+		SmallDevice device;
+		IoEngine engine;
+		QTcpSocket json;
+
+		bool open() {
+			map.device = QStringLiteral("small");
+			map.regs = { smallRegister(0xD000, "LEFT", RegType::U16), smallRegister(0xD004, "RIGHT", RegType::U16),
+				smallRegister(0xD010, "RESET", RegType::U8, true), smallRegister(0xD020, "FAN", RegType::U8, true),
+				smallRegister(0xD021, "PUMP", RegType::U8, true) };
+			map.regs[2].readable = false;
+			for (const RegDef &def : std::as_const(map.regs)) device.registers[def.addr] = QByteArray(def.size, '\0');
+			device.registers[0xD000] = QByteArray::fromHex("0700");
+			device.registers[0xD004] = QByteArray::fromHex("0900");
+			device.writeOnly = { 0xD010 };
+			engine.setPolling(false, 100);
+			engine.setMap(map.regs, 1, map.device, { engineDevice(map) });
+			/* two free ports: the engine tells the numbers it was given, not the ones 0 became */
+			quint16 ports[2] = { 0, 0 };
+			{
+				QTcpServer one, two;
+				if (!one.listen(QHostAddress::LocalHost) || !two.listen(QHostAddress::LocalHost)) return false;
+				ports[0] = one.serverPort();
+				ports[1] = two.serverPort();
+			}
+			engine.apiStart(ports[0], ports[1], false);
+			engine.apiSetWrites(true, true);
+			if (!device.connectTo(engine)) return false;
+			json.connectToHost(QStringLiteral("127.0.0.1"), ports[1]);
+			return QTest::qWaitFor([&] { return json.state() == QAbstractSocket::ConnectedState; }, 3000);
+		}
+		QJsonObject ask(const char *line) {
+			json.write(QByteArray(line) + '\n');
+			(void) QTest::qWaitFor([&] { return json.canReadLine(); }, 3000);
+			return QJsonDocument::fromJson(json.readLine()).object();
+		}
+		static QString text(const QJsonObject &answer) {
+			return QString::fromUtf8(QJsonDocument(answer).toJson(QJsonDocument::Compact));
+		}
+	};
+
+	/* A device refuses a read over a gap between two registers: the API's merged read is then made one by one, as the
+	 * polls' is. `get` of two registers the table showed without fault failed for good */
+	void apiReadsOverGap() {
+		SmallApi api;
+		const bool open = api.open();
+		const QJsonObject got = open ? api.ask(R"({"cmd":"get","names":["LEFT","RIGHT"]})") : QJsonObject();
+		const QJsonObject values = got.value(QLatin1String("values")).toObject();
+		const bool ok = got.value(QLatin1String("ok")).toBool() && values.value(QLatin1String("LEFT")).toInt() == 7
+				&& values.value(QLatin1String("RIGHT")).toInt() == 9;
+		if (!ok) std::printf("     (%s)\n", qPrintable(SmallApi::text(got)));
+		check(open && ok, "API get: two registers with a gap between them the device refuses to read over are read one by one");
+		api.engine.shutdown();
+	}
+
+	/* a write-only register written with `set`: done, and not read back (no device answers that read) */
+	void apiSetsWriteOnly() {
+		SmallApi api;
+		const bool open = api.open();
+		const QJsonObject alone = open ? api.ask(R"({"cmd":"set","values":{"RESET":1}})") : QJsonObject();
+		const bool written = api.device.registers.value(0xD010) == QByteArray(1, '\1');
+		const QJsonObject both = open ? api.ask(R"({"cmd":"set","values":{"FAN":30,"RESET":2}})") : QJsonObject();
+		const QJsonObject values = both.value(QLatin1String("values")).toObject();
+		const bool ok = alone.value(QLatin1String("ok")).toBool() && both.value(QLatin1String("ok")).toBool()
+				&& values.size() == 1 && values.value(QLatin1String("FAN")).toInt() == 30;
+		if (!ok) std::printf("     (%s; %s)\n", qPrintable(SmallApi::text(alone)), qPrintable(SmallApi::text(both)));
+		/* its refusal still comes back: the answer waits for the write */
+		api.device.registers.remove(0xD010);
+		const QJsonObject refused = open ? api.ask(R"({"cmd":"set","values":{"RESET":1}})") : QJsonObject();
+		check(open && written && ok && !refused.value(QLatin1String("ok")).toBool(true)
+						&& refused.value(QLatin1String("error")).toString().contains(QLatin1String("offset out of range")),
+				"API set: a write-only register is written and not read back, alone or with others; the device's refusal is said");
+		api.engine.shutdown();
+	}
+
+	/* the API's raw `write`, its bytes with a 0x before them: "0x02" wrote two bytes, 00 and 02, the second into the
+	 * register after the one meant (hex digits only are taken from the text, and the 0 of 0x is one) */
+	void apiRawHexPrefix() {
+		SmallApi api;
+		const bool open = api.open();
+		const QJsonObject one = open ? api.ask(R"({"cmd":"write","addr":"0xD020","hex":"0x02"})") : QJsonObject();
+		const QByteArray fan = api.device.registers.value(0xD020), pump = api.device.registers.value(0xD021);
+		const QJsonObject two = open ? api.ask(R"({"cmd":"write","addr":"0xD020","hex":"0x03 0x04"})") : QJsonObject();
+		const bool ok = fan == QByteArray(1, '\2') && pump == QByteArray(1, '\0') && two.value(QLatin1String("ok")).toBool()
+				&& api.device.registers.value(0xD020) == QByteArray(1, '\3') && api.device.registers.value(0xD021) == QByteArray(1, '\4');
+		if (!ok) std::printf("     (after 0x02: FAN %s, PUMP %s)\n", fan.toHex().constData(), pump.toHex().constData());
+		check(open && one.value(QLatin1String("ok")).toBool() && ok, "API write: \"hex\":\"0x02\" is the one byte 02, not 00 02 "
+				"into the next register too");
+		api.engine.shutdown();
+	}
+
 	/* The owner's finding: a stopped stream must not look live. evre_fake_fast at the map's 10 000 records a second,
 	 * ADC.I_LOAD and a fast math line over it on the chart, a 50 ms live window, the short window's lock on. Stop:
 	 * within a second the corner says "ADC stopped · last record ..." with its newest record's time, both lines'
@@ -8335,6 +8800,155 @@ private:
 		check(flagged && std::none_of(asItIs.begin(), asItIs.end(),
 						  [](const MapIssue &i) { return i.text.contains(QLatin1String("broadcast")); }),
 				"map check: slave 0 is an error (the broadcast address, no device answers it)");
+	}
+
+	/* A count broken on the line (04 00 read as 04 40) asks the parser for 16 KB: every answer since went into it and
+	 * every request timed out, until those bytes had come. The request it broke is lost, not the ones after it; and a frame
+	 * that is only on its way when a request times out still arrives */
+	void masterBrokenCount() {
+		evre::Master master;
+		LoopLink link;
+		master.setKeepAlive(false);
+		master.setTimeoutMs(100);
+		master.setLink(&link);
+		int timeouts = 0, unsolicited = 0;
+		QByteArray data;
+		QObject::connect(&master, &evre::Master::unsolicited, [&](const evre::Frame &) { unsolicited++; });
+		const auto take = [&](const evre::Result &r) {
+			timeouts += r.timedOut ? 1 : 0;
+			if (r.ok) data = r.data;
+		};
+		master.readFrom(1, 0xD000, 4, take);
+		QByteArray broken = evre::build(1, evre::READ_RESP, 0xD000, 4, QByteArray::fromHex("01020304"));
+		broken[6] = char(broken[6] ^ 0x40);
+		emit link.received(broken);
+		const bool lost = QTest::qWaitFor([&] { return timeouts == 1; }, 2000) && data.isEmpty();
+		for (int i = 0; i < 3 && data.isEmpty(); i++) {
+			const int before = timeouts;
+			master.readFrom(1, 0xD000, 4, take);
+			link.answer(1, evre::READ_RESP, 0xD000, 4, QByteArray::fromHex("05060708"));
+			(void) QTest::qWaitFor([&] { return !data.isEmpty() || timeouts > before; }, 2000);
+		}
+		const bool next = data == QByteArray::fromHex("05060708") && timeouts == 1;
+		if (!lost || !next) std::printf("     (%d timeouts; read %s)\n", timeouts, data.toHex().constData());
+		check(lost && next, "master: an answer with its count broken on the line costs that request, not the ones after it");
+
+		/* half of a frame nobody asked for, a little before a request times out, and the rest after */
+		master.setTimeoutMs(1000);
+		timeouts = unsolicited = 0;
+		const QByteArray block = evre::build(1, evre::READ_RESP, 0xD000, 22, QByteArray(22, '\x11'));
+		master.readFrom(1, 0xD100, 4, take);
+		QTest::qWait(800);
+		emit link.received(block.left(12));
+		const bool out = QTest::qWaitFor([&] { return timeouts == 1; }, 2000);
+		emit link.received(block.mid(12));
+		check(out && unsolicited == 1, "master: a frame half arrived when a request times out is not given up");
+		master.setLink(nullptr);
+	}
+
+	/* The quick-write panel's list of value names writes the raw number of the name picked: a negative one on a register
+	 * with a scale went out as a shown value (-1 as -10), and where the names are numbers themselves the number picked was
+	 * read as another's name */
+	void quickWriteNamedRaw() {
+		RegDef scaled;
+		scaled.addr = 0xD000;
+		scaled.name = QStringLiteral("GAIN");
+		scaled.type = RegType::I16;
+		scaled.size = 2;
+		scaled.rw = true;
+		scaled.scale = 0.1;
+		scaled.enumValues = { { -1, QStringLiteral("none") }, { 3, QStringLiteral("high") } };
+		RegDef swapped = scaled;
+		swapped.addr = 0xD002;
+		swapped.name = QStringLiteral("INPUT");
+		swapped.type = RegType::U8;
+		swapped.size = 1;
+		swapped.scale = 1;
+		swapped.enumValues = { { 0, QStringLiteral("1") }, { 1, QStringLiteral("2") }, { 2, QStringLiteral("0") } };
+		RegisterModel model;
+		model.setDefinitions({ scaled, swapped });
+		model.setWritesEnabled(true);
+		model.setLinkUp(true);
+		QuickWritePanel panel(&model);
+		panel.setConnected(true);
+		QSignalSpy asked(&panel, &QuickWritePanel::writeRequested);
+		auto *names = panel.findChild<QComboBox *>(QStringLiteral("qwEnum"));
+		QStringList wrong;
+		for (int row = 0; names && row < 2; row++) {
+			const RegDef def = model.rows()[row].def;
+			panel.showRegister(row);
+			for (int i = 0; i < names->count(); i++) {
+				const qint64 raw = names->itemData(i).toLongLong();
+				asked.clear();
+				emit names->activated(i);
+				const QString text = asked.value(0).value(1).toString();
+				QByteArray bytes;
+				QString err;
+				if (!encodeValue(def, text, bytes, err) || decodeRaw(def, bytes) != raw)
+					wrong << QStringLiteral("%1: %2 sent as \"%3\"").arg(def.name, names->itemText(i), text);
+			}
+		}
+		if (!wrong.isEmpty()) std::printf("     (%s)\n", qPrintable(wrong.join(QStringLiteral("; "))));
+		check(names && wrong.isEmpty(), "quick write, the list of value names: the raw number of the name picked is written, a "
+				"negative one on a scaled register and where the names are numbers too");
+	}
+
+	/* A flag that a written 1 clears (w1c): the click writes a 1 to it and a 0 to every other such flag. The bits read were
+	 * written back with the clicked one turned to 0: the others were cleared, and the one clicked stayed. The same where
+	 * another field of its register is written */
+	void clearFlagWritesAlone() {
+		const auto flag = [](const char *name, int bit, FieldAccess access) {
+			BitField f;
+			f.name = QString::fromLatin1(name);
+			f.lsb = bit;
+			f.width = 1;
+			f.access = access;
+			return f;
+		};
+		RegDef faults;
+		faults.addr = 0xD000;
+		faults.name = QStringLiteral("FAULTS");
+		faults.type = RegType::U8;
+		faults.size = 1;
+		faults.rw = true;
+		faults.write = WriteKind::WriteOneToClear;
+		faults.fields = { flag("OVER", 0, FieldAccess::AsRegister), flag("HOT", 1, FieldAccess::AsRegister),
+			flag("LOW", 2, FieldAccess::AsRegister) };
+		RegDef control = faults;
+		control.addr = 0xD001;
+		control.name = QStringLiteral("CONTROL");
+		control.write = WriteKind::Normal;
+		control.fields = { flag("RUN", 0, FieldAccess::AsRegister), flag("ENABLE", 1, FieldAccess::AsRegister),
+			flag("FAULT", 4, FieldAccess::WriteOneToClear) };
+		RegisterModel model;
+		model.setDefinitions({ faults, control });
+		model.setWritesEnabled(true);
+		model.setLinkUp(true);
+		model.applyValue(0, QByteArray(1, '\x07'), true, QString(), false, 0);
+		model.applyValue(1, QByteArray(1, '\x12'), true, QString(), false, 0);
+		QuickWritePanel panel(&model);
+		panel.setConnected(true);
+		panel.resize(900, 300);
+		panel.show();
+		(void) QTest::qWaitForWindowExposed(&panel);
+		QSignalSpy asked(&panel, &QuickWritePanel::writeRequested);
+		auto *bits = panel.findChild<BitView *>();
+		/* the byte a click on the flag writes, -1 for none */
+		const auto clicked = [&](int row, const char *name) {
+			panel.showRegister(row);
+			QTest::qWait(50);
+			asked.clear();
+			if (bits) QTest::mouseClick(bits, Qt::LeftButton, Qt::NoModifier, bits->fieldCell(QString::fromLatin1(name)).center());
+			QByteArray bytes;
+			QString err;
+			return asked.size() == 1 && encodeValue(model.rows()[row].def, asked[0].value(1).toString(), bytes, err)
+					? int(uint8_t(bytes.at(0))) : -1;
+		};
+		const int one = clicked(0, "HOT"), other = clicked(1, "RUN"), own = clicked(1, "FAULT");
+		if (one != 0x02 || other != 0x03 || own != 0x12)
+			std::printf("     (HOT of 0x07: 0x%02X; RUN of 0x12: 0x%02X; FAULT of 0x12: 0x%02X)\n", unsigned(one), unsigned(other), unsigned(own));
+		check(one == 0x02 && other == 0x03 && own == 0x12, "bit view, a flag a written 1 clears: a click writes 1 to it and 0 to "
+				"the other such flags (HOT of three set: 0x02), and a click on another flag of its register leaves it set");
 	}
 
 	/* The formula box's completion (the Math line dialog): the order of the candidates, the word at the cursor,
@@ -17266,6 +17880,373 @@ private:
 		chart.tab.hide();
 	}
 
+	/* A fast stream's channel redefined in the map (its scale; two i16 channels made one u32: the block's bytes the same):
+	 * the store was kept with the channels as they were, so the chart went on in the old scale, and a line of a channel
+	 * that is gone stayed on a store that has none */
+	void chartStreamRedefined() {
+		const QString group = QStringLiteral("streamRedefinedTest");
+		QSettings().remove(group);
+		StreamDef def;
+		def.name = QStringLiteral("ADC");
+		def.addr = 0xDC00;
+		def.size = 1024;
+		def.rate = 1000;
+		for (const char *name : { "I_LOAD", "V_BUS" }) {
+			StreamChannel channel;
+			channel.name = QString::fromLatin1(name);
+			channel.type = RegType::I16;
+			def.channels << channel;
+		}
+		def.channels[0].scale = 0.001;
+		QByteArray records; /* 100 records: I_LOAD 1000 raw, V_BUS 2 */
+		for (int i = 0; i < 100; i++) records += QByteArray::fromHex("e8030200");
+		double now = 100.5;
+		ChartTab tab{ [&now] { return now; }, nullptr, group };
+		tab.setFastStreams({ def });
+		tab.plotFastChannel(0, 0, true);
+		tab.plotFastChannel(0, 1, true);
+		MathLine twice;
+		twice.name = QStringLiteral("M");
+		twice.formula = QStringLiteral("ADC.I_LOAD * 2");
+		tab.addMathLine(twice);
+		const auto feed = [&](quint64 first, bool start) {
+			tab.appendFast(0, first, 100, records, start, 0, true, first + 100, 100.0 + double(first + 100) / 1000, 1e-3);
+		};
+		const auto newest = [&](int stream) {
+			const fast::Store *store = tab.view()->fastStore(stream);
+			return store && store->size() > 0 ? store->value(0, store->size() - 1) : NAN;
+		};
+		const auto is = [](double value, double want) { return std::fabs(value - want) < 1e-6; };
+		const int mathStream = MathLines::fastStream(0);
+		feed(0, true);
+		const double before = newest(0), mathBefore = newest(mathStream);
+
+		StreamDef rescaled = def;
+		rescaled.channels[0].scale = 0.004;
+		tab.setFastStreams({ rescaled });
+		tab.plotFastChannel(0, 0, true);
+		tab.plotFastChannel(0, 1, true);
+		feed(100, true);
+		const double after = newest(0), mathAfter = newest(mathStream);
+		const double total = tab.view()->total(ChartView::fastKey(0, 0)); /* 99 ms of 4 A, nothing of the 1 A before */
+		const fast::Store *mathStore = tab.view()->fastStore(mathStream);
+		const bool mathAfresh = mathStore && mathStore->size() == 100;
+
+		StreamDef merged = rescaled;
+		merged.channels.resize(1);
+		merged.channels[0].name = QStringLiteral("COUNT");
+		merged.channels[0].type = RegType::U32;
+		tab.setFastStreams({ merged });
+		int left = 0;
+		for (const ChartView::Info &line : tab.view()->lines()) left += ChartView::isFastKey(line.key);
+		const bool ok = is(before, 1) && is(mathBefore, 2) && is(after, 4) && is(mathAfter, 8) && mathAfresh && is(total, 0.396)
+				&& left == 0;
+		if (!ok) std::printf("     (1 A then 4 A: %g, %g; twice it: %g, %g, afresh %d; total %g; lines left of the channels gone: %d)\n",
+					before, after, mathBefore, mathAfter, int(mathAfresh), total, left);
+		check(ok, "chart, a fast stream redefined in the map: a channel's new scale is the chart's too (and its math line's), "
+				"and the lines of channels that are gone go, though the block's bytes are the same");
+		QSettings().remove(group);
+	}
+
+	/* The samples held back while the lines are measured on the threads went in once they were done, also after a Clear or
+	 * into another line drawn under the same key: older samples back on a cleared chart, a recording's columns fed twice */
+	void chartHeldSamplesGo() {
+		LoneChart chart(QStringLiteral("HELD"), QStringLiteral("V"));
+		const int key = chart.key();
+		for (int i = 0; i < 100; i++) chart.view->append(key, 90 + i * 0.01, 1);
+		QVector<double> cleared, replaced, values;
+		chart.view->measureAsync({ key }, [](const QVector<ChartView::Stats> &, double) {});
+		const bool first = chart.view->measuring();
+		chart.view->append(key, 91.5, 2); /* held back */
+		chart.view->clearData();
+		chart.view->append(key, 95, 3);
+		measured(chart.view);
+		chart.view->lineSamples(key, 0, 200, cleared, values);
+		chart.view->measureAsync({ key }, [](const QVector<ChartView::Stats> &, double) {});
+		const bool second = chart.view->measuring();
+		chart.view->append(key, 96, 4); /* held back, of the line taken off next */
+		chart.view->removeSeries(key);
+		chart.view->addSeries(key, QStringLiteral("OTHER"), QStringLiteral("A"), Qt::red);
+		chart.view->append(key, 97, 5);
+		measured(chart.view);
+		chart.view->lineSamples(key, 0, 200, replaced, values);
+		if (cleared != QVector<double>{ 95 } || replaced != QVector<double>{ 97 })
+			std::printf("     (after the Clear %lld samples, the first at %g; the other line %lld, the first at %g)\n",
+					(long long) cleared.size(), cleared.value(0), (long long) replaced.size(), replaced.value(0));
+		check(first && second && cleared == QVector<double>{ 95 } && replaced == QVector<double>{ 97 },
+				"chart: samples held back while the lines are measured go with a Clear, and with their line taken off (not "
+				"into another line under its key)");
+	}
+
+	/* The window closed with map edits, Save answered, and the save failed (or its file dialog was cancelled): the window
+	 * closed all the same and the edits were lost. The map is saved to a folder that is gone here */
+	void closeKeepsUnsavedMap() {
+		QTemporaryDir folder;
+		const QString inside = folder.filePath(QStringLiteral("gone")), file = inside + QStringLiteral("/map.json");
+		QDir().mkpath(inside);
+		const bool copied = QFile::copy(map_.path, file);
+		bool closed = true, modified = false;
+		QStringList asked;
+		{
+			MainWindow other(file);
+			other.show();
+			(void) QTest::qWaitForWindowExposed(&other);
+			auto *doc = other.findChild<MapDocument *>();
+			if (doc) doc->edit(QStringLiteral("test"), [](DeviceMap &m) { m.desc = QStringLiteral("edited, not saved"); });
+			QFile::setPermissions(file, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+			const bool gone = QFile::remove(file) && QDir().rmdir(inside);
+			QTimer answer;
+			answer.setInterval(50);
+			connectAnswer(answer, asked);
+			answer.start();
+			closed = other.close();
+			answer.stop();
+			modified = doc && doc->isModified();
+			if (!copied || !gone) std::printf("     (the map's folder not made or not removed: %d %d)\n", int(copied), int(gone));
+		}
+		const QStringList want{ QStringLiteral("Unsaved map"), QStringLiteral("Map not saved") };
+		if (closed || asked != want)
+			std::printf("     (closed %d, still modified %d, asked: %s)\n", int(closed), int(modified),
+					qPrintable(asked.join(QStringLiteral(" | "))));
+		check(!closed && modified && asked == want, "closing with map edits: Save answered and the save failed (its folder "
+				"gone): the window stays open with the edits, it no longer closes without them");
+	}
+
+	/* the message boxes of a close, answered in turn: Save where it is offered, else the only button; their titles kept */
+	static void connectAnswer(QTimer &timer, QStringList &asked) {
+		QObject::connect(&timer, &QTimer::timeout, &timer, [&asked] {
+			auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if (!box) return;
+			asked << box->windowTitle();
+			QAbstractButton *button = box->button(QMessageBox::Save);
+			if (!button) button = box->buttons().value(0);
+			if (button) button->click();
+			else box->reject();
+		});
+	}
+
+	/* A Y range as narrow as the numbers' own rounding (a math line that comes out a hair apart, Ctrl + wheel kept
+	 * turning): the grid's next line was the same number, so the loop never ended and the window hung */
+	void chartGridWithinRounding() {
+		LoneChart chart(QStringLiteral("CLOCK_HZ"), QStringLiteral("Hz"));
+		chart.view->setYLog(false);
+		chart.view->setYAuto();
+		const double low = 1e8, high = std::nextafter(low, 2e8); /* 1.5e-8 apart */
+		for (int i = 0; i < 200; i++) chart.view->append(chart.key(), 90 + i * 0.05, i % 2 ? high : low);
+		chart.tab.show();
+		(void) QTest::qWaitForWindowExposed(&chart.tab);
+		(void) chart.view->grab();
+		const bool drawn = chart.view->yHi() > chart.view->yLo();
+		/* the values a unit apart, the wheel turned 300 notches in */
+		chart.view->clearData();
+		for (int i = 0; i < 200; i++) chart.view->append(chart.key(), 90 + i * 0.05, 12 + i % 2);
+		(void) chart.view->grab();
+		const QPointF at = chart.view->lastPlot().center();
+		for (int i = 0; i < 300; i++) {
+			QWheelEvent wheel(at, chart.view->mapToGlobal(at), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::ControlModifier,
+					Qt::NoScrollPhase, false);
+			QApplication::sendEvent(chart.view, &wheel);
+		}
+		(void) chart.view->grab();
+		const double lo = chart.view->yLo(), hi = chart.view->yHi();
+		if (!drawn || !(hi > lo)) std::printf("     (drawn %d; zoomed in to %.17g .. %.17g)\n", int(drawn), lo, hi);
+		check(drawn && hi > lo && hi - lo < 1e-6, "chart: a Y range as narrow as the numbers' own rounding is drawn (its grid "
+				"ended, the window went on), and Ctrl + wheel stops zooming in where the range would close");
+		chart.view->setYAuto();
+		for (const char *saved : { "chart/yAuto", "chart/yMin", "chart/yMax" }) QSettings().remove(QLatin1String(saved)); /* the wheel's Manual */
+		chart.tab.hide();
+	}
+
+	/* The Window and Memory boxes over 2 h 47 min: "1.081e+04 s", which the box itself does not read back */
+	void longWindowText() {
+		const QString text = secondsText(10810.4), day = secondsText(86399);
+		if (text != QLatin1String("10810 s") || day != QLatin1String("86399 s"))
+			std::printf("     (\"%s\", \"%s\")\n", qPrintable(text), qPrintable(day));
+		check(text == QLatin1String("10810 s") && day == QLatin1String("86399 s") && parseSeconds(text) == 10810
+						&& parseSeconds(day) == 86399 && secondsText(7523) == QLatin1String("7523 s")
+						&& secondsText(9999.7) == QLatin1String("10000 s") && secondsText(10800) == QLatin1String("3 h"),
+				"chart, the Window box: a length of 10000 s and more is written whole (10810 s, not 1.081e+04 s), as the box "
+				"reads it");
+	}
+
+	/* The Log cleared, then the same event again: it was counted on the line that is gone, and the tab stayed empty while
+	 * the fault went on */
+	void logClearedSaysAgain() {
+		EventLog log;
+		auto *view = log.findChild<QPlainTextEdit *>(QStringLiteral("eventLog"));
+		QPushButton *clear = nullptr;
+		for (QPushButton *button : log.findChildren<QPushButton *>())
+			if (button->text() == QLatin1String("Clear")) clear = button;
+		if (!view || !clear) {
+			check(false, "Log: its lines and Clear found");
+			return;
+		}
+		const QString fault = QStringLiteral("the same fault (a test)");
+		log.add(LogLevel::Warning, fault, false);
+		log.add(LogLevel::Warning, fault, false);
+		const bool once = view->toPlainText().count(fault) == 1;
+		clear->click();
+		const bool empty = view->toPlainText().isEmpty();
+		log.add(LogLevel::Warning, fault, false);
+		const QString after = view->toPlainText();
+		log.add(LogLevel::Info, QStringLiteral("another line (a test)"), false);
+		const bool noCount = !view->toPlainText().contains(QStringLiteral("the line above"));
+		if (after.count(fault) != 1) std::printf("     (after Clear: \"%s\")\n", qPrintable(after));
+		check(once && empty && after.count(fault) == 1 && noCount,
+				"Log: the event before Clear, come again after it, is a line again (it was only counted, the tab empty)");
+	}
+
+	/* The level box shows six digits: Enter in it with nothing typed wrote those back, so a level dragged to 0.1234567
+	 * became 0.123457 and the T went hollow (another level than the crossing's) */
+	void chartTriggerLevelUntouched() {
+		clearTriggerSettings();
+		LoneChart chart(QStringLiteral("LEVEL"), QStringLiteral("V"));
+		for (int i = 0; i < 100; i++) chart.view->append(chart.key(), 90 + i * 0.05, i % 2);
+		auto *action = chart.tab.findChild<QAction *>(QStringLiteral("chartTrigger"));
+		auto *box = chart.tab.findChild<QLineEdit *>(QStringLiteral("triggerLevel"));
+		if (!action || !box) {
+			check(false, "chart, Trigger: its entry and its level box found");
+			return;
+		}
+		action->setChecked(true);
+		chart.view->setTriggerLevel(0.1234567);
+		emit chart.view->triggerSettingsChanged(); /* as after a drag of the level's line */
+		const QString shown = box->text();
+		emit box->editingFinished();
+		const double kept = chart.view->triggerLevel();
+		box->setText(QStringLiteral("0.25"));
+		emit box->editingFinished();
+		const double typed = chart.view->triggerLevel();
+		if (kept != 0.1234567 || typed != 0.25) std::printf("     (\"%s\": %.9g; typed: %.9g)\n", qPrintable(shown), kept, typed);
+		check(shown == QLatin1String("0.123457") && kept == 0.1234567 && typed == 0.25, "chart, Trigger: Enter in the level "
+				"box with nothing typed leaves the level as it was dragged (0.1234567, shown as 0.123457); a level typed is taken");
+		action->setChecked(false);
+		clearTriggerSettings();
+	}
+
+	/* A channel renamed in the map: its tick in the Fast streams card kept the old name (until the sidebar was resized),
+	 * and its tooltip for good */
+	void fastCardFollowsMap() {
+		StreamDef stream;
+		stream.name = QStringLiteral("ADC");
+		StreamChannel channel;
+		channel.name = QStringLiteral("I_LOAD");
+		channel.desc = QStringLiteral("the load's current");
+		stream.channels << channel;
+		Sidebar side;
+		side.resize(360, 900);
+		side.setFastStreams({ stream });
+		side.show();
+		(void) QTest::qWaitForWindowExposed(&side);
+		QTest::qWait(100);
+		stream.channels[0].name = QStringLiteral("I_OUT");
+		stream.channels[0].desc = QStringLiteral("the output's current");
+		side.setFastStreams({ stream });
+		const QCheckBox *box = side.fastPlotBox(0, 0);
+		const QString text = box ? box->text() : QString(), tip = box ? box->toolTip() : QString();
+		const bool ok = text == QLatin1String("I_OUT") && tip.contains(QStringLiteral("ADC.I_OUT"))
+				&& tip.contains(QStringLiteral("the output's current"));
+		if (!ok) std::printf("     (\"%s\"; \"%s\")\n", qPrintable(text), qPrintable(tip));
+		check(ok, "Fast streams: a channel renamed or described anew in the map: its tick and its tooltip say so "
+				"at once");
+	}
+
+	/* A bit field of a whole u32 at 0xF0000000: Value… offered 0 (the value taken as an int, then its lowest), and OK
+	 * wrote it; the box ended at 2147483647 */
+	void wideFieldValue() {
+		RegDef def;
+		def.name = QStringLiteral("SERIAL");
+		def.type = RegType::U32;
+		def.size = 4;
+		BitField whole;
+		whole.name = QStringLiteral("NUMBER");
+		whole.width = 32;
+		def.fields << whole;
+		BitView bits;
+		bits.setRegister(def);
+		bits.setValue(0xF0000000u, true);
+		bits.resize(bits.sizeHint());
+		bits.show();
+		(void) QTest::qWaitForWindowExposed(&bits);
+		quint64 written = 0;
+		int writes = 0;
+		QObject::connect(&bits, &BitView::writeField, &bits, [&](int, int, quint64 value) {
+			written = value;
+			writes++;
+		});
+		/* the field's menu, then the dialog it opens: a timer each, the first still in its own call while the dialog runs */
+		QString shown;
+		QTimer menuTimer, dialogTimer;
+		QObject::connect(&menuTimer, &QTimer::timeout, &bits, [&] {
+			auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+			if (!menu) return;
+			menuTimer.stop();
+			QAction *value = menu->actions().isEmpty() ? nullptr : menu->actions().last();
+			dialogTimer.start(50);
+			menu->close();
+			if (value) value->trigger();
+		});
+		QObject::connect(&dialogTimer, &QTimer::timeout, &bits, [&] {
+			auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+			if (!dialog) return;
+			dialogTimer.stop();
+			if (const auto *box = dialog->findChild<QAbstractSpinBox *>()) shown = box->text();
+			dialog->accept(); /* OK with nothing changed */
+		});
+		menuTimer.start(50);
+		QTest::mouseClick(&bits, Qt::LeftButton, Qt::NoModifier, bits.fieldCell(whole.name).center());
+		menuTimer.stop();
+		dialogTimer.stop();
+		if (writes != 1 || written != 0xF0000000u || shown != QLatin1String("4026531840"))
+			std::printf("     (the box: \"%s\"; %d writes, the last %llu)\n", qPrintable(shown), writes, (unsigned long long) written);
+		check(writes == 1 && written == 0xF0000000u && shown == QLatin1String("4026531840"), "bit fields: Value… of a field 32 "
+				"bits wide offers its value over 2147483647 as it is (4026531840), and OK writes that, not 0");
+	}
+
+	/* A recording whose notes file cannot be read (a comma too many after an edit by hand, a newer format): the next note
+	 * was saved over it, and the notes in it were lost */
+	void unreadNotesKept() {
+		QTemporaryDir folder;
+		const QString path = folder.filePath(QStringLiteral("run.csv"));
+		recording::Line volts{ QStringLiteral("VOLTS"), QStringLiteral("V"), {}, {} };
+		for (int i = 0; i < 50; i++) {
+			volts.times << i * 0.1;
+			volts.values << 12.0 + i % 3;
+		}
+		std::atomic<bool> cancel{ false };
+		qint64 rows = 0;
+		QString error;
+		recording::Data data;
+		bool ready = recording::write(path, { volts }, 1'760'000'000'000, cancel, [](double) {}, rows, error)
+				&& recording::read(path, 0, cancel, [](double) {}, data, error);
+		const QByteArray byHand = "{ \"format\": \"evre-notes/1\", \"notes\": [ { \"time_s\": 1.5, \"text\": \"by hand\" }, ] }";
+		QFile file(recording::notesPath(path));
+		ready = ready && file.open(QIODevice::WriteOnly) && file.write(byHand) == byHand.size();
+		file.close();
+		QStringList said;
+		QVector<ChartNote> saved;
+		bool untouched = false, kept = false;
+		{
+			RecordingWindow window(path, std::move(data), {}, 512);
+			QObject::connect(&window, &RecordingWindow::logged, &window, [&said](int, const QString &text) { said << text; });
+			const auto holds = [&byHand](const QString &name) {
+				QFile f(name);
+				return f.open(QIODevice::ReadOnly) && f.readAll() == byHand;
+			};
+			untouched = holds(recording::notesPath(path)); /* opened only: nothing moved */
+			window.chartTab()->view()->addNote(2.0, QStringLiteral("new"));
+			window.chartTab()->view()->addNote(3.0, QStringLiteral("newer"));
+			for (const QFileInfo &info : QDir(folder.path()).entryInfoList(QDir::Files)) kept = kept || holds(info.filePath());
+		}
+		const bool read = recording::loadNotes(path, saved, error);
+		const bool told = said.size() == 1 && said[0].contains(QStringLiteral("run.csv.notes.json.unread"));
+		if (!ready || !untouched || !kept || !told || saved.size() != 2)
+			std::printf("     (ready %d, untouched %d, kept %d; %lld notes read back; said: %s)\n", int(ready), int(untouched),
+					int(kept), (long long) saved.size(), qPrintable(said.join(QStringLiteral(" | "))));
+		check(ready && untouched && kept && told && read && saved.size() == 2, "recording window: a notes file that cannot be "
+				"read is kept beside the new one when a note is added, and the Log says where; the new notes are saved");
+	}
+
 	/* Math lines (9.1): a change to one line (a new one, Shown off, removed) leaves the others' samples on the chart;
 	 * every polled math line was removed and drawn again, empty. One whose formula changed starts anew */
 	void mathLinesKept() {
@@ -19063,6 +20044,22 @@ private:
 		check(skipped && estimated && middle, "recording files: a column of hex (a byte array) left out; the estimate from "
 				"the head and the tail (rows, first and last time); a read from the middle keeps the last part");
 
+		/* cut off as it was written (a crash, a full disk): the last line's last cell is half a number and is not read. A
+		 * lone "-" there made the whole column one of text, and left it out */
+		const auto cutAt = [&](const char *cell) {
+			const QString cut = folder.filePath(QStringLiteral("cut.csv"));
+			QFile half(cut);
+			if (half.open(QIODevice::WriteOnly))
+				half.write(QByteArray("time_s,datetime,A,B\n1.0,2026-10-05T14:03:13.000,5,-16.5\n"
+						"2.0,2026-10-05T14:03:14.000,6,-17\n3.0,2026-10-05T14:03:15.000,7,") + cell);
+			half.close();
+			recording::Data got;
+			if (!recording::read(cut, 0, cancel, {}, got, error) || got.columns.size() != 2) return false;
+			return got.columns[0].values == QVector<double>{ 5, 6, 7 } && got.columns[1].values == QVector<double>{ -16.5, -17 };
+		};
+		check(cutAt("-") && cutAt("-1"), "recording files: a file cut off inside its last number keeps every column, and that "
+				"half number (\"-\", or -1 of -17.25) is no sample");
+
 		/* the notes beside it */
 		const QVector<ChartNote> notes{ { 0.25, QStringLiteral("pump on") }, { 0.75, QStringLiteral("Ü, \"quoted\"") } };
 		QVector<ChartNote> back;
@@ -19070,6 +20067,16 @@ private:
 				&& recording::loadNotes(path, back, error) && back == notes;
 		const bool removed = recording::saveNotes(path, {}, epoch, error) && !QFile::exists(recording::notesPath(path))
 				&& !recording::loadNotes(path, back, error) && error.isEmpty();
+		/* a note without its time: the file is not read as if that note were not there (the next save would drop it) */
+		QFile halfNotes(recording::notesPath(path));
+		if (halfNotes.open(QIODevice::WriteOnly))
+			halfNotes.write("{ \"format\": \"evre-notes/1\", \"notes\": [ { \"time_s\": 1.5, \"text\": \"one\" }, "
+					"{ \"time_s\": \"2.5\", \"text\": \"typed by hand\" } ] }");
+		halfNotes.close();
+		error.clear();
+		const bool notRead = !recording::loadNotes(path, back, error) && back.isEmpty() && !error.isEmpty();
+		check(notRead, "recording files: a note whose time_s is no number: the notes are not read, and it is said");
+		(void) QFile::remove(recording::notesPath(path));
 		check(saved && removed, "recording files: the notes saved beside it (<file>.notes.json) and read back; none left: "
 				"the file removed");
 	}
@@ -21017,6 +22024,41 @@ private:
 						&& analysis::spectrum(QVector<double>(10, 1.0), QVector<double>(10, 1.0)).frequency.isEmpty(),
 				"analysis, spectrum: a sine of 2 V at 62.5 Hz polled unevenly reads 2 V at 62.5 Hz (resampled at the mean "
 				"rate, Welch, Hann, 50 % overlap), its mean at 0 Hz, up to half the rate; too few samples: none");
+	}
+
+	/* The mean of a line stays at 0 Hz: 12 V with a ripple of 2 V at 50 Hz peaks at 50 Hz with 2 V. Through the Hann
+	 * window the mean stood in the first bin after 0 at its whole size, 12 V at 0.49 Hz; and a histogram of values a step
+	 * of an f32 apart, with one far away, asked for more bins than an int counts, and put them all into one */
+	void analysisEdges() {
+		QVector<double> times, values;
+		for (int i = 0; i < 10000; i++) {
+			times << i * 0.001;
+			values << 12.0 + 2.0 * std::sin(2 * M_PI * 50.0 * i * 0.001);
+		}
+		for (const bool even : { false, true }) {
+			const analysis::Spectrum s = analysis::spectrum(times, values, even);
+			qsizetype peak = 1;
+			for (qsizetype j = 1; j < s.amplitude.size(); j++)
+				if (s.amplitude[j] > s.amplitude[peak]) peak = j;
+			const double hz = s.frequency.value(peak), volts = s.amplitude.value(peak);
+			const bool ok = std::fabs(hz - 50) <= s.resolution() && std::fabs(volts - 2) < 0.35
+					&& std::fabs(s.amplitude.value(0) - 12) < 0.05 && s.amplitude.value(1) < 0.05;
+			if (!ok) std::printf("     (peak %.4g at %.4g Hz, at 0 Hz %.4g, the bin after it %.4g)\n", volts, hz,
+					s.amplitude.value(0), s.amplitude.value(1));
+			check(ok, even ? "analysis, spectrum of even samples: 12 V with 2 V of ripple at 50 Hz peaks at 50 Hz"
+					: "analysis, spectrum of polls: 12 V with 2 V of ripple at 50 Hz peaks at 50 Hz, its mean at 0 Hz alone");
+		}
+		QVector<double> steps;
+		const double next = double(std::nextafter(1.0f, 2.0f));
+		for (int i = 0; i < 10000; i++) steps << (i % 2 ? next : 1.0);
+		steps << 25.0;
+		const analysis::Histogram h = analysis::histogram(steps);
+		qint64 sum = 0;
+		for (const qint64 count : h.counts) sum += count;
+		if (h.counts.size() != analysis::MAX_BINS) std::printf("     (%d bins of %.4g)\n", int(h.counts.size()), h.width);
+		check(h.counts.size() == analysis::MAX_BINS && h.counts.first() == 10000 && h.counts.last() == 1 && sum == 10001
+						&& std::fabs(h.binTo(int(h.counts.size()) - 1) - 25.0) < 1e-9,
+				"analysis, histogram: 10000 values an f32 step apart at 1 V and one at 25 V: MAX_BINS bins from 1 to 25 V");
 	}
 
 	/* Histogram and Spectrum from a right-click on a line's chip: windows of their own over the view or A -> B, a

@@ -364,6 +364,8 @@ void ChartView::removeSeries(int key) {
 	const auto it = series_.constFind(key);
 	if (it != series_.constEnd()) keptTotals_.insert(key, { it->name, it->unit, it->total, it->totalT, it->totalV });
 	series_.remove(key);
+	/* its samples held back while the lines are measured go with it: not into another line drawn under its key */
+	heldSamples_.removeIf([key](const HeldSample &sample) { return sample.key == key; });
 	seriesGeneration_++;
 	/* the engine stops looking for the crossings of a fast line that is gone (fastTriggerWatch: none) */
 	if (trigger_.on && key == trigger_.key) postWatch();
@@ -374,6 +376,7 @@ void ChartView::removeSeries(int key) {
 void ChartView::clearSeries() {
 	const bool watched = trigger_.on && series_.contains(trigger_.key);
 	series_.clear();
+	heldSamples_.clear();
 	if (watched) postWatch();
 	keptTotals_.clear(); /* another set of lines: the totals from 0 */
 	totalsSince_ = NAN;
@@ -384,6 +387,7 @@ void ChartView::clearSeries() {
 }
 
 void ChartView::clearData() {
+	heldSamples_.clear(); /* held back while the lines are measured: from before the Clear too */
 	for (Series &s : series_) {
 		s.times.clear();
 		s.values.clear();
@@ -650,11 +654,21 @@ void ChartView::appendNow(int key, double t, double v) {
 
 /* ----------------------------------------------------------- the fast lines */
 
+bool ChartView::sameStream(const StreamDef &a, const StreamDef &b) {
+	return a.name == b.name && a.addr == b.addr
+			&& std::equal(a.channels.begin(), a.channels.end(), b.channels.begin(), b.channels.end(),
+					[](const StreamChannel &x, const StreamChannel &y) {
+						return x.name == y.name && x.type == y.type && x.unit == y.unit && x.scale == y.scale && x.offset == y.offset;
+					});
+}
+
 void ChartView::setFastStream(int stream, const StreamDef &def) {
 	const std::shared_ptr<fast::Store> kept = fastStores_.value(stream);
-	if (kept && kept->def().name == def.name && kept->def().addr == def.addr && kept->recordSize() == def.recordSize()
-			&& kept->channels() == def.channels.size())
-		return;
+	if (kept && sameStream(kept->def(), def)) return;
+	/* another stream's lines: their totals from 0 (one line put back under the same name kept it, in the scale before) */
+	keptTotals_.removeIf([stream](QHash<int, KeptTotal>::iterator line) {
+		return isFastKey(line.key()) && streamOf(line.key()) == stream;
+	});
 	auto store = std::make_shared<fast::Store>(def);
 	fastStores_.insert(stream, store);
 	for (auto it = series_.begin(); it != series_.end(); ++it)
@@ -2468,9 +2482,12 @@ void ChartView::zoomY(double factor, double mouseY) {
 	const bool log = logOf(scale) && scale.lo > 0 && scale.hi > scale.lo; /* Log: around the value under the mouse in decades */
 	const double lo = toScale(scale.lo, log), hi = toScale(scale.hi, log);
 	const double at = hi - (y - rect.top()) / rect.height() * (hi - lo);
+	const double low = fromScale(at - (at - lo) * factor, log), high = fromScale(at + (hi - at) * factor, log);
+	/* zooming in ends where the range would close on the rounding of its numbers (it would have no height left) */
+	if (factor < 1 && !(high - low > std::max(std::fabs(low), std::fabs(high)) * 1e-13)) return;
 	scale.autoRange = false;
-	scale.lo = fromScale(at - (at - lo) * factor, log);
-	scale.hi = fromScale(at + (hi - at) * factor, log);
+	scale.lo = low;
+	scale.hi = high;
 }
 
 void ChartView::mouseDoubleClickEvent(QMouseEvent *e) {
@@ -3797,6 +3814,7 @@ ChartView::GridTicks ChartView::gridTicks(const Axes &axes) const {
 			v += ticks.valueStep) {
 		const double y = axes.y(v);
 		if (y >= axes.rect.top() - 1 && y <= axes.rect.bottom() + 1) ticks.values << v;
+		if (v + ticks.valueStep == v) break; /* a range within the rounding of its numbers: no next line, no end */
 	}
 	return ticks;
 }

@@ -29,6 +29,7 @@ constexpr int MIN_FAST_PERIOD_MS = 10;   /* a fast channel's period: its min, ma
 constexpr qint64 MAX_BLOCK_BACKLOG = 8 * 1024 * 1024;
 constexpr int MAX_LINE = 64 * 1024;      /* a JSON line longer than this: the client is dropped */
 constexpr uint8_t ERROR_PERMISSION_DENIED = 3; /* the EVRe error code of a refused write */
+constexpr uint8_t ERROR_LOGIN_REQUIRED = 13;   /* it says nothing of the addresses */
 
 /* "0xD004" (hex) or "53252" (decimal) -> 0xD004; false past 0xFFFF */
 bool addressFromText(const QString &text, uint16_t &addr) {
@@ -366,23 +367,37 @@ void ApiServer::readRegisters(const QVector<RegKey> &keys, ReadDone done) {
 		ReadResult result;
 	};
 	auto progress = std::make_shared<Progress>(Progress{ int(blocks.size()), ReadResult() });
+	const auto take = [this, progress, done](const BlockRead &block, const evre::Result &r) {
+		ReadResult &result = progress->result;
+		if (r.ok) {
+			for (const RegSpan &reg : block.regs) {
+				const QByteArray raw = r.data.mid(reg.addr - block.addr, reg.size);
+				const RegKey key = regKey(reg.slave, reg.addr);
+				result.raw.insert(key, raw);
+				const int row = rowByKey(key);
+				if (row >= 0) table_->setRaw(row, raw); /* the table sees it too */
+			}
+		} else if (result.ok) {
+			result.ok = false;
+			result.error = tr("%1: %2").arg(addrText(block.addr), r.message);
+		}
+		if (--progress->blocksLeft == 0) done(result);
+	};
 	for (const BlockRead &block : blocks) {
 		const uint16_t count = uint16_t(block.end - block.addr);
-		master_->readFrom(target(block.slave), block.addr, count, [this, progress, block, done](const evre::Result &r) {
-			ReadResult &result = progress->result;
-			if (r.ok) {
-				for (const RegSpan &reg : block.regs) {
-					const QByteArray raw = r.data.mid(reg.addr - block.addr, reg.size);
-					const RegKey key = regKey(reg.slave, reg.addr);
-					result.raw.insert(key, raw);
-					const int row = rowByKey(key);
-					if (row >= 0) table_->setRaw(row, raw); /* the table sees it too */
-				}
-			} else if (result.ok) {
-				result.ok = false;
-				result.error = tr("%1: %2").arg(addrText(block.addr), r.message);
+		master_->readFrom(target(block.slave), block.addr, count, [this, progress, block, take](const evre::Result &r) {
+			if (block.regs.size() < 2 || r.error == 0 || r.error == ERROR_LOGIN_REQUIRED) {
+				take(block, r);
+				return;
 			}
-			if (--progress->blocksLeft == 0) done(result);
+			/* refused: a gap between two of them the device does not have, or one it does not. Each alone then, as the
+			 * poller splits its block */
+			progress->blocksLeft += int(block.regs.size()) - 1;
+			for (const RegSpan &reg : block.regs) {
+				const BlockRead one{ reg.slave, reg.addr, int(reg.addr) + reg.size, { reg } };
+				master_->readFrom(target(reg.slave), reg.addr, uint16_t(reg.size),
+						[take, one](const evre::Result &alone) { take(one, alone); });
+			}
 		});
 	}
 }
@@ -717,20 +732,8 @@ void ApiServer::cmdSet(const ClientPtr &client, const QJsonObject &request, cons
 		}
 		writes.push_back(write);
 	}
-	/* written in order; the read-back is queued after the writes, so it runs
-	 * once they are done */
 	auto writeError = std::make_shared<QString>();
-	QVector<RegKey> keys;
-	for (const Write &write : writes) {
-		keys << write.key;
-		const uint8_t slave = regKeySlave(write.key);
-		const uint16_t addr = regKeyAddr(write.key);
-		master_->writeTo(target(slave), addr, write.bytes, [writeError, addr](const evre::Result &r) {
-			if (!r.ok && writeError->isEmpty())
-				*writeError = QStringLiteral("0x%1: %2").arg(addr, 4, 16, QLatin1Char('0')).arg(r.message);
-		});
-	}
-	readRegisters(keys, [this, weak = WeakClient(client), writeError, id](const ReadResult &read) {
+	const auto answer = [this, weak = WeakClient(client), writeError, id](const ReadResult &read) {
 		const ClientPtr asker = stillThere(weak);
 		if (!asker) return;
 		if (!writeError->isEmpty()) {
@@ -741,7 +744,26 @@ void ApiServer::cmdSet(const ClientPtr &client, const QJsonObject &request, cons
 			/* what the device holds now: it may have clamped the value */
 			replyOk(*asker, id, { { QStringLiteral("values"), valuesJson(read.raw) } });
 		}
-	});
+	};
+	/* a write-only register is not read back: the device refuses that */
+	QVector<RegKey> keys;
+	for (const Write &write : std::as_const(writes)) {
+		const int row = rowByKey(write.key);
+		if (row >= 0 && table_->rows()[row].def.readable) keys << write.key;
+	}
+	/* written in order; the read-back is queued after the writes, so it runs once they are done. Nothing to read back:
+	 * the last write's answer is the end */
+	for (qsizetype i = 0; i < writes.size(); i++) {
+		const uint8_t slave = regKeySlave(writes[i].key);
+		const uint16_t addr = regKeyAddr(writes[i].key);
+		const bool last = keys.isEmpty() && i + 1 == writes.size();
+		master_->writeTo(target(slave), addr, writes[i].bytes, [writeError, addr, last, answer](const evre::Result &r) {
+			if (!r.ok && writeError->isEmpty())
+				*writeError = QStringLiteral("0x%1: %2").arg(addr, 4, 16, QLatin1Char('0')).arg(r.message);
+			if (last) answer(ReadResult());
+		});
+	}
+	if (!keys.isEmpty()) readRegisters(keys, answer);
 }
 
 QString ApiServer::encodeForSet(const QString &name, const QJsonValue &value, RegKey &key,
@@ -781,7 +803,9 @@ void ApiServer::cmdRead(const ClientPtr &client, const QJsonObject &request, con
 /* {"cmd":"write","addr":"0xD085","hex":"02"}: raw bytes written */
 void ApiServer::cmdWrite(const ClientPtr &client, const QJsonObject &request, const QJsonValue &id) {
 	uint16_t addr = 0;
-	const QByteArray data = QByteArray::fromHex(request.value(QStringLiteral("hex")).toString().toLatin1());
+	/* "0x02": the 0x is no byte (fromHex skips the x alone, and 0 02 are two bytes: the register after got one) */
+	const QString hex = request.value(QStringLiteral("hex")).toString().remove(QStringLiteral("0x"), Qt::CaseInsensitive);
+	const QByteArray data = QByteArray::fromHex(hex.toLatin1());
 	if (!addressFromJson(request.value(QStringLiteral("addr")), addr) || data.isEmpty()) {
 		fail(*client, tr("write needs \"addr\" and \"hex\""), id);
 		return;

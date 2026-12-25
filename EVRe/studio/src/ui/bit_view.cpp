@@ -101,6 +101,11 @@ const BitField *BitView::fieldAt(int bit) const {
 
 quint64 BitView::fieldValue(const BitField &f) const { return (value_ >> f.lsb) & bitMask(f.width); }
 
+/* what a click writes to a bit: the other value, or the 1 that clears it */
+quint64 BitView::clickedBit(int bit) const { return clearsByOne(bit) || !((value_ >> bit) & 1) ? 1 : 0; }
+
+bool BitView::clearsByOne(int bit) const { return (bitsClearedByOnes(def_) >> bit) & 1; }
+
 /* a flag, or any field while the value is unknown: its name; otherwise "NAME = value" (its name if it has one) */
 QString BitView::fieldText(const BitField &f) const {
 	if (isFlag(f) || !valid_) return f.name;
@@ -250,7 +255,7 @@ void BitView::mousePressEvent(QMouseEvent *e) {
 		return;
 	}
 	if (!isEnabled() || !valid_ || hoverBit_ < 0 || e->button() != Qt::LeftButton) return;
-	if (!hoverField_) emit writeField(hoverBit_, 1, ((value_ >> hoverBit_) & 1) ? 0 : 1);
+	if (!hoverField_) emit writeField(hoverBit_, 1, clickedBit(hoverBit_));
 	else if (const BitField *f = fieldAt(hoverBit_)) clickField(*f, e->globalPosition().toPoint());
 }
 
@@ -258,7 +263,7 @@ void BitView::mousePressEvent(QMouseEvent *e) {
 void BitView::clickField(const BitField &f, const QPoint &globalPos) {
 	const quint64 current = fieldValue(f);
 	if (isFlag(f)) {
-		emit writeField(f.lsb, 1, current ? 0 : 1);
+		emit writeField(f.lsb, 1, clickedBit(f.lsb));
 		return;
 	}
 	QMenu menu(this);
@@ -279,9 +284,10 @@ void BitView::clickField(const BitField &f, const QPoint &globalPos) {
 void BitView::askFieldValue(const BitField &f, quint64 current) {
 	const quint64 max = bitMask(f.width);
 	bool ok = false;
-	const int value = QInputDialog::getInt(this, f.name,
+	/* a whole number in a double: an int ends at 2^31 - 1, and a value past it was offered as 0 */
+	const double value = QInputDialog::getDouble(this, f.name,
 			tr("%1 (bits %2:%3), 0 … %4").arg(f.name).arg(f.lsb + f.width - 1).arg(f.lsb).arg(max),
-			int(current), 0, int(std::min<quint64>(max, 0x7FFFFFFF)), 1, &ok);
+			double(current), 0, double(max), 0, &ok);
 	if (ok) emit writeField(f.lsb, f.width, quint64(value));
 }
 
@@ -299,13 +305,19 @@ QString BitView::toolTipText() const {
 	const BitField *f = fieldAt(hoverBit_);
 	if (editMode_ && (!f || !hoverField_))
 		return tr("bit %1: drag across bits to make a field of them").arg(hoverBit_);
-	if (!f) return tr("bit %1: click to flip<br>in no field").arg(hoverBit_);
-	QString text = hoverField_ ? QString() : tr("bit %1: click to flip<br>").arg(hoverBit_);
+	const bool clears = clearsByOne(hoverBit_);
+	if (!f)
+		return (clears ? tr("bit %1: click to clear it, a 1 is written<br>in no field")
+				: tr("bit %1: click to flip<br>in no field")).arg(hoverBit_);
+	QString text;
+	if (!hoverField_)
+		text = (clears ? tr("bit %1: click to clear it, a 1 is written<br>") : tr("bit %1: click to flip<br>")).arg(hoverBit_);
 	text += QStringLiteral("<b>%1</b> &nbsp;").arg(f->name.toHtmlEscaped());
 	text += f->width == 1 ? tr("bit %1").arg(f->lsb) : tr("bits %1:%2").arg(f->lsb + f->width - 1).arg(f->lsb);
 	for (auto it = f->values.begin(); it != f->values.end(); ++it)
 		text += QStringLiteral("<br>%1 = %2").arg(it.key()).arg(it.value().toHtmlEscaped());
 	if (editMode_) text += tr("<br><i>click: edit this field</i>");
-	else if (hoverField_) text += isFlag(*f) ? tr("<br><i>click to flip</i>") : tr("<br><i>click: choose a value</i>");
+	else if (hoverField_ && isFlag(*f)) text += clears ? tr("<br><i>click to clear it, a 1 is written</i>") : tr("<br><i>click to flip</i>");
+	else if (hoverField_) text += tr("<br><i>click: choose a value</i>");
 	return text;
 }

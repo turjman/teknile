@@ -135,9 +135,11 @@ bool Master::nextMustWait() const {
 /* ------------------------------------------------------------------ answers */
 
 void Master::onReceived(const QByteArray &bytes) {
+	if (!parser_.waiting()) partialSince_.start();
 	parser_.feed(bytes);
 	Frame frame;
 	while (parser_.next(frame)) {
+		partialSince_.start(); /* what is left is another frame's */
 		stats_.rx++;
 		stats_.badFrames = quint64(parser_.badFrames());
 		const int index = findPending(frame);
@@ -219,6 +221,16 @@ void Master::onTimeout() {
 	if (pending_.first().sinceSent.elapsed() < timeoutMs_) {
 		armTimeout(); /* fired a little early: wait the rest */
 		return;
+	}
+	/* a frame that has been coming for half that time never will: its count was broken on the line, and every answer since
+	 * went into it. The search goes on after its start; the answer waited for may be among them */
+	if (parser_.waiting() && partialSince_.elapsed() >= timeoutMs_ / 2) {
+		parser_.resync();
+		onReceived(QByteArray());
+		if (pending_.isEmpty() || pending_.first().sinceSent.elapsed() < timeoutMs_) {
+			armTimeout();
+			return;
+		}
 	}
 	stats_.timeouts++;
 	Result timedOut = failure(tr("timeout (%1 ms)").arg(timeoutMs_));

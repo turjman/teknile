@@ -2091,11 +2091,12 @@ void checkWritesOff() {
 		QQuickItem *flick = phone.item("sheetFlick");
 		if (flick) flick->setProperty("contentY", std::max(0.0, flick->property("contentHeight").toDouble() - flick->height()));
 		QTest::qWait(50);
+		QElapsedTimer since;
+		since.start();
 		quick(allow);
 		QTest::qWait(60);
 		quick(apply);
-		const QObject *rest = phone.object("allowRest");
-		const bool resting = rest && rest->property("running").toBool();
+		const bool resting = since.elapsed() < 600; /* RegisterSheet's rested() */
 		phone.settle(300);
 		const QQuickItem *row = phone.item("sheetWriteRow");
 		const QRectF view = sceneRect(phone.item("sheetFlick")), at = sceneRect(row);
@@ -3202,7 +3203,7 @@ void checkLastDevice() {
 			say(QStringLiteral("a board not plugged in: \"%1\", Connect open %2, its row lit %3").arg(said).arg(open).arg(glow ? glow->opacity() : -1));
 		phone.closeDrawer();
 		bridge.list = { { USB_DEVICE, 0x0483, 0x5740, QString() } };
-		if (!QTest::qWaitFor([&] { return phone.text("offlineText") == QLatin1String("Not connected · USB 0483:5740"); }, 4000))
+		if (!QTest::qWaitFor([&] { return phone.text("offlineText") == QLatin1String("Not connected · USB 0483:5740"); }, 20000)) /* its Timer goes with the frames: slower than the clock without a graphics card */
 			say(QStringLiteral("plugged in, the strip says \"%1\"").arg(phone.text("offlineText")));
 		phone.tap(phone.item("registersConnect"));
 		if (!QTest::qWaitFor([&] { return bridge.opens == 1; }, 3000) || bridge.lastOpened() != USB_DEVICE) say(QStringLiteral("plugged in, not opened"));
@@ -11488,6 +11489,37 @@ void checkRecordNames() {
 	if (session) session->disconnectLink();
 }
 
+/* A recording the engine ends for a full disk: the notice and the Log say why, not "Saved" with rows the file may not
+ * hold; the next one, stopped by hand, is saved as ever */
+void checkRecordDiskFull() {
+	Phone phone(PORTRAIT);
+	PhoneSession *session = connectFake(phone);
+	QString said, saved;
+	bool logged = false;
+	if (session) {
+		QSignalSpy notices(session, &PhoneSession::notice);
+		const auto recording = [&](bool on) { return QTest::qWaitFor([&] { return session->recording() == on; }, 3000); };
+		session->startRecord();
+		(void) recording(true);
+		QTest::qWait(300);
+		session->failRecordForTests(QStringLiteral("No space left on device"));
+		if (recording(false) && !notices.isEmpty()) said = notices.last().value(0).toString();
+		logged = session->log()->contains(QStringLiteral("No space left on device"))
+				&& !session->log()->contains(QStringLiteral("CSV recording stopped"));
+		QFile::remove(session->recordFile());
+		session->startRecord();
+		(void) recording(true);
+		session->stopRecord();
+		if (recording(false)) saved = session->recordText();
+		QFile::remove(session->recordFile());
+		session->disconnectLink();
+	}
+	check(said.startsWith(QLatin1String("Recording ended: evre_")) && said.endsWith(QLatin1String("takes no more: No space left on device"))
+					&& logged && saved.startsWith(QLatin1String("Saved evre_")),
+			QStringLiteral("phone, a recording ended by a full disk: the notice and the Log say why (\"%1\", %2); the next one is saved (\"%3\")")
+					.arg(said).arg(logged).arg(saved));
+}
+
 /* A number as an Arabic keyboard writes it has its own decimal point (U+066B, Arabic digits around it), in a register's
  * sheet; and the Y range takes the digits, the point and the comma the sheet takes (it asked for "a number") */
 void checkArabicPoint() {
@@ -11872,6 +11904,7 @@ int main(int argc, char **argv) {
 	RUN(checkUsbTokenNotAsked);
 	RUN(checkServiceHeldAgain);
 	RUN(checkRecordNames);
+	RUN(checkRecordDiskFull);
 	RUN(checkArabicPoint);
 	RUN(checkEnumScaled);
 #undef RUN

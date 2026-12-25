@@ -373,7 +373,7 @@ no undo.</p>
 <li>a value box: type, <b>Enter</b> or <b>Write</b>;</li>
 <li>for an enum register, a list of its values: pick one and it is written;</li>
 <li>for a register with bit fields, its <b>bits drawn as in a datasheet</b>: a cell per bit (click to flip that
-bit only), each flag by its name (click to flip it), and each wider field with its value (click for its named
+bit only), each flag by its name (click to flip it, or to clear it where a written 1 does), and each wider field with its value (click for its named
 values, or <i>Value…</i>);</li>
 <li><b>Bits</b>: the same bit view for an integer register without fields, the highest bit first.</li>
 </ul>

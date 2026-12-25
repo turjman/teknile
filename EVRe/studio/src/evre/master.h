@@ -111,6 +111,7 @@ private:
 
 	Link *link_ = nullptr;
 	Parser parser_;
+	QElapsedTimer partialSince_;      /* since the frame the parser holds a part of began to come */
 	QQueue<Request> queue_;           /* not sent yet */
 	QList<Pending> pending_;          /* sent, answer not yet in; oldest first */
 	QTimer *timeoutTimer_;            /* runs for the oldest pending request */

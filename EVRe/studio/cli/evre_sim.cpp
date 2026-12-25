@@ -34,8 +34,10 @@
  *   - --state FILE: the "persist" registers are kept in FILE (JSON) across
  *     restarts of the simulator
  *   - addresses in no register are refused (ERROR_RESP 4, offset out of range)
+ *   - DEVICE_ID and STATUS refuse a write (3), also when the map does not list them
  *   - its slave address is the map's "slave" (--slave N: another); a frame for
- *     another slave gets no answer. A broadcast (slave 0) WRITE is taken as a
+ *     another slave gets no answer, nor does an answer (READ_RESP,
+ *     WRITE_ACK_RESP, ERROR_RESP). A broadcast (slave 0) WRITE is taken as a
  *     WRITE to it, and not answered; any other broadcast is dropped.
  *   - Fast EVRe (a map with "streams"), on each connection: a write of a
  *     stream's "enable" register that leaves it not 0 starts the stream - a
@@ -138,6 +140,8 @@ public:
 
 	/* a frame heard on the link: this device's, a broadcast (a WRITE taken, never answered) or another's (silence) */
 	QByteArray hear(const evre::Frame &request, Connection &connection) {
+		/* an answer is never answered, or two devices could trade ERROR_RESP frames for ever */
+		if (request.fn == evre::READ_RESP || request.fn == evre::WRITE_ACK_RESP || request.fn == evre::ERROR_RESP) return {};
 		if (request.slave == evre::BROADCAST) {
 			if (request.fn == evre::WRITE) {
 				evre::Frame own = request;
@@ -166,6 +170,8 @@ private:
 					QByteArray(reinterpret_cast<const char *>(&memory_[addr]), count));
 		}
 		if (request.fn != evre::WRITE && request.fn != evre::WRITE_ACK) return refuse(2);
+		/* DEVICE_ID and STATUS are read-only on every device, listed in the map or not */
+		if (addr >= evre::RESERVED_FIRST && addr < evre::RESERVED_WRITABLE) return refuse(PERMISSION_DENIED);
 		if (touchesLogin(addr, count)) return logIn(request, connection);
 		if (options_.requireLogin && map_.loginAddr && !connection.loggedIn) return refuse(PERMISSION_DENIED);
 		/* every register the write touches must take it, or none is written; with --strict in address order, the
@@ -301,6 +307,9 @@ private:
 			const double phase = i + 1;
 			const double wave = std::sin(t * (0.3 + 0.07 * (i % 9)) + phase); /* -1 .. 1 */
 			double lo = r.hasMin() ? r.min : 5.0, hi = r.hasMax() ? r.max : 15.0;
+			/* one limit alone: the other end beside it, never past it */
+			if (r.hasMin() && !r.hasMax() && lo >= hi) hi = lo + 10;
+			if (r.hasMax() && !r.hasMin() && lo >= hi) lo = hi > 0 ? 0 : hi - 10;
 			if (!r.hasMin() && !r.hasMax() && r.type != RegType::F32) {
 				lo = 0;
 				hi = 100;
@@ -322,7 +331,7 @@ private:
 	QByteArray logIn(const evre::Frame &request, Connection &connection) {
 		const bool whole = request.addr == map_.loginAddr && request.cnt == map_.loginSize
 				&& request.data.size() == map_.loginSize;
-		if (whole) std::memcpy(&memory_[request.addr], request.data.constData(), size_t(map_.loginSize));
+		/* never stored, taken or refused (PROTOCOL.md): anyone could read it back */
 		const bool ok = whole && request.data == token_;
 		connection.loggedIn = ok;
 		if (request.fn == evre::WRITE) return {};

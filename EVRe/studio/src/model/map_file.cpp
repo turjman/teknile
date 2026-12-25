@@ -12,6 +12,7 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QObject>
+#include <QSaveFile>
 #include <QStringList>
 #include <algorithm>
 #include <cmath>
@@ -701,11 +702,19 @@ Value fieldsAsWritten(const RegDef &def, const Value *written) {
 Value registerAsWritten(const RegDef &def, const Value *written, const RegDef *loaded) {
 	const Value now = registerJson(def);
 	if (!written || !loaded) return now;
-	return keepAsWritten(written, registerJson(*loaded), now, REGISTER_KEYS,
+	Value out = keepAsWritten(written, registerJson(*loaded), now, REGISTER_KEYS,
 			[&def](const QString &key, const Value &nowValue, const Value *writtenValue) {
 				if (key == QLatin1String("fields")) return fieldsAsWritten(def, writtenValue);
 				return nowValue;
 			});
+	/* "default" by a name: that name may be another value's by now, or nobody's (a map with it does not load) */
+	if (Value *fallback = out.find(QStringLiteral("default")); fallback && fallback->kind == Value::String) {
+		RegDef read;
+		QString err;
+		if (!parseRegister(jsondoc::toQt(out).toObject(), read, err) || read.defaultValue != def.defaultValue)
+			*fallback = num(def.defaultValue);
+	}
+	return out;
 }
 
 /* which written item each item of `now` is (both arrays of objects with a "name"): the written one of the same name
@@ -1045,12 +1054,11 @@ QByteArray DeviceMap::toJson(const QString &file, bool flatten) const {
 
 bool DeviceMap::save(const QString &file, QString &err, bool flatten) const {
 	const QByteArray text = toJson(file, flatten);
-	QFile output(file);
-	if (!output.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-		err = output.errorString();
-		return false;
-	}
-	if (output.write(text) != text.size()) {
+	/* beside the file, then in its place: written in place, a save that failed on the way (a full disk) left the map
+	 * cut. In a folder that takes no new file, in place all the same */
+	QSaveFile output(file);
+	output.setDirectWriteFallback(true);
+	if (!output.open(QIODevice::WriteOnly) || output.write(text) != text.size() || !output.flush() || !output.commit()) {
 		err = output.errorString();
 		return false;
 	}

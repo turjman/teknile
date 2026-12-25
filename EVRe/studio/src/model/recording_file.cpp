@@ -24,7 +24,6 @@ namespace {
 constexpr int HEAD_ROWS = 200;           /* the rows estimate() measures */
 constexpr qint64 TAIL_BYTES = 1 << 16;   /* where estimate() looks for the last row */
 constexpr int PROGRESS_EVERY = 4096;     /* rows between two progress calls (and cancel checks) */
-constexpr int VALUE_DIGITS = 9;          /* as the recording writes them (chapter 12) */
 
 /* a row's cells: commas only, no quotes (the titles' commas are semicolons, the values have none) */
 QList<QByteArray> cells(QByteArray line) {
@@ -62,6 +61,11 @@ void splitTitle(const QString &title, QString &name, QString &unit) {
 QString title(const QString &name, const QString &unit) {
 	QString text = unit.isEmpty() ? name : QStringLiteral("%1 [%2]").arg(name, unit);
 	return text.replace(QLatin1Char(','), QLatin1Char(';'));
+}
+
+QString valueText(double value, int digits) {
+	if (value == std::floor(value) && std::fabs(value) < 1e15) return QString::number(qint64(value));
+	return QString::number(value, 'g', digits);
 }
 
 bool estimate(const QString &path, Estimate &out, QString &error) {
@@ -124,7 +128,9 @@ bool read(const QString &path, qint64 from, const std::atomic<bool> &cancel,
 	double lastTime = -std::numeric_limits<double>::infinity();
 	bool epochFound = false;
 	while (!file.atEnd()) {
-		const QList<QByteArray> row = cells(file.readLine());
+		const QByteArray line = file.readLine();
+		QList<QByteArray> row = cells(line);
+		if (!line.endsWith('\n')) row.removeLast(); /* cut off as it was written: that cell may be half a number */
 		double t;
 		if (row.isEmpty() || !parseTime(row[0], t) || t < lastTime) continue; /* not a row, or going back: skipped */
 		lastTime = t;
@@ -206,7 +212,7 @@ bool write(const QString &path, const QVector<Line> &lines, qint64 epochMs, cons
 			out << ',';
 			const Line &line = lines[i];
 			if (next[i] >= line.times.size() || line.times[next[i]] > t + tolerance[i]) continue;
-			out << QString::number(line.values[next[i]], 'g', VALUE_DIGITS);
+			out << valueText(line.values[next[i]]);
 			next[i]++;
 			written++;
 		}
@@ -250,7 +256,11 @@ bool loadNotes(const QString &recordingPath, QVector<ChartNote> &notes, QString 
 	}
 	for (const QJsonValue &value : doc.object().value(QStringLiteral("notes")).toArray()) {
 		const QJsonObject note = value.toObject();
-		if (!note.value(QStringLiteral("time_s")).isDouble()) continue;
+		if (!note.value(QStringLiteral("time_s")).isDouble()) { /* left out, the next save would drop it from the file */
+			error = QCoreApplication::translate("recording", "note %1 has no \"time_s\" that is a number").arg(notes.size() + 1);
+			notes.clear();
+			return false;
+		}
 		notes << ChartNote{ note.value(QStringLiteral("time_s")).toDouble(), note.value(QStringLiteral("text")).toString() };
 	}
 	return true;

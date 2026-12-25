@@ -241,6 +241,7 @@ void PhoneSession::startEngine() {
 			[this](quint64 id, bool ok, const QByteArray &data, const QString &err, double) { onReadDone(id, ok, data, err); });
 	connect(engine_, &IoEngine::writeDone, this, &PhoneSession::onWriteDone);
 	connect(engine_, &IoEngine::recordStopped, this, &PhoneSession::onRecordStopped);
+	connect(engine_, &IoEngine::recordFailed, this, [this](const QString &, const QString &why) { recordFailure_ = why; });
 	/* Fast EVRe: what a stream did, in the Log (MainWindow::onFastStreamSet's words, shorter) */
 	connect(engine_, &IoEngine::fastStreamSet, this, [this](int stream, bool on, double rate, const QString &err) {
 		if (stream < 0 || stream >= map_.streams.size()) return;
@@ -509,6 +510,13 @@ void PhoneSession::setGroupFolded(const QString &group, bool folded) {
 	else foldedGroups_.removeAll(group);
 	QSettings().setValue(foldsKey(map_.device), foldedGroups_); /* none folded too: that was chosen */
 	emit foldsChanged();
+}
+
+void PhoneSession::failRecordForTests(const QString &why) {
+	engine_->post([engine = engine_, file = recordFile_, why] {
+		emit engine->recordFailed(file, why);
+		engine->stopRecord();
+	});
 }
 
 void PhoneSession::setFirstFoldsForTests(bool on) { testFirstFolds = on; }
@@ -1401,8 +1409,14 @@ void PhoneSession::onRecordStopped(const QString &file, quint64 rows) {
 	recording_ = false;
 	recordTimer_.stop();
 	updateRecordTime();
-	setRecordText([name = QFileInfo(file).fileName(), rows] { return tr("Saved %1 · rows: %2").arg(name).arg(rows); });
-	addLog(LogModel::Info, tr("CSV recording stopped: %1 rows in %2").arg(rows).arg(QDir::toNativeSeparators(file)));
+	const QString name = QFileInfo(file).fileName();
+	if (const QString why = std::exchange(recordFailure_, QString()); !why.isEmpty()) { /* its rows may not all be in it */
+		setRecordText([name, why] { return tr("Recording ended: %1 takes no more: %2").arg(name, why); });
+		addLog(LogModel::Error, recordText_);
+	} else {
+		setRecordText([name, rows] { return tr("Saved %1 · rows: %2").arg(name).arg(rows); });
+		addLog(LogModel::Info, tr("CSV recording stopped: %1 rows in %2").arg(rows).arg(QDir::toNativeSeparators(file)));
+	}
 	emit recordingChanged();
 	emit notice(recordText_); /* the header's Record has no line of its own for it */
 }

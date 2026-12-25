@@ -45,7 +45,14 @@ Drawer {
     // the write's row, once there, stays with the link lost: Write waits, what is typed too, and nothing moves
     property bool writeShown: false
     onCanWriteChanged: if (canWrite) writeShown = true
-    // Write comes up where Allow writes was: a finger that taps twice does not write
+    // Write comes up where Allow writes was: a finger that taps twice does not write. By the clock: a Timer goes with the
+    // frames, and on a phone that draws slowly Write would not answer for seconds
+    property double allowedAt: 0
+    function rested() {
+        const since = Date.now() - sheet.allowedAt
+        return since < 0 || since >= 600 // below 0: the clock was set back
+    }
+    // while it runs the field and Write are kept in view (revealField)
     Timer {
         id: allowRest
         objectName: "allowRest"
@@ -119,6 +126,7 @@ Drawer {
     function allowWrites() {
         sheet.fillIn()
         allowRest.restart()
+        sheet.allowedAt = Date.now()
         PhoneSession.writesEnabled = true
     }
     function refresh() {
@@ -866,7 +874,7 @@ Drawer {
                         Material.accent: PhoneTheme.accentFill
                         highlighted: true
                         text: qsTr("Write")
-                        onClicked: if (!allowRest.running) sheet.apply()
+                        onClicked: if (sheet.rested()) sheet.apply()
                     }
                 }
 

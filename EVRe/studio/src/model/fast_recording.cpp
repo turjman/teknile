@@ -84,19 +84,33 @@ void RecordingWriter::close() {
 
 QString RecordingWriter::errorString() const { return file_ ? file_->errorString() : QString(); }
 
-QString recordingFileFor(const QString &csv, const QString &stream) {
-	const QFileInfo info(csv);
-	const QString base = info.suffix().compare(QLatin1String("csv"), Qt::CaseInsensitive) == 0
-			? info.completeBaseName() : info.fileName();
-	return info.dir().filePath(base + QLatin1Char('.') + stream + QStringLiteral(".evrs"));
+/* what the names of its streams' files begin with: run.csv -> "run." */
+static QString recordingStem(const QFileInfo &csv) {
+	return (csv.suffix().compare(QLatin1String("csv"), Qt::CaseInsensitive) == 0 ? csv.completeBaseName() : csv.fileName())
+			+ QLatin1Char('.');
 }
 
+QString recordingFileFor(const QString &csv, const QString &stream) {
+	const QFileInfo info(csv);
+	return info.dir().filePath(recordingStem(info) + stream + QStringLiteral(".evrs"));
+}
+
+/* the names compared, not matched as a pattern: "[1]" in the CSV's name is one there */
 QStringList recordingsBeside(const QString &csv) {
 	const QFileInfo info(csv);
-	const QString base = info.completeBaseName();
+	const QDir dir = info.dir();
+	const QString stem = recordingStem(info);
 	QStringList out;
-	for (const QString &name : info.dir().entryList({ base + QStringLiteral(".*.evrs") }, QDir::Files, QDir::Name))
-		out << info.dir().filePath(name);
+	for (const QString &name : dir.entryList({ QStringLiteral("*.evrs") }, QDir::Files, QDir::Name)) {
+		const qsizetype end = name.size() - qsizetype(qstrlen(".evrs"));
+		if (end <= stem.size() || !name.startsWith(stem, Qt::CaseInsensitive)) continue;
+		/* run.2.ADC.evrs with a run.2.csv there is that one's, not run.csv's; without it, a stream "2.ADC" of run.csv */
+		bool another = false;
+		for (qsizetype dot = name.indexOf(QLatin1Char('.'), stem.size()); dot >= 0 && dot < end && !another;
+				dot = name.indexOf(QLatin1Char('.'), dot + 1))
+			another = dir.exists(name.left(dot) + QStringLiteral(".csv"));
+		if (!another) out << dir.filePath(name);
+	}
 	return out;
 }
 

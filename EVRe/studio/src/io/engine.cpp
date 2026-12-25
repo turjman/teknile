@@ -5,6 +5,7 @@
  * ticker's loop and the take*() copies. */
 #include "io/engine.h"
 
+#include <QBuffer>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -17,6 +18,7 @@
 #include "api/api_server.h"
 #include "model/bus_file.h"
 #include "model/fast_recording.h"
+#include "model/recording_file.h"
 #include "evre/frame.h"
 #include "evre/link_android.h"
 
@@ -59,8 +61,9 @@ QString csvTitle(const RegDef &d) {
 }
 
 /* a CSV cell: the number as shown (scale and offset applied), or the bytes in hex */
-QString csvCell(const RegValue &v) {
-	return v.def.isNumeric() ? QString::number(decodeNumber(v.def, v.raw), 'g', 9) : QString::fromLatin1(v.raw.toHex());
+QString csvCell(const RegDef &def, const QByteArray &raw) {
+	return def.isNumeric() ? recording::valueText(decodeNumber(def, raw), def.type == RegType::F32 ? 9 : 10)
+			: QString::fromLatin1(raw.toHex());
 }
 
 /* a block's place in the Dump tab's store: its device and address; AUTO_SEND's frame apart from a polled read at the
@@ -437,6 +440,7 @@ void IoEngine::setMap(const QVector<RegDef> &defs, quint64 generation, const QSt
 				if (old.def.name == def.name) run = old;
 			/* another layout: the trigger's watch and the record kept were for the one before (the window watches
 			 * again once it has the new streams) */
+			if (run.writer && run.def.recordSize() != def.recordSize()) run.writer.reset(); /* its file's head says the old one */
 			if (run.def.addr != def.addr || run.def.recordSize() != def.recordSize()) {
 				run.state.reset(def);
 				run.starts++;
@@ -635,6 +639,7 @@ void IoEngine::disconnectLink() {
 	offlineTimer_->stop();
 	layoutGeneration_++; /* the answers still due belong to the old link */
 	autoSendRequest_++;  /* and the AUTO_SEND ones: cancelled below, that is no refusal */
+	for (FastRun &run : fastRuns_) run.request++; /* nor of a fast stream: it stays wanted */
 	pollsUnderWay_.clear();
 	pollsSentAt_.clear();
 	if (listening_) { /* the last round, and a frame still waiting: nothing else would end them */
@@ -670,7 +675,6 @@ void IoEngine::disconnectLink() {
 	/* the fast streams' wishes stay too: switched on again at the next connect */
 	for (FastRun &run : fastRuns_) {
 		run.on = run.deviceMaySend = false;
-		run.request++;
 		run.takenMs = -1;
 	}
 	fastWatch_->stop();
@@ -1121,7 +1125,16 @@ void IoEngine::updateStats() {
 		}
 		rateClock_.restart();
 	}
-	if (csvFile_->isOpen()) csvStream_.flush();
+	if (csvFile_->isOpen()) {
+		csvStream_.flush();
+		/* a full disk, a stick pulled out: the rows counted from here on would be nowhere */
+		if (csvStream_.status() != QTextStream::Ok || csvFile_->error() != QFileDevice::NoError) {
+			const QString file = csvFile_->fileName(), why = csvFile_->errorString();
+			dropUnwritten();
+			emit recordFailed(file, why);
+			stopRecord();
+		}
+	}
 	for (FastRun &run : fastRuns_)
 		if (run.writer) run.writer->flush();
 	if (listening_) dropOldRequests(); /* a request that never gets its answer is counted without waiting for a next one */
@@ -1637,6 +1650,14 @@ void IoEngine::recordBlock(int stream, const fast::BlockTaken &taken, const QByt
 	if (run.writeFailed) return;
 	bool marked = taken.newMark;
 	if (!run.writer) {
+		/* the map took the stream away, or changed its records, since this recording began: opened again, its file would
+		 * lose the blocks it holds */
+		if (recordedStreams_.contains(run.def.name)) {
+			run.writeFailed = true;
+			emit fastStreamNote(stream, tr("fast stream %1: its recording stopped: %2").arg(run.def.name,
+					tr("the map changed")), false);
+			return;
+		}
 		run.writer = std::make_shared<fast::RecordingWriter>();
 		run.recordedBlocks = 0;
 		QString err;
@@ -1647,6 +1668,7 @@ void IoEngine::recordBlock(int stream, const fast::BlockTaken &taken, const QByt
 			emit fastStreamNote(stream, tr("fast stream %1 not recorded: %2: %3").arg(run.def.name, file, err), false);
 			return;
 		}
+		recordedStreams_ << run.def.name;
 		marked = true;
 	}
 	bool ok = true;
@@ -2017,6 +2039,7 @@ bool IoEngine::pollTickerRunning() {
 /* the columns: time_s, datetime, then each register asked for that the map has */
 void IoEngine::startRecord(const QString &file, const QVector<RegKey> &cols, const QStringList &notLogged) {
 	stopRecord();
+	recordedStreams_.clear();
 	fastNotLogged_ = notLogged;
 	csvFile_->setFileName(file);
 	if (!csvFile_->open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
@@ -2029,30 +2052,52 @@ void IoEngine::startRecord(const QString &file, const QVector<RegKey> &cols, con
 	for (RegKey key : cols) {
 		const int row = rowOfKey_.value(key, -1);
 		if (row < 0) continue;
-		csvColumns_ << key;
-		csvStream_ << ',' << csvTitle(table_.rows()[row].def);
+		csvColumns_ << table_.rows()[row].def;
+		csvStream_ << ',' << csvTitle(csvColumns_.last());
 	}
 	csvStream_ << '\n';
 	csvRows_ = 0;
+	csvStream_.flush();
+	if (csvStream_.status() != QTextStream::Ok || csvFile_->error() != QFileDevice::NoError) {
+		const QString why = csvFile_->errorString();
+		dropUnwritten();
+		csvFile_->close();
+		emit recordStarted(false, why);
+		return;
+	}
 	updateStats();
 	emit recordStarted(true, QString());
 }
 
-/* a register with no good value yet, or of an offline device, or left out of a heard round, leaves its cell empty */
+/* A register with no good value yet, or of an offline device, or left out of a heard round, leaves its cell empty. The
+ * bytes are read as the column's register was when the recording started: another map meanwhile may have another one at
+ * the address (of another size: an empty cell), and the title stays */
 void IoEngine::writeCsvRow(double t, const QSet<int> *only) {
 	if (!csvFile_->isOpen()) return;
 	const auto &rows = table_.rows();
 	/* a heard round is written after it ended: its datetime says the same moment as its time_s */
 	const QDateTime when = QDateTime::currentDateTime().addMSecs(only ? qRound64((t - now()) * 1000) : 0);
 	csvStream_ << QString::number(t, 'f', 6) << ',' << when.toString(Qt::ISODateWithMs);
-	for (RegKey key : csvColumns_) {
+	for (const RegDef &column : std::as_const(csvColumns_)) {
 		csvStream_ << ',';
-		const int row = rowOfKey_.value(key, -1);
-		if (row >= 0 && isNews(rows[row]) && !offline_.contains(rows[row].def.slave) && (!only || only->contains(row)))
-			csvStream_ << csvCell(rows[row]);
+		const int row = rowOfKey_.value(regKey(column), -1);
+		if (row >= 0 && isNews(rows[row]) && rows[row].raw.size() == column.size
+				&& !offline_.contains(rows[row].def.slave) && (!only || only->contains(row)))
+			csvStream_ << csvCell(column, rows[row].raw);
 	}
 	csvStream_ << '\n';
 	csvRows_++;
+}
+
+/* The rows a failed write left in the text stream go nowhere: a stream that failed keeps them, and the next recording
+ * would begin with them */
+void IoEngine::dropUnwritten() {
+	QBuffer nowhere;
+	(void) nowhere.open(QIODevice::WriteOnly);
+	csvStream_.setDevice(&nowhere);
+	csvStream_.resetStatus();
+	csvStream_.flush();
+	csvStream_.setDevice(nullptr);
 }
 
 void IoEngine::stopRecord() {

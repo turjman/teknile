@@ -227,6 +227,18 @@
         <translation>البت %1: اسحب عبر البتات لتجعل منها حقلًا</translation>
     </message>
     <message>
+        <source>bit %1: click to clear it, a 1 is written&lt;br&gt;</source>
+        <translation>البت %1: انقر لمسحه، فيُكتب 1&lt;br&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;br&gt;&lt;i&gt;click to clear it, a 1 is written&lt;/i&gt;</source>
+        <translation>&lt;br&gt;&lt;i&gt;انقر لمسحه، فيُكتب 1&lt;/i&gt;</translation>
+    </message>
+    <message>
+        <source>bit %1: click to clear it, a 1 is written&lt;br&gt;in no field</source>
+        <translation>البت %1: انقر لمسحه، فيُكتب 1&lt;br&gt;ليس في أي حقل</translation>
+    </message>
+    <message>
         <source>bit %1: click to flip&lt;br&gt;</source>
         <translation>البت %1: انقر لقلبه&lt;br&gt;</translation>
     </message>
@@ -3688,7 +3700,7 @@ no undo.&lt;/p&gt;
 &lt;li&gt;a value box: type, &lt;b&gt;Enter&lt;/b&gt; or &lt;b&gt;Write&lt;/b&gt;;&lt;/li&gt;
 &lt;li&gt;for an enum register, a list of its values: pick one and it is written;&lt;/li&gt;
 &lt;li&gt;for a register with bit fields, its &lt;b&gt;bits drawn as in a datasheet&lt;/b&gt;: a cell per bit (click to flip that
-bit only), each flag by its name (click to flip it), and each wider field with its value (click for its named
+bit only), each flag by its name (click to flip it, or to clear it where a written 1 does), and each wider field with its value (click for its named
 values, or &lt;i&gt;Value…&lt;/i&gt;);&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Bits&lt;/b&gt;: the same bit view for an integer register without fields, the highest bit first.&lt;/li&gt;
 &lt;/ul&gt;
@@ -3758,7 +3770,7 @@ columns&lt;/b&gt;, &lt;b&gt;Decoded column&lt;/b&gt;, &lt;b&gt;Log all&lt;/b&gt;
 &lt;li&gt;مربع قيمة: اكتب، ثم &lt;b&gt;Enter&lt;/b&gt; أو &lt;b&gt;كتابة&lt;/b&gt;؛&lt;/li&gt;
 &lt;li&gt;لمسجّل له أسماء قيم، قائمة بقيمه: اختر واحدة فتُكتب؛&lt;/li&gt;
 &lt;li&gt;لمسجّل له حقول بتات، &lt;b&gt;بتاته مرسومة كما في ورقة البيانات&lt;/b&gt;: خلية لكل بت (انقر لقلب ذلك
-البت وحده)، وكل علم باسمه (انقر لقلبه)، وكل حقل أعرض بقيمته (انقر لقيمه
+البت وحده)، وكل علم باسمه (انقر لقلبه، أو لمسحه حيث تمسحه كتابة 1)، وكل حقل أعرض بقيمته (انقر لقيمه
 المسمّاة، أو &lt;i&gt;القيمة…&lt;/i&gt;)؛&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;البتات&lt;/b&gt;: عرض البتات نفسه لمسجّل صحيح بلا حقول، البت الأعلى أولًا.&lt;/li&gt;
 &lt;/ul&gt;
@@ -5098,6 +5110,10 @@ A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمت�
         <translation>التدفق السريع %1: توقف تسجيله: %2</translation>
     </message>
     <message>
+        <source>the map changed</source>
+        <translation>تغيّرت الخريطة</translation>
+    </message>
+    <message>
         <source>fast stream %1 recorded: %2 (%3 blocks, %4 MB)</source>
         <translation>التدفق السريع %1 سُجِّل: %2 (الكتل: %3، ⁦%4 MB⁩)</translation>
     </message>
@@ -5659,6 +5675,10 @@ A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمت�
     <message>
         <source>CSV recording started</source>
         <translation>بدأ تسجيل CSV</translation>
+    </message>
+    <message>
+        <source>CSV recording: %1 cannot be written any more: %2. Its last rows are missing</source>
+        <translation>تسجيل CSV: لم تعد الكتابة في %1 ممكنة: %2. صفوفه الأخيرة ناقصة</translation>
     </message>
     <message>
         <source>notes not saved beside %1: %2</source>
@@ -7387,6 +7407,10 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
         <translation>يسجّل في ⁦%1⁩</translation>
     </message>
     <message>
+        <source>Recording ended: %1 takes no more: %2</source>
+        <translation>انتهى التسجيل: لا يتسع ⁦%1⁩ للمزيد: %2</translation>
+    </message>
+    <message>
         <source>Saved %1 · rows: %2</source>
         <translation>حُفظ ⁦%1⁩ · الصفوف: %2</translation>
     </message>
@@ -8016,6 +8040,10 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
     <message>
         <source>no register in the device bank 0xD000..0xDFFF</source>
         <translation>لا مسجّل في بنك الجهاز 0xD000..0xDFFF</translation>
+    </message>
+    <message>
+        <source>%1 ranges: the EVRe library&apos;s range table holds 255. Put read-only registers together, and writable ones</source>
+        <translation>عدد النطاقات %1: جدول النطاقات في مكتبة EVRe يتسع إلى 255. اجمع المسجّلات المخصّصة للقراءة فقط معًا، والقابلة للكتابة معًا</translation>
     </message>
     <message>
         <source>%1 (%2) overlaps %3 (%4)</source>
@@ -8701,6 +8729,14 @@ Keep the last part: about the last %5 of %6?</source>
     <message>
         <source>notes not saved beside %1: %2</source>
         <translation>لم تُحفظ الملاحظات بجانب %1: %2</translation>
+    </message>
+    <message>
+        <source>the notes file there cannot be read, and could not be renamed to keep it</source>
+        <translation>ملف الملاحظات هناك لا يمكن قراءته، وتعذّرت إعادة تسميته للاحتفاظ به</translation>
+    </message>
+    <message>
+        <source>the notes file that could not be read is kept as %1; the notes from now on are in a new one</source>
+        <translation>ملف الملاحظات الذي تعذّرت قراءته محفوظ باسم %1؛ والملاحظات من الآن في ملف جديد</translation>
     </message>
     <message>
         <source>Recordings (*.csv *.evrs);;All files (*)</source>
@@ -11023,6 +11059,10 @@ Not remembered: it changes the device, so it is off at every start.</source>
     <message>
         <source>not a notes file (&quot;format&quot;: &quot;evre-notes/1&quot;)</source>
         <translation>ليس ملف ملاحظات (&quot;format&quot;: &quot;evre-notes/1&quot;)</translation>
+    </message>
+    <message>
+        <source>note %1 has no &quot;time_s&quot; that is a number</source>
+        <translation>الملاحظة %1 بلا &quot;time_s&quot; رقمي</translation>
     </message>
     <message>
         <source>cannot remove %1</source>

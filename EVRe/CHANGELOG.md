@@ -2,6 +2,56 @@
 
 ## Unreleased
 
+### Studio
+
+- Closing the window with map edits: when **Save** is answered and the map is not saved after all (the file dialog
+  cancelled, the file not writable), the window stays open. It closed and the edits were lost.
+- A fast stream's channel given another type, scale, offset or unit in the map is drawn as defined now. The chart kept
+  reading it as before until the next start; the stream's lines now leave the chart and are ticked again.
+- A Y range as narrow as the rounding of its numbers (Ctrl + wheel kept turning, a math line that comes out a hair
+  apart) no longer hangs the window.
+- The chart's **Clear**, or a line taken off, also takes the samples that waited while the lines were measured. They came
+  back on the cleared chart, and a recording's columns could stand on it twice.
+- The Log shows an event again that comes again after **Clear**; the tab stayed empty while the same fault went on.
+- The Window and Memory boxes write 10000 s and more whole (*10810 s*, not *1.081e+04 s*).
+- The trigger's level keeps all its digits when Enter is pressed in its box with nothing typed.
+- The Fast streams card follows a channel renamed or described anew in the map.
+- **Value…** of a bit field 32 bits wide offers and takes its whole range. A value over 2147483647 was offered as 0, and
+  OK wrote that.
+- A recording's notes file that cannot be read is kept (`….notes.json.unread`) when a note is added, and the Log says so.
+  The new notes were written over it.
+- Saving a map on a full disk no longer empties the map file, and no longer says it was saved: the new map takes the
+  file's place only once it is written whole.
+- Map editor: a register whose `default` is written as a value's name, that name changed: the map saved did not load
+  again (*"default" names no value of it*). The default is saved as its number then.
+- A signed register shown in hex takes the hex it shows: `0xFFFE` for -2 in an `i16` was *out of range*.
+- A recording whose file name has a bracket in it (`run [1].csv`) opens with its fast streams; `run.csv` no longer opens
+  with those of `run.2.csv` too.
+- A recording keeps its columns: with another map loaded, or a scale changed, while it runs, a register's new value no
+  longer lands under the old name or in another scale.
+- Recordings and CSV exports keep every digit of a whole number: a `u32` past 999 999 999 was rounded to nine
+  (4000000001 was written *4e+09*).
+- A recording on a full disk ends and says so. It went on counting rows that were nowhere, and said they were saved.
+- A fast stream's recording keeps what it holds when another map is loaded and the first one again: its file began anew,
+  and the blocks before were lost.
+- A fast stream stays switched on across a lost link also when the link is lost while the stream is being switched on:
+  it was given up as if the device had refused it.
+- API: `get`, `stream` and `set` of registers with a gap between them that the device refuses to read over work, each
+  register read alone then, as the polls do. They failed with *offset out of range*.
+- API: `set` of a write-only register answers `ok`; it said *written, but the read-back failed*.
+- API: `write` takes `"hex":"0x02"` as the one byte 02. It wrote two, 00 and 02, the second into the next register.
+- A recording cut off in the middle of its last row (a crash, a full disk) opens with every column: a lone `-` at its
+  end left the whole column out.
+- A notes file with a note whose `time_s` is no number is said to be unreadable, not read without that note.
+- Spectrum: a line's mean stays at 0 Hz. 12 V with 2 V of ripple at 50 Hz read a peak of 12 V at 0.49 Hz.
+- Histogram: values very close together with one far away (a spike) no longer fall into a single bin.
+- An answer whose count was broken on the line (a serial link with noise) costs that one request. The Studio waited for
+  up to 64 KB, and every request timed out until they had come.
+- Bit view: a click on a flag that a written 1 clears (`w1c`) clears that flag alone. The other flags set were written
+  back as 1, which cleared them, and the one clicked stayed; a change of another field in the register did it too.
+- Quick write: a name picked from the list writes its own raw number also when that is negative on a register with a
+  scale (-1 went out as -10), or when the names are numbers themselves.
+
 ### Phone app
 
 - The menus have a new look: an icon on every row, a thin line between two, and what a row is set to at its end. A line's
@@ -21,6 +71,7 @@
 - A link that came up while the app was in the background is kept with the screen off too, once the app has been in front:
   Android refuses its service in the background, and it was not asked for again.
 - Two recordings started in the same second have a file each.
+- A recording on a full disk ends and says why; it said *Saved* with rows the file did not hold.
 - A number typed with the Arabic decimal point (*٢٫٥*) is taken, and the Chart's Y range takes Arabic digits as a
   register's value does.
 - A Connect refused at once with **Reconnect by itself** off could close the app: Android ends an app whose service is
@@ -39,6 +90,26 @@
   row.
 - **Lines** on the Chart lists the registers that can be drawn, with a search and their values now: a tap puts a line on the
   chart or takes it off, without leaving it. The empty Chart opens the same list. Each line took five taps over two screens.
+
+### Protocol and device library
+
+- `lib/ports/stm32h7/malloc_lock.c`: the heap lock may be taken again while it is held, as newlib does (`realloc` calls
+  `malloc`). Before, the interrupts it masks stayed masked after such a call.
+
+### Maps and tools
+
+- A value name written on a register with a scale or an offset sends the raw number the map gives it (a name of 3 on a
+  scale of 0.1 went out as 30), and a name that is itself a number ("1", "2", "4") no longer ends the program.
+- A CSV sheet with a brace in a field's name is read back. A field's name with a `%` and a digit in it stays whole in
+  the Python module. A map that needs more than 255 ranges is refused by the device table for library 1.1 (256 was
+  written as 0, and the device then refused its whole bank).
+- `evre`: `--slave` takes 1 to 255 (257 went to slave 1); a register named twice in `read` is shown twice, not four
+  times.
+- `evre-sim`: DEVICE_ID and STATUS refuse a write also when the map does not list them, an answer sent to it is not
+  answered, and a moving value with a `min` or a `max` alone stays inside it. A login token written to it, taken or
+  refused, can no longer be read back.
+- Python package: a count broken on the line costs one answer, not every answer after it; a refused token closes the
+  link; a `Studio.stream` with a period longer than the timeout waits for its lines.
 
 ## 1.7.0 (2026-12-23)
 

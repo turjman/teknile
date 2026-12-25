@@ -300,7 +300,7 @@ private:
 	/* a block of a stream into the fast math lines over it (appendFast) */
 	void appendFastMath(int stream, quint64 first, int count, const QByteArray &records, bool newStart, quint64 lost,
 			bool marked);
-	QStringList fastChannelNames() const; /* STREAM.CHANNEL of every stream: the math lines compile against them */
+	QStringList fastChannelNames() const; /* STREAM.CHANNEL of every stream, its type and scale: the math lines read them */
 	bool fastMathDrawn(int line) const;   /* its line is on the chart */
 	void drawMathLines();         /* the chart's lines for them */
 	void rebuildMathMenu();       /* the ƒ Math button's menu and label */
