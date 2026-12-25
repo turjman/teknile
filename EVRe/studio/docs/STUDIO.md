@@ -7456,9 +7456,9 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
 - **Each tab its orientation** (A-16): every screen follows the way the phone is held (Android's *unspecified*). The Chart
   and the Monitor each have a turn button (`phone/chartTurned`, `phone/monitorTurned`): landscape, either way up, while it
   is on, whatever the phone's own auto-rotate says. The Monitor turned the screen by itself before 1.8.0. Upright its
-  bar keeps one row from 360 dp on: Clear, then Pause, is its icon alone where the words have no room. A frame shows
-  three lines of its bytes at most (16 a line at 384 dp) and its size; a tap has them all. Android turns
-  the app when the tab changes. The proof P-9 turns with the phone.
+  bar keeps one row from 360 dp on in a phone's font (a wider font's buttons get a row of their own): Clear, then Pause,
+  is its icon alone where the words have no room. A frame shows three lines of its bytes at most (16 a line at 384 dp)
+  and its size; a tap has them all. Android turns the app when the tab changes. The proof P-9 turns with the phone.
 - **Help**, in Settings (a back from it returns there): the Help's topics that apply on a phone, in the app's language
   (`ui/help_topics.cpp`, shared with the desktop's dialog: split 5). First the phone's own, *Using the phone app*:
   connecting (USB's permission, the recent devices, TCP's host, port and token), the settings, the Registers (search, the rows, a row's
@@ -9224,7 +9224,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | isolation | the run's settings in an ini file of a folder of its own (a temporary one), its recordings beside it |
 | service | through a stand-in for Android (`setSystemBridgeForTests`): the service up while a link is wanted with the link's state, the recording's time in it once a second, back to the link's state when it stops, gone after Disconnect; the screen kept on while connected, let go with the setting off (saved) |
 | orientation | every screen any (as the phone is held); the Chart's and the Monitor's turn buttons ask for landscape, each while its own screen shows, also in a new window, and give it back |
-| Monitor&nbsp;upright | 384, 360 and 320 dp, English and Arabic: every button inside the window and 48 dp, one row from 360 dp; a frame of 265 bytes: three lines, *265 B* |
+| Monitor&nbsp;upright | 384, 360 and 320 dp, English and Arabic: every button inside the window and 48 dp, one row at 384 dp, and at 360 dp where the font leaves room; a frame of 265 bytes: three lines, *265 B* |
 | Help | Settings' Help: every topic of the phone's list, each page in English and in Arabic with the topic's title; back goes to the list, then to Settings; the code in the phone's fixed-pitch font; the list's texts inside their rows |
 | Help's&nbsp;list | *Using the phone app* first, then the desktop's topics but the Map editor, the API, the Dump, the command line and Keys & mouse (10); the desktop's dialog keeps its 14 in its order, the phone's page in none of them; the phone's page in Arabic with the English's tags and markers |
 | back | Android's back closes a Help page to its list, the Help, Connect, Settings, a register's sheet, each waited for by its state (`opened`, `visible`), not a time; with nothing open it is not taken (Android leaves the app) |
