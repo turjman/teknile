@@ -12253,6 +12253,7 @@ void checkMathLines() {
 		phone.settle(100);
 		phone.tap(nameButton("SUPPLY_V"));
 		phone.tap(signButton("*"));
+		want(!phone.item("mathFormulaField")->hasActiveFocus(), "a sign brings the keyboard");
 		phone.tap(nameButton("SUPPLY_I"));
 		want(phone.text("mathFormulaField") == QLatin1String("SUPPLY_V*SUPPLY_I") && phone.text("mathState").startsWith(QLatin1String("OK: reads SUPPLY_V"))
 						&& phone.item("mathSave")->isEnabled(), "the formula by taps");
@@ -12336,8 +12337,9 @@ void checkMathLines() {
 				const QRectF at = sceneRect(phone.item(name));
 				if (at.left() < 0 || at.right() > size.width() + 0.5 || at.width() < 48) bad << QStringLiteral("%1 %2: %3").arg(code, sizeText(size), QLatin1String(name));
 			}
-			for (QQuickItem *sign : visibleNamed(flick, QStringLiteral("mathSign")))
-				if (sign->width() < 32 || sign->height() < 47.5) bad << QStringLiteral("%1 %2: a sign's button").arg(code, sizeText(size));
+			const QList<QQuickItem *> signs = visibleNamed(flick, QStringLiteral("mathSign"));
+			for (QQuickItem *sign : signs)
+				if (sign->width() < 32 || sign->height() < 47.5 || std::fabs(sign->width() - signs[0]->width()) > 1) bad << QStringLiteral("%1 %2: a sign's button").arg(code, sizeText(size));
 			if (flick) flick->setProperty("contentY", std::max(0.0, flick->property("contentHeight").toDouble() - flick->height()));
 			phone.settle(100);
 			if (sceneRect(save).bottom() > size.height() + 0.5) bad << QStringLiteral("%1 %2: Save out of reach").arg(code, sizeText(size));

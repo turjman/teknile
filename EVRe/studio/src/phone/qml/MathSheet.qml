@@ -51,8 +51,8 @@ Drawer {
     onAboutToShow: fromList = !form
     function put(text) {
         const at = formulaField.cursorPosition
+        // the keyboard stays as it is: up for one who types, away for one who taps names and signs
         formulaField.insert(at, text)
-        formulaField.forceActiveFocus()
     }
 
     edge: Qt.BottomEdge
@@ -82,7 +82,9 @@ Drawer {
     }
     component SignButton: AbstractButton {
         id: sign
+        // the seven as wide as each other, not as their signs
         Layout.fillWidth: true
+        Layout.preferredWidth: 1
         implicitHeight: 48
         focusPolicy: Qt.NoFocus
         onClicked: sheet.put(text)
@@ -443,7 +445,8 @@ Drawer {
                     horizontalAlignment: Text.AlignLeft
                     wrapMode: Text.Wrap
                     text: formulaField.length === 0 ? " " : PhoneTheme.breakable(sheet.verdict.text)
-                    color: sheet.verdict.ok ? PhoneTheme.good : PhoneTheme.bad
+                    // not right yet is no fault while it is being typed: quiet, not red
+                    color: sheet.verdict.ok ? PhoneTheme.good : PhoneTheme.muted
                     font.pixelSize: 14
                 }
                 RowLayout {
