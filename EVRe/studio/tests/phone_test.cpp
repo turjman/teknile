@@ -3056,113 +3056,6 @@ void checkConnectCloses() {
 			"comes back by itself %2").arg(seen.join(QStringLiteral(", ")), bad.join(QStringLiteral(" | "))));
 }
 
-/* a vault in memory (TokenVault), so a check sees what is kept and nothing goes to this account's own */
-struct MemoryVault : TokenVault {
-	QHash<QString, QString> kept;
-	bool put(const QString &place, const QString &token) override {
-		kept.insert(place, token);
-		return true;
-	}
-	QString get(const QString &place) override { return kept.value(place); }
-	bool has(const QString &place) override { return kept.contains(place); }
-	void drop(const QString &place) override { kept.remove(place); }
-};
-
-/* Remember beside the token: kept once the device took it, in no setting; the app opened again connects by itself with it, no
- * page and no field; unticked, or the device taken off Recent, it is forgotten; a device that refuses it has it dropped, one
- * that is silent not; not offered where there is no vault */
-void checkTokenRemembered() {
-	const AsLeft left;
-	MemoryVault vault;
-	TokenVault::setForTests(&vault);
-	QStringList bad;
-	const auto want = [&](bool ok, const char *what) { if (!ok) bad << QLatin1String(what); };
-	const QString map = phone::mapsFolder() + QStringLiteral("/example_device.json"), token = QStringLiteral("look-for-me");
-	const QString place = TokenVault::place(QStringLiteral("127.0.0.1"), FAKE_FAST_PORT);
-	QProcess fake;
-	fake.start(QCoreApplication::applicationDirPath() + QStringLiteral("/evre_fake_fast"),
-			{ QString::number(FAKE_FAST_PORT), map, token, QStringLiteral("--login-required") });
-	want(fake.waitForStarted(3000) && QTest::qWaitFor([&] {
-		QTcpSocket probe;
-		probe.connectToHost(QStringLiteral("127.0.0.1"), FAKE_FAST_PORT);
-		return probe.waitForConnected(200);
-	}, 5000), "no device");
-	const auto ticked = [](const Phone &phone) { const QQuickItem *box = phone.item("tokenRemember"); return box && box->property("checked").toBool(); };
-	const auto typeIn = [&](Phone &phone) {
-		phone.openDrawer();
-		phone.type("hostField", QStringLiteral("127.0.0.1"));
-		phone.type("portField", QString::number(FAKE_FAST_PORT));
-		phone.type("tokenField", token);
-	};
-	const auto up = [](const Phone &phone) { return QTest::qWaitFor([&] { return phone.session() && phone.session()->deviceId() >= 0; }, 6000); };
-	{
-		Phone phone(PORTRAIT);
-		typeIn(phone);
-		want(!ticked(phone), "ticked by itself");
-		phone.tap(phone.item("connectButton"));
-		want(up(phone) && vault.kept.isEmpty(), "kept without the tick");
-		if (phone.session()) phone.session()->disconnectLink();
-		phone.settle(300);
-		typeIn(phone);
-		phone.tap(phone.item("tokenRemember"));
-		want(ticked(phone), "the tick not set");
-		phone.tap(phone.item("connectButton"));
-		want(up(phone) && vault.kept.value(place) == token, "not kept");
-		const QSettings settings;
-		for (const QString &key : settings.allKeys()) want(!settings.value(key).toString().contains(token), "the token in a setting");
-		for (int i = 0; phone.session() && i < phone.session()->log()->rowCount(); ++i)
-			want(!phone.session()->log()->data(phone.session()->log()->index(i), LogModel::TextRole).toString().contains(token), "the token in the Log");
-	} /* closed with the link up */
-	{
-		Phone phone(PORTRAIT);
-		want(up(phone) && phone.drawerClosed(), "the app opened again asks, or does not connect");
-		if (phone.session()) phone.session()->disconnectLink();
-		phone.settle(300);
-		phone.openDrawer();
-		want(ticked(phone) && phone.text("tokenHint") == QLatin1String("Saved") && phone.item("tokenHint")->isVisible(), "a token kept not shown");
-		phone.tap(phone.item("recentRow"));
-		want(up(phone), "a tap on Recent does not connect");
-		if (phone.session()) phone.session()->disconnectLink();
-		phone.settle(300);
-		phone.openDrawer();
-		phone.tap(phone.item("tokenRemember"));
-		want(vault.kept.isEmpty() && !ticked(phone) && !phone.item("tokenHint")->isVisible(), "unticked, still kept");
-		vault.kept.insert(place, token);
-		if (phone.session()) phone.session()->forgetRecent(0);
-		want(vault.kept.isEmpty(), "off Recent, still kept");
-	}
-	fake.kill();
-	fake.waitForFinished(3000);
-	/* refused: dropped, and not tried on and on; switched off: kept */
-	for (bool refuses : { true, false }) {
-		OnThread<RefusingDevice> device;
-		const quint16 port = device.stand->port;
-		const QString there = TokenVault::place(QStringLiteral("127.0.0.1"), port);
-		if (!refuses) device.run([](RefusingDevice *stand) { delete stand->findChild<QTcpServer *>(); });
-		leaveRecent(recentTcp(port, true));
-		vault.kept.insert(there, token);
-		QSettings().remove(QStringLiteral("phone/disconnected"));
-		Phone phone(PORTRAIT);
-		QTest::qWait(2500);
-		if (refuses) want(!vault.kept.contains(there) && device.stand->connections <= 2, "refused, still kept or tried on");
-		else want(vault.kept.contains(there), "the device switched off, its token dropped");
-		if (phone.session()) phone.session()->disconnectLink();
-		vault.kept.clear();
-	}
-	TokenVault::setForTests(nullptr, true);
-	{
-		Phone phone(PORTRAIT);
-		phone.openDrawer();
-		const QQuickItem *box = phone.item("tokenRemember");
-		want(!box || !box->isVisible(), "offered with nowhere to keep it");
-	}
-	TokenVault::setForTests(nullptr);
-	QSettings().remove(QStringLiteral("phone/recents"));
-	check(bad.isEmpty(), QStringLiteral("phone, Remember: the token kept once the device took it, in no setting and no Log line; the app opened "
-			"again connects with it; unticked, off Recent or refused it is forgotten, with the device switched off not; not offered without a vault %1")
-			.arg(bad.join(QStringLiteral(" | "))));
-}
-
 /* A recent device that wants a token: the token is in no setting; a tap fills the address in, asks for the token by
  * the device's name with the cursor in the field, and connects only once it is typed */
 void checkRecentToken() {
@@ -3576,6 +3469,113 @@ void checkStartUsb() {
 	check(bad.isEmpty(), QStringLiteral("phone, the start, a USB device last: opened when it is plugged in; else waited for "
 			"quietly (\"%1\"), opened when it comes, under its new name and its baud rate; not over another link %2")
 			.arg(said, bad.join(QStringLiteral(" | "))));
+}
+
+/* a vault in memory (TokenVault), so a check sees what is kept and nothing goes to this account's own */
+struct MemoryVault : TokenVault {
+	QHash<QString, QString> kept;
+	bool put(const QString &place, const QString &token) override {
+		kept.insert(place, token);
+		return true;
+	}
+	QString get(const QString &place) override { return kept.value(place); }
+	bool has(const QString &place) override { return kept.contains(place); }
+	void drop(const QString &place) override { kept.remove(place); }
+};
+
+/* Remember beside the token: kept once the device took it, in no setting; the app opened again connects by itself with it, no
+ * page and no field; unticked, or the device taken off Recent, it is forgotten; a device that refuses it has it dropped, one
+ * that is silent not; not offered where there is no vault */
+void checkTokenRemembered() {
+	const AsLeft left;
+	MemoryVault vault;
+	TokenVault::setForTests(&vault);
+	QStringList bad;
+	const auto want = [&](bool ok, const char *what) { if (!ok) bad << QLatin1String(what); };
+	const QString map = phone::mapsFolder() + QStringLiteral("/example_device.json"), token = QStringLiteral("look-for-me");
+	const QString place = TokenVault::place(QStringLiteral("127.0.0.1"), FAKE_FAST_PORT);
+	QProcess fake;
+	fake.start(QCoreApplication::applicationDirPath() + QStringLiteral("/evre_fake_fast"),
+			{ QString::number(FAKE_FAST_PORT), map, token, QStringLiteral("--login-required") });
+	want(fake.waitForStarted(3000) && QTest::qWaitFor([&] {
+		QTcpSocket probe;
+		probe.connectToHost(QStringLiteral("127.0.0.1"), FAKE_FAST_PORT);
+		return probe.waitForConnected(200);
+	}, 5000), "no device");
+	const auto ticked = [](const Phone &phone) { const QQuickItem *box = phone.item("tokenRemember"); return box && box->property("checked").toBool(); };
+	const auto typeIn = [&](Phone &phone) {
+		phone.openDrawer();
+		phone.type("hostField", QStringLiteral("127.0.0.1"));
+		phone.type("portField", QString::number(FAKE_FAST_PORT));
+		phone.type("tokenField", token);
+	};
+	const auto up = [](const Phone &phone) { return QTest::qWaitFor([&] { return phone.session() && phone.session()->deviceId() >= 0; }, 6000); };
+	{
+		Phone phone(PORTRAIT);
+		typeIn(phone);
+		want(!ticked(phone), "ticked by itself");
+		phone.tap(phone.item("connectButton"));
+		want(up(phone) && vault.kept.isEmpty(), "kept without the tick");
+		if (phone.session()) phone.session()->disconnectLink();
+		phone.settle(300);
+		typeIn(phone);
+		phone.tap(phone.item("tokenRemember"));
+		want(ticked(phone), "the tick not set");
+		phone.tap(phone.item("connectButton"));
+		want(up(phone) && vault.kept.value(place) == token, "not kept");
+		const QSettings settings;
+		for (const QString &key : settings.allKeys()) want(!settings.value(key).toString().contains(token), "the token in a setting");
+		for (int i = 0; phone.session() && i < phone.session()->log()->rowCount(); ++i)
+			want(!phone.session()->log()->data(phone.session()->log()->index(i), LogModel::TextRole).toString().contains(token), "the token in the Log");
+	} /* closed with the link up */
+	{
+		Phone phone(PORTRAIT);
+		want(up(phone) && phone.drawerClosed(), "the app opened again asks, or does not connect");
+		if (phone.session()) phone.session()->disconnectLink();
+		phone.settle(300);
+		phone.openDrawer();
+		want(ticked(phone) && phone.text("tokenHint") == QLatin1String("Saved") && phone.item("tokenHint")->isVisible(), "a token kept not shown");
+		phone.tap(phone.item("recentRow"));
+		want(up(phone), "a tap on Recent does not connect");
+		if (phone.session()) phone.session()->disconnectLink();
+		phone.settle(300);
+		phone.openDrawer();
+		phone.tap(phone.item("tokenRemember"));
+		want(vault.kept.isEmpty() && !ticked(phone) && !phone.item("tokenHint")->isVisible(), "unticked, still kept");
+		vault.kept.insert(place, token);
+		if (phone.session()) phone.session()->forgetRecent(0);
+		want(vault.kept.isEmpty(), "off Recent, still kept");
+	}
+	fake.kill();
+	fake.waitForFinished(3000);
+	/* refused: dropped, and not tried on and on; switched off: kept */
+	for (bool refuses : { true, false }) {
+		OnThread<RefusingDevice> device;
+		const quint16 port = device.stand->port;
+		const QString there = TokenVault::place(QStringLiteral("127.0.0.1"), port);
+		if (!refuses) device.run([](RefusingDevice *stand) { delete stand->findChild<QTcpServer *>(); });
+		leaveRecent(recentTcp(port, true));
+		vault.kept.insert(there, token);
+		QSettings().remove(QStringLiteral("phone/disconnected"));
+		Phone phone(PORTRAIT);
+		QTest::qWait(2500);
+		if (refuses) want(!vault.kept.contains(there) && device.stand->connections <= 2, "refused, still kept or tried on");
+		else want(vault.kept.contains(there), "the device switched off, its token dropped");
+		if (phone.session()) phone.session()->disconnectLink();
+		vault.kept.clear();
+	}
+	TokenVault::setForTests(nullptr, true);
+	{
+		Phone phone(PORTRAIT);
+		phone.openDrawer();
+		const QQuickItem *box = phone.item("tokenRemember");
+		want(!box || !box->isVisible(), "offered with nowhere to keep it");
+	}
+	TokenVault::setForTests(nullptr);
+	QSettings().remove(QStringLiteral("phone/recents"));
+	check(bad.isEmpty(), QStringLiteral("phone, Remember: the token kept once the device took it, in no setting and no Log line; the app opened "
+			"again connects with it; unticked, off Recent or refused it is forgotten, with the device switched off not; not offered without a vault %1")
+			.arg(bad.join(QStringLiteral(" | "))));
 }
 
 /* The last device wants a token: no try; Connect opens on it, its address in the fields, the cursor in the token's */
