@@ -938,7 +938,7 @@ changed value glows.</li>
 the tile to unpin it, or use <b>Pin</b> and <b>Unpin</b> in the register's sheet.</li>
 <li><b>Search</b> at the top: a name, a unit or an address.</li>
 <li>A tap on a group's header folds its rows away and opens them again. The
-folds are kept for the map; a search shows its matches in folded groups too.</li>
+folds are kept for the map; a search shows its matches in folded groups too. The protocol's own registers start folded.</li>
 <li>A tap on a row opens its sheet: the value large, its address, the decoded fields, a line of its last values,
 <b>Plot</b> (<b>Take off the chart</b> once plotted), <b>Pin</b> and <b>Copy</b>.</li>
 <li>A writable register's sheet writes as the desktop's quick write: type the value (a number brings up the number pad;

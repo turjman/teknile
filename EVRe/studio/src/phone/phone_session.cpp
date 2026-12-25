@@ -72,6 +72,7 @@ const QString FIRST_MAP = QStringLiteral("example_device.json");
 evre::UsbBridge *testBridge = nullptr;
 SystemBridge *testSystem = nullptr;
 bool systemFromTest = false;
+bool testFirstFolds = true;
 
 SystemBridge *systemBridge() { return systemFromTest ? testSystem : SystemBridge::system(); }
 
@@ -328,7 +329,10 @@ bool PhoneSession::loadMap(const QString &file) {
 	chartLines_.clear();
 	updatePlotLimit();
 	model_->setDefinitions(map_.regs);
-	foldedGroups_ = QSettings().value(foldsKey(map_.device)).toStringList();
+	/* as they were left; a map not folded or opened by hand yet: the protocol's own registers away */
+	const QSettings kept;
+	const QString folds = foldsKey(map_.device);
+	foldedGroups_ = kept.contains(folds) ? kept.value(folds).toStringList() : firstFolds();
 	emit foldsChanged();
 	readPins();
 	resetStreams();
@@ -502,10 +506,27 @@ void PhoneSession::setGroupFolded(const QString &group, bool folded) {
 	if (folded == foldedGroups_.contains(group)) return;
 	if (folded) foldedGroups_ << group;
 	else foldedGroups_.removeAll(group);
-	QSettings settings;
-	if (foldedGroups_.isEmpty()) settings.remove(foldsKey(map_.device));
-	else settings.setValue(foldsKey(map_.device), foldedGroups_);
+	QSettings().setValue(foldsKey(map_.device), foldedGroups_); /* none folded too: that was chosen */
 	emit foldsChanged();
+}
+
+void PhoneSession::setFirstFoldsForTests(bool on) { testFirstFolds = on; }
+
+/* The groups that hold registers of the protocol's bank alone (DEVICE_ID, STATUS ...: the same in every device, a third of
+ * the first screen), known by the addresses, whatever the map calls them; none when the map has no other group */
+QStringList PhoneSession::firstFolds() const {
+	QStringList groups;
+	bool others = false;
+	if (!testFirstFolds) return groups;
+	for (const RegDef &def : map_.regs)
+		if (!groups.contains(def.group)) groups << def.group;
+	for (const RegDef &def : map_.regs) {
+		if (def.addr >= evre::RESERVED_FIRST && def.addr < evre::RESERVED_END) continue;
+		groups.removeAll(def.group);
+		others = true;
+	}
+	groups.removeAll(QString()); /* no name, no header to open it by */
+	return others ? groups : QStringList();
 }
 
 int PhoneSession::groupSize(const QString &group) const {

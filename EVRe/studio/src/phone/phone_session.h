@@ -326,6 +326,8 @@ public:
 	static void setUsbBridgeForTests(evre::UsbBridge *bridge);
 	/* tests: the system's stand-in (the service, the screen, the orientation) instead of Android's (null: Android's) */
 	static void setSystemBridgeForTests(SystemBridge *bridge);
+	/* tests: off, a map's groups all start open (the rows of the protocol's own are what many of them look at) */
+	static void setFirstFoldsForTests(bool on);
 
 	/* the screen kept on while connected (A-5): saved, on by default */
 	bool keepScreenOn() const { return keepScreenOn_; }
@@ -398,6 +400,7 @@ signals:
 	void foldsChanged();
 
 private:
+	QStringList firstFolds() const;
 	/* a text by how it is said: asked again in another language */
 	using Words = std::function<QString()>;
 	static QString say(const Words &words) { return words ? words() : QString(); }

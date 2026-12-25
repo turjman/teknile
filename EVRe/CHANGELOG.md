@@ -32,6 +32,8 @@
 - With writes off, a register's sheet has **Allow writes** itself, the same switch as in Settings: the value's field is there
   after one tap, with the sheet still open. It sent you to Settings, and the register had to be found again. Writes are still
   off at every start.
+- The protocol's own registers (DEVICE_ID, STATUS and so on) start folded, so the device's come first; a tap on **Protocol**
+  opens them, and that is remembered. Groups folded before stay as they were left.
 
 ## 1.7.0 (2026-12-23)
 

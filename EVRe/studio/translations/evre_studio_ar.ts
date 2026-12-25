@@ -4827,7 +4827,7 @@ changed value glows.&lt;/li&gt;
 the tile to unpin it, or use &lt;b&gt;Pin&lt;/b&gt; and &lt;b&gt;Unpin&lt;/b&gt; in the register&apos;s sheet.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Search&lt;/b&gt; at the top: a name, a unit or an address.&lt;/li&gt;
 &lt;li&gt;A tap on a group&apos;s header folds its rows away and opens them again. The
-folds are kept for the map; a search shows its matches in folded groups too.&lt;/li&gt;
+folds are kept for the map; a search shows its matches in folded groups too. The protocol&apos;s own registers start folded.&lt;/li&gt;
 &lt;li&gt;A tap on a row opens its sheet: the value large, its address, the decoded fields, a line of its last values,
 &lt;b&gt;Plot&lt;/b&gt; (&lt;b&gt;Take off the chart&lt;/b&gt; once plotted), &lt;b&gt;Pin&lt;/b&gt; and &lt;b&gt;Copy&lt;/b&gt;.&lt;/li&gt;
 &lt;li&gt;A writable register&apos;s sheet writes as the desktop&apos;s quick write: type the value (a number brings up the number pad;
@@ -4940,7 +4940,7 @@ both go on; with no link it closes the app.&lt;/p&gt;
 مطوّلًا على البطاقة لإلغاء تثبيته، أو استخدم &lt;b&gt;تثبيت&lt;/b&gt; و&lt;b&gt;إلغاء التثبيت&lt;/b&gt; في ورقة المسجّل.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;البحث&lt;/b&gt; في الأعلى: اسم أو وحدة أو عنوان.&lt;/li&gt;
 &lt;li&gt;النقر على ترويسة مجموعة يطوي صفوفها ويفتحها من جديد. يُحفظ الطيّ
-للخريطة؛ ويُظهر البحث نتائجه في المجموعات المطويّة أيضًا.&lt;/li&gt;
+للخريطة؛ ويُظهر البحث نتائجه في المجموعات المطويّة أيضًا. ومسجّلات البروتوكول نفسه مطويّة في البداية.&lt;/li&gt;
 &lt;li&gt;لمسة على صف تفتح ورقته: القيمة كبيرةً، والعنوان، والحقول المفكوكة، وخط لآخر قيمه، و&lt;b&gt;رسم&lt;/b&gt; (&lt;b&gt;إزالة من المخطط&lt;/b&gt;
 بعد رسمه)، و&lt;b&gt;تثبيت&lt;/b&gt;، و&lt;b&gt;نسخ&lt;/b&gt;.&lt;/li&gt;
 &lt;li&gt;ورقة المسجّل القابل للكتابة تكتب ككتابة سطح المكتب السريعة: تُكتب القيمة (الرقم يُظهر لوحة الأرقام؛ والقيمة ذات

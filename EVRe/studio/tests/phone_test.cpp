@@ -10278,6 +10278,77 @@ void checkFoldedFits() {
 								 .arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
 }
 
+/* A map opened for the first time has the protocol's own registers folded, the rest open; a search finds one of them.
+ * Opened by hand it stays open at the next start, with nothing else folded either; folds left before this rule win. A map
+ * that has no other registers starts open */
+void checkProtocolFolded() {
+	const QString key = QStringLiteral("phone/foldedGroups/Example device"), bareKey = QStringLiteral("phone/foldedGroups/Bare device");
+	const QString example = phone::mapsFolder() + QStringLiteral("/example_device.json"), protocol = QStringLiteral("Protocol");
+	const QString idReg = QStringLiteral("DEVICE_ID"), upReg = QStringLiteral("UPTIME");
+	QStringList bad;
+	PhoneSession::setFirstFoldsForTests(true);
+	QSettings().remove(key);
+	for (QSize size : { QSize(384, 832), QSize(760, 384) }) {
+		const QString where = QString::number(size.width());
+		{
+			Phone phone(size);
+			phone.settle(300);
+			QQuickItem *head = groupHeader(phone, protocol);
+			const QQuickItem *chevron = within(head, QStringLiteral("groupChevron")), *count = within(head, QStringLiteral("regGroupCount"));
+			if (!head || rowShown(phone, idReg) || !rowShown(phone, upReg) || !chevron || chevron->property("kind").toString() != QLatin1String("next")
+					|| !count || count->property("text").toString() != QLatin1String("5"))
+				bad << where + QStringLiteral(": not folded at first");
+			search(phone, idReg);
+			waitStill(phone, [&] { return regRow(phone, idReg); });
+			if (!rowShown(phone, idReg)) bad << where + QStringLiteral(": not found by a search");
+			search(phone, QString());
+			phone.settle(300);
+			if (QSettings().contains(key)) bad << where + QStringLiteral(": saved before a tap");
+			phone.tap(groupHeader(phone, protocol));
+			phone.settle(500);
+			if (!rowShown(phone, idReg)) bad << where + QStringLiteral(": a tap does not open it");
+		}
+		{
+			Phone phone(size);
+			phone.settle(300);
+			if (!rowShown(phone, idReg)) bad << where + QStringLiteral(": folded again at the next start");
+		}
+		QSettings().remove(key);
+	}
+	QSettings().setValue(key, QStringList{ QStringLiteral("System") });
+	{
+		Phone phone(PORTRAIT);
+		phone.settle(300);
+		if (!rowShown(phone, idReg) || rowShown(phone, upReg)) bad << QStringLiteral("the folds left before do not win");
+	}
+	/* the example's registers of the protocol's bank alone, under another name */
+	QFile in(example);
+	QJsonObject bare = in.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(in.readAll()).object() : QJsonObject();
+	QJsonArray own;
+	for (const QJsonValue &reg : bare.value(QLatin1String("registers")).toArray())
+		if (reg.toObject().value(QLatin1String("group")).toString() == protocol) own << reg;
+	bare.insert(QStringLiteral("registers"), own);
+	bare.insert(QStringLiteral("device"), QStringLiteral("Bare device"));
+	QTemporaryDir dir;
+	const QString file = dir.filePath(QStringLiteral("bare.json"));
+	QFile out(file);
+	if (out.open(QIODevice::WriteOnly)) out.write(QJsonDocument(bare).toJson());
+	out.close();
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		if (!session || !session->loadMap(file) || session->registers()->rows().size() != 5) bad << QStringLiteral("the bare map not loaded");
+		phone.settle(300);
+		if (!rowShown(phone, idReg)) bad << QStringLiteral("a map of nothing else starts folded");
+		if (session) session->loadMap(example);
+	}
+	PhoneSession::setFirstFoldsForTests(false);
+	QSettings().remove(key);
+	QSettings().remove(bareKey);
+	check(bad.isEmpty(), QStringLiteral("phone, Registers: the protocol's own group starts folded, a search finds its registers, opened it "
+			"stays open; folds left before win, and a map with nothing else starts open %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
 /* part D's pictures for the eye (not checks): <prefix>_<en|ar>_<dark|light>_d11_<name>_<upright|across>.png at the
  * owner's phone upright (384 x 832) and across (760 x 384): registers (not connected), hold (a finger held 1 s on a
  * row), folds (Protocol and System folded, connected), drawer (its top), display (its Display section, another language chosen: the note and Restart now), language
@@ -11235,6 +11306,7 @@ int main(int argc, char **argv) {
 	QSettings().clear();
 	language::apply(app, QStringLiteral("en"));
 	PhoneTheme::setSystemDarkForTests(true); /* not this PC's day and night: dark unless a check chooses */
+	PhoneSession::setFirstFoldsForTests(false); /* every group open, but for checkProtocolFolded */
 	phone::setStyle();
 	/* the pictures alone, without the checks (EVRE_PHONE_SHOT with EVRE_PHONE_ONLY=shots): for the eye, quickly */
 	if (qEnvironmentVariable("EVRE_PHONE_ONLY") == QLatin1String("shots")) {
@@ -11465,6 +11537,7 @@ int main(int argc, char **argv) {
 	RUN(checkIntervalTyped);
 	RUN(checkGroupFolds);
 	RUN(checkFoldedFits);
+	RUN(checkProtocolFolded);
 	RUN(checkLongTexts);
 	RUN(checkSmallPhones);
 	RUN(checkWriteOnce);
