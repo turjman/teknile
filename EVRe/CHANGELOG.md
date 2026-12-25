@@ -70,6 +70,8 @@ some of which lost data or wrote a wrong value.
   opens them, and that is remembered. Groups folded before stay as they were left.
 - **Theme** in Settings is **System**, **Light** or **Dark**. System, a new install's, follows the phone's day and night
   while the app runs; a look chosen before is kept.
+- The **Monitor** no longer turns the screen by itself: it shows the way the phone is held, and has the Chart's turn button.
+  A long frame shows its first three lines of bytes and its size; a tap on it shows them all.
 - The menus have a new look: an icon on every row, a thin line between two, and what a row is set to at its end. A line's
   menu says which line it is and lights it; the time shown is three squares; the map, the baud rate, the language and
   the fast lines come as a sheet from the foot of the screen, with the choice ticked. Several fast lines can be ticked

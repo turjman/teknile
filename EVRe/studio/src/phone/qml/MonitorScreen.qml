@@ -7,7 +7,8 @@
 // field as the desktop's Dump spells it (FrameSheet). The engine writes the frames only while this screen shows and
 // Pause is off. TX and RX are filter chips with their counts (a RowFilter over the side, kept in phone/monitorSides;
 // a note shows either way); Pause holds what is there, Clear empties it; the list follows the newest frame while it is
-// at its end. Empty, it says what comes here (and, with no link, offers the Connect drawer).
+// at its end. Upright and across alike: a frame shows three lines of its bytes at most (upright 16 of them a line at 384 dp)
+// and its size, the sheet has them all; the turn button asks Android for landscape (PhoneSession.monitorTurned). Empty, it says what comes here (and, with no link, offers the Connect drawer).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -61,8 +62,15 @@ Item {
         GridLayout {
             id: monitorBar
             objectName: "monitorBar"
+            readonly property real pauseWidth: Math.ceil(Math.max(pauseWord.advanceWidth, resumeWord.advanceWidth))
+            // no room for every word beside the chips: Clear is its bin alone
+            readonly property bool compact: sideChips.implicitWidth + columnSpacing + Math.max(64, pauseWidth + 24) + 4
+                                            + Math.max(64, Math.ceil(clearWord.advanceWidth) + 24) + 4 + 48 > width
+            // nor for Pause's word (long in Arabic): its two bars, lit while paused, as the Chart's Hold
+            readonly property bool pauseIcon: sideChips.implicitWidth + columnSpacing + Math.max(48, pauseWidth + 16) + 4 + 48
+                                              + 4 + 48 > width
             readonly property bool oneRow: sideChips.implicitWidth + columnSpacing + pauseButton.implicitWidth + 4
-                                           + clearButton.implicitWidth <= width
+                                           + clearButton.implicitWidth + 4 + 48 <= width
             Layout.fillWidth: true
             Layout.leftMargin: 8
             Layout.rightMargin: 8
@@ -117,9 +125,30 @@ Item {
                     highlighted: screen.paused
                     Material.foreground: PhoneTheme.accent
                     // as wide as the longer of its two words: nothing moves as it changes
-                    leftPadding: 12
-                    rightPadding: 12
-                    implicitWidth: Math.max(64, Math.ceil(Math.max(pauseWord.advanceWidth, resumeWord.advanceWidth)) + 24)
+                    leftPadding: monitorBar.pauseIcon ? 0 : monitorBar.compact ? 8 : 12
+                    rightPadding: leftPadding
+                    implicitWidth: monitorBar.pauseIcon ? 48
+                                   : Math.max(monitorBar.compact ? 48 : 64, monitorBar.pauseWidth + 2 * leftPadding)
+                    Accessible.name: text
+                    ToolTip.visible: pressed && monitorBar.pauseIcon
+                    ToolTip.delay: 500
+                    ToolTip.text: text
+                    contentItem: Item {
+                        Text {
+                            anchors.centerIn: parent
+                            visible: !monitorBar.pauseIcon
+                            text: pauseButton.text
+                            font: pauseButton.font
+                            color: PhoneTheme.accent
+                        }
+                        PhoneIcon {
+                            anchors.centerIn: parent
+                            visible: monitorBar.pauseIcon
+                            kind: "pause"
+                            size: 20
+                            color: PhoneTheme.accent
+                        }
+                    }
                     onClicked: PhoneSession.frames.paused = !screen.paused
                     TextMetrics {
                         id: pauseWord
@@ -138,11 +167,68 @@ Item {
                     Material.roundedScale: Material.SmallScale
                     text: qsTr("Clear")
                     flat: true
-                    leftPadding: 12
-                    rightPadding: 12
+                    leftPadding: monitorBar.compact ? 0 : 12
+                    rightPadding: leftPadding
+                    implicitWidth: monitorBar.compact ? 48 : Math.max(64, Math.ceil(clearWord.advanceWidth) + 24)
                     Material.foreground: PhoneTheme.accent
                     enabled: screen.lines > 0
+                    Accessible.name: text
+                    ToolTip.visible: pressed && monitorBar.compact
+                    ToolTip.delay: 500
+                    ToolTip.text: text
                     onClicked: PhoneSession.frames.clear()
+                    contentItem: Item {
+                        Text {
+                            anchors.centerIn: parent
+                            visible: !monitorBar.compact
+                            text: clearButton.text
+                            font: clearButton.font
+                            color: clearButton.enabled ? PhoneTheme.accent : PhoneTheme.muted
+                        }
+                        PhoneIcon {
+                            anchors.centerIn: parent
+                            visible: monitorBar.compact
+                            kind: "bin"
+                            size: 20
+                            color: clearButton.enabled ? PhoneTheme.accent : PhoneTheme.muted
+                        }
+                    }
+                    TextMetrics {
+                        id: clearWord
+                        font: clearButton.font
+                        text: qsTr("Clear")
+                    }
+                }
+                // as the Chart's: Android asked for landscape, or let go of (Main.qml binds the orientation)
+                AbstractButton {
+                    id: turnButton
+                    objectName: "monitorTurn"
+                    readonly property string tip: PhoneSession.monitorTurned ? qsTr("Turn the Monitor back: as the phone is held")
+                                                                             : qsTr("Turn the Monitor across")
+                    implicitWidth: 48
+                    implicitHeight: 48
+                    focusPolicy: Qt.NoFocus
+                    Accessible.name: tip
+                    ToolTip.visible: pressed
+                    ToolTip.delay: 500
+                    ToolTip.text: tip
+                    onClicked: PhoneSession.monitorTurned = !PhoneSession.monitorTurned
+                    contentItem: Item {
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 36
+                            height: 32
+                            radius: 8
+                            color: PhoneSession.monitorTurned ? PhoneTheme.accentSoft : "transparent"
+                            PressTint { pressed: turnButton.pressed }
+                            PhoneIcon {
+                                anchors.centerIn: parent
+                                kind: "turn"
+                                size: 20
+                                color: PhoneSession.monitorTurned ? PhoneTheme.accent : PhoneTheme.text
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -241,6 +327,16 @@ Item {
                                 font.bold: true
                             }
                         }
+                        // how long it is: three lines show the start of a long one
+                        Text {
+                            objectName: "frameSize"
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: frame.bytes.length > 0
+                            text: (frame.bytes.length + 1) / 3 + " B"
+                            color: PhoneTheme.muted
+                            font.family: screen.mono
+                            font.pixelSize: 12
+                        }
                         Text {
                             objectName: "frameNote"
                             anchors.verticalCenter: parent.verticalCenter
@@ -257,8 +353,11 @@ Item {
                         text: frame.bytes.length > 0 ? frame.bytes : frame.note
                         color: frame.bytes.length > 0 ? PhoneTheme.text : PhoneTheme.warn
                         font.family: screen.mono
-                        font.pixelSize: 13
+                        // upright 16 bytes to a line at 384 dp
+                        font.pixelSize: frame.width < 500 ? 12 : 13
                         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
                     }
                 }
                 // a frame opens: a chevron at its end says so

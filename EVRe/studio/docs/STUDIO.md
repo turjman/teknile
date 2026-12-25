@@ -3485,6 +3485,7 @@ The Studio saves its settings with Qt's `QSettings`, under the organisation `tek
 | `phone/pins/<device>` | empty | on&nbsp;change | The registers pinned on the phone's Registers screen for the map of that device name, in their order, each as its key (its address, plus 65536 times the slave its map gives it) (25.6). |
 | `phone/pinHintSeen` | `false` | once | The line about pinning was shown (25.6). |
 | `phone/chartLanes` | `true` | on&nbsp;change | The phone's Chart in lanes, a plot per unit (its Lanes button, 25.6); off: one plot. |
+| `phone/monitorTurned` | `false` | on&nbsp;change | The same for the phone's Monitor. |
 | `phone/chartTurned` | `false` | on&nbsp;change | The phone's Chart turned across by its turn button, whichever way the phone is held (25.6). |
 | `phone/foldedGroups/<device>` | the&nbsp;protocol's&nbsp;own | on&nbsp;change | The groups folded on the phone's Registers screen, for the map of that device name (its `/` and `\` made `_`): their headers' fold (25.6). Not there until a group is folded or opened: the groups that hold registers of the bank 0xA000 alone are folded then; there and empty: all open. |
 | `android/keepScreenOn` | `true` | on&nbsp;change | The phone keeps its screen on while connected (25.6). |
@@ -7452,9 +7453,11 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   animator scale (`Settings.Global.ANIMATOR_DURATION_SCALE`) at the start and each time the app comes back, and every
   transition is off while it is 0. A short buzz (the view's haptic feedback, `CONFIRM`; no VIBRATE permission, and
   none when the phone's touch feedback is off) says the link came up, that the device took a write, and that a register was pinned or unpinned.
-- **Each tab its orientation** (A-16): the Monitor landscape, either way up; the Registers, the Log and the Chart
-  follow the way the phone is held (Android's *unspecified*; the Chart landscape while its turn button is on), so going
-  back from the Monitor does not turn the phone upright (they asked for portrait, and a tap on Registers while holding the phone across flipped it). Android turns
+- **Each tab its orientation** (A-16): every screen follows the way the phone is held (Android's *unspecified*). The Chart
+  and the Monitor each have a turn button (`phone/chartTurned`, `phone/monitorTurned`): landscape, either way up, while it
+  is on, whatever the phone's own auto-rotate says. The Monitor turned the screen by itself before 1.8.0. Upright its
+  bar keeps one row from 360 dp on: Clear, then Pause, is its icon alone where the words have no room. A frame shows
+  three lines of its bytes at most (16 a line at 384 dp) and its size; a tap has them all. Android turns
   the app when the tab changes. The proof P-9 turns with the phone.
 - **Help**, in Settings (a back from it returns there): the Help's topics that apply on a phone, in the app's language
   (`ui/help_topics.cpp`, shared with the desktop's dialog: split 5). First the phone's own, *Using the phone app*:
@@ -8630,7 +8633,7 @@ The window lives in a block of its own and is destroyed before this check, so wa
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
 Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1177 checks; with
-the phone test's 199 (26.11), 1376. The
+the phone test's 200 (26.11), 1377. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
@@ -9220,7 +9223,8 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | Connect's&nbsp;colours | a device plugged in now on the accent's soft tone and Connect's white on the accent's fill, every text at least 4.5:1 in the picture, dark and light |
 | isolation | the run's settings in an ini file of a folder of its own (a temporary one), its recordings beside it |
 | service | through a stand-in for Android (`setSystemBridgeForTests`): the service up while a link is wanted with the link's state, the recording's time in it once a second, back to the link's state when it stops, gone after Disconnect; the screen kept on while connected, let go with the setting off (saved) |
-| orientation | the Monitor asks for landscape; the Registers, the Log and the Chart any (as the phone is held); the Chart's turn button, upright over the plot and across in the bar, asks for landscape while the Chart shows, also in a new window, and gives it back |
+| orientation | every screen any (as the phone is held); the Chart's and the Monitor's turn buttons ask for landscape, each while its own screen shows, also in a new window, and give it back |
+| Monitor&nbsp;upright | 384, 360 and 320 dp, English and Arabic: every button inside the window and 48 dp, one row from 360 dp; a frame of 265 bytes: three lines, *265 B* |
 | Help | Settings' Help: every topic of the phone's list, each page in English and in Arabic with the topic's title; back goes to the list, then to Settings; the code in the phone's fixed-pitch font; the list's texts inside their rows |
 | Help's&nbsp;list | *Using the phone app* first, then the desktop's topics but the Map editor, the API, the Dump, the command line and Keys & mouse (10); the desktop's dialog keeps its 14 in its order, the phone's page in none of them; the phone's page in Arabic with the English's tags and markers |
 | back | Android's back closes a Help page to its list, the Help, Connect, Settings, a register's sheet, each waited for by its state (`opened`, `visible`), not a time; with nothing open it is not taken (Android leaves the app) |
@@ -9300,7 +9304,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | enum&nbsp;scaled | LED_MODE with a scale of 0.1, then with a value named *2*: *blink* chosen writes the raw 2 in both, *on* the raw 1, and the sheet opened again has that row ticked |
 | threads | no Qt warning about objects used across threads (the render thread's) |
 
-It ends with "N passed, 0 failed" (199 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+It ends with "N passed, 0 failed" (200 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
 *CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
 ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
 `QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;

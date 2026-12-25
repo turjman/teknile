@@ -579,11 +579,11 @@ ApplicationWindow {
         value: PhoneTheme.surface
     }
 
-    // each screen's orientation (A-16): the Monitor across, the Chart too while its turn button is on (a phone with
-    // auto-rotate off cannot be turned by hand); the Registers, the Log, the proof and the Chart else as the phone is
+    // each screen's orientation (A-16): the Chart and the Monitor across while their turn button is on (a phone with
+    // auto-rotate off cannot be turned by hand); every screen else as the phone is
     // held ("": Android's unspecified), so going back from the Chart no longer turns the phone upright (the
     // owner's phone: held across, a tap on Registers flipped it). Android turns the activity (PhoneSession, SystemBridge)
-    readonly property string wantedOrientation: !p9 && (tabBar.currentIndex === 2
+    readonly property string wantedOrientation: !p9 && ((tabBar.currentIndex === 2 && PhoneSession.monitorTurned)
                                                         || (tabBar.currentIndex === 1 && PhoneSession.chartTurned))
                                                 ? "landscape" : ""
     Binding {
