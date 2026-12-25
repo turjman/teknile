@@ -12047,10 +12047,10 @@ void checkRecordingView() {
 	QFile out(folder + QStringLiteral("/evre_20261222_185530.csv")), broken(folder + QStringLiteral("/evre_20261201_120000.csv"));
 	const QDateTime begun(QDate(2026, 12, 22), QTime(18, 55, 30));
 	if (out.open(QIODevice::WriteOnly)) {
-		out.write("time_s,datetime,FLAT [%],SUPPLY_V [V],SUPPLY_I [A],MCU_TEMP [°C]\n");
+		out.write("time_s,datetime,CLOCK [ms],SUPPLY_V [V],SUPPLY_I [A],MCU_TEMP [°C]\n");
 		for (int i = 0; i <= 4000; ++i)
-			out.write(QStringLiteral("%1,%2,5,%3,%4,%5\n").arg(i / 10.0, 0, 'f', 6).arg(begun.addMSecs(i * 100).toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss.zzz")))
-							  .arg(12 + std::sin(i / 50.0)).arg(2 + std::cos(i / 50.0)).arg(40 + i / 1000.0).toUtf8());
+			out.write(QStringLiteral("%1,%2,%6,%3,%4,%5\n").arg(i / 10.0, 0, 'f', 6).arg(begun.addMSecs(i * 100).toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss.zzz")))
+							  .arg(12 + std::sin(i / 50.0)).arg(2 + std::cos(i / 50.0)).arg(40 + i / 1000.0).arg(i * 100).toUtf8());
 	}
 	out.close();
 	if (broken.open(QIODevice::WriteOnly)) broken.write("no recording at all\n");
@@ -12072,7 +12072,7 @@ void checkRecordingView() {
 		const auto close = [](double a, double b, double by = 0.01) { return std::fabs(a - b) <= by; };
 		const auto whole = [&] { return close(chart->windowSeconds(), 400) && close(chart->viewEnd(), 400) && chart->allShown(); };
 		want(chart != live && whole() && !chart->live() && viewer->detail() == QLatin1String("06:40"), "not whole in view");
-		want(chart->lineCount() == 2 && chart->hasLine(2) && chart->hasLine(3) && !chart->hasLine(1), "not the lines that move");
+		want(chart->lineCount() == 2 && chart->hasLine(2) && chart->hasLine(3) && !chart->hasLine(1), "not the lines that go up and down");
 		const QQuickItem *all = phone.item("recordingLoader") ? within(phone.item("recordingLoader"), QStringLiteral("allButton")) : nullptr;
 		for (const char *name : { "liveButton", "holdButton", "chartRecord" })
 			if (const QQuickItem *item = within(phone.item("recordingLoader"), QLatin1String(name)); item && item->isVisible()) bad << QLatin1String(name) + QStringLiteral(" shown");
@@ -12099,7 +12099,11 @@ void checkRecordingView() {
 		QMetaObject::invokeMethod(phone.object("columnsSheet"), "open");
 		phone.settle(400);
 		want(viewer->rowCount() == 4, "the columns");
-		viewer->setSearch(QStringLiteral("fla"));
+		for (int i = 0; i < viewer->rowCount(); ++i) /* the ticks as the chart has them */
+			want(viewer->data(viewer->index(i), RecordingView::PlottedRole).toBool() == (i == 1 || i == 2), "a line on the chart not ticked");
+		for (QQuickItem *item : visibleNamed(phone.item("columnList"), QStringLiteral("columnRow")))
+			want(item->property("plotted").toBool() == chart->hasLine(item->property("column").toInt() + 1), "a row's tick");
+		viewer->setSearch(QStringLiteral("clo"));
 		phone.settle(200);
 		const QList<QQuickItem *> found = visibleNamed(phone.item("columnList"), QStringLiteral("columnRow"));
 		want(found.size() == 1, "the search");

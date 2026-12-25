@@ -86,14 +86,16 @@ Popup {
                 Accessible.name: qsTr("Back")
                 onClicked: page.close()
             }
+            // the length close under the name, the two in the bar's middle
             ColumnLayout {
                 Layout.fillWidth: true
-                Layout.minimumHeight: page.height < 500 ? 48 : 56
+                Layout.topMargin: page.height < 500 ? 4 : 8
+                Layout.bottomMargin: Layout.topMargin
+                Layout.alignment: Qt.AlignVCenter
                 spacing: 0
                 Label {
                     objectName: "recordingTitle"
                     Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignVCenter
                     horizontalAlignment: Text.AlignLeft
                     text: page.viewer.name
                     color: PhoneTheme.text

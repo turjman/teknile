@@ -115,8 +115,8 @@ void RecordingView::finished(const std::shared_ptr<Reading> &reading) {
 		if (error_.isEmpty()) error_ = tr("There are no values in it");
 	}
 	series_.fill(-1, data_.columns.size());
-	filter();
-	/* the lines of the live chart; else the first two that move, else the first */
+	/* the lines of the live chart; else the first two that go up and down, else that move at all (a clock only climbs), else
+	 * the first */
 	int lines = 0;
 	const auto choose = [&](int column) {
 		if (lines < LINES && series_[column] < 0) series_[column] = lines++;
@@ -124,16 +124,27 @@ void RecordingView::finished(const std::shared_ptr<Reading> &reading) {
 	for (const QString &name : std::as_const(preferred_))
 		for (int i = 0; i < data_.columns.size(); ++i)
 			if (data_.columns[i].name == name) choose(i);
-	for (int i = 0; i < data_.columns.size() && lines < 2 && (lines == 0 || preferred_.isEmpty()); ++i)
-		if (moves(i)) choose(i);
-	if (lines == 0 && !data_.columns.isEmpty()) choose(0);
+	if (lines == 0) {
+		for (bool turning : { true, false })
+			for (int i = 0; i < data_.columns.size() && lines < 2; ++i)
+				if (moves(i, turning)) choose(i);
+		if (lines == 0 && !data_.columns.isEmpty()) choose(0);
+	}
+	filter(); /* the sheet's rows with their ticks */
 	feed();
 	emit changed();
 }
 
-bool RecordingView::moves(int column) const {
+/* it changes; turning: up and down both */
+bool RecordingView::moves(int column, bool turning) const {
 	const QVector<double> &values = data_.columns[column].values;
-	return std::any_of(values.begin(), values.end(), [&](double v) { return v != values.first(); });
+	bool up = false, down = false;
+	for (qsizetype i = 1; i < values.size(); ++i) {
+		up = up || values[i] > values[i - 1];
+		down = down || values[i] < values[i - 1];
+		if (turning ? up && down : up || down) return true;
+	}
+	return false;
 }
 
 /* the chart held on the recording's time, its lines those ticked */

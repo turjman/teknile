@@ -3,7 +3,7 @@
  * (recording::read, the desktop's), then fed to a Chart screen of its own (RecordingScreen.qml) whose ChartItem is held on
  * the recording's time (ChartItem::setFixed). A row per column of the file for the sheet of lines: a tick puts it on the
  * chart, LINES at most, each in a colour of its own. It opens with the lines that are on the live chart, by their names, else with
- * the first columns that move. The link and the live chart go on meanwhile.
+ * the first columns that go up and down. The link and the live chart go on meanwhile.
  *
  * A file with more samples than a phone should hold (MAX_SAMPLES) opens with its last part, and `part` says how much. */
 #pragma once
@@ -86,7 +86,7 @@ private:
 	void stopReading();
 	void feed();
 	void filter();
-	bool moves(int column) const;
+	bool moves(int column, bool turning) const;
 
 	QPointer<ChartItem> chart_;
 	QString path_, error_, search_;
