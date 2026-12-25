@@ -1448,8 +1448,23 @@ void PhoneSession::logLoginRequired(const QString &error) {
 
 uint8_t PhoneSession::slaveOf(const RegDef &def) const { return requestSlave(def.slave, uint8_t(map_.slave)); }
 
+/* An enum's raw number as write() takes it: a plain number is the value as shown, so the scale and the offset are put on
+ * it (raw 3 at a scale of 0.1 is 0.3; written as "3" it went out as 30). Where a name of the register reads like that
+ * number (a gain of "1", "2", "4"), the raw bits in hex, which no name takes */
+static QString rawAsTyped(const RegDef &def, qint64 raw) {
+	const QString shown = QString::number(double(raw) * def.scale + def.offset, 'g', 12);
+	const auto same = [&shown](const QString &name) { return name.compare(shown, Qt::CaseInsensitive) == 0; };
+	const bool named = std::any_of(def.enumValues.cbegin(), def.enumValues.cend(), same)
+			|| std::any_of(def.special.cbegin(), def.special.cend(), [&](const SpecialValue &special) { return same(special.name); });
+	return named && raw >= 0 ? QStringLiteral("0x") + QString::number(raw, 16) : shown;
+}
+
+/* an enum's as its choices() have it, so the list finds the one chosen now */
 QString PhoneSession::editText(int row) const {
 	if (row < 0 || row >= model_->rows().size()) return QString();
+	const RegisterModel::Row &now = model_->rows()[row];
+	if (!now.def.enumValues.isEmpty() && now.def.type != RegType::F32 && now.valid && now.raw.size() >= now.def.size)
+		return rawAsTyped(now.def, decodeRaw(now.def, now.raw));
 	return model_->data(model_->index(row, RegisterModel::ColValue), Qt::EditRole).toString();
 }
 
@@ -1459,7 +1474,7 @@ QVariantList PhoneSession::choices(int row) const {
 	const RegDef &def = model_->rows()[row].def;
 	for (auto it = def.enumValues.constBegin(); it != def.enumValues.constEnd(); ++it)
 		list << QVariantMap{ { QStringLiteral("text"), QStringLiteral("%1 (%2)").arg(it.value()).arg(it.key()) },
-			{ QStringLiteral("value"), QString::number(it.key()) } };
+			{ QStringLiteral("value"), rawAsTyped(def, it.key()) } };
 	return list;
 }
 

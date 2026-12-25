@@ -27,6 +27,8 @@
   stopped before it has come up.
 - **Theme** in Settings is **System**, **Light** or **Dark**. System, a new install's, follows the phone's day and night
   while the app runs; a look chosen before is kept.
+- A value chosen from a register's list is written as its own raw number when the register has a scale or an offset: raw 3
+  at a scale of 0.1 went out as 30. The value now is ticked in that list too.
 
 ## 1.7.0 (2026-12-23)
 

@@ -11109,6 +11109,68 @@ void checkArabicPoint() {
 					"holds %3 to %4 (\"%5\")").arg(written).arg(said).arg(low).arg(high).arg(phone.text("ySheetError")));
 }
 
+/* An enum on a register with a scale: choosing "blink" (raw 2 at 0.1) writes the raw 2, not the 20 its number read as a shown
+ * value gives; and where the names are numbers themselves (raw 0 is called "2") the raw 2 again, not that name's 0. The
+ * sheet opened again has the row of the value now ticked */
+void checkEnumScaled() {
+	const QString example = phone::mapsFolder() + QStringLiteral("/example_device.json");
+	QFile in(example);
+	const QByteArray json = in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray();
+	QTemporaryDir dir;
+	QStringList bad;
+	for (const bool scaled : { true, false }) {
+		QByteArray changed = json;
+		if (scaled) changed.replace("\"name\": \"LED_MODE\",", "\"name\": \"LED_MODE\", \"scale\": 0.1,");
+		else changed.replace("\"0\": \"off\"", "\"0\": \"2\"");
+		const QString file = dir.filePath(scaled ? QStringLiteral("scaled.json") : QStringLiteral("named.json"));
+		QFile out(file);
+		if (changed == json || !out.open(QIODevice::WriteOnly) || out.write(changed) != changed.size()) bad << QStringLiteral("no map");
+		out.close();
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		if (!session || !session->loadMap(file)) bad << QStringLiteral("the map not loaded");
+		connectFake(phone);
+		if (session) session->setWritesEnabled(true);
+		const QString where = scaled ? QStringLiteral("scale 0.1") : QStringLiteral("a name \"2\"");
+		const auto says = [](QQuickItem *choice) {
+			QString text;
+			forEachItem(choice, [&](QQuickItem *item) { if (item->inherits("QQuickText")) text += item->property("text").toString(); });
+			return text;
+		};
+		const auto choose = [&](const QString &name, const QString &bytes) {
+			openSheet(phone, QStringLiteral("LED_MODE"));
+			QQuickItem *row = nullptr;
+			forEachItem(phone.item("sheetChoices"), [&](QQuickItem *item) {
+				if (item->objectName().startsWith(QLatin1String("sheetChoice_"))
+						&& says(item).startsWith(name)) row = item;
+			});
+			phone.tap(row);
+			phone.tap(phone.item("sheetApply"));
+			const QString said = QStringLiteral("(%1 at 0xD085)").arg(bytes);
+			const bool written = QTest::qWaitFor([&] { return session && session->log()->contains(said); }, 3000);
+			phone.settle(600); /* read back */
+			closeSheet(phone);
+			openSheet(phone, QStringLiteral("LED_MODE"));
+			QStringList ticked;
+			forEachItem(phone.item("sheetChoices"), [&](QQuickItem *item) {
+				if (item->objectName().startsWith(QLatin1String("sheetChoice_")) && item->property("picked").toBool())
+					ticked << says(item);
+			});
+			closeSheet(phone);
+			if (!written || ticked.size() != 1 || !ticked.first().startsWith(name))
+				bad << QStringLiteral("%1, %2: written as %3 %4, ticked \"%5\"").arg(where, name, bytes).arg(written).arg(ticked.join(QLatin1Char('+')));
+		};
+		choose(QStringLiteral("blink"), QStringLiteral("02"));
+		choose(QStringLiteral("on"), QStringLiteral("01"));
+		if (session) {
+			session->disconnectLink();
+			session->loadMap(example);
+		}
+	}
+	check(bad.isEmpty(), QStringLiteral("phone, an enum on a register with a scale, or with numbers for names: the value chosen writes its "
+			"own raw number, and its row is the one ticked %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
 void checkThreadWarnings() {
 	const int seen = threadWarnings.load();
 	check(seen == 0, QStringLiteral("phone: no Qt warnings about objects used across threads (%1 seen)").arg(seen));
@@ -11390,6 +11452,7 @@ int main(int argc, char **argv) {
 	RUN(checkServiceHeldAgain);
 	RUN(checkRecordNames);
 	RUN(checkArabicPoint);
+	RUN(checkEnumScaled);
 #undef RUN
 	runningCheck = "(the pictures and the end, after the checks)";
 	if (!qEnvironmentVariableIsEmpty("EVRE_PHONE_SHOT")) {
