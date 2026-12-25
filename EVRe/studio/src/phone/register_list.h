@@ -22,6 +22,9 @@
  *   series    the chart's line of a plotted register, as the index of the theme's colour the chart gave it
  *             (PhoneSession): the row wears that colour
  *
+ * A second list (Plottable) is the Chart's sheet of lines: only the registers that can be drawn, with a search of its own,
+ * the protocol's own groups after the device's.
+ *
  * The rows QML gets are this list's; `source` is the row in RegisterModel, which PhoneSession's write and plot take. */
 #pragma once
 
@@ -71,7 +74,8 @@ public:
 	static constexpr qint64 TREND_GAP_MS = 1000; /* past the time a value goes stale: a busy screen's late copy is no gap */
 	static constexpr qint64 TREND_AFRESH_MS = 30000;
 
-	explicit RegisterList(RegisterModel *model, QObject *parent = nullptr);
+	enum Kind { Every, Plottable };
+	explicit RegisterList(RegisterModel *model, QObject *parent = nullptr, Kind kind = Every);
 
 	int rowCount(const QModelIndex &parent = QModelIndex()) const override;
 	QVariant data(const QModelIndex &index, int role) const override;
@@ -136,6 +140,7 @@ private:
 	bool showsError(int source) const;
 
 	RegisterModel *model_;
+	Kind kind_;
 	RegisterFilter filter_; /* the desktop's search, asked row by row in rebuild() */
 	QString search_;
 	QVector<int> shown_;    /* the source rows shown, in the list's order */

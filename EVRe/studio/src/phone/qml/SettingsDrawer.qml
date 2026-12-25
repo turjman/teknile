@@ -2,8 +2,7 @@
 // The Settings drawer, opened by the header's sliders (the rail's across): a page from the end edge (the right; the
 // left in Arabic), so it reads apart from Connect. Device: Allow writes, Reconnect by itself, Connect to the last device when the app opens. Polling: on or off and its
 // interval, the measured rate. Recording: where the file goes, or what the last one is (Record itself is in the
-// header). Display: the theme, the language (applied at once), the screen kept on. Help at the end. A register's sheet
-// that wants writes opens it at Allow writes, that row lit for a moment (openAtWrites).
+// header). Display: the theme, the language (applied at once), the screen kept on. Help at the end.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -19,28 +18,53 @@ DrawerPage {
     prefix: "settings"
     title: qsTr("Settings")
     choiceLists: [languageBox]
-    property bool atWrites: false
-    function openAtWrites() {
-        atWrites = true
-        open()
-    }
-    onAboutToShow: {
-        // at its top every time (it kept the scroll it was left at)
-        flick.contentY = 0
-        if (!atWrites) return
-        atWrites = false
-        drawer.show(writesRow, 16)
-        writesRow.flash()
+    // at its top every time (it kept the scroll it was left at)
+    onAboutToShow: flick.contentY = 0
+
+    // one of the themes: a rounded square 40 high in a 48 dp target
+    component ThemeTile: AbstractButton {
+        id: tile
+        property string code
+        readonly property bool chosen: PhoneTheme.choice === code
+        objectName: "theme_" + code
+        implicitWidth: Math.max(72, tileText.implicitWidth + 20)
+        implicitHeight: 48
+        focusPolicy: Qt.NoFocus
+        Accessible.role: Accessible.RadioButton
+        Accessible.name: text
+        Accessible.checked: chosen
+        onClicked: PhoneTheme.choice = code
+        background: Item {
+            Rectangle {
+                objectName: "themeFace"
+                anchors.fill: parent
+                anchors.topMargin: 4
+                anchors.bottomMargin: 4
+                radius: 8
+                color: tile.chosen ? PhoneTheme.accentSoft : "transparent"
+                border.color: tile.chosen ? PhoneTheme.accent : PhoneTheme.control
+                PressTint { pressed: tile.pressed }
+            }
+        }
+        contentItem: Item {
+            Label {
+                id: tileText
+                objectName: "themeText"
+                anchors.centerIn: parent
+                text: tile.text
+                color: tile.chosen ? PhoneTheme.accent : PhoneTheme.text
+                font.pixelSize: 14
+                font.weight: Font.Medium
+            }
+        }
     }
 
     startColumn: [
         DrawerPage.Group {
             text: qsTr("Device")
             DrawerPage.SwitchRow {
-                id: writesRow
                 text: qsTr("Allow writes")
                 switchName: "writesSwitch"
-                glowName: "writesGlow"
                 checked: PhoneSession.writesEnabled
                 onToggled: on => PhoneSession.writesEnabled = on
             }
@@ -133,11 +157,38 @@ DrawerPage {
     endColumn: [
         DrawerPage.Group {
             text: qsTr("Display")
-            DrawerPage.SwitchRow {
-                text: qsTr("Dark theme")
-                switchName: "themeSwitch"
-                checked: PhoneTheme.dark
-                onToggled: on => PhoneTheme.dark = on
+            // System, Light or Dark side by side, the one chosen lit; on a narrow phone under their name
+            GridLayout {
+                id: themeRow
+                objectName: "themeRow"
+                Layout.fillWidth: true
+                columns: themeName.implicitWidth + columnSpacing + themeTiles.implicitWidth <= width ? 2 : 1
+                columnSpacing: 12
+                rowSpacing: 0
+                Label {
+                    id: themeName
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignLeft
+                    text: qsTr("Theme")
+                    color: PhoneTheme.text
+                    font.pixelSize: 16
+                }
+                Row {
+                    id: themeTiles
+                    spacing: 8
+                    ThemeTile {
+                        code: "system"
+                        text: qsTr("System")
+                    }
+                    ThemeTile {
+                        code: "light"
+                        text: qsTr("Light")
+                    }
+                    ThemeTile {
+                        code: "dark"
+                        text: qsTr("Dark")
+                    }
+                }
             }
             RowLayout {
                 Layout.fillWidth: true

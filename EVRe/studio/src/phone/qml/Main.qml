@@ -462,6 +462,7 @@ ApplicationWindow {
             objectName: "screenRegisters"
             perf: root.perf
             onConnectAsked: drawer.open()
+            onLastAsked: PhoneSession.recents[0].token ? drawer.openAtToken() : drawer.openAtRecent()
             onSheetAsked: source => registerSheet.openFor(source)
         }
         ChartScreen {
@@ -470,7 +471,7 @@ ApplicationWindow {
             objectName: "screenChart"
             demo: root.chartDemo
             fullScreen: root.chartFull
-            onRegistersAsked: tabBar.currentIndex = 0
+            keyboardLift: root.keyboardLift
             onBarsAsked: shown => root.chartBars = shown
         }
         MonitorScreen {
@@ -629,8 +630,8 @@ ApplicationWindow {
         width: root.width
         interactive: opened
         keyboardLift: root.keyboardLift
-        // its button: with no link Connect, with writes off Settings at Allow writes
-        onConnectAsked: PhoneSession.connected ? settings.openAtWrites() : drawer.open()
+        // its button with no link
+        onConnectAsked: drawer.open()
         Overlay.modal: root.scrim
         Overlay.modeless: root.scrim
     }

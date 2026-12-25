@@ -16,10 +16,12 @@
 // finger has done one. The cursors: their button puts A and B where the lines have samples in view (a quarter and three
 // quarters of that span) and holds the view; a line in every lane's plot and a lettered tag in the time axis' row, by
 // which it is dragged (48 dp to the touch), so a tag never covers a curve or a value; two close tags stand side by side.
+// The Lines button at the end of the first lane's header line (or the legend's row; before the turn button upright) opens the
+// sheet of the registers that can be drawn, a tick each (PlotSheet).
 // The turn button asks Android for landscape and gives it back (PhoneSession.chartTurned, Main.qml).
 // Time runs left to right in Arabic too: the plot, its labels and the lines' names are never mirrored. The lines come from
-// PhoneSession (the registers plotted on the Registers screen, the fast channels chosen here); with none, the plot says how
-// to plot one. With demo (Main.qml's chartDemo) the chart's test feed draws 8 lines at 1,000 Hz (chart_demo.h).
+// PhoneSession (the registers plotted on the Registers screen, the fast channels chosen here); with none, the plot says so,
+// with a button to the same sheet. With demo (Main.qml's chartDemo) the chart's test feed draws 8 lines at 1,000 Hz (chart_demo.h).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -32,8 +34,8 @@ Item {
     property bool demo: false
     readonly property alias chart: chart
 
-    // the empty state's button: Main.qml shows the Registers screen
-    signal registersAsked()
+    // what the soft keyboard covers of the window (Main.qml), for the sheet with a search
+    property real keyboardLift: 0
 
     // the window choice's lengths, seconds, and their names (a unit stays as it is in every language)
     readonly property var windows: [10, 60, 300]
@@ -61,7 +63,7 @@ Item {
     // the legend's row over the one plot: the chips drawn 28 high in it (their touch 48, into the plot's top)
     readonly property real legendHeight: 34
     // what a back closes here, the topmost first (Main.qml): the Y sheet and a line's menu open over the Lines sheet
-    readonly property var popups: [ySheet, chipMenu, windowMenu, moreMenu, fastMenu, linesSheet]
+    readonly property var popups: [ySheet, chipMenu, windowMenu, moreMenu, fastMenu, plotSheet, linesSheet]
 
     // the Measure strip under the plot: its button's, or opened by the cursors (it goes with them then)
     property bool measureOpen: false
@@ -425,23 +427,28 @@ Item {
                 id: legendStrip
                 objectName: "legendStrip"
                 visible: chart.lineCount > 0 && !chart.lanesShown
-                // across the chart's whole width: over the value labels' column too (none is that high), so a narrow
-                // phone has room for one more chip; upright the turn button at its end
+                // over the value labels' column too (none is that high), so a narrow
+                // phone has room for one more chip; the Lines button and, upright, the turn button at its end
                 x: 8
-                width: Math.max(0, chart.width - 16 - (turnUpright.visible ? 40 : 0))
+                width: Math.max(0, (addLines.visible ? addLines.x + addLines.faceX - 6
+                                                     : chart.width - 8 - (turnUpright.visible ? 40 : 0)) - x)
                 height: screen.legendHeight
                 // the chips shown (the first `shown`), set by fit()
                 property int shown: 0
                 readonly property int hidden: chipRepeater.count - shown
+                // the width every chip would take whole, however wide the row is
+                property real needs: 0
                 // the "+N" chip's width for the most it could say: the same whatever N is, so fit() knows it first
                 readonly property real moreWidth: Math.max(48, moreMetrics.advanceWidth + 24)
                 function fit() {
                     const n = chipRepeater.count
-                    let all = 0
+                    let all = 0, whole = 0
                     for (let i = 0; i < n; ++i) {
                         const item = chipRepeater.itemAt(i)
                         all += (item ? item.implicitWidth : 0) + (i > 0 ? chipRow.spacing : 0)
+                        whole += (item ? item.natural : 0) + (i > 0 ? chipRow.spacing : 0)
                     }
+                    needs = whole
                     if (all <= width + 0.5) {
                         shown = n
                         return
@@ -506,6 +513,8 @@ Item {
                             readonly property real nameWidth: Math.min(Math.ceil(chipName.implicitWidth), Math.max(48,
                                     legendStrip.width - legendStrip.moreWidth - chipRow.spacing - besideName))
                             implicitWidth: besideName + nameWidth
+                            readonly property real natural: besideName + Math.ceil(chipName.implicitWidth)
+                            onNaturalChanged: Qt.callLater(legendStrip.fit)
                             readonly property real chipArrowRoom: 28
                             width: implicitWidth
                             height: 48
@@ -657,6 +666,10 @@ Item {
                 height: chart.plotRect.y + chart.plotRect.height
                 clip: chart.lanesOverflow
                 Repeater {
+                    id: laneHeaders
+                    // counts the headers made: the first one asked for again when it is another
+                    property int made: 0
+                    onItemAdded: ++made
                     model: chart.laneModel
                     LaneHeader {
                         id: laneHeader
@@ -668,8 +681,10 @@ Item {
                         objectName: "laneHeader"
                         x: chart.plotRect.x
                         y: laneY
-                        // the turn button at the end of the line on top: any, once they scroll
-                        width: chart.plotRect.width - (turnUpright.visible && (index === 0 || chart.lanesOverflow) ? 34 : 0)
+                        // the Lines button and the turn button at the end of the line on top: any, once they scroll
+                        width: index !== 0 && !chart.lanesOverflow ? chart.plotRect.width
+                               : addLines.visible ? Math.min(chart.plotRect.width, addLines.x + addLines.faceX - 8 - x)
+                                                  : chart.plotRect.width - (turnUpright.visible ? 34 : 0)
                         height: folded ? 44 : 22
                         touchHeight: Math.min(48, laneHeight)
                         manual: !yAuto
@@ -956,7 +971,69 @@ Item {
                 }
             }
 
-            // no line: the chart's icon, how to plot one, and a button to the Registers screen; on a panel inside the
+            // the registers' lines chosen here: at the end of the first lane's header line (or the legend's row), before the
+            // turn button, over no name and no curve; its touch 48 dp. The plus alone on a narrow phone, and where the names beside
+            // it are whole only so
+            AbstractButton {
+                id: addLines
+                objectName: "addLines"
+                readonly property real faceEnd: plotArea.width - (turnUpright.visible ? 40 : 8)
+                readonly property real wordRoom: addText.implicitWidth + 6
+                // what is left beside the plus alone, and what the first lane's names (or the chips) want
+                readonly property real besidePlus: chart.lanesShown ? faceEnd - addIcon.width - 12 - 8 - chart.plotRect.x
+                                                                    : faceEnd - addIcon.width - 12 - 6 - legendStrip.x
+                readonly property real wanted: !chart.lanesShown ? legendStrip.needs
+                                               : laneHeaders.made > 0 && laneHeaders.count > 0 && laneHeaders.itemAt(0) ? laneHeaders.itemAt(0).needs : 0
+                readonly property bool worded: plotArea.width >= 360 && (wanted <= besidePlus - wordRoom || wanted > besidePlus)
+                // where its face starts in it
+                readonly property real faceX: addFace.x
+                visible: chart.lineCount > 0 && !screen.demo
+                x: faceEnd - width
+                width: Math.max(48, addFace.width)
+                height: 48
+                focusPolicy: Qt.NoFocus
+                Accessible.name: qsTr("Lines: choose what is on the chart")
+                ToolTip.visible: pressed
+                ToolTip.delay: 500
+                ToolTip.text: Accessible.name
+                onClicked: plotSheet.open()
+                contentItem: Item {
+                    Rectangle {
+                        id: addFace
+                        objectName: "addLinesFace"
+                        x: parent.width - width
+                        y: chart.lanesShown ? 3 : 4
+                        width: addIcon.width + 12 + (addLines.worded ? addLines.wordRoom : 0)
+                        height: chart.lanesShown ? 22 : 26
+                        radius: 5
+                        color: PhoneTheme.surface2
+                        border.width: 1
+                        border.color: PhoneTheme.control
+                        PressTint { pressed: addLines.pressed }
+                        PhoneIcon {
+                            id: addIcon
+                            x: 6
+                            anchors.verticalCenter: parent.verticalCenter
+                            kind: "add"
+                            size: 14
+                            color: PhoneTheme.accent
+                        }
+                        Text {
+                            id: addText
+                            objectName: "addLinesText"
+                            visible: addLines.worded
+                            x: addIcon.x + addIcon.width + 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: qsTr("Lines")
+                            color: PhoneTheme.text
+                            font.pixelSize: 13
+                            font.weight: Font.Medium
+                        }
+                    }
+                }
+            }
+
+            // no line: the chart's icon, what to do, and a button to the sheet of lines; on a panel inside the
             // plot, so no text lies over the grid and the axes' labels stay whole
             Rectangle {
                 id: empty
@@ -985,10 +1062,10 @@ Item {
                     iconSize: chart.plotRect.height >= 300 ? 48 : 32
                     title: qsTr("No lines yet")
                     text: PhoneSession.fastChannels.length > 0
-                          ? qsTr("Tap a register on the Registers screen, then Plot. Or choose a stream's channel under Fast lines.")
-                          : qsTr("Tap a register on the Registers screen, then Plot.")
-                    action: qsTr("Go to Registers")
-                    onActed: screen.registersAsked()
+                          ? qsTr("Choose the registers to draw. A stream's channels are under Fast lines, in the more menu.")
+                          : qsTr("Choose the registers to draw. A register's own page has Plot too.")
+                    action: qsTr("Choose lines")
+                    onActed: plotSheet.open()
                 }
             }
         }
@@ -1144,6 +1221,15 @@ Item {
                 }
             }
         }
+    }
+
+    // the registers to draw, a tick each
+    PlotSheet {
+        id: plotSheet
+        objectName: "plotSheet"
+        rtl: screen.rtl
+        width: parent ? parent.width : screen.width
+        keyboardLift: screen.keyboardLift
     }
 
     // every line, from the legend's "+N": its colour, name and value, a switch to show it, and its menu (the chip's)

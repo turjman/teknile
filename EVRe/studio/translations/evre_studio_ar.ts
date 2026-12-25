@@ -654,10 +654,6 @@ Double-click to edit</source>
         <translation>المزيد: إخفاء، إزالة من المخطط</translation>
     </message>
     <message>
-        <source>Go to Registers</source>
-        <translation>الانتقال إلى المسجّلات</translation>
-    </message>
-    <message>
         <source>Hide</source>
         <translation>إخفاء</translation>
     </message>
@@ -708,14 +704,6 @@ Double-click to edit</source>
     <message>
         <source>No lines yet</source>
         <translation>لا خطوط بعد</translation>
-    </message>
-    <message>
-        <source>Tap a register on the Registers screen, then Plot. Or choose a stream&apos;s channel under Fast lines.</source>
-        <translation>يُرسم المسجّل من صفحته: لمسة عليه في شاشة المسجّلات، ثم «رسم». أو تُختار قناة تدفق من الخطوط السريعة.</translation>
-    </message>
-    <message>
-        <source>Tap a register on the Registers screen, then Plot.</source>
-        <translation>يُرسم المسجّل من صفحته: لمسة عليه في شاشة المسجّلات، ثم «رسم».</translation>
     </message>
     <message>
         <source>Show the tabs and the link</source>
@@ -812,6 +800,26 @@ Double-click to edit</source>
     <message>
         <source>Time shown</source>
         <translation>الزمن المعروض</translation>
+    </message>
+    <message>
+        <source>Lines</source>
+        <translation>خطوط</translation>
+    </message>
+    <message>
+        <source>Lines: choose what is on the chart</source>
+        <translation>الخطوط: اختيار ما على المخطط</translation>
+    </message>
+    <message>
+        <source>Choose the registers to draw. A stream&apos;s channels are under Fast lines, in the more menu.</source>
+        <translation>تُختار المسجّلات التي تُرسم. وقنوات التدفق تحت الخطوط السريعة، في قائمة المزيد.</translation>
+    </message>
+    <message>
+        <source>Choose the registers to draw. A register&apos;s own page has Plot too.</source>
+        <translation>تُختار المسجّلات التي تُرسم. وفي صفحة كل مسجّل «رسم» أيضًا.</translation>
+    </message>
+    <message>
+        <source>Choose lines</source>
+        <translation>اختيار الخطوط</translation>
     </message>
 </context>
 <context>
@@ -4802,7 +4810,8 @@ it is the &lt;b&gt;Connect&lt;/b&gt; and &lt;b&gt;Settings&lt;/b&gt; pages; a cl
 &lt;b&gt;Settings&lt;/b&gt; behind the two sliders.&lt;/p&gt;
 &lt;h3&gt;Connecting&lt;/h3&gt;
 &lt;p&gt;The app connects to the last device by itself when it opens (a switch in &lt;b&gt;Settings&lt;/b&gt;), and waits for a USB one until
-it is plugged in; not after you pressed &lt;b&gt;Disconnect&lt;/b&gt;. A tap on the line under the screen&apos;s name opens &lt;b&gt;Connect&lt;/b&gt;. Once the link you asked for is up, the page closes by
+it is plugged in; not after you pressed &lt;b&gt;Disconnect&lt;/b&gt;. Not connected, the strip under the registers names the last
+device: &lt;b&gt;Connect&lt;/b&gt; there takes it up again at one tap, &lt;b&gt;Other…&lt;/b&gt; opens &lt;b&gt;Connect&lt;/b&gt;. A tap on the line under the screen&apos;s name opens &lt;b&gt;Connect&lt;/b&gt;. Once the link you asked for is up, the page closes by
 itself and the values are there.&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;b&gt;Plugged in now&lt;/b&gt;: the USB devices on the phone (a board through a USB OTG adapter); a tap connects. Android asks
@@ -4825,7 +4834,8 @@ line turns amber and the page says why; after a quiet while it is green again.&l
 that was reset or plugged in again.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Connect to the last device when the app opens&lt;/b&gt; (on at first).&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Polling&lt;/b&gt;: on or off, and its interval (0 ms: as fast as the device answers).&lt;/li&gt;
-&lt;li&gt;The dark theme, the language (applied at once),
+&lt;li&gt;The &lt;b&gt;Theme&lt;/b&gt; (&lt;b&gt;System&lt;/b&gt; follows the phone&apos;s day and night; or &lt;b&gt;Light&lt;/b&gt; or &lt;b&gt;Dark&lt;/b&gt;), the language
+(applied at once),
 &lt;b&gt;Keep the screen on while connected&lt;/b&gt;, and &lt;b&gt;Help&lt;/b&gt;.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;Registers&lt;/h3&gt;
@@ -4838,17 +4848,19 @@ changed value glows.&lt;/li&gt;
 the tile to unpin it, or use &lt;b&gt;Pin&lt;/b&gt; and &lt;b&gt;Unpin&lt;/b&gt; in the register&apos;s sheet.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Search&lt;/b&gt; at the top: a name, a unit or an address.&lt;/li&gt;
 &lt;li&gt;A tap on a group&apos;s header folds its rows away and opens them again. The
-folds are kept for the map; a search shows its matches in folded groups too.&lt;/li&gt;
+folds are kept for the map; a search shows its matches in folded groups too. The protocol&apos;s own registers start folded.&lt;/li&gt;
 &lt;li&gt;A tap on a row opens its sheet: the value large, its address, the decoded fields, a line of its last values,
 &lt;b&gt;Plot&lt;/b&gt; (&lt;b&gt;Take off the chart&lt;/b&gt; once plotted), &lt;b&gt;Pin&lt;/b&gt; and &lt;b&gt;Copy&lt;/b&gt;.&lt;/li&gt;
 &lt;li&gt;A writable register&apos;s sheet writes as the desktop&apos;s quick write: type the value (a number brings up the number pad;
 an enum: its list) and &lt;b&gt;Write&lt;/b&gt;, or &lt;b&gt;Enter&lt;/b&gt;. A value past the map&apos;s limits, or a register that moves something,
 is asked first: &lt;b&gt;Write anyway&lt;/b&gt; or &lt;b&gt;Cancel&lt;/b&gt;. The answer shows under it, then the value read back from the
-device. Writing needs &lt;b&gt;Allow writes&lt;/b&gt; on, in Settings.&lt;/li&gt;
+device. With writes off, as at every start, the sheet has &lt;b&gt;Allow writes&lt;/b&gt; in their place: a tap turns them on, as the
+switch in Settings does, and the field is there; nothing is written by it.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;Chart&lt;/h3&gt;
 &lt;ul&gt;
-&lt;li&gt;The lines: registers plotted from their sheet (a tap on a row, &lt;b&gt;Plot&lt;/b&gt;), and with &lt;b&gt;Fast lines&lt;/b&gt; in the
+&lt;li&gt;The lines: &lt;b&gt;Lines&lt;/b&gt; over the plot lists the registers, a tap ticks each one to draw; or &lt;b&gt;Plot&lt;/b&gt; in a register&apos;s
+own sheet. And with &lt;b&gt;Fast lines&lt;/b&gt; in the
 &lt;b&gt;more&lt;/b&gt; menu (three dots; a map with streams) a stream&apos;s channels. They are there again when the app is opened again,
 with the window; a stream is not switched on in the device by that: &lt;b&gt;Turn on&lt;/b&gt; under the buttons does it.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Live&lt;/b&gt; follows the newest samples, &lt;b&gt;Hold&lt;/b&gt; (two bars) keeps the view still. The window&apos;s button shows its
@@ -4916,7 +4928,8 @@ both go on; with no link it closes the app.&lt;/p&gt;
 المنزلقَين.&lt;/p&gt;
 &lt;h3&gt;الاتصال&lt;/h3&gt;
 &lt;p&gt;يتصل التطبيق بآخر جهاز تلقائيًا عند فتحه (بمفتاح في &lt;b&gt;الإعدادات&lt;/b&gt;)، وينتظر جهاز USB حتى يُوصَل؛ لا بعد أن تضغط
-&lt;b&gt;قطع الاتصال&lt;/b&gt;. لمسة على السطر تحت اسم الشاشة تفتح &lt;b&gt;اتصال&lt;/b&gt;. وحين تقوم الوصلة التي طلبتها تُغلق الصفحة من تلقاء نفسها وتظهر
+&lt;b&gt;قطع الاتصال&lt;/b&gt;. وعند عدم الاتصال يذكر الشريط تحت المسجّلات اسم آخر جهاز:
+&lt;b&gt;اتصال&lt;/b&gt; هناك تعيد الاتصال به بلمسة واحدة، و&lt;b&gt;جهاز آخر…&lt;/b&gt; تفتح &lt;b&gt;اتصال&lt;/b&gt;. لمسة على السطر تحت اسم الشاشة تفتح &lt;b&gt;اتصال&lt;/b&gt;. وحين تقوم الوصلة التي طلبتها تُغلق الصفحة من تلقاء نفسها وتظهر
 القيم.&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;b&gt;موصول الآن&lt;/b&gt;: أجهزة USB على الهاتف (لوحة عبر محوّل USB OTG)؛ لمسة تتصل. يسأل أندرويد هل يُسمح لـ EVRe Studio
@@ -4938,7 +4951,7 @@ both go on; with no link it closes the app.&lt;/p&gt;
 لوحة أُعيد تشغيلها أو وُصلت من جديد.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;الاتصال بآخر جهاز عند فتح التطبيق&lt;/b&gt; (مفعّل في البداية).&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;الاستطلاع&lt;/b&gt;: تشغيله أو إيقافه، وفاصله (القيمة ⁦0 ms⁩: بأسرع ما يجيب الجهاز).&lt;/li&gt;
-&lt;li&gt;السمة الداكنة، واللغة (تُطبَّق في الحال)،
+&lt;li&gt;&lt;b&gt;السمة&lt;/b&gt; (&lt;b&gt;النظام&lt;/b&gt; تتبع نهار الهاتف وليله؛ أو &lt;b&gt;فاتحة&lt;/b&gt; أو &lt;b&gt;داكنة&lt;/b&gt;)، واللغة (تُطبَّق في الحال)،
 و&lt;b&gt;إبقاء الشاشة مضاءة أثناء الاتصال&lt;/b&gt;، و&lt;b&gt;مساعدة&lt;/b&gt;.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;المسجّلات&lt;/h3&gt;
@@ -4950,17 +4963,17 @@ both go on; with no link it closes the app.&lt;/p&gt;
 مطوّلًا على البطاقة لإلغاء تثبيته، أو استخدم &lt;b&gt;تثبيت&lt;/b&gt; و&lt;b&gt;إلغاء التثبيت&lt;/b&gt; في ورقة المسجّل.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;البحث&lt;/b&gt; في الأعلى: اسم أو وحدة أو عنوان.&lt;/li&gt;
 &lt;li&gt;النقر على ترويسة مجموعة يطوي صفوفها ويفتحها من جديد. يُحفظ الطيّ
-للخريطة؛ ويُظهر البحث نتائجه في المجموعات المطويّة أيضًا.&lt;/li&gt;
+للخريطة؛ ويُظهر البحث نتائجه في المجموعات المطويّة أيضًا. ومسجّلات البروتوكول نفسه مطويّة في البداية.&lt;/li&gt;
 &lt;li&gt;لمسة على صف تفتح ورقته: القيمة كبيرةً، والعنوان، والحقول المفكوكة، وخط لآخر قيمه، و&lt;b&gt;رسم&lt;/b&gt; (&lt;b&gt;إزالة من المخطط&lt;/b&gt;
 بعد رسمه)، و&lt;b&gt;تثبيت&lt;/b&gt;، و&lt;b&gt;نسخ&lt;/b&gt;.&lt;/li&gt;
 &lt;li&gt;ورقة المسجّل القابل للكتابة تكتب ككتابة سطح المكتب السريعة: تُكتب القيمة (الرقم يُظهر لوحة الأرقام؛ والقيمة ذات
 الأسماء: قائمتها) ثم &lt;b&gt;كتابة&lt;/b&gt;، أو &lt;b&gt;Enter&lt;/b&gt;. القيمة التي تتجاوز حدود الخريطة، أو المسجّل الذي يحرّك شيئًا،
-يُسأل عنها أولًا: &lt;b&gt;اكتب مع ذلك&lt;/b&gt; أو &lt;b&gt;إلغاء&lt;/b&gt;. يظهر الرد تحتها، ثم القيمة المقروءة من الجهاز للتحقق. الكتابة
-تحتاج &lt;b&gt;السماح بالكتابة&lt;/b&gt; مفعّلًا في الإعدادات.&lt;/li&gt;
+يُسأل عنها أولًا: &lt;b&gt;اكتب مع ذلك&lt;/b&gt; أو &lt;b&gt;إلغاء&lt;/b&gt;. يظهر الرد تحتها، ثم القيمة المقروءة من الجهاز للتحقق. وحين تكون الكتابة متوقفة، كما
+عند كل بدء، يكون في مكانها &lt;b&gt;السماح بالكتابة&lt;/b&gt;: لمسة تفعّلها، كما يفعل المفتاح في الإعدادات، فيظهر الحقل؛ ولا يُكتب شيء بذلك.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;المخطط&lt;/h3&gt;
 &lt;ul&gt;
-&lt;li&gt;الخطوط: المسجّلات المرسومة من ورقتها (لمسة على صف، ثم &lt;b&gt;رسم&lt;/b&gt;)، ومع &lt;b&gt;الخطوط السريعة&lt;/b&gt; في قائمة
+&lt;li&gt;الخطوط: &lt;b&gt;خطوط&lt;/b&gt; فوق الرسم تعرض المسجّلات، ولمسة تختار كل واحد يُرسم؛ أو &lt;b&gt;رسم&lt;/b&gt; في ورقة المسجّل نفسه. ومع &lt;b&gt;الخطوط السريعة&lt;/b&gt; في قائمة
 &lt;b&gt;المزيد&lt;/b&gt; (النقاط الثلاث؛ خريطة فيها تدفقات) قنوات تدفق سريع. تعود الخطوط والنافذة عند فتح التطبيق مرة أخرى؛ ولا يُشغَّل
 التدفق في الجهاز بذلك: يشغّله &lt;b&gt;تشغيل&lt;/b&gt; تحت الأزرار.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;مباشر&lt;/b&gt; يتابع أحدث العينات، و&lt;b&gt;تثبيت&lt;/b&gt; (عمودان) يُبقي العرض ساكنًا. زر النافذة يُظهر طولها
@@ -7394,6 +7407,10 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
         <translation>يسجّل في ⁦%1⁩</translation>
     </message>
     <message>
+        <source>Recording ended: %1 takes no more: %2</source>
+        <translation>انتهى التسجيل: لا يتسع ⁦%1⁩ للمزيد: %2</translation>
+    </message>
+    <message>
         <source>Saved %1 · rows: %2</source>
         <translation>حُفظ ⁦%1⁩ · الصفوف: %2</translation>
     </message>
@@ -9291,6 +9308,10 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
         <translation>آخر ⁦%1 s⁩</translation>
     </message>
     <message>
+        <source>Take off</source>
+        <translation>إزالة</translation>
+    </message>
+    <message>
         <source>Take off the chart</source>
         <translation>إزالة من المخطط</translation>
     </message>
@@ -9355,16 +9376,55 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
         <translation>إلغاء التثبيت</translation>
     </message>
     <message>
-        <source>Writes are off: turn on Allow writes in Settings.</source>
-        <translation>الكتابة متوقفة: فعّل السماح بالكتابة في الإعدادات.</translation>
-    </message>
-    <message>
-        <source>Open Settings</source>
-        <translation>فتح الإعدادات</translation>
-    </message>
-    <message>
         <source>waits for the link</source>
         <translation>بانتظار الوصلة</translation>
+    </message>
+    <message>
+        <source>Writes are off, so nothing is sent by accident.</source>
+        <translation>الكتابة متوقفة، فلا يُرسل شيء بالخطأ.</translation>
+    </message>
+    <message>
+        <source>Allow writes</source>
+        <translation>السماح بالكتابة</translation>
+    </message>
+</context>
+<context>
+    <name>PlotSheet</name>
+    <message>
+        <source>Lines on the chart</source>
+        <translation>خطوط المخطط</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>إغلاق</translation>
+    </message>
+    <message>
+        <source>Search: name, unit, address</source>
+        <translation>بحث: الاسم، الوحدة، العنوان</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>مسح</translation>
+    </message>
+    <message>
+        <source>No match</source>
+        <translation>لا تطابق</translation>
+    </message>
+    <message>
+        <source>No registers</source>
+        <translation>لا مسجّلات</translation>
+    </message>
+    <message>
+        <source>No register matches &quot;%1&quot;.</source>
+        <translation>لا مسجّل يطابق «%1».</translation>
+    </message>
+    <message>
+        <source>Choose a map in the Connect drawer.</source>
+        <translation>تُختار الخريطة في لوحة الاتصال.</translation>
+    </message>
+    <message>
+        <source>Clear the search</source>
+        <translation>مسح البحث</translation>
     </message>
 </context>
 <context>
@@ -9444,6 +9504,26 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
     <message>
         <source>The last values stay until the link is back.</source>
         <translation>تبقى آخر القيم حتى تعود الوصلة.</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>اتصال</translation>
+    </message>
+    <message>
+        <source>Other…</source>
+        <translation>جهاز آخر…</translation>
+    </message>
+    <message>
+        <source>Another device: open Connect</source>
+        <translation>جهاز آخر: فتح الاتصال</translation>
+    </message>
+    <message>
+        <source>Not connected · %1</source>
+        <translation>غير متصل · ⁦%1⁩</translation>
+    </message>
+    <message>
+        <source>USB %1, not plugged in</source>
+        <translation>‏USB ⁦%1⁩، غير موصول</translation>
     </message>
 </context>
 <context>
@@ -9869,10 +9949,6 @@ Right-click the table to remove them again.</source>
         <translation>العرض</translation>
     </message>
     <message>
-        <source>Dark theme</source>
-        <translation>سمة داكنة</translation>
-    </message>
-    <message>
         <source>Language</source>
         <translation>اللغة</translation>
     </message>
@@ -9895,6 +9971,18 @@ Right-click the table to remove them again.</source>
     <message>
         <source>As the phone&apos;s</source>
         <translation>كلغة الهاتف</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>السمة</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>فاتحة</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>داكنة</translation>
     </message>
 </context>
 <context>

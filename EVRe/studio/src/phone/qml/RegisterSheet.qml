@@ -8,8 +8,9 @@
 // a number; an enum: the list of its values, one chosen), its unit and Write beside it; Enter writes too
 // (PhoneSession.write, the desktop's path). A value past the map's limits, or a register that moves something
 // (danger), is asked first in a warning box: Write anyway or Cancel. The answer shows under it in its colour: written,
-// then what the device holds, read back; or the refusal's text. With no link, or with Allow writes off, the sheet says
-// so and offers Connect, or Settings at Allow writes.
+// then what the device holds, read back; or the refusal's text. With no link the sheet says
+// so and offers Connect. With Allow writes off it offers that, the same switch as in Settings: the field is there at
+// once, the sheet still open, and nothing is written by that tap.
 // The soft keyboard: keyboardLift (Main.qml) is what it covers of the window; the sheet grows by it and keeps its
 // content above it, scrolled so that the field and Write show while the field is typed in.
 import QtQuick
@@ -44,6 +45,19 @@ Drawer {
     // the write's row, once there, stays with the link lost: Write waits, what is typed too, and nothing moves
     property bool writeShown: false
     onCanWriteChanged: if (canWrite) writeShown = true
+    // Write comes up where Allow writes was: a finger that taps twice does not write. By the clock: a Timer goes with the
+    // frames, and on a phone that draws slowly Write would not answer for seconds
+    property double allowedAt: 0
+    function rested() {
+        const since = Date.now() - sheet.allowedAt
+        return since < 0 || since >= 600 // below 0: the clock was set back
+    }
+    // while it runs the field and Write are kept in view (revealField)
+    Timer {
+        id: allowRest
+        objectName: "allowRest"
+        interval: 600
+    }
     readonly property bool writable: sheet.entry.writable === true
     // its line's colour on the chart, as its row has it; the accent while it has none
     readonly property color lineColour: sheet.entry.series >= 0
@@ -91,11 +105,7 @@ Drawer {
         sheet.writeShown = sheet.canWrite
         sheet.refresh()
         sheet.choices = PhoneSession.choices(source)
-        const now = PhoneSession.editText(source)
-        valueField.text = now
-        valueField.cursorPosition = 0 // a long one from its start
-        sheet.chosen = now
-        sheet.numberPad = sheet.entry.numeric === true && sheet.choices.length === 0 && !/^\s*0[xXbB]/.test(now)
+        sheet.fillIn()
         sheet.question = ""
         sheet.answer = ""
         sheet.waiting = false
@@ -104,6 +114,20 @@ Drawer {
         sheet.done = ""
         flick.contentY = 0
         sheet.open()
+    }
+    // the value now, to start the write from
+    function fillIn() {
+        const now = PhoneSession.editText(sheet.source)
+        valueField.text = now
+        valueField.cursorPosition = 0 // a long one from its start
+        sheet.chosen = now
+        sheet.numberPad = sheet.entry.numeric === true && sheet.choices.length === 0 && !/^\s*0[xXbB]/.test(now)
+    }
+    function allowWrites() {
+        sheet.fillIn()
+        allowRest.restart()
+        sheet.allowedAt = Date.now()
+        PhoneSession.writesEnabled = true
     }
     function refresh() {
         sheet.entry = PhoneSession.registerList.entry(sheet.source)
@@ -158,9 +182,10 @@ Drawer {
             sheet.doneOk = true
         }
     }
-    // the field being typed in and Write in the view, above the keyboard: the flick scrolled to them
+    // the field being typed in and Write in the view, above the keyboard: the flick scrolled to them; and as they come up
+    // under Allow writes
     function revealField() {
-        if (!valueField.activeFocus) return
+        if (!valueField.activeFocus && !allowRest.running) return
         const top = column.y + writeRow.mapToItem(column, 0, 0).y - 8
         const bottom = column.y + writeRow.mapToItem(column, 0, writeRow.height).y + 8
         const most = Math.max(0, flick.contentHeight - flick.height)
@@ -267,6 +292,7 @@ Drawer {
                     color: PhoneTheme.accent
                 }
                 Label {
+                    objectName: "actionText"
                     anchors.verticalCenter: parent.verticalCenter
                     visible: !action.wordless
                     width: Math.min(implicitWidth, action.width - 16 - 26)
@@ -288,6 +314,7 @@ Drawer {
         anchors.bottomMargin: sheet.keyboardLift
         contentWidth: width
         contentHeight: column.implicitHeight + 40
+        onContentHeightChanged: if (allowRest.running) Qt.callLater(sheet.revealField)
         // more than the window holds: a scroll bar that stays, so a row cut at the foot reads as more to scroll
         ScrollBar.vertical: SlimScrollBar { of: flick }
         clip: true
@@ -609,19 +636,25 @@ Drawer {
                     readonly property real copyWidth: Math.ceil(copyRoom.advanceWidth) + beside
                     // narrow (a phone 384 dp wide): Copy its two sheets alone, so no button's word is cut
                     readonly property bool copyWordless: plotWidth + pinWidth + spacing + copyWidth > width
+                    // narrower still (320 dp): Pin its pin alone too, no "Un..."
+                    readonly property bool pinWordless: plotWidth + pinWidth + spacing + 48 > width
+                    // and across on a small phone, two columns: "Take off" in place of "Take off the chart"
+                    readonly property bool plotShort: plotWidth + 48 + spacing + 48 > width
                     SheetAction {
                         objectName: "sheetPlot"
                         Layout.fillWidth: true
                         Layout.preferredWidth: actionsRow.plotWidth
                         visible: sheet.entry.plottable === true
                         glyph: "chart"
-                        text: sheet.entry.plotted === true ? qsTr("Take off the chart") : qsTr("Plot")
+                        text: sheet.entry.plotted !== true ? qsTr("Plot") : actionsRow.plotShort ? qsTr("Take off") : qsTr("Take off the chart")
+                        Accessible.name: sheet.entry.plotted === true ? qsTr("Take off the chart") : text
                         onClicked: sheet.togglePlot()
                     }
                     SheetAction {
                         objectName: "sheetPin"
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: actionsRow.pinWidth
+                        Layout.fillWidth: !actionsRow.pinWordless
+                        Layout.preferredWidth: actionsRow.pinWordless ? 48 : actionsRow.pinWidth
+                        wordless: actionsRow.pinWordless
                         glyph: "pin"
                         text: sheet.pinned ? qsTr("Unpin") : qsTr("Pin")
                         onClicked: sheet.togglePin()
@@ -687,15 +720,15 @@ Drawer {
                     }
                 }
 
-                // no link, or writes off: why, and the way to the drawer
+                // no link: why, and the way to the drawer; writes off: why, and their switch
                 Label {
                     objectName: "sheetBlocked"
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignLeft
                     visible: sheet.writable && !sheet.writeShown
                     text: !PhoneSession.connected ? qsTr("Not connected: connect in the Connect drawer first.")
-                                                  : qsTr("Writes are off: turn on Allow writes in Settings.")
-                    color: PhoneTheme.warn
+                                                  : qsTr("Writes are off, so nothing is sent by accident.")
+                    color: PhoneSession.connected ? PhoneTheme.muted : PhoneTheme.warn
                     font.pixelSize: 15
                     wrapMode: Text.Wrap
                 }
@@ -704,11 +737,15 @@ Drawer {
                     Material.roundedScale: Material.SmallScale
                     Layout.fillWidth: true
                     visible: sheet.writable && !sheet.writeShown
-                    text: PhoneSession.connected ? qsTr("Open Settings") : qsTr("Open the Connect drawer")
+                    text: PhoneSession.connected ? qsTr("Allow writes") : qsTr("Open the Connect drawer")
                     highlighted: true
                     Material.accent: PhoneTheme.accentFill
                     // the drawer once the sheet is gone: one popup at a time
                     onClicked: {
+                        if (PhoneSession.connected) {
+                            sheet.allowWrites()
+                            return
+                        }
                         sheet.connectAfter = true
                         sheet.close()
                     }
@@ -844,7 +881,7 @@ Drawer {
                         Material.accent: PhoneTheme.accentFill
                         highlighted: true
                         text: qsTr("Write")
-                        onClicked: sheet.apply()
+                        onClicked: if (sheet.rested()) sheet.apply()
                     }
                 }
 

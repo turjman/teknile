@@ -155,6 +155,7 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(PortList *ports READ ports CONSTANT)
 	Q_PROPERTY(LogModel *log READ log CONSTANT)
 	Q_PROPERTY(RegisterList *registerList READ registerList CONSTANT)
+	Q_PROPERTY(RegisterList *plotList READ plotList CONSTANT)
 	Q_PROPERTY(PinList *pins READ pins CONSTANT)
 	Q_PROPERTY(bool pinHintSeen READ pinHintSeen WRITE setPinHintSeen NOTIFY settingsChanged)
 	Q_PROPERTY(bool connected READ connected NOTIFY linkChanged)
@@ -254,6 +255,7 @@ public:
 	PortList *ports() const { return ports_; }
 	LogModel *log() const { return log_; }
 	RegisterList *registerList() const { return list_; }
+	RegisterList *plotList() const { return plotList_; } /* the registers a line can be made of, for the Chart's sheet */
 	PinList *pins() const { return pins_; }
 	bool connected() const { return connected_; }
 	ChartItem *chart() const { return chart_; }
@@ -285,6 +287,9 @@ public:
 	/* one of them connected to again, under the map it answered with; false: not connected to, a USB device that is
 	 * not plugged in, or one that wants its token (its map is loaded, the token typed goes with connectTcp) */
 	Q_INVOKABLE bool connectRecent(int index);
+	/* the newest of them connected to again by one tap on the Registers' strip, under the map open now (another one opened
+	 * meanwhile is what the person wants to see, as at the start); false: it wants its token, or is not plugged in */
+	Q_INVOKABLE bool connectLast();
 	Q_INVOKABLE void forgetRecent(int index);
 	Q_INVOKABLE void disconnectLink(); /* Disconnect, Cancel and Stop reconnecting: no try comes by itself */
 	/* a map file: a path, a file: URL or a content:// one from the picker; false (and mapError) when it did not load */
@@ -326,6 +331,10 @@ public:
 	static void setUsbBridgeForTests(evre::UsbBridge *bridge);
 	/* tests: the system's stand-in (the service, the screen, the orientation) instead of Android's (null: Android's) */
 	static void setSystemBridgeForTests(SystemBridge *bridge);
+	/* tests: off, a map's groups all start open (the rows of the protocol's own are what many of them look at) */
+	static void setFirstFoldsForTests(bool on);
+	/* tests: the recording ended by the engine as on a full disk (IoEngine::updateStats) */
+	void failRecordForTests(const QString &why);
 
 	/* the screen kept on while connected (A-5): saved, on by default */
 	bool keepScreenOn() const { return keepScreenOn_; }
@@ -398,6 +407,7 @@ signals:
 	void foldsChanged();
 
 private:
+	QStringList firstFolds() const;
 	/* a text by how it is said: asked again in another language */
 	using Words = std::function<QString()>;
 	static QString say(const Words &words) { return words ? words() : QString(); }
@@ -474,6 +484,7 @@ private:
 	PortList *ports_ = nullptr;
 	LogModel *log_ = nullptr;
 	RegisterList *list_ = nullptr;
+	RegisterList *plotList_ = nullptr;
 	PinList *pins_ = nullptr;
 	DeviceMap map_;
 	QString mapFile_, mapError_;
@@ -580,6 +591,7 @@ private:
 
 	bool recording_ = false;
 	QString recordFile_, recordText_, recordTime_;
+	QString recordFailure_;      /* why the file took no more (a full disk), until its recordStopped */
 	Words recordWords_;
 	QTimer recordTimer_;
 

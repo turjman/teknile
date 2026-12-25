@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* The phone's theme for QML (PhoneTheme, a singleton): the colours of Theme::colorsFor, the desktop's table, and
- * `dark`, saved in "ui/dark" as the desktop saves it. Main.qml colours Material from it (theme, accent, background),
+/* The phone's theme for QML (PhoneTheme, a singleton): the colours of Theme::colorsFor, the desktop's table, `dark`, the
+ * look shown now, and `choice`, what Settings holds: "system" follows the phone's day and night while the app runs,
+ * "light" and "dark" stay. A look chosen is saved in "ui/dark" as the desktop saves it; System is that key not there, so
+ * a new install follows the phone and a look chosen before is kept. Main.qml colours Material from it (theme, accent, background),
  * and every screen takes its colours from here, so both looks keep the desktop's contrast (theme.h).
  * The soft tones (accentSoft, goodSoft, warnSoft, badSoft) are the phone's own, made here from the table and nowhere
  * else: a state's colour laid over the surface at a small share, behind a chip, the link's pill, the chosen tab and the
@@ -23,7 +25,8 @@ class PhoneTheme : public QObject {
 	Q_OBJECT
 	QML_ELEMENT
 	QML_SINGLETON
-	Q_PROPERTY(bool dark READ dark WRITE setDark NOTIFY changed)
+	Q_PROPERTY(bool dark READ dark NOTIFY changed)
+	Q_PROPERTY(QString choice READ choice WRITE setChoice NOTIFY choiceChanged)
 	Q_PROPERTY(QColor bg READ bg NOTIFY changed)
 	Q_PROPERTY(QColor surface READ surface NOTIFY changed)
 	Q_PROPERTY(QColor surface2 READ surface2 NOTIFY changed)
@@ -55,7 +58,13 @@ public:
 	Q_INVOKABLE static QString breakable(const QString &text);
 
 	bool dark() const { return dark_; }
-	void setDark(bool dark); /* saved at once, as the desktop's theme button does */
+	QString choice() const { return choice_; }
+	void setChoice(const QString &choice); /* "system", "light" or "dark", saved at once */
+	void setDark(bool dark) { setChoice(dark ? QStringLiteral("dark") : QStringLiteral("light")); }
+	/* the phone turned to its day or its night: shown when the choice is System */
+	void followSystem();
+	/* tests: the phone's own look, in place of this PC's (then followSystem()) */
+	static void setSystemDarkForTests(bool dark);
 	QColor bg() const { return colors_.bg; }
 	QColor surface() const { return colors_.surface; }
 	QColor surface2() const { return colors_.surface2; }
@@ -79,10 +88,13 @@ public:
 
 signals:
 	void changed();
+	void choiceChanged();
 
 private:
 	QColor soft(const QColor &tone) const; /* `tone` over the surface at SOFT_SHARE (dark) or SOFT_SHARE_LIGHT */
 	static constexpr double SOFT_SHARE = 0.14, SOFT_SHARE_LIGHT = 0.08;
+	bool darkNow() const; /* the look the choice asks for now */
+	QString choice_;
 	bool dark_ = true;
 	ThemeColors colors_;
 };

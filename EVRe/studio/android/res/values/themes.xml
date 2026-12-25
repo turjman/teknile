@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The activity's themes (AndroidManifest.xml, EvreApplication.java): what Android and Qt draw until the first frame of the
      app's own, so its colours are the app's (Theme::colorsFor: bg, and surface for the status bar; tests/phone_test.cpp
-     compares them). The app's theme is its own setting, not the phone's day and night: dark unless the light one is chosen. -->
+     compares them). Which one: the look the app was last shown in; at the first start the phone's day or night. -->
 <resources>
     <style name="EvreDark" parent="@android:style/Theme.DeviceDefault.NoActionBar">
         <item name="android:windowBackground">@color/evre_dark_bg</item>

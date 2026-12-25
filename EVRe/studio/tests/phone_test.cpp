@@ -105,6 +105,7 @@
 #include <memory>
 #include <thread>
 #include <tuple>
+#include <utility>
 
 #include "evre/frame.h"
 #include "evre/registers.h"
@@ -410,7 +411,8 @@ QStringList latinTexts(QQuickWindow *window) {
 		QStringLiteral("regAddr"), QStringLiteral("regError"), QStringLiteral("sheetName"), QStringLiteral("sheetAddr"),
 		QStringLiteral("sheetValue"), QStringLiteral("sheetValueUnit"), QStringLiteral("sheetUnit"), QStringLiteral("sheetDecoded"),
 		QStringLiteral("sheetError"), QStringLiteral("sheetTrendMin"), QStringLiteral("sheetTrendMax"), QStringLiteral("linkPillText"), QStringLiteral("linkPillRate"),
-		QStringLiteral("chipName"), QStringLiteral("chipValue"),
+		QStringLiteral("offlineDevice"), QStringLiteral("plotGroup"), QStringLiteral("plotRowName"), QStringLiteral("plotRowValue"),
+		QStringLiteral("plotRowUnit"), QStringLiteral("chipName"), QStringLiteral("chipValue"),
 		QStringLiteral("fastChannel"), QStringLiteral("frameTime"), QStringLiteral("frameDirection"),
 		QStringLiteral("frameBytes"), QStringLiteral("frameNote"), QStringLiteral("cursorName"), QStringLiteral("laneName"), QStringLiteral("laneValue"),
 		QStringLiteral("measureName"), QStringLiteral("measureA"), QStringLiteral("measureB"), QStringLiteral("measureDelta"),
@@ -520,6 +522,87 @@ void checkDrawer() {
 			"its cross closes it (%1) %2").arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
 }
 
+/* Settings' Theme: System at a new install (nothing saved), following the phone's day and night while the app runs, its
+ * tile the one lit; a look chosen stays when the phone turns and at the next start; one saved before (1.7's switch) is
+ * the choice shown; System chosen again follows at once and is kept as nothing saved. The three tiles 48 dp high, each
+ * in the card, their words whole, on a narrow phone and in Arabic too */
+void checkThemeSystem() {
+	const QString key = QStringLiteral("ui/dark");
+	QStringList bad;
+	const auto lit = [](const Phone &phone) {
+		QStringList codes;
+		for (const char *name : { "theme_system", "theme_light", "theme_dark" })
+			if (const QQuickItem *tile = phone.item(name); tile && tile->property("chosen").toBool())
+				codes << QString::fromLatin1(name).mid(6);
+		return codes.join(QLatin1Char('+'));
+	};
+	const auto shown = [](const Phone &phone) {
+		const QColor bg = phone.window ? phone.window->color() : QColor();
+		return bg == Theme::colorsFor(true).bg ? QStringLiteral("dark") : bg == Theme::colorsFor(false).bg ? QStringLiteral("light") : bg.name();
+	};
+	const auto want = [&](const Phone &phone, const char *when, const char *code, const char *look) {
+		const QString is = lit(phone) + QLatin1Char(' ') + shown(phone), should = QStringLiteral("%1 %2").arg(QLatin1String(code), QLatin1String(look));
+		if (is != should) bad << QStringLiteral("%1: %2, not %3").arg(QLatin1String(when), is, should);
+	};
+	QSettings().remove(key);
+	{
+		Phone phone(PORTRAIT);
+		auto *theme = phone.engine->singletonInstance<PhoneTheme *>("EVRe.Phone", "PhoneTheme");
+		const auto phoneTurns = [&](bool dark) {
+			PhoneTheme::setSystemDarkForTests(dark);
+			if (theme) theme->followSystem();
+			phone.settle(100);
+		};
+		want(phone, "a new install", "system", "dark");
+		phoneTurns(false);
+		want(phone, "the phone's day", "system", "light");
+		if (QSettings().contains(key)) bad << QStringLiteral("System saved as a look");
+		phone.openSettings();
+		phone.tap(phone.item("theme_dark"));
+		want(phone, "Dark by day", "dark", "dark");
+		phoneTurns(true);
+		phoneTurns(false);
+		want(phone, "Dark, the phone turned", "dark", "dark");
+	}
+	{
+		Phone phone(PORTRAIT);
+		want(phone, "Dark at the next start, by day", "dark", "dark");
+		phone.openSettings();
+		phone.tap(phone.item("theme_system"));
+		want(phone, "System again, by day", "system", "light");
+		if (QSettings().contains(key)) bad << QStringLiteral("a look still saved under System");
+	}
+	PhoneTheme::setSystemDarkForTests(true);
+	QSettings().setValue(key, false);
+	{
+		Phone phone(PORTRAIT);
+		want(phone, "light saved before, by night", "light", "light");
+	}
+	QSettings().remove(key);
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (QSize size : { QSize(320, 568), QSize(384, 832), QSize(760, 384) }) {
+			Phone phone(size);
+			phone.openSettings();
+			const QQuickItem *row = phone.item("themeRow");
+			phone.reveal(row);
+			const QRectF card = sceneRect(row);
+			for (const char *name : { "theme_system", "theme_light", "theme_dark" }) {
+				QQuickItem *tile = phone.item(name);
+				const QQuickItem *text = within(tile, QStringLiteral("themeText"));
+				const QRectF at = sceneRect(tile);
+				if (!tile || !text || at.height() < 48 || at.width() < 48 || at.left() < card.left() - 0.5 || at.right() > card.right() + 0.5
+						|| text->width() > at.width() - 8)
+					bad << QStringLiteral("%1 %2 %3: %4 x %5 at %6 in %7 to %8").arg(code).arg(size.width()).arg(QLatin1String(name))
+									.arg(at.width()).arg(at.height()).arg(at.left()).arg(card.left()).arg(card.right());
+			}
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	check(bad.isEmpty(), QStringLiteral("phone, Settings' Theme: System follows the phone's day and night while the app runs, a look "
+			"chosen or saved before stays; the three tiles 48 dp, whole on a narrow phone and in Arabic %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
 /* behind an open sheet the screen darkens in both themes: Material's grey wash lightened the dark one (the drawers
  * cover the whole window) */
 void checkScrim() {
@@ -559,23 +642,24 @@ void checkTheme() {
 	const QColor bgBefore = Phone::pixel(before, inScreen), headerBefore = Phone::pixel(before, inHeader);
 
 	phone.openSettings();
-	QQuickItem *themeSwitch = phone.item("themeSwitch");
-	phone.tap(themeSwitch);
-	const bool switchedOff = themeSwitch && !themeSwitch->property("checked").toBool();
+	QQuickItem *lightTile = phone.item("theme_light"), *darkTile = phone.item("theme_dark");
+	phone.tap(lightTile);
+	const bool switchedOff = lightTile && lightTile->property("chosen").toBool();
 	const bool saved = !QSettings().value(QStringLiteral("ui/dark"), true).toBool();
 	phone.closeSettings();
 	const QImage after = phone.grab();
 	const QColor bgAfter = Phone::pixel(after, inScreen), headerAfter = Phone::pixel(after, inHeader);
 
 	phone.openSettings();
-	phone.tap(themeSwitch);
+	phone.tap(darkTile);
 	const bool back = QSettings().value(QStringLiteral("ui/dark"), false).toBool();
 	phone.closeSettings();
 	const QColor bgBack = Phone::pixel(phone.grab(), inScreen);
+	QSettings().remove(QStringLiteral("ui/dark"));
 
 	check(near(bgBefore, dark.bg) && near(headerBefore, dark.surface) && switchedOff && saved
 			&& near(bgAfter, light.bg) && near(headerAfter, light.surface) && back && near(bgBack, dark.bg),
-			QStringLiteral("phone, theme: Settings' switch turns dark to light and back; the window's background and "
+			QStringLiteral("phone, theme: Settings' Light and Dark turn the look and back; the window's background and "
 					"the header follow in the picture (dpr %1: %2 -> %3 -> %4, header %5 -> %6), saved in ui/dark")
 					.arg(before.devicePixelRatio()).arg(bgBefore.name(), bgAfter.name(), bgBack.name(),
 							headerBefore.name(), headerAfter.name()));
@@ -1969,51 +2053,75 @@ void checkLoginRequired() {
 	fake.waitForFinished(3000);
 }
 
-/* writes off, or no link: the sheet says so and offers the drawer, no Apply */
+/* No link: the sheet says so, no field and no Write, its button the way to Connect. Writes off: its button allows them
+ * right there, the sheet still open: the field with the value now and Write come up whole in the view (upright, across, a
+ * small phone; Settings' switch is on too, the Log says it), and nothing is written by that tap, nor by a second one
+ * that meets Write in its place. The next start has writes off again */
 void checkWritesOff() {
-	Phone phone(PORTRAIT);
-	PhoneSession *session = phone.session();
-	if (session) session->setWritesEnabled(false);
-	openSheet(phone, QStringLiteral("SETPOINT"));
-	const QString offline = phone.text("sheetBlocked");
-	const bool offlineShown = phone.item("sheetBlocked") && phone.item("sheetBlocked")->isVisible()
-			&& !phone.item("sheetApply")->isVisible() && !phone.item("sheetField")->isVisible();
-	closeSheet(phone);
-	session = connectFake(phone);
-	openSheet(phone, QStringLiteral("SETPOINT"));
-	const QString writesOff = phone.text("sheetBlocked");
-	const bool writesOffShown = phone.item("sheetBlocked")->isVisible() && !phone.item("sheetApply")->isVisible();
-	phone.tap(phone.item("sheetConnect"));
-	(void) QTest::qWaitFor([&] { return phone.settingsOpen(); }, 3000);
-	const bool drawer = phone.settingsOpen() && !sheetOpen(phone);
-	const bool themeKept = QSettings().value(QStringLiteral("ui/dark"), true).toBool(); /* the tap reached nothing in it */
-	if (session) session->disconnectLink();
-	/* across too: Settings opens at Allow writes, the switch whole in its view and its row lit */
-	QStringList atWrites;
+	QStringList bad;
 	{
-		Phone across(LANDSCAPE);
-		PhoneSession *link = connectFake(across);
-		if (link) link->setWritesEnabled(false);
-		openSheet(across, QStringLiteral("SETPOINT"));
-		across.tap(across.item("sheetConnect"));
-		(void) QTest::qWaitFor([&] { return across.settingsOpen(); }, 3000);
-		QTest::qWait(400);
-		const QQuickItem *flick = across.item("settingsFlick"), *toggle = across.item("writesSwitch");
-		const QQuickItem *glow = across.item("writesGlow");
-		const QRectF view = sceneRect(flick), at = sceneRect(toggle);
-		const double contentY = flick ? flick->property("contentY").toDouble() : 0;
-		if (!flick || !toggle || at.top() < view.top() - 0.5 || at.bottom() > view.bottom() + 0.5)
-			atWrites << QStringLiteral("the switch at %1..%2 in the view %3..%4 (scrolled %5)").arg(at.top()).arg(at.bottom())
-							.arg(view.top()).arg(view.bottom()).arg(contentY);
-		if (!glow || glow->opacity() < 0.5) atWrites << QStringLiteral("its row not lit (%1)").arg(glow ? glow->opacity() : -1);
-		if (link) link->disconnectLink();
+		Phone phone(PORTRAIT);
+		openSheet(phone, QStringLiteral("SETPOINT"));
+		const QString said = phone.text("sheetBlocked"), button = phone.text("sheetConnect");
+		if (said != QLatin1String("Not connected: connect in the Connect drawer first.") || button != QLatin1String("Open the Connect drawer")
+				|| !phone.item("sheetBlocked")->isVisible() || phone.item("sheetApply")->isVisible() || phone.item("sheetField")->isVisible())
+			bad << QStringLiteral("no link: \"%1\", \"%2\"").arg(said, button);
+		phone.tap(phone.item("sheetConnect"));
+		if (!QTest::qWaitFor([&] { return phone.drawerOpen(); }, 3000) || sheetOpen(phone)) bad << QStringLiteral("no link: Connect not opened");
 	}
-	check(themeKept && offlineShown && offline == QLatin1String("Not connected: connect in the Connect drawer first.") && writesOffShown
-					&& writesOff == QLatin1String("Writes are off: turn on Allow writes in Settings.") && drawer
-					&& atWrites.isEmpty(),
-			QStringLiteral("phone, register sheet: with no link it says \"%1\", connected with Allow writes off \"%2\", no field and "
-					"no Apply; its button opens Settings at Allow writes, its row lit across too %3")
-					.arg(offline, writesOff, atWrites.join(QStringLiteral(", "))));
+	for (QSize size : { PORTRAIT, LANDSCAPE, QSize(320, 568) }) {
+		const QString where = sizeText(size);
+		Phone phone(size);
+		PhoneSession *session = connectFake(phone);
+		if (!session) continue;
+		if (session->writesEnabled()) bad << where + QStringLiteral(": writes on at the start");
+		openSheet(phone, QStringLiteral("SETPOINT"));
+		const QString said = phone.text("sheetBlocked"), button = phone.text("sheetConnect");
+		if (said != QLatin1String("Writes are off, so nothing is sent by accident.") || button != QLatin1String("Allow writes")
+				|| !phone.item("sheetBlocked")->isVisible() || phone.item("sheetApply")->isVisible() || phone.item("sheetField")->isVisible())
+			bad << QStringLiteral("%1: \"%2\", \"%3\"").arg(where, said, button);
+		/* the tap, and at once another on Write, without the wait after a tap */
+		static QPointingDevice *finger = QTest::createTouchDevice();
+		const auto quick = [&](const QQuickItem *on) {
+			const QPoint at = on ? on->mapToScene(QPointF(on->width() / 2, on->height() / 2)).toPoint() : QPoint();
+			QTest::touchEvent(phone.window, finger).press(0, at, phone.window.data());
+			QTest::touchEvent(phone.window, finger).release(0, at, phone.window.data());
+		};
+		QQuickItem *allow = phone.item("sheetConnect"), *apply = phone.item("sheetApply");
+		QQuickItem *flick = phone.item("sheetFlick");
+		if (flick) flick->setProperty("contentY", std::max(0.0, flick->property("contentHeight").toDouble() - flick->height()));
+		QTest::qWait(50);
+		QElapsedTimer since;
+		since.start();
+		quick(allow);
+		QTest::qWait(60);
+		quick(apply);
+		const bool resting = since.elapsed() < 600; /* RegisterSheet's rested() */
+		phone.settle(300);
+		const QQuickItem *row = phone.item("sheetWriteRow");
+		const QRectF view = sceneRect(phone.item("sheetFlick")), at = sceneRect(row);
+		if (!sheetOpen(phone) || !session->writesEnabled() || !row->isVisible() || !apply->isEnabled() || phone.item("sheetBlocked")->isVisible()
+				|| phone.text("sheetField").toDouble() != modelValue(session, QStringLiteral("SETPOINT")).toDouble() || phone.text("sheetField").isEmpty())
+			bad << QStringLiteral("%1: allowed: the sheet open %2, writes %3, the field \"%4\"").arg(where).arg(sheetOpen(phone))
+							.arg(session->writesEnabled()).arg(phone.text("sheetField"));
+		if (at.top() < view.top() - 0.5 || at.bottom() > view.bottom() + 0.5)
+			bad << QStringLiteral("%1: Write at %2..%3 in the view %4..%5").arg(where).arg(at.top()).arg(at.bottom()).arg(view.top()).arg(view.bottom());
+		if (!session->log()->contains(QStringLiteral("writes allowed"))) bad << where + QStringLiteral(": the Log does not say it");
+		phone.settle(500);
+		/* a machine so slow that the rest was over before the second tap says nothing about it */
+		if (resting && session->log()->contains(QStringLiteral("written: SETPOINT"))) bad << where + QStringLiteral(": the second tap wrote");
+		phone.tap(apply);
+		if (!QTest::qWaitFor([&] { return session->log()->contains(QStringLiteral("written: SETPOINT")); }, 3000))
+			bad << where + QStringLiteral(": Write does not write after it");
+		closeSheet(phone);
+		phone.openSettings();
+		if (const QQuickItem *toggle = phone.item("writesSwitch"); !toggle || !toggle->property("checked").toBool())
+			bad << where + QStringLiteral(": Settings' switch still off");
+		session->disconnectLink();
+	}
+	check(bad.isEmpty(), QStringLiteral("phone, register sheet with no write: no link, its button opens Connect; writes off, its button "
+			"allows them there, the field and Write in view, and that tap, or a second one, writes nothing; off again at the next start %1")
+					.arg(bad.join(QStringLiteral(" | "))));
 }
 
 /* a change glows (the bar and the tint in the picture) and fades */
@@ -2435,8 +2543,9 @@ void checkSearchClear() {
 					"shown only while the field holds a text; a tap empties the field and shows every register").arg(strokes));
 }
 
-/* no link: the strip over the foot of the Registers' list says so, its button opens the drawer */
+/* no link, and no device yet: the strip over the foot of the Registers' list says so, its button opens the drawer */
 void checkOfflineButton() {
+	QSettings().remove(QStringLiteral("phone/recents")); /* what the checks before connected to */
 	Phone phone(PORTRAIT);
 	QQuickItem *card = phone.item("registersOffline");
 	const bool shown = card && card->isVisible() && !phone.text("offlineText").isEmpty();
@@ -2536,6 +2645,41 @@ void checkTouchTargets() {
 			"sheet's Write, Close, Plot, Copy, Write anyway, Cancel and an enum's choice, the tabs: each at least 48 x 48 dp %1")
 			.arg(small.join(QStringLiteral(" | "))));
 	if (session) session->disconnectLink();
+}
+
+/* Plot, Pin and Copy in the sheet at their longest words (Take off the chart, Unpin): none cut on any width, in both
+ * languages. Without the room Copy, then Pin, is its icon alone, still 48 dp ("Un..." stood there on a 320 dp phone) */
+void checkSheetActions() {
+	QStringList bad, alone;
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (QSize size : { QSize(320, 568), QSize(360, 640), QSize(384, 832), QSize(568, 320) }) {
+			Phone phone(size);
+			PhoneSession *session = connectFake(phone);
+			if (!session) continue;
+			const int row = modelRow(session, QStringLiteral("FAN_SPEED"));
+			session->setPlot(row, true);
+			session->setPin(row, true);
+			openSheet(phone, QStringLiteral("FAN_SPEED"));
+			for (const char *name : { "sheetPlot", "sheetPin", "sheetCopy" }) {
+				QQuickItem *button = phone.item(name);
+				const QQuickItem *text = within(button, QStringLiteral("actionText"));
+				const QString where = code + QLatin1Char(' ') + sizeText(size) + QLatin1Char(' ') + QLatin1String(name);
+				if (!button || !text || button->width() < 47.5 || button->height() < 47.5)
+					bad << QStringLiteral("%1: %2 wide").arg(where).arg(button ? button->width() : -1);
+				else if (!text->isVisible()) alone << where;
+				else if (text->property("truncated").toBool())
+					bad << QStringLiteral("%1: \"%2\" cut").arg(where, text->property("text").toString());
+			}
+			session->setPin(row, false);
+			session->setPlot(row, false);
+			session->disconnectLink();
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	const bool narrow = alone.contains(QStringLiteral("en 320 x 568 sheetPin"));
+	check(bad.isEmpty() && narrow, QStringLiteral("phone, register sheet: Take off the chart, Unpin and Copy whole at 320 to 384 dp and across, in "
+			"English and Arabic; the icon alone where there is no room (%1) %2").arg(alone.join(QStringLiteral(", ")), bad.join(QStringLiteral(" | "))));
 }
 
 /* an enum register's sheet: its values as a list, one chosen (its row's tick, the only one shown; no radio's circle);
@@ -3004,6 +3148,115 @@ void checkRecentUsb() {
 					.arg(plugged.join(QStringLiteral(", "))).arg(connects).arg(gone.join(QStringLiteral(", "))).arg(off).arg(forgets));
 }
 
+/* a device as Recent keeps it, the last one connected to */
+void leaveRecent(const QJsonObject &device) {
+	QSettings().setValue(QStringLiteral("phone/recents"),
+			QString::fromUtf8(QJsonDocument(QJsonArray{ device }).toJson(QJsonDocument::Compact)));
+}
+QJsonObject recentTcp(quint16 port, bool token = false) {
+	return { { QStringLiteral("name"), QStringLiteral("Example device") }, { QStringLiteral("host"), QStringLiteral("127.0.0.1") },
+		{ QStringLiteral("port"), int(port) }, { QStringLiteral("token"), token } };
+}
+
+/* Not connected, the strip has the last device by its name: one tap on Connect takes it up again, under the map open now,
+ * and no page opens; Other… opens Connect. One that wants its token opens Connect at the token, a USB board not plugged in
+ * at its row, lit; neither tries. A Disconnect still keeps the app from connecting by itself. The strip whole upright,
+ * across and on a narrow phone, in both languages */
+void checkLastDevice() {
+	QStringList bad;
+	const auto say = [&](const QString &what) { bad << what; };
+	const QString example = phone::mapsFolder() + QStringLiteral("/example_device.json");
+	QJsonObject fake = recentTcp(FAKE_DEVICE_PORT);
+	fake.insert(QStringLiteral("map"), QString(phone::mapsFolder() + QStringLiteral("/example_fast.json"))); /* the map it had; not the one open */
+	leaveRecent(fake);
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (QSize size : { PORTRAIT, QSize(760, 384), QSize(320, 568) }) {
+			Phone phone(size);
+			const QQuickItem *strip = phone.item("registersOffline"), *other = phone.item("registersOther"), *connect = phone.item("registersConnect");
+			const QRectF s = sceneRect(strip), o = sceneRect(other), c = sceneRect(connect), words = sceneRect(phone.item("offlineDevice"));
+			const QString where = code + QLatin1Char(' ') + sizeText(size);
+			if (phone.text("offlineDevice") != QLatin1String("Example device") || !phone.text("offlineText").contains(QLatin1String("127.0.0.1")))
+				say(QStringLiteral("%1: \"%2\", \"%3\"").arg(where, phone.text("offlineDevice"), phone.text("offlineText")));
+			if (!strip || !strip->isVisible() || !other || !other->isVisible() || o.height() < 48 || o.width() < 48 || c.height() < 48
+					|| !s.contains(o.center()) || o.left() < s.left() || c.left() < s.left() || o.right() > s.right() + 0.5 || c.right() > s.right() + 0.5
+					|| o.intersects(c) || o.intersects(words) || words.width() < 60 || s.height() > 80)
+				say(QStringLiteral("%1: the strip %2 x %3, the words %4 wide, Other… %5 to %6, Connect %7 to %8").arg(where).arg(s.width())
+								.arg(s.height()).arg(words.width()).arg(o.left()).arg(o.right()).arg(c.left()).arg(c.right()));
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		phone.tap(phone.item("registersOther"));
+		if (!QTest::qWaitFor([&] { return phone.drawerOpen(); }, 3000)) say(QStringLiteral("Other… opens nothing"));
+		if (session && session->state() != PhoneSession::Off) say(QStringLiteral("Other… connects"));
+		phone.closeDrawer();
+		phone.tap(phone.item("registersConnect"));
+		if (!waitForState(session, PhoneSession::Connected) || !phone.drawerClosed()) say(QStringLiteral("one tap does not connect"));
+		if (session && QFileInfo(session->mapFile()) != QFileInfo(example)) say(QStringLiteral("the map changed to ") + session->mapFile());
+		if (session) session->disconnectLink();
+		phone.settle(1500);
+		if (!session || session->state() != PhoneSession::Off || phone.text("offlineDevice") != QLatin1String("Example device"))
+			say(QStringLiteral("after Disconnect: state %1, \"%2\"").arg(session ? session->state() : -1).arg(phone.text("offlineDevice")));
+	}
+	{
+		const bool was = std::exchange(startsAsLeft, true); /* the next start, as left: disconnected by hand */
+		QSettings().remove(QStringLiteral("phone/connectAtStart"));
+		Phone phone(PORTRAIT);
+		phone.settle(800);
+		if (!phone.session() || phone.session()->state() != PhoneSession::Off) say(QStringLiteral("connects by itself after a Disconnect"));
+		startsAsLeft = was;
+	}
+	leaveRecent(recentTcp(FAKE_DEVICE_PORT, true));
+	{
+		Phone phone(PORTRAIT);
+		phone.tap(phone.item("registersConnect"));
+		const bool open = QTest::qWaitFor([&] { return phone.drawerOpen(); }, 3000);
+		phone.settle(200);
+		const QQuickItem *asked = phone.item("tokenAsked"), *field = phone.item("tokenField");
+		if (!open || !asked || !asked->isVisible() || !field || !field->hasActiveFocus() || phone.session()->state() != PhoneSession::Off)
+			say(QStringLiteral("a token wanted: Connect open %1, asked %2, state %3").arg(open).arg(asked && asked->isVisible())
+							.arg(int(phone.session()->state())));
+	}
+	FakeUsbBridge bridge;
+	PhoneSession::setUsbBridgeForTests(&bridge);
+	QSettings().setValue(QStringLiteral("phone/recents"),
+			QStringLiteral("[{\"usb\":true,\"name\":\"Example device\",\"vid\":1155,\"pid\":22336,\"baud\":57600}]"));
+	{
+		Phone phone(QSize(384, 832));
+		const QString said = phone.text("offlineText");
+		phone.tap(phone.item("registersConnect"));
+		const bool open = QTest::qWaitFor([&] { return phone.drawerOpen(); }, 3000);
+		phone.settle(300);
+		QQuickItem *row = phone.item("recentRow");
+		const QQuickItem *glow = within(row, QStringLiteral("deviceGlow"));
+		const QRectF view = sceneRect(phone.item("drawerFlick")), at = sceneRect(row);
+		if (!open || bridge.opens != 0 || !row || !glow || glow->opacity() < 0.5 || at.top() < view.top() - 0.5 || at.bottom() > view.bottom() + 0.5
+				|| said != QLatin1String("USB 0483:5740, not plugged in"))
+			say(QStringLiteral("a board not plugged in: \"%1\", Connect open %2, its row lit %3").arg(said).arg(open).arg(glow ? glow->opacity() : -1));
+		phone.closeDrawer();
+		bridge.list = { { USB_DEVICE, 0x0483, 0x5740, QString() } };
+		/* the strip looks for it while the app is in front; a screen with no window manager may never say it is */
+		if (phone.window) phone.window->requestActivate();
+		if (!QTest::qWaitFor([] { return qGuiApp->applicationState() == Qt::ApplicationActive; }, 2000)) {
+			std::printf("     (the app is not in front here, state %d: the list of boards read by hand)\n", int(qGuiApp->applicationState()));
+			if (phone.session()) phone.session()->refreshPorts();
+		}
+		if (!QTest::qWaitFor([&] { return phone.text("offlineText") == QStringLiteral("Not connected · USB 0483:5740"); }, 20000)) /* its Timer goes with the frames: slower than the clock without a graphics card */
+			say(QStringLiteral("plugged in, the strip says \"%1\"").arg(phone.text("offlineText")));
+		phone.tap(phone.item("registersConnect"));
+		if (!QTest::qWaitFor([&] { return bridge.opens == 1; }, 3000) || bridge.lastOpened() != USB_DEVICE) say(QStringLiteral("plugged in, not opened"));
+		if (PhoneSession *session = phone.session()) session->disconnectLink();
+	}
+	PhoneSession::setUsbBridgeForTests(nullptr);
+	QSettings().remove(QStringLiteral("phone/recents"));
+	check(bad.isEmpty(), QStringLiteral("phone, the last device on the strip: by its name, one tap connects under the map open now, Other… "
+			"opens Connect; one that wants its token, or is not plugged in, opens Connect at that place; whole on a narrow phone "
+			"and in Arabic %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
 /* this run's settings and recordings are its own (phone::useOwnFolder): an ini file in a folder of the run, not the
  * registry's key that two runs at once shared */
 void checkOwnSettings() {
@@ -3050,16 +3303,6 @@ struct FakeSystem : SystemBridge {
 						: orientation == Landscape ? QStringLiteral("landscape") : QStringLiteral("any"));
 	}
 };
-
-/* a device as Recent keeps it, the last one connected to */
-void leaveRecent(const QJsonObject &device) {
-	QSettings().setValue(QStringLiteral("phone/recents"),
-			QString::fromUtf8(QJsonDocument(QJsonArray{ device }).toJson(QJsonDocument::Compact)));
-}
-QJsonObject recentTcp(quint16 port, bool token = false) {
-	return { { QStringLiteral("name"), QStringLiteral("Example device") }, { QStringLiteral("host"), QStringLiteral("127.0.0.1") },
-		{ QStringLiteral("port"), int(port) }, { QStringLiteral("token"), token } };
-}
 
 /* The app opens and connects to the last device by itself: the switch as it comes (on), then off; not after a
  * Disconnect; not with no device yet; a Connect later makes the next start connect again */
@@ -4606,6 +4849,8 @@ void checkBackOnChart() {
 	phone.tap(phone.item("linesSheetMore"));
 	backCloses("chipMenu", "linesSheet");
 	backCloses("linesSheet");
+	phone.tap(phone.item("addLines"));
+	backCloses("plotSheet");
 	const bool stripFirst = pressBack(phone) && !strip->isVisible() && !rail->isVisible() && chart && chart->cursorsOn();
 	const bool thenTabs = pressBack(phone) && rail->isVisible();
 	if (!stripFirst || !thenTabs) bad << QStringLiteral("then the strip %1, then the tabs %2").arg(stripFirst).arg(thenTabs);
@@ -5252,7 +5497,7 @@ void checkChartFast() {
 	fake.waitForFinished(3000);
 }
 
-/* no line: the plot shows the chart's icon, "No lines yet" and how to plot one; its button goes to the Registers screen */
+/* no line: the plot shows the chart's icon, "No lines yet" and what to do; its button opens the sheet of lines there */
 void checkChartEmpty() {
 	Phone phone(PORTRAIT);
 	showChart(phone);
@@ -5262,11 +5507,13 @@ void checkChartEmpty() {
 	const QString title = phone.text("chartEmptyTitle"), text = phone.text("chartEmptyText");
 	const bool chartTab = phone.item("screens") && phone.item("screens")->property("currentIndex").toInt() == 1;
 	phone.tap(phone.item("chartEmptyButton"));
+	const QObject *sheet = phone.object("plotSheet");
+	const bool opened = sheet && QTest::qWaitFor([&] { return sheet->property("opened").toBool(); }, 3000);
 	const int tab = phone.item("screens") ? phone.item("screens")->property("currentIndex").toInt() : -1;
 	check(shown && chartTab && title == QLatin1String("No lines yet")
-					&& text == QLatin1String("Tap a register on the Registers screen, then Plot.") && tab == 0,
-			QStringLiteral("phone, chart: with no line the plot shows its icon, \"%1\" and \"%2\", and its Go to Registers "
-					"button shows the Registers screen (tab %3)").arg(title, text).arg(tab));
+					&& text == QLatin1String("Choose the registers to draw. A register's own page has Plot too.") && opened && tab == 1,
+			QStringLiteral("phone, chart: with no line the plot shows its icon, \"%1\" and \"%2\", and its Choose lines "
+					"button opens the sheet of lines over the chart (tab %3)").arg(title, text).arg(tab));
 }
 
 /* both themes: a line in the theme's series colour, its chip on the surface with its name in the text colour */
@@ -8747,6 +8994,7 @@ void checkLaneHeaders() {
 					if (r.left() < end - 0.5 || r.right() > plot.right() + 0.5 || r.height() < 47.5)
 						bad << QStringLiteral("%1: a line at %2..%3, %4 high").arg(where).arg(r.left()).arg(r.right()).arg(r.height());
 					if (h == 0 && turn->isVisible() && r.right() > sceneRect(turn).left() + 14) bad << where + QStringLiteral(": under the turn button");
+					if (h == 0 && r.right() > sceneRect(phone.item("addLinesFace")).left()) bad << where + QStringLiteral(": under the Lines button");
 					end = r.right();
 				}
 			}
@@ -8777,6 +9025,135 @@ void checkLaneHeaders() {
 	check(bad.isEmpty(), QStringLiteral("phone, a lane's header line: whole lines from the plot's left edge, left to right in Arabic "
 			"too, \"+N\" for the rest opens the Lines sheet, clear of the turn button, still while a value changes (%1) %2")
 			.arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
+}
+
+/* a register's row in the Chart's sheet of lines, by its name */
+QQuickItem *plotRow(const Phone &phone, const QString &reg) {
+	for (QQuickItem *row : visibleNamed(phone.item("plotSheetList"), QStringLiteral("plotRow")))
+		if (row->property("name").toString() == reg) return row;
+	return nullptr;
+}
+
+/* Lines chosen on the Chart itself. The Lines button: whole in the window, 48 dp to the touch, clear of every name, value,
+ * chip, "+N" and the turn button, over no plot; upright, across and on a narrow phone, in lanes and in one plot, both
+ * languages. Its sheet: the registers that can be drawn in their groups, the protocol's last, none that cannot (bytes, a
+ * fixed value); their values live; a line on the chart ticked in its colour; a tap puts one on or takes it off, the sheet
+ * stays. Its search is its own, a search with no match says so. At the limit of lines the tap ticks nothing and the sheet
+ * says what Plot says */
+void checkPlotSheet() {
+	QStringList bad;
+	const auto say = [&](const QString &what) { bad << what; };
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (const bool lanes : { true, false }) {
+			const OnePlot kind(lanes);
+			for (QSize size : { QSize(384, 832), QSize(760, 384), QSize(320, 568) }) {
+				Phone phone(size);
+				ChartItem *chart = chartWithUnits(phone, 3, true);
+				if (!chart) continue;
+				phone.settle(300);
+				const QString where = QStringLiteral("%1 %2 %3").arg(code, sizeText(size), lanes ? QStringLiteral("lanes") : QStringLiteral("one plot"));
+				const QRectF touch = sceneRect(phone.item("addLines")), face = sceneRect(phone.item("addLinesFace"));
+				const QRectF window(QPointF(0, 0), QSizeF(size)), area = sceneRect(phone.item("chartArea"));
+				const double plotTop = chart->mapToScene(chart->plotRect().topLeft()).y() + (lanes ? 22 : 0);
+				if (!phone.item("addLines") || !phone.item("addLines")->isVisible() || touch.width() < 48 || touch.height() < 48
+						|| !window.contains(face) || face.top() < area.top() || face.bottom() > plotTop + 2)
+					say(QStringLiteral("%1: the button's face %2..%3 x %4..%5, the plot from %6").arg(where).arg(face.left()).arg(face.right())
+									.arg(face.top()).arg(face.bottom()).arg(plotTop));
+				for (const char *name : { "laneName", "laneValue", "laneMore", "legendChip", "legendMore" })
+					for (const QQuickItem *item : visibleNamed(phone.item("chartArea"), QString::fromLatin1(name)))
+						if (sceneRect(item).adjusted(0.5, 0.5, -0.5, -0.5).intersects(face)) say(where + QStringLiteral(": over a ") + QLatin1String(name));
+				const QQuickItem *turn = phone.item("turnUpright");
+				if (turn->isVisible() && face.right() > sceneRect(turn).left() + 14) say(where + QStringLiteral(": over the turn button"));
+				if (visibleNamed(phone.item("chartArea"), lanes ? QStringLiteral("laneName") : QStringLiteral("legendChip")).isEmpty())
+					say(where + QStringLiteral(": no name left beside it"));
+				phone.tap(phone.item("addLines"));
+				const QObject *sheet = phone.object("plotSheet");
+				if (!sheet || !QTest::qWaitFor([&] { return sheet->property("opened").toBool(); }, 3000)) say(where + QStringLiteral(": no sheet"));
+				phone.settle(300);
+				int texts = 0;
+				const QStringList outside = textsOutside(phone.window, texts);
+				if (!outside.isEmpty()) say(where + QStringLiteral(": ") + outside.join(QStringLiteral(", ")));
+				if (code == QLatin1String("ar")) {
+					const QStringList latin = latinTexts(phone.window);
+					if (!latin.isEmpty()) say(where + QStringLiteral(": in English: ") + latin.join(QStringLiteral(", ")));
+				}
+			}
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	{
+		Phone phone(QSize(384, 832));
+		PhoneSession *session = connectFake(phone);
+		ChartItem *chart = showChart(phone);
+		const int volt = modelRow(session, QStringLiteral("SUPPLY_V")), amp = modelRow(session, QStringLiteral("SUPPLY_I"));
+		if (session) session->setPlot(volt, true);
+		phone.settle(300);
+		phone.tap(phone.item("addLines"));
+		const QObject *sheet = phone.object("plotSheet");
+		(void) QTest::qWaitFor([&] { return sheet && sheet->property("opened").toBool(); }, 3000);
+		phone.settle(400);
+		const auto isOpen = [&] { return sheet && sheet->property("opened").toBool(); };
+		const auto tick = [&](const QString &reg) {
+			const QQuickItem *box = within(plotRow(phone, reg), QStringLiteral("plotTick"));
+			return box ? box->property("color").value<QColor>() : QColor();
+		};
+		const auto lineColour = [&](int row) { return chart && session ? chart->lineColour(int(regKey(session->registers()->rows()[row].def))) : QColor(); };
+		/* what it lists */
+		const RegisterList *list = session ? session->plotList() : nullptr;
+		QStringList names, groups;
+		for (int i = 0; list && i < list->count(); ++i) {
+			names << list->data(list->index(i), RegisterList::NameRole).toString();
+			const QString group = list->data(list->index(i), RegisterList::GroupRole).toString();
+			if (groups.isEmpty() || groups.last() != group) groups << group;
+		}
+		if (names.contains(QStringLiteral("MSG_BUFFER")) || names.contains(QStringLiteral("DEVICE_ID")) || !names.contains(QStringLiteral("SUPPLY_I"))
+				|| groups.size() != 5 || groups.last() != QLatin1String("Protocol"))
+			say(QStringLiteral("it lists %1 (%2)").arg(names.join(QLatin1Char(' ')), groups.join(QStringLiteral(", "))));
+		if (!near(tick(QStringLiteral("SUPPLY_V")), lineColour(volt)) || tick(QStringLiteral("SUPPLY_I")).alpha() != 0)
+			say(QStringLiteral("the ticks: SUPPLY_V %1, SUPPLY_I %2").arg(tick(QStringLiteral("SUPPLY_V")).name(), tick(QStringLiteral("SUPPLY_I")).name(QColor::HexArgb)));
+		/* live */
+		const auto value = [&] {
+			const QQuickItem *text = within(plotRow(phone, QStringLiteral("SUPPLY_V")), QStringLiteral("plotRowValue"));
+			return text ? text->property("text").toString() : QString();
+		};
+		const QString before = value();
+		if (before.isEmpty() || !QTest::qWaitFor([&] { return value() != before; }, 3000)) say(QStringLiteral("SUPPLY_V's value stands at ") + before);
+		/* on and off, the sheet open */
+		phone.tap(plotRow(phone, QStringLiteral("SUPPLY_I")));
+		if (!session || !session->registers()->rows()[amp].plot || !chart || chart->lineCount() != 2 || !isOpen() || !near(tick(QStringLiteral("SUPPLY_I")), lineColour(amp)))
+			say(QStringLiteral("a tap: %1 lines, the sheet open %2").arg(chart ? chart->lineCount() : -1).arg(isOpen()));
+		phone.tap(plotRow(phone, QStringLiteral("SUPPLY_I")));
+		if (!session || session->registers()->rows()[amp].plot || !chart || chart->lineCount() != 1 || !isOpen())
+			say(QStringLiteral("a second tap: %1 lines").arg(chart ? chart->lineCount() : -1));
+		/* the limit */
+		if (session) session->registers()->setPlotLimit(1);
+		phone.tap(plotRow(phone, QStringLiteral("SUPPLY_I")));
+		if (!session || session->registers()->rows()[amp].plot || !phone.text("plotSaidText").startsWith(QLatin1String("At most ")) || !phone.item("plotSaid")->isVisible())
+			say(QStringLiteral("at the limit: \"%1\"").arg(phone.text("plotSaidText")));
+		if (session) session->registers()->setPlotLimit(RegisterModel::MAX_PLOTTED);
+		/* its own search */
+		phone.type("plotSearch", QStringLiteral("press"));
+		phone.settle(300);
+		if (!plotRow(phone, QStringLiteral("PRESSURE")) || list->count() != 1 || !phone.text("registerSearch").isEmpty()
+				|| session->registerList()->count() != session->registerList()->total())
+			say(QStringLiteral("the search finds %1, the Registers show %2").arg(list->count()).arg(session->registerList()->count()));
+		phone.type("plotSearch", QStringLiteral("no such register"));
+		phone.settle(300);
+		const QQuickItem *clear = phone.item("plotSheetEmptyButton");
+		const bool said = phone.text("plotSheetEmptyTitle") == QLatin1String("No match") && clear && clear->isVisible();
+		phone.tap(clear);
+		if (!said || list->count() != names.size() || !phone.text("plotSearch").isEmpty()) say(QStringLiteral("no match: said %1, %2 rows after").arg(said).arg(list->count()));
+		phone.tap(phone.item("plotSheetClose"));
+		if (!QTest::qWaitFor([&] { return sheet && !sheet->property("visible").toBool(); }, 3000)) say(QStringLiteral("its cross does not close it"));
+		if (session) {
+			session->setPlot(volt, false);
+			session->disconnectLink();
+		}
+	}
+	check(bad.isEmpty(), QStringLiteral("phone, Lines on the Chart: the button clear of the names, the plot and the turn button at every "
+			"size, in lanes and one plot; its sheet has the registers that can be drawn, live, ticked in their lines' colours; a tap "
+			"on and off, the limit said, a search of its own %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
 /* the cursors in lanes: a line in each lane's plot, none over a header line; their tags in the time axis' row under every
@@ -9365,6 +9742,10 @@ void checkPressShape() {
 	{
 		Phone phone(QSize(384, 832));
 		phone.settle(500);
+		while (PhoneSession *session = phone.session()) { /* the strip as with no device yet: its button opens Connect */
+			if (session->recents().isEmpty()) break;
+			session->forgetRecent(0);
+		}
 		/* a long press pins the row's register: a little down the list the new tile moves no row */
 		if (QQuickItem *list = phone.item("registerList")) list->setProperty("contentY", list->property("originY").toDouble() + 20);
 		phone.settle(200);
@@ -9795,6 +10176,89 @@ void saveMenuPictures(const QString &prefix) {
 	PhoneSession::setUsbBridgeForTests(nullptr);
 }
 
+/* pictures of 1.8.0's five changes, for the eye (EVRE_PHONE_SHOT with EVRE_PHONE_ONLY=chosen), upright (384 x 832), across
+ * (760 x 356) and on a narrow phone (320 x 568), as <prefix>_<en|ar>_<dark|light>_<up|across|small>_<name>.png: strip (the last
+ * device), registers (connected, the protocol folded), blocked and allowed (FAN_SPEED's sheet with writes off, then
+ * allowed), empty (the Chart), lanes and oneplot (the Lines button), lines (its sheet), limit (its words), display (Settings'
+ * Theme on System), token and unplugged (Connect at the last device) */
+void saveChosenPictures(const QString &prefix) {
+	const QString folds = QStringLiteral("phone/foldedGroups/Example device"), recents = QStringLiteral("phone/recents");
+	PhoneSession::setFirstFoldsForTests(true);
+	QSettings().remove(QStringLiteral("ui/dark"));
+	for (const QString &code : qEnvironmentVariable("EVRE_SHOT_CODES", QStringLiteral("en,ar")).split(QLatin1Char(','))) {
+		language::apply(*qApp, code);
+		for (bool dark : { true, false }) {
+			PhoneTheme::setSystemDarkForTests(dark); /* the look by System, as a new install has it */
+			for (QSize size : { QSize(384, 832), QSize(760, 356), QSize(320, 568) }) {
+				const QString name = QStringLiteral("%1_%2_%3_%4_").arg(prefix, code, dark ? "dark" : "light",
+						size.width() > 500 ? "across" : size.width() < 350 ? "small" : "up");
+				const auto opened = [](const Phone &phone, const char *popup) {
+					const QObject *object = phone.object(popup);
+					(void) QTest::qWaitFor([&] { return object && object->property("opened").toBool(); }, 3000);
+					phone.settle(400);
+				};
+				QSettings().remove(folds);
+				leaveRecent(recentTcp(FAKE_DEVICE_PORT));
+				{
+					Phone phone(size);
+					const auto save = [&](const char *what) { phone.grab().save(name + QLatin1String(what) + QStringLiteral(".png")); };
+					phone.settle(300);
+					save("strip");
+					PhoneSession *session = connectFake(phone);
+					if (!session) continue;
+					QTest::qWait(3000);
+					save("registers");
+					openSheet(phone, QStringLiteral("FAN_SPEED"));
+					save("blocked");
+					phone.tap(phone.item("sheetConnect"));
+					phone.settle(400);
+					save("allowed");
+					closeSheet(phone);
+					search(phone, QString());
+					showChart(phone);
+					phone.settle(400);
+					save("empty");
+					for (const char *reg : { "SUPPLY_V", "SUPPLY_I", "PRESSURE" }) session->setPlot(modelRow(session, QLatin1String(reg)), true);
+					QTest::qWait(3000);
+					save("lanes");
+					phone.tap(phone.item("addLines"));
+					opened(phone, "plotSheet");
+					save("lines");
+					session->registers()->setPlotLimit(3);
+					phone.tap(plotRow(phone, QStringLiteral("TEMPERATURE")));
+					save("limit");
+					session->registers()->setPlotLimit(RegisterModel::MAX_PLOTTED);
+					phone.tap(phone.item("plotSheetClose"));
+					phone.settle(400);
+					session->setChartLanes(false);
+					phone.settle(400);
+					save("oneplot");
+					session->setChartLanes(true);
+					phone.tap(phone.item("tabRegisters"));
+					phone.openSettings();
+					phone.reveal(phone.item("themeRow"));
+					phone.settle(200);
+					save("display");
+					session->disconnectLink();
+				}
+				for (const bool token : { true, false }) {
+					if (token) leaveRecent(recentTcp(FAKE_DEVICE_PORT, true));
+					else QSettings().setValue(recents, QStringLiteral("[{\"usb\":true,\"name\":\"Example device\",\"vid\":1155,\"pid\":22336,\"baud\":57600}]"));
+					Phone phone(size);
+					phone.tap(phone.item("registersConnect"));
+					opened(phone, "connectDrawer");
+					phone.grab().save(name + (token ? QStringLiteral("token.png") : QStringLiteral("unplugged.png")));
+				}
+			}
+		}
+	}
+	PhoneTheme::setSystemDarkForTests(true);
+	PhoneSession::setFirstFoldsForTests(false);
+	QSettings().remove(folds);
+	QSettings().remove(recents);
+	language::apply(*qApp, QStringLiteral("en"));
+}
+
 /* An Arabic sentence that begins with a register's name reads from the right all the same: a value refused before it is sent
  * ("FAN_SPEED: ..."), in the Log and as the app's other words are made (PhoneTheme::breakable); an English one, a name and an
  * Arabic one that begins in Arabic stay as they are */
@@ -10171,6 +10635,77 @@ void checkFoldedFits() {
 	check(bad.isEmpty(), QStringLiteral("phone, Registers: every group folded, in the window and in a new one: the list still, "
 										"its content the headers and the foot, no scroll indicator shown, sized by it (%1) %2")
 								 .arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
+}
+
+/* A map opened for the first time has the protocol's own registers folded, the rest open; a search finds one of them.
+ * Opened by hand it stays open at the next start, with nothing else folded either; folds left before this rule win. A map
+ * that has no other registers starts open */
+void checkProtocolFolded() {
+	const QString key = QStringLiteral("phone/foldedGroups/Example device"), bareKey = QStringLiteral("phone/foldedGroups/Bare device");
+	const QString example = phone::mapsFolder() + QStringLiteral("/example_device.json"), protocol = QStringLiteral("Protocol");
+	const QString idReg = QStringLiteral("DEVICE_ID"), upReg = QStringLiteral("UPTIME");
+	QStringList bad;
+	PhoneSession::setFirstFoldsForTests(true);
+	QSettings().remove(key);
+	for (QSize size : { QSize(384, 832), QSize(760, 384) }) {
+		const QString where = QString::number(size.width());
+		{
+			Phone phone(size);
+			phone.settle(300);
+			QQuickItem *head = groupHeader(phone, protocol);
+			const QQuickItem *chevron = within(head, QStringLiteral("groupChevron")), *count = within(head, QStringLiteral("regGroupCount"));
+			if (!head || rowShown(phone, idReg) || !rowShown(phone, upReg) || !chevron || chevron->property("kind").toString() != QLatin1String("next")
+					|| !count || count->property("text").toString() != QLatin1String("5"))
+				bad << where + QStringLiteral(": not folded at first");
+			search(phone, idReg);
+			waitStill(phone, [&] { return regRow(phone, idReg); });
+			if (!rowShown(phone, idReg)) bad << where + QStringLiteral(": not found by a search");
+			search(phone, QString());
+			phone.settle(300);
+			if (QSettings().contains(key)) bad << where + QStringLiteral(": saved before a tap");
+			phone.tap(groupHeader(phone, protocol));
+			phone.settle(500);
+			if (!rowShown(phone, idReg)) bad << where + QStringLiteral(": a tap does not open it");
+		}
+		{
+			Phone phone(size);
+			phone.settle(300);
+			if (!rowShown(phone, idReg)) bad << where + QStringLiteral(": folded again at the next start");
+		}
+		QSettings().remove(key);
+	}
+	QSettings().setValue(key, QStringList{ QStringLiteral("System") });
+	{
+		Phone phone(PORTRAIT);
+		phone.settle(300);
+		if (!rowShown(phone, idReg) || rowShown(phone, upReg)) bad << QStringLiteral("the folds left before do not win");
+	}
+	/* the example's registers of the protocol's bank alone, under another name */
+	QFile in(example);
+	QJsonObject bare = in.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(in.readAll()).object() : QJsonObject();
+	QJsonArray own;
+	for (const QJsonValue &reg : bare.value(QLatin1String("registers")).toArray())
+		if (reg.toObject().value(QLatin1String("group")).toString() == protocol) own << reg;
+	bare.insert(QStringLiteral("registers"), own);
+	bare.insert(QStringLiteral("device"), QStringLiteral("Bare device"));
+	QTemporaryDir dir;
+	const QString file = dir.filePath(QStringLiteral("bare.json"));
+	QFile out(file);
+	if (out.open(QIODevice::WriteOnly)) out.write(QJsonDocument(bare).toJson());
+	out.close();
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		if (!session || !session->loadMap(file) || session->registers()->rows().size() != 5) bad << QStringLiteral("the bare map not loaded");
+		phone.settle(300);
+		if (!rowShown(phone, idReg)) bad << QStringLiteral("a map of nothing else starts folded");
+		if (session) session->loadMap(example);
+	}
+	PhoneSession::setFirstFoldsForTests(false);
+	QSettings().remove(key);
+	QSettings().remove(bareKey);
+	check(bad.isEmpty(), QStringLiteral("phone, Registers: the protocol's own group starts folded, a search finds its registers, opened it "
+			"stays open; folds left before win, and a map with nothing else starts open %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
 /* part D's pictures for the eye (not checks): <prefix>_<en|ar>_<dark|light>_d11_<name>_<upright|across>.png at the
@@ -10995,6 +11530,37 @@ void checkRecordNames() {
 	if (session) session->disconnectLink();
 }
 
+/* A recording the engine ends for a full disk: the notice and the Log say why, not "Saved" with rows the file may not
+ * hold; the next one, stopped by hand, is saved as ever */
+void checkRecordDiskFull() {
+	Phone phone(PORTRAIT);
+	PhoneSession *session = connectFake(phone);
+	QString said, saved;
+	bool logged = false;
+	if (session) {
+		QSignalSpy notices(session, &PhoneSession::notice);
+		const auto recording = [&](bool on) { return QTest::qWaitFor([&] { return session->recording() == on; }, 3000); };
+		session->startRecord();
+		(void) recording(true);
+		QTest::qWait(300);
+		session->failRecordForTests(QStringLiteral("No space left on device"));
+		if (recording(false) && !notices.isEmpty()) said = notices.last().value(0).toString();
+		logged = session->log()->contains(QStringLiteral("No space left on device"))
+				&& !session->log()->contains(QStringLiteral("CSV recording stopped"));
+		QFile::remove(session->recordFile());
+		session->startRecord();
+		(void) recording(true);
+		session->stopRecord();
+		if (recording(false)) saved = session->recordText();
+		QFile::remove(session->recordFile());
+		session->disconnectLink();
+	}
+	check(said.startsWith(QLatin1String("Recording ended: evre_")) && said.endsWith(QLatin1String("takes no more: No space left on device"))
+					&& logged && saved.startsWith(QLatin1String("Saved evre_")),
+			QStringLiteral("phone, a recording ended by a full disk: the notice and the Log say why (\"%1\", %2); the next one is saved (\"%3\")")
+					.arg(said).arg(logged).arg(saved));
+}
+
 /* A number as an Arabic keyboard writes it has its own decimal point (U+066B, Arabic digits around it), in a register's
  * sheet; and the Y range takes the digits, the point and the comma the sheet takes (it asked for "a number") */
 void checkArabicPoint() {
@@ -11025,6 +11591,68 @@ void checkArabicPoint() {
 	check(written && chart && !chart->yAuto() && low == 0 && high == 12.5,
 			QStringLiteral("phone, the Arabic decimal point: SETPOINT written as 2.5 (%1, \"%2\"); the Y range typed in Arabic digits "
 					"holds %3 to %4 (\"%5\")").arg(written).arg(said).arg(low).arg(high).arg(phone.text("ySheetError")));
+}
+
+/* An enum on a register with a scale: choosing "blink" (raw 2 at 0.1) writes the raw 2, not the 20 its number read as a shown
+ * value gives; and where the names are numbers themselves (raw 0 is called "2") the raw 2 again, not that name's 0. The
+ * sheet opened again has the row of the value now ticked */
+void checkEnumScaled() {
+	const QString example = phone::mapsFolder() + QStringLiteral("/example_device.json");
+	QFile in(example);
+	const QByteArray json = in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray();
+	QTemporaryDir dir;
+	QStringList bad;
+	for (const bool scaled : { true, false }) {
+		QByteArray changed = json;
+		if (scaled) changed.replace("\"name\": \"LED_MODE\",", "\"name\": \"LED_MODE\", \"scale\": 0.1,");
+		else changed.replace("\"0\": \"off\"", "\"0\": \"2\"");
+		const QString file = dir.filePath(scaled ? QStringLiteral("scaled.json") : QStringLiteral("named.json"));
+		QFile out(file);
+		if (changed == json || !out.open(QIODevice::WriteOnly) || out.write(changed) != changed.size()) bad << QStringLiteral("no map");
+		out.close();
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		if (!session || !session->loadMap(file)) bad << QStringLiteral("the map not loaded");
+		connectFake(phone);
+		if (session) session->setWritesEnabled(true);
+		const QString where = scaled ? QStringLiteral("scale 0.1") : QStringLiteral("a name \"2\"");
+		const auto says = [](QQuickItem *choice) {
+			QString text;
+			forEachItem(choice, [&](QQuickItem *item) { if (item->inherits("QQuickText")) text += item->property("text").toString(); });
+			return text;
+		};
+		const auto choose = [&](const QString &name, const QString &bytes) {
+			openSheet(phone, QStringLiteral("LED_MODE"));
+			QQuickItem *row = nullptr;
+			forEachItem(phone.item("sheetChoices"), [&](QQuickItem *item) {
+				if (item->objectName().startsWith(QLatin1String("sheetChoice_"))
+						&& says(item).startsWith(name)) row = item;
+			});
+			phone.tap(row);
+			phone.tap(phone.item("sheetApply"));
+			const QString said = QStringLiteral("(%1 at 0xD085)").arg(bytes);
+			const bool written = QTest::qWaitFor([&] { return session && session->log()->contains(said); }, 3000);
+			phone.settle(600); /* read back */
+			closeSheet(phone);
+			openSheet(phone, QStringLiteral("LED_MODE"));
+			QStringList ticked;
+			forEachItem(phone.item("sheetChoices"), [&](QQuickItem *item) {
+				if (item->objectName().startsWith(QLatin1String("sheetChoice_")) && item->property("picked").toBool())
+					ticked << says(item);
+			});
+			closeSheet(phone);
+			if (!written || ticked.size() != 1 || !ticked.first().startsWith(name))
+				bad << QStringLiteral("%1, %2: written as %3 %4, ticked \"%5\"").arg(where, name, bytes).arg(written).arg(ticked.join(QLatin1Char('+')));
+		};
+		choose(QStringLiteral("blink"), QStringLiteral("02"));
+		choose(QStringLiteral("on"), QStringLiteral("01"));
+		if (session) {
+			session->disconnectLink();
+			session->loadMap(example);
+		}
+	}
+	check(bad.isEmpty(), QStringLiteral("phone, an enum on a register with a scale, or with numbers for names: the value chosen writes its "
+			"own raw number, and its row is the one ticked %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
 void checkThreadWarnings() {
@@ -11067,6 +11695,8 @@ int main(int argc, char **argv) {
 	phone::useOwnFolder(own.path());
 	QSettings().clear();
 	language::apply(app, QStringLiteral("en"));
+	PhoneTheme::setSystemDarkForTests(true); /* not this PC's day and night: dark unless a check chooses */
+	PhoneSession::setFirstFoldsForTests(false); /* every group open, but for checkProtocolFolded */
 	phone::setStyle();
 	/* the pictures alone, without the checks (EVRE_PHONE_SHOT with EVRE_PHONE_ONLY=shots): for the eye, quickly */
 	if (qEnvironmentVariable("EVRE_PHONE_ONLY") == QLatin1String("shots")) {
@@ -11083,6 +11713,12 @@ int main(int argc, char **argv) {
 	/* the menus' pictures alone */
 	if (qEnvironmentVariable("EVRE_PHONE_ONLY") == QLatin1String("menus")) {
 		saveMenuPictures(qEnvironmentVariable("EVRE_PHONE_SHOT"));
+		QSettings().clear();
+		return 0;
+	}
+	/* the pictures of 1.8.0's five changes alone */
+	if (qEnvironmentVariable("EVRE_PHONE_ONLY") == QLatin1String("chosen")) {
+		saveChosenPictures(qEnvironmentVariable("EVRE_PHONE_SHOT"));
 		QSettings().clear();
 		return 0;
 	}
@@ -11133,6 +11769,7 @@ int main(int argc, char **argv) {
 	RUN(checkTabs);
 	RUN(checkDrawer);
 	RUN(checkTheme);
+	RUN(checkThemeSystem);
 	RUN(checkScrim);
 	RUN(checkArabic);
 	RUN(checkTexts);
@@ -11163,6 +11800,7 @@ int main(int argc, char **argv) {
 	RUN(checkLaneRange);
 	RUN(checkLaneHide);
 	RUN(checkLaneHeaders);
+	RUN(checkPlotSheet);
 	RUN(checkCursorTags);
 	RUN(checkChartRecord);
 	RUN(checkCursorPanelScroll);
@@ -11208,6 +11846,7 @@ int main(int argc, char **argv) {
 	RUN(checkOfflineButton);
 	RUN(checkTabIcons);
 	RUN(checkTouchTargets);
+	RUN(checkSheetActions);
 	RUN(checkEnumChoices);
 	RUN(checkArabicStart);
 	RUN(checkMutedContrast);
@@ -11220,6 +11859,7 @@ int main(int argc, char **argv) {
 	RUN(checkStartNotThere);
 	RUN(checkStartUsb);
 	RUN(checkStartToken);
+	RUN(checkLastDevice);
 	RUN(checkLeftOpen);
 	RUN(checkLeftFast);
 	RUN(checkLanguageAtOnce);
@@ -11296,6 +11936,7 @@ int main(int argc, char **argv) {
 	RUN(checkIntervalTyped);
 	RUN(checkGroupFolds);
 	RUN(checkFoldedFits);
+	RUN(checkProtocolFolded);
 	RUN(checkLongTexts);
 	RUN(checkSmallPhones);
 	RUN(checkWriteOnce);
@@ -11305,7 +11946,9 @@ int main(int argc, char **argv) {
 	RUN(checkUsbTokenNotAsked);
 	RUN(checkServiceHeldAgain);
 	RUN(checkRecordNames);
+	RUN(checkRecordDiskFull);
 	RUN(checkArabicPoint);
+	RUN(checkEnumScaled);
 #undef RUN
 	runningCheck = "(the pictures and the end, after the checks)";
 	if (!qEnvironmentVariableIsEmpty("EVRE_PHONE_SHOT")) {

@@ -3,14 +3,30 @@
 #include "phone/phone_theme.h"
 
 #include <QFontDatabase>
+#include <QGuiApplication>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QStyleHints>
 #include <algorithm>
 #include <cmath>
 
 namespace {
-const QString DARK_KEY = QStringLiteral("ui/dark"); /* the desktop's key (main.cpp): dark unless set */
+const QString DARK_KEY = QStringLiteral("ui/dark"); /* the desktop's key (main.cpp); not there: as the phone */
+const QString SYSTEM = QStringLiteral("system"), LIGHT = QStringLiteral("light"), DARK = QStringLiteral("dark");
+
+int testSystemDark = -1; /* setSystemDarkForTests: 0 or 1 */
+
+/* the phone's look now; a system that does not say (Unknown): dark, the app's own at first */
+bool systemDark() {
+	if (testSystemDark >= 0) return testSystemDark == 1;
+	return QGuiApplication::styleHints()->colorScheme() != Qt::ColorScheme::Light;
 }
+
+QString savedChoice() {
+	const QVariant saved = QSettings().value(DARK_KEY);
+	return !saved.isValid() ? SYSTEM : saved.toBool() ? DARK : LIGHT;
+}
+} // namespace
 
 QString PhoneTheme::monoFamily() {
 	static const QString family = [] {
@@ -26,13 +42,29 @@ QString PhoneTheme::monoFamily() {
 }
 
 PhoneTheme::PhoneTheme(QObject *parent)
-	: QObject(parent), dark_(QSettings().value(DARK_KEY, true).toBool()), colors_(Theme::colorsFor(dark_)) {}
+	: QObject(parent), choice_(savedChoice()), dark_(darkNow()), colors_(Theme::colorsFor(dark_)) {
+	connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, &PhoneTheme::followSystem);
+}
 
-void PhoneTheme::setDark(bool dark) {
+bool PhoneTheme::darkNow() const { return choice_ == SYSTEM ? systemDark() : choice_ == DARK; }
+
+void PhoneTheme::setSystemDarkForTests(bool dark) { testSystemDark = dark ? 1 : 0; }
+
+void PhoneTheme::setChoice(const QString &choice) {
+	if (choice == choice_ || (choice != SYSTEM && choice != LIGHT && choice != DARK)) return;
+	choice_ = choice;
+	if (choice == SYSTEM) QSettings().remove(DARK_KEY);
+	else QSettings().setValue(DARK_KEY, choice == DARK);
+	emit choiceChanged();
+	followSystem();
+}
+
+/* the look the choice asks for, when it is not the one shown */
+void PhoneTheme::followSystem() {
+	const bool dark = darkNow();
 	if (dark == dark_) return;
 	dark_ = dark;
 	colors_ = Theme::colorsFor(dark);
-	QSettings().setValue(DARK_KEY, dark);
 	emit changed();
 }
 

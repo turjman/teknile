@@ -72,6 +72,7 @@ const QString FIRST_MAP = QStringLiteral("example_device.json");
 evre::UsbBridge *testBridge = nullptr;
 SystemBridge *testSystem = nullptr;
 bool systemFromTest = false;
+bool testFirstFolds = true;
 
 SystemBridge *systemBridge() { return systemFromTest ? testSystem : SystemBridge::system(); }
 
@@ -112,6 +113,7 @@ PhoneSession::PhoneSession(QObject *parent)
 	deviceWords_ = [] { return tr("Device ID not read yet"); };
 	deviceText_ = say(deviceWords_);
 	list_ = new RegisterList(model_, this);
+	plotList_ = new RegisterList(model_, this, RegisterList::Plottable);
 	pins_ = new PinList(list_, this);
 	frames_ = new FrameLog(this);
 	/* the Monitor's sheet names the registers a frame covers: the map's (one device: the link's slave) */
@@ -239,6 +241,7 @@ void PhoneSession::startEngine() {
 			[this](quint64 id, bool ok, const QByteArray &data, const QString &err, double) { onReadDone(id, ok, data, err); });
 	connect(engine_, &IoEngine::writeDone, this, &PhoneSession::onWriteDone);
 	connect(engine_, &IoEngine::recordStopped, this, &PhoneSession::onRecordStopped);
+	connect(engine_, &IoEngine::recordFailed, this, [this](const QString &, const QString &why) { recordFailure_ = why; });
 	/* Fast EVRe: what a stream did, in the Log (MainWindow::onFastStreamSet's words, shorter) */
 	connect(engine_, &IoEngine::fastStreamSet, this, [this](int stream, bool on, double rate, const QString &err) {
 		if (stream < 0 || stream >= map_.streams.size()) return;
@@ -328,7 +331,10 @@ bool PhoneSession::loadMap(const QString &file) {
 	chartLines_.clear();
 	updatePlotLimit();
 	model_->setDefinitions(map_.regs);
-	foldedGroups_ = QSettings().value(foldsKey(map_.device)).toStringList();
+	/* as they were left; a map not folded or opened by hand yet: the protocol's own registers away */
+	const QSettings kept;
+	const QString folds = foldsKey(map_.device);
+	foldedGroups_ = kept.contains(folds) ? kept.value(folds).toStringList() : firstFolds();
 	emit foldsChanged();
 	readPins();
 	resetStreams();
@@ -502,10 +508,34 @@ void PhoneSession::setGroupFolded(const QString &group, bool folded) {
 	if (folded == foldedGroups_.contains(group)) return;
 	if (folded) foldedGroups_ << group;
 	else foldedGroups_.removeAll(group);
-	QSettings settings;
-	if (foldedGroups_.isEmpty()) settings.remove(foldsKey(map_.device));
-	else settings.setValue(foldsKey(map_.device), foldedGroups_);
+	QSettings().setValue(foldsKey(map_.device), foldedGroups_); /* none folded too: that was chosen */
 	emit foldsChanged();
+}
+
+void PhoneSession::failRecordForTests(const QString &why) {
+	engine_->post([engine = engine_, file = recordFile_, why] {
+		emit engine->recordFailed(file, why);
+		engine->stopRecord();
+	});
+}
+
+void PhoneSession::setFirstFoldsForTests(bool on) { testFirstFolds = on; }
+
+/* The groups that hold registers of the protocol's bank alone (DEVICE_ID, STATUS ...: the same in every device, a third of
+ * the first screen), known by the addresses, whatever the map calls them; none when the map has no other group */
+QStringList PhoneSession::firstFolds() const {
+	QStringList groups;
+	bool others = false;
+	if (!testFirstFolds) return groups;
+	for (const RegDef &def : map_.regs)
+		if (!groups.contains(def.group)) groups << def.group;
+	for (const RegDef &def : map_.regs) {
+		if (def.addr >= evre::RESERVED_FIRST && def.addr < evre::RESERVED_END) continue;
+		groups.removeAll(def.group);
+		others = true;
+	}
+	groups.removeAll(QString()); /* no name, no header to open it by */
+	return others ? groups : QStringList();
 }
 
 int PhoneSession::groupSize(const QString &group) const {
@@ -875,6 +905,21 @@ bool PhoneSession::connectRecent(int index) {
 	return true;
 }
 
+bool PhoneSession::connectLast() {
+	if (recents_.isEmpty()) return false;
+	refreshPorts();
+	const Recent last = recents_.first();
+	if (last.token) return false;
+	if (!last.usb) {
+		connectTcp(last.host, last.port, QString());
+		return true;
+	}
+	const QString device = ports_->nameOf(last.vid, last.pid);
+	if (device.isEmpty()) return false;
+	connectUsb(device, last.baud);
+	return true;
+}
+
 void PhoneSession::forgetRecent(int index) {
 	if (index < 0 || index >= recents_.size()) return;
 	recents_.removeAt(index);
@@ -1197,6 +1242,7 @@ void PhoneSession::retranslate() {
 	emit statsChanged();
 	if (connected_) updateHealth(engine_->stats().master);
 	list_->retranslate();
+	plotList_->retranslate();
 }
 
 QString PhoneSession::pillText() const {
@@ -1363,8 +1409,14 @@ void PhoneSession::onRecordStopped(const QString &file, quint64 rows) {
 	recording_ = false;
 	recordTimer_.stop();
 	updateRecordTime();
-	setRecordText([name = QFileInfo(file).fileName(), rows] { return tr("Saved %1 · rows: %2").arg(name).arg(rows); });
-	addLog(LogModel::Info, tr("CSV recording stopped: %1 rows in %2").arg(rows).arg(QDir::toNativeSeparators(file)));
+	const QString name = QFileInfo(file).fileName();
+	if (const QString why = std::exchange(recordFailure_, QString()); !why.isEmpty()) { /* its rows may not all be in it */
+		setRecordText([name, why] { return tr("Recording ended: %1 takes no more: %2").arg(name, why); });
+		addLog(LogModel::Error, recordText_);
+	} else {
+		setRecordText([name, rows] { return tr("Saved %1 · rows: %2").arg(name).arg(rows); });
+		addLog(LogModel::Info, tr("CSV recording stopped: %1 rows in %2").arg(rows).arg(QDir::toNativeSeparators(file)));
+	}
 	emit recordingChanged();
 	emit notice(recordText_); /* the header's Record has no line of its own for it */
 }
@@ -1448,8 +1500,23 @@ void PhoneSession::logLoginRequired(const QString &error) {
 
 uint8_t PhoneSession::slaveOf(const RegDef &def) const { return requestSlave(def.slave, uint8_t(map_.slave)); }
 
+/* An enum's raw number as write() takes it: a plain number is the value as shown, so the scale and the offset are put on
+ * it (raw 3 at a scale of 0.1 is 0.3; written as "3" it went out as 30). Where a name of the register reads like that
+ * number (a gain of "1", "2", "4"), the raw bits in hex, which no name takes */
+static QString rawAsTyped(const RegDef &def, qint64 raw) {
+	const QString shown = QString::number(double(raw) * def.scale + def.offset, 'g', 12);
+	const auto same = [&shown](const QString &name) { return name.compare(shown, Qt::CaseInsensitive) == 0; };
+	const bool named = std::any_of(def.enumValues.cbegin(), def.enumValues.cend(), same)
+			|| std::any_of(def.special.cbegin(), def.special.cend(), [&](const SpecialValue &special) { return same(special.name); });
+	return named && raw >= 0 ? QStringLiteral("0x") + QString::number(raw, 16) : shown;
+}
+
+/* an enum's as its choices() have it, so the list finds the one chosen now */
 QString PhoneSession::editText(int row) const {
 	if (row < 0 || row >= model_->rows().size()) return QString();
+	const RegisterModel::Row &now = model_->rows()[row];
+	if (!now.def.enumValues.isEmpty() && now.def.type != RegType::F32 && now.valid && now.raw.size() >= now.def.size)
+		return rawAsTyped(now.def, decodeRaw(now.def, now.raw));
 	return model_->data(model_->index(row, RegisterModel::ColValue), Qt::EditRole).toString();
 }
 
@@ -1459,7 +1526,7 @@ QVariantList PhoneSession::choices(int row) const {
 	const RegDef &def = model_->rows()[row].def;
 	for (auto it = def.enumValues.constBegin(); it != def.enumValues.constEnd(); ++it)
 		list << QVariantMap{ { QStringLiteral("text"), QStringLiteral("%1 (%2)").arg(it.value()).arg(it.key()) },
-			{ QStringLiteral("value"), QString::number(it.key()) } };
+			{ QStringLiteral("value"), rawAsTyped(def, it.key()) } };
 	return list;
 }
 
@@ -1699,6 +1766,7 @@ void PhoneSession::onPlotChanged(int row, bool on) {
 			showLines();
 		}
 		list_->setSeries(row, colour); /* the row in its line's colour */
+		plotList_->setSeries(row, colour);
 		savePlotted();
 	}
 	pushPlotted();

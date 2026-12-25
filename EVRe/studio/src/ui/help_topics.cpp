@@ -901,7 +901,8 @@ it is the <b>Connect</b> and <b>Settings</b> pages; a click is a tap.</p>
 <b>Settings</b> behind the two sliders.</p>
 <h3>Connecting</h3>
 <p>The app connects to the last device by itself when it opens (a switch in <b>Settings</b>), and waits for a USB one until
-it is plugged in; not after you pressed <b>Disconnect</b>. A tap on the line under the screen's name opens <b>Connect</b>. Once the link you asked for is up, the page closes by
+it is plugged in; not after you pressed <b>Disconnect</b>. Not connected, the strip under the registers names the last
+device: <b>Connect</b> there takes it up again at one tap, <b>Other…</b> opens <b>Connect</b>. A tap on the line under the screen's name opens <b>Connect</b>. Once the link you asked for is up, the page closes by
 itself and the values are there.</p>
 <ul>
 <li><b>Plugged in now</b>: the USB devices on the phone (a board through a USB OTG adapter); a tap connects. Android asks
@@ -924,7 +925,8 @@ line turns amber and the page says why; after a quiet while it is green again.</
 that was reset or plugged in again.</li>
 <li><b>Connect to the last device when the app opens</b> (on at first).</li>
 <li><b>Polling</b>: on or off, and its interval (0 ms: as fast as the device answers).</li>
-<li>The dark theme, the language (applied at once),
+<li>The <b>Theme</b> (<b>System</b> follows the phone's day and night; or <b>Light</b> or <b>Dark</b>), the language
+(applied at once),
 <b>Keep the screen on while connected</b>, and <b>Help</b>.</li>
 </ul>
 <h3>Registers</h3>
@@ -937,17 +939,19 @@ changed value glows.</li>
 the tile to unpin it, or use <b>Pin</b> and <b>Unpin</b> in the register's sheet.</li>
 <li><b>Search</b> at the top: a name, a unit or an address.</li>
 <li>A tap on a group's header folds its rows away and opens them again. The
-folds are kept for the map; a search shows its matches in folded groups too.</li>
+folds are kept for the map; a search shows its matches in folded groups too. The protocol's own registers start folded.</li>
 <li>A tap on a row opens its sheet: the value large, its address, the decoded fields, a line of its last values,
 <b>Plot</b> (<b>Take off the chart</b> once plotted), <b>Pin</b> and <b>Copy</b>.</li>
 <li>A writable register's sheet writes as the desktop's quick write: type the value (a number brings up the number pad;
 an enum: its list) and <b>Write</b>, or <b>Enter</b>. A value past the map's limits, or a register that moves something,
 is asked first: <b>Write anyway</b> or <b>Cancel</b>. The answer shows under it, then the value read back from the
-device. Writing needs <b>Allow writes</b> on, in Settings.</li>
+device. With writes off, as at every start, the sheet has <b>Allow writes</b> in their place: a tap turns them on, as the
+switch in Settings does, and the field is there; nothing is written by it.</li>
 </ul>
 <h3>Chart</h3>
 <ul>
-<li>The lines: registers plotted from their sheet (a tap on a row, <b>Plot</b>), and with <b>Fast lines</b> in the
+<li>The lines: <b>Lines</b> over the plot lists the registers, a tap ticks each one to draw; or <b>Plot</b> in a register's
+own sheet. And with <b>Fast lines</b> in the
 <b>more</b> menu (three dots; a map with streams) a stream's channels. They are there again when the app is opened again,
 with the window; a stream is not switched on in the device by that: <b>Turn on</b> under the buttons does it.</li>
 <li><b>Live</b> follows the newest samples, <b>Hold</b> (two bars) keeps the view still. The window's button shows its

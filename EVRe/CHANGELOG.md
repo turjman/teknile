@@ -70,11 +70,28 @@
   to the host typed under **New address**.
 - A link that came up while the app was in the background is kept with the screen off too, once the app has been in front:
   Android refuses its service in the background, and it was not asked for again.
+- On a phone 320 dp wide the button of a pinned register is its pin alone; it read *Un…*. *Take off the chart* is no
+  longer cut there either.
 - Two recordings started in the same second have a file each.
+- A recording on a full disk ends and says why; it said *Saved* with rows the file did not hold.
 - A number typed with the Arabic decimal point (*٢٫٥*) is taken, and the Chart's Y range takes Arabic digits as a
   register's value does.
 - A Connect refused at once with **Reconnect by itself** off could close the app: Android ends an app whose service is
   stopped before it has come up.
+- **Theme** in Settings is **System**, **Light** or **Dark**. System, a new install's, follows the phone's day and night
+  while the app runs; a look chosen before is kept.
+- A value chosen from a register's list is written as its own raw number when the register has a scale or an offset: raw 3
+  at a scale of 0.1 went out as 30. The value now is ticked in that list too.
+- With writes off, a register's sheet has **Allow writes** itself, the same switch as in Settings: the value's field is there
+  after one tap, with the sheet still open. It sent you to Settings, and the register had to be found again. Writes are still
+  off at every start.
+- The protocol's own registers (DEVICE_ID, STATUS and so on) start folded, so the device's come first; a tap on **Protocol**
+  opens them, and that is remembered. Groups folded before stay as they were left.
+- Not connected, the strip under the registers names the last device: **Connect** takes it up again at one tap, **Other…**
+  opens the Connect page. One that wants its token opens the page at the token, a USB board that is not plugged in at its
+  row.
+- **Lines** on the Chart lists the registers that can be drawn, with a search and their values now: a tap puts a line on the
+  chart or takes it off, without leaving it. The empty Chart opens the same list. Each line took five taps over two screens.
 
 ### Protocol and device library
 
