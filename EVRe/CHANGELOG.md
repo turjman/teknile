@@ -32,6 +32,8 @@
   register read alone then, as the polls do. They failed with *offset out of range*.
 - API: `set` of a write-only register answers `ok`; it said *written, but the read-back failed*.
 - API: `write` takes `"hex":"0x02"` as the one byte 02. It wrote two, 00 and 02, the second into the next register.
+- A recording cut off in the middle of its last row (a crash, a full disk) opens with every column: a lone `-` at its
+  end left the whole column out.
 
 ## 1.7.0 (2026-12-23)
 

@@ -128,7 +128,9 @@ bool read(const QString &path, qint64 from, const std::atomic<bool> &cancel,
 	double lastTime = -std::numeric_limits<double>::infinity();
 	bool epochFound = false;
 	while (!file.atEnd()) {
-		const QList<QByteArray> row = cells(file.readLine());
+		const QByteArray line = file.readLine();
+		QList<QByteArray> row = cells(line);
+		if (!line.endsWith('\n')) row.removeLast(); /* cut off as it was written: that cell may be half a number */
 		double t;
 		if (row.isEmpty() || !parseTime(row[0], t) || t < lastTime) continue; /* not a row, or going back: skipped */
 		lastTime = t;
