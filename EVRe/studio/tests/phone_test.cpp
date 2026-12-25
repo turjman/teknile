@@ -2647,6 +2647,41 @@ void checkTouchTargets() {
 	if (session) session->disconnectLink();
 }
 
+/* Plot, Pin and Copy in the sheet at their longest words (Take off the chart, Unpin): none cut on any width, in both
+ * languages. Without the room Copy, then Pin, is its icon alone, still 48 dp ("Un..." stood there on a 320 dp phone) */
+void checkSheetActions() {
+	QStringList bad, alone;
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (QSize size : { QSize(320, 568), QSize(360, 640), QSize(384, 832), QSize(568, 320) }) {
+			Phone phone(size);
+			PhoneSession *session = connectFake(phone);
+			if (!session) continue;
+			const int row = modelRow(session, QStringLiteral("FAN_SPEED"));
+			session->setPlot(row, true);
+			session->setPin(row, true);
+			openSheet(phone, QStringLiteral("FAN_SPEED"));
+			for (const char *name : { "sheetPlot", "sheetPin", "sheetCopy" }) {
+				QQuickItem *button = phone.item(name);
+				const QQuickItem *text = within(button, QStringLiteral("actionText"));
+				const QString where = code + QLatin1Char(' ') + sizeText(size) + QLatin1Char(' ') + QLatin1String(name);
+				if (!button || !text || button->width() < 47.5 || button->height() < 47.5)
+					bad << QStringLiteral("%1: %2 wide").arg(where).arg(button ? button->width() : -1);
+				else if (!text->isVisible()) alone << where;
+				else if (text->property("truncated").toBool())
+					bad << QStringLiteral("%1: \"%2\" cut").arg(where, text->property("text").toString());
+			}
+			session->setPin(row, false);
+			session->setPlot(row, false);
+			session->disconnectLink();
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	const bool narrow = alone.contains(QStringLiteral("en 320 x 568 sheetPin"));
+	check(bad.isEmpty() && narrow, QStringLiteral("phone, register sheet: Take off the chart, Unpin and Copy whole at 320 to 384 dp and across, in "
+			"English and Arabic; the icon alone where there is no room (%1) %2").arg(alone.join(QStringLiteral(", ")), bad.join(QStringLiteral(" | "))));
+}
+
 /* an enum register's sheet: its values as a list, one chosen (its row's tick, the only one shown; no radio's circle);
  * a tap chooses another, Apply writes it */
 void checkEnumChoices() {
@@ -11811,6 +11846,7 @@ int main(int argc, char **argv) {
 	RUN(checkOfflineButton);
 	RUN(checkTabIcons);
 	RUN(checkTouchTargets);
+	RUN(checkSheetActions);
 	RUN(checkEnumChoices);
 	RUN(checkArabicStart);
 	RUN(checkMutedContrast);

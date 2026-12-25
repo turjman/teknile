@@ -7233,7 +7233,7 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   decoded text, or the error in red; a small line of its last values (`RegisterList::trend`: the last 120 values read,
   a ring per plottable plain number: an enum's, a bit field's or a hex value's line would say nothing; about 12 s at 10 values a second) with their lowest and highest at its end and the
   span it covers (*last 12 s*); then **Plot** (*Take off the chart* once plotted), **Pin** (*Unpin*) and **Copy** (*FAN_SPEED = 42 %* on
-  the clipboard; its two sheets alone where the three have no room for their words), what they did said under them (*SUPPLY_V on the chart*, or why not: *At most 64 registers on the
+  the clipboard; its two sheets alone where the three have no room for their words, and on a phone 320 dp wide the pin alone too; across on a small phone *Take off* for *Take off the chart*), what they did said under them (*SUPPLY_V on the chart*, or why not: *At most 64 registers on the
   chart at 1000 samples a second: take one off first*) on a line kept for it while empty. Plot is as wide as *Take off
   the chart* from the start: a tap on Plot or Copy leaves the sheet's height, its close cross and both buttons where
   they were. The rows' former "⋯" menu is gone: the sheet holds everything
@@ -8630,7 +8630,7 @@ The window lives in a block of its own and is destroyed before this check, so wa
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
 Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1177 checks; with
-the phone test's 198 (26.11), 1375. The
+the phone test's 199 (26.11), 1376. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
@@ -9212,6 +9212,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | not&nbsp;connected | no device yet: a slim strip over the list (72 dp at most) says so; its Connect button (48 dp) opens the drawer |
 | last&nbsp;device&nbsp;by&nbsp;name | the strip with the last device by its name, whole upright, across and on a narrow phone, in both languages: one tap on Connect connects to it, the map stays, no page opens; Other… opens Connect; after a Disconnect nothing connects by itself, at the next start neither; one that wants its token opens Connect at the token's field, a USB board not plugged in at its row, lit, without a try; plugged in, the strip says so and the tap opens it |
 | tab&nbsp;icons | each tab's icon drawn (rectangles, no glyph) and in the picture, over its name (in the tab bar upright, the rail across); the chosen tab's in the accent, the others muted |
+| the&nbsp;sheet's&nbsp;buttons | *Take off the chart*, *Unpin* and *Copy* at 320, 360 and 384 dp and across, English and Arabic: no word cut; the icon alone where there is no room, still 48 dp |
 | touch&nbsp;targets | the link's line, Record, Settings, a register's row, search's clear, the sheet's Write, Close, Plot, Copy, Write anyway, Cancel, an enum's choice, the tabs: each at least 48 x 48 dp |
 | enum | LED_MODE's sheet lists its 3 values to choose from, no field; a tap chooses one (its row's tick the only one shown, no radio's circle), Write writes it |
 | Arabic&nbsp;start | every text with room to spare at the right (the start edge), the map's Latin names too, on the Registers screen, in the sheet, Connect, Settings and the Log; the values and units left to right |
@@ -9299,7 +9300,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | enum&nbsp;scaled | LED_MODE with a scale of 0.1, then with a value named *2*: *blink* chosen writes the raw 2 in both, *on* the raw 1, and the sheet opened again has that row ticked |
 | threads | no Qt warning about objects used across threads (the render thread's) |
 
-It ends with "N passed, 0 failed" (198 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+It ends with "N passed, 0 failed" (199 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
 *CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
 ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
 `QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;

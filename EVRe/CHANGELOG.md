@@ -70,6 +70,8 @@
   to the host typed under **New address**.
 - A link that came up while the app was in the background is kept with the screen off too, once the app has been in front:
   Android refuses its service in the background, and it was not asked for again.
+- On a phone 320 dp wide the button of a pinned register is its pin alone; it read *Un…*. *Take off the chart* is no
+  longer cut there either.
 - Two recordings started in the same second have a file each.
 - A recording on a full disk ends and says why; it said *Saved* with rows the file did not hold.
 - A number typed with the Arabic decimal point (*٢٫٥*) is taken, and the Chart's Y range takes Arabic digits as a

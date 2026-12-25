@@ -9308,6 +9308,10 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
         <translation>آخر ⁦%1 s⁩</translation>
     </message>
     <message>
+        <source>Take off</source>
+        <translation>إزالة</translation>
+    </message>
+    <message>
         <source>Take off the chart</source>
         <translation>إزالة من المخطط</translation>
     </message>

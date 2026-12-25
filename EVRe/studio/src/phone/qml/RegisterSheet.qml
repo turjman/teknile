@@ -292,6 +292,7 @@ Drawer {
                     color: PhoneTheme.accent
                 }
                 Label {
+                    objectName: "actionText"
                     anchors.verticalCenter: parent.verticalCenter
                     visible: !action.wordless
                     width: Math.min(implicitWidth, action.width - 16 - 26)
@@ -635,19 +636,25 @@ Drawer {
                     readonly property real copyWidth: Math.ceil(copyRoom.advanceWidth) + beside
                     // narrow (a phone 384 dp wide): Copy its two sheets alone, so no button's word is cut
                     readonly property bool copyWordless: plotWidth + pinWidth + spacing + copyWidth > width
+                    // narrower still (320 dp): Pin its pin alone too, no "Un..."
+                    readonly property bool pinWordless: plotWidth + pinWidth + spacing + 48 > width
+                    // and across on a small phone, two columns: "Take off" in place of "Take off the chart"
+                    readonly property bool plotShort: plotWidth + 48 + spacing + 48 > width
                     SheetAction {
                         objectName: "sheetPlot"
                         Layout.fillWidth: true
                         Layout.preferredWidth: actionsRow.plotWidth
                         visible: sheet.entry.plottable === true
                         glyph: "chart"
-                        text: sheet.entry.plotted === true ? qsTr("Take off the chart") : qsTr("Plot")
+                        text: sheet.entry.plotted !== true ? qsTr("Plot") : actionsRow.plotShort ? qsTr("Take off") : qsTr("Take off the chart")
+                        Accessible.name: sheet.entry.plotted === true ? qsTr("Take off the chart") : text
                         onClicked: sheet.togglePlot()
                     }
                     SheetAction {
                         objectName: "sheetPin"
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: actionsRow.pinWidth
+                        Layout.fillWidth: !actionsRow.pinWordless
+                        Layout.preferredWidth: actionsRow.pinWordless ? 48 : actionsRow.pinWidth
+                        wordless: actionsRow.pinWordless
                         glyph: "pin"
                         text: sheet.pinned ? qsTr("Unpin") : qsTr("Pin")
                         onClicked: sheet.togglePin()
