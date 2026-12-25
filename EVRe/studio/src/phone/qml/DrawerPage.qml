@@ -126,27 +126,9 @@ Drawer {
         property alias text: name.text
         property alias checked: toggle.checked
         property alias switchName: toggle.objectName
-        property alias glowName: glow.objectName
         signal toggled(bool on)
-        // the row lit for a moment: a sheet sent the finger here
-        function flash() { glowMotion.restart() }
         Layout.fillWidth: true
         implicitHeight: switchLine.implicitHeight
-        Rectangle {
-            id: glow
-            anchors.fill: parent
-            anchors.margins: -5
-            radius: 8
-            color: PhoneTheme.accentSoft
-            border.color: PhoneTheme.accent
-            opacity: 0
-            SequentialAnimation {
-                id: glowMotion
-                NumberAnimation { target: glow; property: "opacity"; to: 1; duration: PhoneSession.motion ? 250 : 0 }
-                PauseAnimation { duration: 1600 }
-                NumberAnimation { target: glow; property: "opacity"; to: 0; duration: PhoneSession.motion ? 700 : 0 }
-            }
-        }
         RowLayout {
             id: switchLine
             anchors.fill: parent

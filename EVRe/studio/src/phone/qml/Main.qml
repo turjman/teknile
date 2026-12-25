@@ -629,8 +629,8 @@ ApplicationWindow {
         width: root.width
         interactive: opened
         keyboardLift: root.keyboardLift
-        // its button: with no link Connect, with writes off Settings at Allow writes
-        onConnectAsked: PhoneSession.connected ? settings.openAtWrites() : drawer.open()
+        // its button with no link
+        onConnectAsked: drawer.open()
         Overlay.modal: root.scrim
         Overlay.modeless: root.scrim
     }

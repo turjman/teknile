@@ -2051,51 +2051,74 @@ void checkLoginRequired() {
 	fake.waitForFinished(3000);
 }
 
-/* writes off, or no link: the sheet says so and offers the drawer, no Apply */
+/* No link: the sheet says so, no field and no Write, its button the way to Connect. Writes off: its button allows them
+ * right there, the sheet still open: the field with the value now and Write come up whole in the view (upright, across, a
+ * small phone; Settings' switch is on too, the Log says it), and nothing is written by that tap, nor by a second one
+ * that meets Write in its place. The next start has writes off again */
 void checkWritesOff() {
-	Phone phone(PORTRAIT);
-	PhoneSession *session = phone.session();
-	if (session) session->setWritesEnabled(false);
-	openSheet(phone, QStringLiteral("SETPOINT"));
-	const QString offline = phone.text("sheetBlocked");
-	const bool offlineShown = phone.item("sheetBlocked") && phone.item("sheetBlocked")->isVisible()
-			&& !phone.item("sheetApply")->isVisible() && !phone.item("sheetField")->isVisible();
-	closeSheet(phone);
-	session = connectFake(phone);
-	openSheet(phone, QStringLiteral("SETPOINT"));
-	const QString writesOff = phone.text("sheetBlocked");
-	const bool writesOffShown = phone.item("sheetBlocked")->isVisible() && !phone.item("sheetApply")->isVisible();
-	phone.tap(phone.item("sheetConnect"));
-	(void) QTest::qWaitFor([&] { return phone.settingsOpen(); }, 3000);
-	const bool drawer = phone.settingsOpen() && !sheetOpen(phone);
-	const bool themeKept = QSettings().value(QStringLiteral("ui/dark"), true).toBool(); /* the tap reached nothing in it */
-	if (session) session->disconnectLink();
-	/* across too: Settings opens at Allow writes, the switch whole in its view and its row lit */
-	QStringList atWrites;
+	QStringList bad;
 	{
-		Phone across(LANDSCAPE);
-		PhoneSession *link = connectFake(across);
-		if (link) link->setWritesEnabled(false);
-		openSheet(across, QStringLiteral("SETPOINT"));
-		across.tap(across.item("sheetConnect"));
-		(void) QTest::qWaitFor([&] { return across.settingsOpen(); }, 3000);
-		QTest::qWait(400);
-		const QQuickItem *flick = across.item("settingsFlick"), *toggle = across.item("writesSwitch");
-		const QQuickItem *glow = across.item("writesGlow");
-		const QRectF view = sceneRect(flick), at = sceneRect(toggle);
-		const double contentY = flick ? flick->property("contentY").toDouble() : 0;
-		if (!flick || !toggle || at.top() < view.top() - 0.5 || at.bottom() > view.bottom() + 0.5)
-			atWrites << QStringLiteral("the switch at %1..%2 in the view %3..%4 (scrolled %5)").arg(at.top()).arg(at.bottom())
-							.arg(view.top()).arg(view.bottom()).arg(contentY);
-		if (!glow || glow->opacity() < 0.5) atWrites << QStringLiteral("its row not lit (%1)").arg(glow ? glow->opacity() : -1);
-		if (link) link->disconnectLink();
+		Phone phone(PORTRAIT);
+		openSheet(phone, QStringLiteral("SETPOINT"));
+		const QString said = phone.text("sheetBlocked"), button = phone.text("sheetConnect");
+		if (said != QLatin1String("Not connected: connect in the Connect drawer first.") || button != QLatin1String("Open the Connect drawer")
+				|| !phone.item("sheetBlocked")->isVisible() || phone.item("sheetApply")->isVisible() || phone.item("sheetField")->isVisible())
+			bad << QStringLiteral("no link: \"%1\", \"%2\"").arg(said, button);
+		phone.tap(phone.item("sheetConnect"));
+		if (!QTest::qWaitFor([&] { return phone.drawerOpen(); }, 3000) || sheetOpen(phone)) bad << QStringLiteral("no link: Connect not opened");
 	}
-	check(themeKept && offlineShown && offline == QLatin1String("Not connected: connect in the Connect drawer first.") && writesOffShown
-					&& writesOff == QLatin1String("Writes are off: turn on Allow writes in Settings.") && drawer
-					&& atWrites.isEmpty(),
-			QStringLiteral("phone, register sheet: with no link it says \"%1\", connected with Allow writes off \"%2\", no field and "
-					"no Apply; its button opens Settings at Allow writes, its row lit across too %3")
-					.arg(offline, writesOff, atWrites.join(QStringLiteral(", "))));
+	for (QSize size : { PORTRAIT, LANDSCAPE, QSize(320, 568) }) {
+		const QString where = sizeText(size);
+		Phone phone(size);
+		PhoneSession *session = connectFake(phone);
+		if (!session) continue;
+		if (session->writesEnabled()) bad << where + QStringLiteral(": writes on at the start");
+		openSheet(phone, QStringLiteral("SETPOINT"));
+		const QString said = phone.text("sheetBlocked"), button = phone.text("sheetConnect");
+		if (said != QLatin1String("Writes are off, so nothing is sent by accident.") || button != QLatin1String("Allow writes")
+				|| !phone.item("sheetBlocked")->isVisible() || phone.item("sheetApply")->isVisible() || phone.item("sheetField")->isVisible())
+			bad << QStringLiteral("%1: \"%2\", \"%3\"").arg(where, said, button);
+		/* the tap, and at once another on Write, without the wait after a tap */
+		static QPointingDevice *finger = QTest::createTouchDevice();
+		const auto quick = [&](const QQuickItem *on) {
+			const QPoint at = on ? on->mapToScene(QPointF(on->width() / 2, on->height() / 2)).toPoint() : QPoint();
+			QTest::touchEvent(phone.window, finger).press(0, at, phone.window.data());
+			QTest::touchEvent(phone.window, finger).release(0, at, phone.window.data());
+		};
+		QQuickItem *allow = phone.item("sheetConnect"), *apply = phone.item("sheetApply");
+		QQuickItem *flick = phone.item("sheetFlick");
+		if (flick) flick->setProperty("contentY", std::max(0.0, flick->property("contentHeight").toDouble() - flick->height()));
+		QTest::qWait(50);
+		quick(allow);
+		QTest::qWait(60);
+		quick(apply);
+		const QObject *rest = phone.object("allowRest");
+		const bool resting = rest && rest->property("running").toBool();
+		phone.settle(300);
+		const QQuickItem *row = phone.item("sheetWriteRow");
+		const QRectF view = sceneRect(phone.item("sheetFlick")), at = sceneRect(row);
+		if (!sheetOpen(phone) || !session->writesEnabled() || !row->isVisible() || !apply->isEnabled() || phone.item("sheetBlocked")->isVisible()
+				|| phone.text("sheetField").toDouble() != modelValue(session, QStringLiteral("SETPOINT")).toDouble() || phone.text("sheetField").isEmpty())
+			bad << QStringLiteral("%1: allowed: the sheet open %2, writes %3, the field \"%4\"").arg(where).arg(sheetOpen(phone))
+							.arg(session->writesEnabled()).arg(phone.text("sheetField"));
+		if (at.top() < view.top() - 0.5 || at.bottom() > view.bottom() + 0.5)
+			bad << QStringLiteral("%1: Write at %2..%3 in the view %4..%5").arg(where).arg(at.top()).arg(at.bottom()).arg(view.top()).arg(view.bottom());
+		if (!session->log()->contains(QStringLiteral("writes allowed"))) bad << where + QStringLiteral(": the Log does not say it");
+		phone.settle(500);
+		/* a machine so slow that the rest was over before the second tap says nothing about it */
+		if (resting && session->log()->contains(QStringLiteral("written: SETPOINT"))) bad << where + QStringLiteral(": the second tap wrote");
+		phone.tap(apply);
+		if (!QTest::qWaitFor([&] { return session->log()->contains(QStringLiteral("written: SETPOINT")); }, 3000))
+			bad << where + QStringLiteral(": Write does not write after it");
+		closeSheet(phone);
+		phone.openSettings();
+		if (const QQuickItem *toggle = phone.item("writesSwitch"); !toggle || !toggle->property("checked").toBool())
+			bad << where + QStringLiteral(": Settings' switch still off");
+		session->disconnectLink();
+	}
+	check(bad.isEmpty(), QStringLiteral("phone, register sheet with no write: no link, its button opens Connect; writes off, its button "
+			"allows them there, the field and Write in view, and that tap, or a second one, writes nothing; off again at the next start %1")
+					.arg(bad.join(QStringLiteral(" | "))));
 }
 
 /* a change glows (the bar and the tint in the picture) and fades */

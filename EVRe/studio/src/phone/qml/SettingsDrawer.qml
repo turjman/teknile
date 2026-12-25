@@ -2,8 +2,7 @@
 // The Settings drawer, opened by the header's sliders (the rail's across): a page from the end edge (the right; the
 // left in Arabic), so it reads apart from Connect. Device: Allow writes, Reconnect by itself, Connect to the last device when the app opens. Polling: on or off and its
 // interval, the measured rate. Recording: where the file goes, or what the last one is (Record itself is in the
-// header). Display: the theme, the language (applied at once), the screen kept on. Help at the end. A register's sheet
-// that wants writes opens it at Allow writes, that row lit for a moment (openAtWrites).
+// header). Display: the theme, the language (applied at once), the screen kept on. Help at the end.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -19,19 +18,8 @@ DrawerPage {
     prefix: "settings"
     title: qsTr("Settings")
     choiceLists: [languageBox]
-    property bool atWrites: false
-    function openAtWrites() {
-        atWrites = true
-        open()
-    }
-    onAboutToShow: {
-        // at its top every time (it kept the scroll it was left at)
-        flick.contentY = 0
-        if (!atWrites) return
-        atWrites = false
-        drawer.show(writesRow, 16)
-        writesRow.flash()
-    }
+    // at its top every time (it kept the scroll it was left at)
+    onAboutToShow: flick.contentY = 0
 
     // one of the themes: a rounded square 40 high in a 48 dp target
     component ThemeTile: AbstractButton {
@@ -75,10 +63,8 @@ DrawerPage {
         DrawerPage.Group {
             text: qsTr("Device")
             DrawerPage.SwitchRow {
-                id: writesRow
                 text: qsTr("Allow writes")
                 switchName: "writesSwitch"
-                glowName: "writesGlow"
                 checked: PhoneSession.writesEnabled
                 onToggled: on => PhoneSession.writesEnabled = on
             }

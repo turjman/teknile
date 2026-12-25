@@ -944,7 +944,8 @@ folds are kept for the map; a search shows its matches in folded groups too.</li
 <li>A writable register's sheet writes as the desktop's quick write: type the value (a number brings up the number pad;
 an enum: its list) and <b>Write</b>, or <b>Enter</b>. A value past the map's limits, or a register that moves something,
 is asked first: <b>Write anyway</b> or <b>Cancel</b>. The answer shows under it, then the value read back from the
-device. Writing needs <b>Allow writes</b> on, in Settings.</li>
+device. With writes off, as at every start, the sheet has <b>Allow writes</b> in their place: a tap turns them on, as the
+switch in Settings does, and the field is there; nothing is written by it.</li>
 </ul>
 <h3>Chart</h3>
 <ul>

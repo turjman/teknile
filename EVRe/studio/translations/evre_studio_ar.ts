@@ -4833,7 +4833,8 @@ folds are kept for the map; a search shows its matches in folded groups too.&lt;
 &lt;li&gt;A writable register&apos;s sheet writes as the desktop&apos;s quick write: type the value (a number brings up the number pad;
 an enum: its list) and &lt;b&gt;Write&lt;/b&gt;, or &lt;b&gt;Enter&lt;/b&gt;. A value past the map&apos;s limits, or a register that moves something,
 is asked first: &lt;b&gt;Write anyway&lt;/b&gt; or &lt;b&gt;Cancel&lt;/b&gt;. The answer shows under it, then the value read back from the
-device. Writing needs &lt;b&gt;Allow writes&lt;/b&gt; on, in Settings.&lt;/li&gt;
+device. With writes off, as at every start, the sheet has &lt;b&gt;Allow writes&lt;/b&gt; in their place: a tap turns them on, as the
+switch in Settings does, and the field is there; nothing is written by it.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;Chart&lt;/h3&gt;
 &lt;ul&gt;
@@ -4944,8 +4945,8 @@ both go on; with no link it closes the app.&lt;/p&gt;
 بعد رسمه)، و&lt;b&gt;تثبيت&lt;/b&gt;، و&lt;b&gt;نسخ&lt;/b&gt;.&lt;/li&gt;
 &lt;li&gt;ورقة المسجّل القابل للكتابة تكتب ككتابة سطح المكتب السريعة: تُكتب القيمة (الرقم يُظهر لوحة الأرقام؛ والقيمة ذات
 الأسماء: قائمتها) ثم &lt;b&gt;كتابة&lt;/b&gt;، أو &lt;b&gt;Enter&lt;/b&gt;. القيمة التي تتجاوز حدود الخريطة، أو المسجّل الذي يحرّك شيئًا،
-يُسأل عنها أولًا: &lt;b&gt;اكتب مع ذلك&lt;/b&gt; أو &lt;b&gt;إلغاء&lt;/b&gt;. يظهر الرد تحتها، ثم القيمة المقروءة من الجهاز للتحقق. الكتابة
-تحتاج &lt;b&gt;السماح بالكتابة&lt;/b&gt; مفعّلًا في الإعدادات.&lt;/li&gt;
+يُسأل عنها أولًا: &lt;b&gt;اكتب مع ذلك&lt;/b&gt; أو &lt;b&gt;إلغاء&lt;/b&gt;. يظهر الرد تحتها، ثم القيمة المقروءة من الجهاز للتحقق. وحين تكون الكتابة متوقفة، كما
+عند كل بدء، يكون في مكانها &lt;b&gt;السماح بالكتابة&lt;/b&gt;: لمسة تفعّلها، كما يفعل المفتاح في الإعدادات، فيظهر الحقل؛ ولا يُكتب شيء بذلك.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;المخطط&lt;/h3&gt;
 &lt;ul&gt;
@@ -9324,16 +9325,16 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
         <translation>إلغاء التثبيت</translation>
     </message>
     <message>
-        <source>Writes are off: turn on Allow writes in Settings.</source>
-        <translation>الكتابة متوقفة: فعّل السماح بالكتابة في الإعدادات.</translation>
-    </message>
-    <message>
-        <source>Open Settings</source>
-        <translation>فتح الإعدادات</translation>
-    </message>
-    <message>
         <source>waits for the link</source>
         <translation>بانتظار الوصلة</translation>
+    </message>
+    <message>
+        <source>Writes are off, so nothing is sent by accident.</source>
+        <translation>الكتابة متوقفة، فلا يُرسل شيء بالخطأ.</translation>
+    </message>
+    <message>
+        <source>Allow writes</source>
+        <translation>السماح بالكتابة</translation>
     </message>
 </context>
 <context>

@@ -7132,7 +7132,7 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
 
   | Part | What it does |
   |---|---|
-  | **Allow&nbsp;writes** | off at every start, as on the desktop. A register's sheet that asks for writes opens Settings here, the row lit for a moment |
+  | **Allow&nbsp;writes** | off at every start, as on the desktop. A register's sheet has it too |
   | **Reconnect&nbsp;by&nbsp;itself** | after a lost link a try 0.5 s later, after a failed try every 2 s, as on the desktop. A USB board that comes back under another name (reset, plugged in again: Android numbers it anew) is found by the USB IDs it had at Connect, and Android asks its permission again; another board of the same kind that was plugged in then is not taken for it. A refused token, a device that wants a token, and a USB permission refused stop the tries: the same try would be refused again (the permission asked again every 2 s) |
   | **Connect&nbsp;to&nbsp;the&nbsp;last&nbsp;device** | *Connect to the last device when the app opens*, on by default (`phone/connectAtStart`; above) |
   | **Polling** | on or off, and its interval in ms (0: as fast as the device answers): by its − and + or typed, a typed number taken once the typing rests (0.6 s; a phone's keyboard gives no Enter to a number box); the polls a second measured under it while connected |
@@ -7237,9 +7237,10 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   anyway?*): **Write anyway** or **Cancel**. The rules are the desktop's (6.4 step 3): a closed set and reserved bits
   are asked about too, a register with `"past_limits": "clamp"` is not. Then the answer, by a dot on its soft tone: *FAN_SPEED written* in green
   and, once the device's value is read back (the engine reads it after the write: the first value read at the table time of the answer or later, `PhoneSession::readBack`; a poll from before the write is not taken for it), *Read back: 42 %*; or the
-  refusal's text in red (*write refused: NOWHERE = 1 (01 at 0xD0F0): offset out of range*). With no link, or Allow
-  writes off, the sheet says so and offers Connect, or with the link up Settings at **Allow writes**, its row lit for a
-  moment.
+  refusal's text in red (*write refused: NOWHERE = 1 (01 at 0xD0F0): offset out of range*). With no link the
+  sheet says so and offers Connect. With Allow writes off it says *Writes are off, so nothing is sent by accident.* and has
+  **Allow writes**, the same switch as in Settings: a tap turns them on, the field and **Write** come up with the sheet still
+  open, and nothing is written by it, nor by a second tap that meets **Write** in its place (0.6 s).
 
   **The soft keyboard** never covers what is typed. The manifest asks Android to make the window smaller over the
   keyboard (`windowSoftInputMode="adjustResize"`: left unset, Qt 6.8 chose `adjustPan` for a field one line high, and
@@ -9147,7 +9148,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | write&nbsp;past&nbsp;the&nbsp;limits | 150 asks first (`writeProblem`'s words), nothing written; Cancel says *Not written*; Write anyway writes it |
 | the&nbsp;Guard's&nbsp;keys | a map with FAN_SPEED clamping and LED_MODE closed: 150 for the first is not asked about, 200 for the second is, a listed value not |
 | refused&nbsp;write | `NOWHERE`: *not available* in red and why; a write answers *write refused: ...* in red, the Log the same |
-| write&nbsp;blocked | no link, or Allow writes off: the sheet says so, no field and no Write; its button opens Connect, with the link up Settings at Allow writes, its row lit |
+| write&nbsp;blocked | no link: the sheet says so, no field and no Write, its button opens Connect. Allow writes off: its button allows them there; the field and Write come up in the view, upright, across and on a small phone, and neither that tap nor a second one at once writes; off again at the next start |
 | glow | a write after a rest: the bar and the tint in the picture, gone after 1.5 s |
 | stale | Polling off: the value greys and the row says *not refreshed*; polling again, fresh |
 | search | *fan* keeps one row, *0xd08* four, *zzz* none with its note; Clear shows all |

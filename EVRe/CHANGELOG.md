@@ -29,6 +29,9 @@
   while the app runs; a look chosen before is kept.
 - A value chosen from a register's list is written as its own raw number when the register has a scale or an offset: raw 3
   at a scale of 0.1 went out as 30. The value now is ticked in that list too.
+- With writes off, a register's sheet has **Allow writes** itself, the same switch as in Settings: the value's field is there
+  after one tap, with the sheet still open. It sent you to Settings, and the register had to be found again. Writes are still
+  off at every start.
 
 ## 1.7.0 (2026-12-23)
 
