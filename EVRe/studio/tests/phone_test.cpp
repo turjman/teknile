@@ -12265,9 +12265,11 @@ void checkMathLines() {
 			if (!p || !v || !i || p->times.size() < 10) return false;
 			int same = 0;
 			for (qsizetype k = 0; k < p->times.size(); ++k) {
-				const auto at = std::lower_bound(v->times.begin(), v->times.end(), p->times[k]) - v->times.begin();
-				if (at < v->times.size() && at < i->times.size() && v->times[at] == p->times[k] && i->times[at] == p->times[k]) {
-					if (std::fabs(p->values[k] - v->values[at] * i->values[at]) > 1e-6 * std::max(1.0, std::fabs(p->values[k]))) return false;
+				/* each at its own place: the one plotted first may have a poll more */
+				const auto at = std::lower_bound(v->times.begin(), v->times.end(), p->times[k]) - v->times.begin(),
+						   ai = std::lower_bound(i->times.begin(), i->times.end(), p->times[k]) - i->times.begin();
+				if (at < v->times.size() && ai < i->times.size() && v->times[at] == p->times[k] && i->times[ai] == p->times[k]) {
+					if (std::fabs(p->values[k] - v->values[at] * i->values[ai]) > 1e-6 * std::max(1.0, std::fabs(p->values[k]))) return false;
 					++same;
 				}
 			}
