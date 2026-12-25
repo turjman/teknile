@@ -769,6 +769,7 @@ public:
 		decodedFields();
 		quickWrite();
 		quickWriteNamedRaw();
+		clearFlagWritesAlone();
 		registersFixes();
 		registersGlow();
 		currentRowKept();
@@ -8890,6 +8891,64 @@ private:
 		if (!wrong.isEmpty()) std::printf("     (%s)\n", qPrintable(wrong.join(QStringLiteral("; "))));
 		check(names && wrong.isEmpty(), "quick write, the list of value names: the raw number of the name picked is written, a "
 				"negative one on a scaled register and where the names are numbers too");
+	}
+
+	/* A flag that a written 1 clears (w1c): the click writes a 1 to it and a 0 to every other such flag. The bits read were
+	 * written back with the clicked one turned to 0: the others were cleared, and the one clicked stayed. The same where
+	 * another field of its register is written */
+	void clearFlagWritesAlone() {
+		const auto flag = [](const char *name, int bit, FieldAccess access) {
+			BitField f;
+			f.name = QString::fromLatin1(name);
+			f.lsb = bit;
+			f.width = 1;
+			f.access = access;
+			return f;
+		};
+		RegDef faults;
+		faults.addr = 0xD000;
+		faults.name = QStringLiteral("FAULTS");
+		faults.type = RegType::U8;
+		faults.size = 1;
+		faults.rw = true;
+		faults.write = WriteKind::WriteOneToClear;
+		faults.fields = { flag("OVER", 0, FieldAccess::AsRegister), flag("HOT", 1, FieldAccess::AsRegister),
+			flag("LOW", 2, FieldAccess::AsRegister) };
+		RegDef control = faults;
+		control.addr = 0xD001;
+		control.name = QStringLiteral("CONTROL");
+		control.write = WriteKind::Normal;
+		control.fields = { flag("RUN", 0, FieldAccess::AsRegister), flag("ENABLE", 1, FieldAccess::AsRegister),
+			flag("FAULT", 4, FieldAccess::WriteOneToClear) };
+		RegisterModel model;
+		model.setDefinitions({ faults, control });
+		model.setWritesEnabled(true);
+		model.setLinkUp(true);
+		model.applyValue(0, QByteArray(1, '\x07'), true, QString(), false, 0);
+		model.applyValue(1, QByteArray(1, '\x12'), true, QString(), false, 0);
+		QuickWritePanel panel(&model);
+		panel.setConnected(true);
+		panel.resize(900, 300);
+		panel.show();
+		(void) QTest::qWaitForWindowExposed(&panel);
+		QSignalSpy asked(&panel, &QuickWritePanel::writeRequested);
+		auto *bits = panel.findChild<BitView *>();
+		/* the byte a click on the flag writes, -1 for none */
+		const auto clicked = [&](int row, const char *name) {
+			panel.showRegister(row);
+			QTest::qWait(50);
+			asked.clear();
+			if (bits) QTest::mouseClick(bits, Qt::LeftButton, Qt::NoModifier, bits->fieldCell(QString::fromLatin1(name)).center());
+			QByteArray bytes;
+			QString err;
+			return asked.size() == 1 && encodeValue(model.rows()[row].def, asked[0].value(1).toString(), bytes, err)
+					? int(uint8_t(bytes.at(0))) : -1;
+		};
+		const int one = clicked(0, "HOT"), other = clicked(1, "RUN"), own = clicked(1, "FAULT");
+		if (one != 0x02 || other != 0x03 || own != 0x12)
+			std::printf("     (HOT of 0x07: 0x%02X; RUN of 0x12: 0x%02X; FAULT of 0x12: 0x%02X)\n", unsigned(one), unsigned(other), unsigned(own));
+		check(one == 0x02 && other == 0x03 && own == 0x12, "bit view, a flag a written 1 clears: a click writes 1 to it and 0 to "
+				"the other such flags (HOT of three set: 0x02), and a click on another flag of its register leaves it set");
 	}
 
 	/* The formula box's completion (the Math line dialog): the order of the candidates, the word at the cursor,
