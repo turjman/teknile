@@ -4505,10 +4505,12 @@ void checkLanguageAtOnce() {
 		(void) QTest::qWaitFor([&] { return session->recording(); }, 3000);
 		session->stopRecord();
 		(void) QTest::qWaitFor([&] { return !session->recording(); }, 3000);
-		QTest::qWait(4500); /* its word at the foot over */
+		QTest::qWait(8800); /* its word at the foot over */
 	};
 	for (QSize size : { PORTRAIT, LANDSCAPE }) {
 		QMap<QString, QMap<QString, QStringList>> fresh;
+		FakeSystem system; /* for the phones started in a language too: with none there is no Share */
+		PhoneSession::setSystemBridgeForTests(&system);
 		for (const QString &code : { QStringLiteral("ar"), QStringLiteral("en") }) {
 			language::apply(*qApp, code);
 			QSettings().setValue(QStringLiteral("ui/language"), code);
@@ -4517,8 +4519,6 @@ void checkLanguageAtOnce() {
 			fresh.insert(code, textsOfPages(phone));
 			if (phone.session()) phone.session()->disconnectLink();
 		}
-		FakeSystem system;
-		PhoneSession::setSystemBridgeForTests(&system);
 		{
 			Phone phone(size);
 			PhoneSession *session = phone.session();
@@ -4537,7 +4537,9 @@ void checkLanguageAtOnce() {
 				phone.settle(400);
 				const bool rtl = code == QLatin1String("ar");
 				const QString box = phone.text("languageText");
-				if (!phone.settingsOpen() || std::fabs(flick->property("contentY").toDouble() - at) > 1 || phone.object("restartButton")
+				/* where it was, or as far as a page that got shorter goes */
+				const double most = std::max(0.0, flick->property("contentHeight").toDouble() - flick->height());
+				if (!phone.settingsOpen() || std::fabs(flick->property("contentY").toDouble() - std::min(at, most)) > 1 || phone.object("restartButton")
 						|| phone.object("languageNote") || box != (rtl ? QStringLiteral("العربية") : QStringLiteral("English"))
 						|| QSettings().value(QStringLiteral("ui/language")).toString() != code
 						|| std::fabs(phone.object("settingsDrawer")->property("x").toDouble()) > 0.5)
@@ -4666,7 +4668,7 @@ void checkRecordButton() {
 	const bool stopped = QTest::qWaitFor([&] { return session && !session->recording(); }, 3000);
 	const QQuickItem *notice = phone.item("savedBar");
 	const bool said = QTest::qWaitFor([&] { return notice && notice->isVisible(); }, 2000)
-			&& phone.text("savedText").startsWith(QLatin1String("Saved · 00:0")) && phone.text("savedName").startsWith(QLatin1String("evre_"));
+			&& phone.text("savedText").startsWith(QStringLiteral("Saved · 00:0")) && phone.text("savedName").startsWith(QLatin1String("evre_"));
 	const bool back = phone.text("recordButton") == QLatin1String("Record");
 	if (session) {
 		QFile::remove(session->recordFile());
@@ -11967,7 +11969,7 @@ void checkRecordings() {
 		phone.openSettings();
 		want(phone.text("recordingsCount") == QLatin1String("2"), "Settings' count");
 		phone.tap(phone.item("recordingsRow"));
-		want(opened() && textOf(0, "recordingName") == QLatin1String("evre_20261222_185530.csv") && textOf(0, "recordingDetail").startsWith(QLatin1String("2026-12-22 18:55 · 01:30 · "))
+		want(opened() && textOf(0, "recordingName") == QLatin1String("evre_20261222_185530.csv") && textOf(0, "recordingDetail").startsWith(QStringLiteral("2026-12-22 18:55 · 01:30 · "))
 						&& textOf(1, "recordingName") == QLatin1String("evre_20261220_080000.csv"), "the list");
 		phone.tap(row(1, "recordingShare"));
 		want(system.shared == QStringList{ QFileInfo(folder + QStringLiteral("/evre_20261220_080000.csv")).absoluteFilePath() + QStringLiteral(" text/csv") }, "Share");
@@ -11999,7 +12001,12 @@ void checkRecordings() {
 		phone.tap(phone.item("recordButton"));
 		const QQuickItem *bar = phone.item("savedBar");
 		want(QTest::qWaitFor([&] { return bar && bar->property("opacity").toDouble() > 0.95; }, 4000)
-						&& phone.text("savedText").startsWith(QLatin1String("Saved · 00:0")) && phone.text("savedName").remove(QChar(0x200B)) == running, "not said, on the Log");
+						&& phone.text("savedText").startsWith(QStringLiteral("Saved · 00:0")) && phone.text("savedName").remove(QChar(0x200B)) == running, "not said, on the Log");
+		language::apply(*qApp, QStringLiteral("ar")); /* another language while it shows */
+		phone.engine->retranslate();
+		want(!phone.text("savedText").contains(QLatin1String("Saved")) && phone.text("savedText").contains(QLatin1String("00:0")), "the bar keeps the old language");
+		language::apply(*qApp, QStringLiteral("en"));
+		phone.engine->retranslate();
 		phone.tap(phone.item("savedShare"));
 		want(system.shared.size() == 2 && system.shared.constLast().contains(running) && !opened(), "the bar's Share");
 		phone.settle(300);
