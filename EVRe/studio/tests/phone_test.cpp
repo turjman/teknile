@@ -3203,7 +3203,7 @@ void checkLastDevice() {
 			say(QStringLiteral("a board not plugged in: \"%1\", Connect open %2, its row lit %3").arg(said).arg(open).arg(glow ? glow->opacity() : -1));
 		phone.closeDrawer();
 		bridge.list = { { USB_DEVICE, 0x0483, 0x5740, QString() } };
-		if (!QTest::qWaitFor([&] { return phone.text("offlineText") == QLatin1String("Not connected · USB 0483:5740"); }, 20000)) /* its Timer goes with the frames: slower than the clock without a graphics card */
+		if (!QTest::qWaitFor([&] { return phone.text("offlineText") == QStringLiteral("Not connected · USB 0483:5740"); }, 20000)) /* its Timer goes with the frames: slower than the clock without a graphics card */
 			say(QStringLiteral("plugged in, the strip says \"%1\"").arg(phone.text("offlineText")));
 		phone.tap(phone.item("registersConnect"));
 		if (!QTest::qWaitFor([&] { return bridge.opens == 1; }, 3000) || bridge.lastOpened() != USB_DEVICE) say(QStringLiteral("plugged in, not opened"));
