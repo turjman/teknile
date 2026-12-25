@@ -29,6 +29,7 @@
 #endif
 
 static uint32_t g_prev_basepri;
+static uint32_t g_lock_depth; // newlib takes the lock again inside it (realloc calls malloc)
 
 static inline uint32_t enter_malloc_crit(void) {
 	uint32_t old = __get_BASEPRI();
@@ -47,11 +48,16 @@ static inline void exit_malloc_crit(uint32_t old) {
 // Called by newlib/newlib-nano around heap ops
 void __malloc_lock(struct _reent *r) {
 	(void) r;
-	g_prev_basepri = enter_malloc_crit();
+	const uint32_t old = enter_malloc_crit();
+	if (g_lock_depth++ == 0) { // the outermost lock alone: an inner one would save the lock's own mask
+		g_prev_basepri = old;
+	}
 }
 void __malloc_unlock(struct _reent *r) {
 	(void) r;
-	exit_malloc_crit(g_prev_basepri);
+	if (--g_lock_depth == 0) {
+		exit_malloc_crit(g_prev_basepri);
+	}
 }
 
 #endif

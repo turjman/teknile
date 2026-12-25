@@ -9,6 +9,11 @@
   the fast lines come as a sheet from the foot of the screen, with the choice ticked. Several fast lines can be ticked
   without opening the list again. A map's **Open a file…** is the last row of its list.
 
+### Protocol and device library
+
+- `lib/ports/stm32h7/malloc_lock.c`: the heap lock may be taken again while it is held, as newlib does (`realloc` calls
+  `malloc`). Before, the interrupts it masks stayed masked after such a call.
+
 ### Maps and tools
 
 - A value name written on a register with a scale or an offset sends the raw number the map gives it (a name of 3 on a
