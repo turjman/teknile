@@ -4,6 +4,7 @@
 
 #include <QFontDatabase>
 #include <QGuiApplication>
+#include <QHash>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QStyleHints>
@@ -79,6 +80,35 @@ QVariantList PhoneTheme::series() const {
 	QVariantList list;
 	for (const QColor &color : colors_.series) list.append(color);
 	return list;
+}
+
+QVariantList PhoneTheme::unitTones() const {
+	/* by UnitFamily; the light look's are darker steps of the same hues */
+	static const QColor onDark[UnitFamilies] = { QColor(0x33, 0x8C, 0xED), QColor(0xE7, 0x66, 0x24), QColor(0x00, 0xA8, 0x88),
+		QColor(0xD2, 0x8E, 0x05), QColor(0xE2, 0x4D, 0x8B), QColor(0x0A, 0xAC, 0x23), QColor(0x98, 0x87, 0xEF) };
+	static const QColor onLight[UnitFamilies] = { QColor(0x25, 0x7D, 0xE0), QColor(0xD9, 0x58, 0x1A), QColor(0x00, 0x93, 0x7A),
+		QColor(0xB0, 0x78, 0x00), QColor(0xD6, 0x51, 0x8A), QColor(0x00, 0x8A, 0x17), QColor(0x6A, 0x4C, 0xE2) };
+	QVariantList list;
+	for (const QColor &color : dark_ ? onDark : onLight) list.append(color);
+	return list;
+}
+
+int PhoneTheme::unitFamily(const QString &unit) {
+	static const QHash<QString, int> families{ { QStringLiteral("V"), Voltage }, { QStringLiteral("A"), Current },
+		{ QStringLiteral("Ah"), Current }, { QStringLiteral("W"), Power }, { QStringLiteral("Wh"), Power }, { QStringLiteral("VA"), Power },
+		{ QStringLiteral("var"), Power }, { QStringLiteral("J"), Power }, { QStringLiteral("Hz"), Speed }, { QStringLiteral("rpm"), Speed },
+		{ QStringLiteral("rad/s"), Speed }, { QStringLiteral("m/s"), Speed }, { QStringLiteral("km/h"), Speed },
+		{ QStringLiteral("°C"), Temperature }, { QStringLiteral("°F"), Temperature }, { QStringLiteral("K"), Temperature },
+		{ QStringLiteral("degC"), Temperature }, { QStringLiteral("%"), Share } };
+	const QString name = unit.trimmed();
+	const auto whole = families.constFind(name);
+	if (whole != families.constEnd()) return *whole;
+	/* an SI prefix before a unit that takes one ("mV", "kHz"; both letters written for micro) */
+	if (name.size() > 1 && QStringLiteral("GMkmuµμnp").contains(name[0])) {
+		const auto scaled = families.constFind(name.mid(1));
+		if (scaled != families.constEnd() && *scaled <= Speed && !name.contains(QLatin1Char('/')) && name.mid(1) != QLatin1String("rpm")) return *scaled;
+	}
+	return Rest;
 }
 
 QString PhoneTheme::breakable(const QString &text) {

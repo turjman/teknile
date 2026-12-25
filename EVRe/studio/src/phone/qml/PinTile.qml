@@ -31,7 +31,7 @@ Item {
     readonly property bool rtl: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property bool failed: error.length > 0
     readonly property color lineColour: plotted && series >= 0 && seriesColours.length > 0
-                                        ? seriesColours[series % seriesColours.length] : PhoneTheme.muted
+                                        ? seriesColours[series % seriesColours.length] : PhoneTheme.unitTones[PhoneTheme.unitFamily(unit)]
 
     objectName: "pin_" + name
     implicitHeight: compact ? 76 : 104

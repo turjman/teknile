@@ -936,7 +936,8 @@ that was reset or plugged in again.</li>
 <ul>
 <li>A row per register, in its group: the name, a small line of its last values while they move, the value and its unit
 (an enum by its name). A second line only when there is more to say: the decoded fields, <i>not refreshed</i> (a value
-not read for a while), or an error in red. A bar at the row's start, in its line's colour: it is on the chart. A
+not read for a while), or an error in red. The small line has its unit's colour
+(volts one, amperes another); with a bar at the row's start it is on the chart and has its colour there. A
 changed value glows.</li>
 <li><b>Hold</b> a row to pin the register: a tile over the list with its value large, up to eight, kept for the map. Hold
 the tile to unpin it, or use <b>Pin</b> and <b>Unpin</b> in the register's sheet.</li>

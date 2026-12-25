@@ -59,9 +59,10 @@ Drawer {
         interval: 600
     }
     readonly property bool writable: sheet.entry.writable === true
-    // its line's colour on the chart, as its row has it; the accent while it has none
+    // its line's colour on the chart, as its row has it; its unit's while it has none
     readonly property color lineColour: sheet.entry.series >= 0
-                                        ? PhoneTheme.series[sheet.entry.series % PhoneTheme.series.length] : PhoneTheme.accent
+                                        ? PhoneTheme.series[sheet.entry.series % PhoneTheme.series.length]
+                                        : PhoneTheme.unitTones[PhoneTheme.unitFamily(sheet.entry.unit || "")]
     readonly property bool failed: (sheet.entry.error || "").length > 0
     // a number typed with digits: the number pad (not hex or binary, which need letters)
     property bool numberPad: false

@@ -309,7 +309,8 @@ Item {
             registers: PhoneSession.registerList
             source: row.source
             active: row.inView && !row.folded
-            color: row.plotted ? row.seriesColour : PhoneTheme.muted
+            // on the chart its line's colour there, else its unit's: the bar at the row's start says which
+            color: row.plotted ? row.seriesColour : PhoneTheme.unitTones[PhoneTheme.unitFamily(row.unit)]
             opacity: row.stale ? 0.5 : 1
             visible: varies && !row.failed && valueBox.width <= slot - 4
                      && 20 + nameText.implicitWidth + 8 <= panel.width - 16 - slot - width

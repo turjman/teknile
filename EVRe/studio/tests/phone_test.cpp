@@ -6769,7 +6769,7 @@ void checkRowTrends() {
 }
 
 /* a plotted register's row wears its line's colour: the bar at its start and its trend, the chart's own colour for that
- * line, in both themes; taken off, the bar goes and the trend is muted */
+ * line, in both themes; taken off, the bar goes and the trend is in its unit's colour again */
 void checkRowSeries() {
 	QStringList bad, seen;
 	Phone phone(PORTRAIT);
@@ -6802,12 +6802,64 @@ void checkRowSeries() {
 	if (session) session->setPlot(modelRow(session, QStringLiteral("SUPPLY_V")), false);
 	phone.settle(300);
 	const QQuickItem *bar = part("SUPPLY_V", "rowSeriesBar"), *trend = part("SUPPLY_V", "rowTrend");
-	if (!bar || bar->isVisible() || !trend || !near(trend->property("color").value<QColor>(), themeColor(&ThemeColors::muted), 2))
+	if (!bar || bar->isVisible() || !trend || !theme
+			|| !near(trend->property("color").value<QColor>(), theme->unitTones()[PhoneTheme::Voltage].value<QColor>(), 2))
 		bad << QStringLiteral("taken off, still in its colour");
 	QSettings().remove(QStringLiteral("ui/dark"));
 	check(bad.isEmpty(), QStringLiteral("phone, a row on the chart: a bar at its start and its trend in its line's colour, dark "
 			"and light (%1), gone when it is taken off %2").arg(seen.join(QStringLiteral(", ")), bad.join(QStringLiteral(" | "))));
 	if (session) session->disconnectLink();
+}
+
+/* the small lines by their units while not on the chart: volts, amperes and degrees each a colour of their own, the same in the
+ * row, the tile and the sheet, dark and light, 3:1 or more to the surface; the units' kinds, with their prefixes */
+void checkUnitColours() {
+	QStringList bad;
+	const std::pair<const char *, int> units[] = { { "V", PhoneTheme::Voltage }, { "mV", PhoneTheme::Voltage }, { "kV", PhoneTheme::Voltage },
+		{ "A", PhoneTheme::Current }, { "µA", PhoneTheme::Current }, { "μA", PhoneTheme::Current }, { "mAh", PhoneTheme::Current }, { "W", PhoneTheme::Power },
+		{ "kWh", PhoneTheme::Power }, { "Hz", PhoneTheme::Speed }, { "kHz", PhoneTheme::Speed }, { "rpm", PhoneTheme::Speed }, { "°C", PhoneTheme::Temperature },
+		{ "K", PhoneTheme::Temperature }, { "%", PhoneTheme::Share }, { "ms", PhoneTheme::Rest }, { "m", PhoneTheme::Rest }, { "min", PhoneTheme::Rest },
+		{ "bytes", PhoneTheme::Rest }, { "bar", PhoneTheme::Rest }, { "Ω", PhoneTheme::Rest }, { "", PhoneTheme::Rest } };
+	for (const auto &[unit, family] : units)
+		if (PhoneTheme::unitFamily(QString::fromUtf8(unit)) != family) bad << QStringLiteral("the unit \"%1\"").arg(QString::fromUtf8(unit));
+	Phone phone(PORTRAIT);
+	PhoneSession *session = connectFake(phone);
+	auto *theme = phone.engine->singletonInstance<PhoneTheme *>("EVRe.Phone", "PhoneTheme");
+	if (session) {
+		session->setPin(modelRow(session, QStringLiteral("SUPPLY_V")), true);
+		for (const char *reg : { "SUPPLY_V", "SUPPLY_I", "TEMPERATURE" }) session->setPlot(modelRow(session, QLatin1String(reg)), false);
+	}
+	QTest::qWait(2500);
+	for (bool dark : { true, false }) {
+		if (theme) theme->setDark(dark);
+		phone.settle(400);
+		const QString look = dark ? QStringLiteral("dark ") : QStringLiteral("light ");
+		const QVariantList tones = theme ? theme->unitTones() : QVariantList();
+		if (tones.size() != PhoneTheme::UnitFamilies) bad << look + QStringLiteral("not a colour for each kind");
+		for (int i = 0; i < tones.size(); ++i) {
+			if (contrast(tones[i].value<QColor>(), themeColor(&ThemeColors::surface)) < 3) bad << look + tones[i].value<QColor>().name() + QStringLiteral(" too faint");
+			for (int k = 0; k < i; ++k)
+				if (tones[i] == tones[k]) bad << look + QStringLiteral("two kinds in one colour");
+		}
+		const std::pair<const char *, int> rows[] = { { "SUPPLY_V", PhoneTheme::Voltage }, { "SUPPLY_I", PhoneTheme::Current }, { "TEMPERATURE", PhoneTheme::Temperature } };
+		for (const auto &[reg, family] : rows) {
+			revealRow(phone, regRow(phone, QLatin1String(reg)));
+			const QQuickItem *trend = within(regRow(phone, QLatin1String(reg)), QStringLiteral("rowTrend")),
+							 *bar = within(regRow(phone, QLatin1String(reg)), QStringLiteral("rowSeriesBar"));
+			if (!trend || !trend->isVisible() || family >= tones.size() || trend->property("color").value<QColor>() != tones[family].value<QColor>() || !bar || bar->isVisible())
+				bad << look + QLatin1String(reg);
+		}
+		const QQuickItem *tile = within(pinTile(phone, "SUPPLY_V"), QStringLiteral("pinTrend"));
+		if (!tile || tones.isEmpty() || tile->property("color").value<QColor>() != tones[PhoneTheme::Voltage].value<QColor>()) bad << look + QStringLiteral("the tile");
+		if (const QString prefix = qEnvironmentVariable("EVRE_PHONE_SHOT"); !prefix.isEmpty()) phone.grab().save(prefix + QStringLiteral("_units_%1.png").arg(dark ? "dark" : "light"));
+	}
+	if (session) {
+		session->setPin(modelRow(session, QStringLiteral("SUPPLY_V")), false);
+		session->disconnectLink();
+	}
+	QSettings().remove(QStringLiteral("ui/dark"));
+	check(bad.isEmpty(), QStringLiteral("phone, the small lines by their units: volts, amperes and degrees each in a colour of their own, in the row and the "
+			"tile, dark and light, 3:1 to the surface %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
 /* an enum's row: the value's name in the value's place, its number after it, no second line; a number the map gives no
@@ -12221,6 +12273,7 @@ int main(int argc, char **argv) {
 	RUN(checkRowDensity);
 	RUN(checkRowTrends);
 	RUN(checkRowSeries);
+	RUN(checkUnitColours);
 	RUN(checkRowEnum);
 	RUN(checkPins);
 	RUN(checkPinsScroll);
