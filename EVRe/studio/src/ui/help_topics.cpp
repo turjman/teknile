@@ -932,6 +932,9 @@ line turns amber and the page says why; after a quiet while it is green again.</
 that was reset or plugged in again.</li>
 <li><b>Connect to the last device when the app opens</b> (on at first).</li>
 <li><b>Polling</b>: on or off, and its interval (0 ms: as fast as the device answers).</li>
+<li><b>Auto send</b>, for a device that offers it: it sends its read-only values by itself, as many times a second as you
+choose, without being asked. That suits a slow link. It writes the device's CONFIG, so it is off at every start; <b>Disconnect</b>
+switches it off in the device.</li>
 <li>The <b>Theme</b> (<b>System</b> follows the phone's day and night; or <b>Light</b> or <b>Dark</b>), the language
 (applied at once),
 <b>Keep the screen on while connected</b>, and <b>Help</b>.</li>

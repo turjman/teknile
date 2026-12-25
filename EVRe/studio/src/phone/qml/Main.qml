@@ -63,8 +63,8 @@ ApplicationWindow {
     readonly property string linkName: PhoneSession.state === PhoneSession.Connected && PhoneSession.mapName.length > 0
                                        && PhoneSession.deviceWarning.length === 0 && !PhoneSession.silent
                                        ? PhoneSession.mapName : PhoneSession.pillText
-    readonly property bool showRate: PhoneSession.state === PhoneSession.Connected && PhoneSession.polling
-                                     && PhoneSession.pollHz > 0 && !PhoneSession.silent
+    readonly property bool showRate: PhoneSession.state === PhoneSession.Connected && (PhoneSession.polling || PhoneSession.autoSend)
+                                     && PhoneSession.shownHz > 0 && !PhoneSession.silent
 
     // the soft keyboard's top in the window's logical pixels (the window's height while it is hidden). Qt 6.8 gives
     // Android's keyboard rectangle in device pixels, hence the division. A test sets testKeyboardHeight to stand for
@@ -154,7 +154,7 @@ ApplicationWindow {
                 title: root.screenNames[tabBar.currentIndex]
                 text: root.linkName
                 // the polls a second, as the desktop's status bar has them (units stay in Latin)
-                rate: root.showRate ? root.rateText(PhoneSession.pollHz) + " Hz" : ""
+                rate: root.showRate ? root.rateText(PhoneSession.shownHz) + " Hz" : ""
                 tone: root.linkTone
                 onClicked: drawer.open()
             }
@@ -323,7 +323,7 @@ ApplicationWindow {
                     width: parent.width - 2
                     horizontalAlignment: Text.AlignHCenter
                     // the rate a number and its unit, one piece left to right in every language
-                    text: root.showRate ? "\u2066" + root.rateText(PhoneSession.pollHz) + " Hz\u2069" : PhoneSession.pillText
+                    text: root.showRate ? "\u2066" + root.rateText(PhoneSession.shownHz) + " Hz\u2069" : PhoneSession.pillText
                     color: PhoneTheme.text
                     // a long word ("Reconnecting…") a little smaller rather than cut
                     font.pixelSize: root.showRate ? 11 : 10

@@ -12352,6 +12352,99 @@ void checkMathLines() {
 			"registers on no line; off, on, changed, deleted, there at the next start; whole on small windows in both languages %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
+/* Auto send, on evre_fake_fast (it offers it): off at the start; on, the values and the chart come from the device's own frames,
+ * also with the polls off, at the rate chosen, which the header says; another rate is written at once; Disconnect clears it
+ * in the device, and it is not on again after the next connect; a device that does not offer it says so, the switch off */
+void checkAutoSend() {
+	QStringList bad;
+	const auto want = [&](bool ok, const QString &what) { if (!ok) bad << what; };
+	const QString map = phone::mapsFolder() + QStringLiteral("/example_device.json"), token = QStringLiteral("t");
+	QProcess fake;
+	fake.start(QCoreApplication::applicationDirPath() + QStringLiteral("/evre_fake_fast"), { QString::number(FAKE_FAST_PORT), map, token });
+	want(fake.waitForStarted(3000) && QTest::qWaitFor([&] {
+		QTcpSocket probe;
+		probe.connectToHost(QStringLiteral("127.0.0.1"), FAKE_FAST_PORT);
+		return probe.waitForConnected(200);
+	}, 5000), QStringLiteral("no device"));
+	/* CONFIG as the device holds it, read over a link of its own */
+	const auto config = [] {
+		QTcpSocket link;
+		link.connectToHost(QStringLiteral("127.0.0.1"), FAKE_FAST_PORT);
+		if (!link.waitForConnected(2000)) return -1;
+		link.write(evre::build(1, evre::READ, 0xA004, 2, QByteArray()));
+		evre::Parser parser;
+		for (int i = 0; i < 40 && link.waitForReadyRead(200); ++i) {
+			parser.feed(link.readAll());
+			evre::Frame frame;
+			while (parser.next(frame))
+				if (frame.fn == evre::READ_RESP && frame.addr == 0xA004 && frame.data.size() >= 2)
+					return int(quint8(frame.data[0])) | int(quint8(frame.data[1])) << 8;
+		}
+		return -1;
+	};
+	QSettings().remove(QStringLiteral("phone/autoSendHz"));
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = connectFake(phone, FAKE_FAST_PORT);
+		if (!session) {
+			check(false, QStringLiteral("phone, Auto send: a link"));
+			return;
+		}
+		want(QTest::qWaitFor([&] { return session->autoSendOffered(); }, 5000) && !session->autoSend() && session->autoSendHz() == 100, QStringLiteral("not offered, or on by itself"));
+		want((config() & 8) == 0, QStringLiteral("on in the device before the tap"));
+		ChartItem *chart = showChart(phone);
+		const int row = modelRow(session, QStringLiteral("SUPPLY_V"));
+		session->setPlot(row, true);
+		session->setIntervalMs(500);
+		phone.openSettings();
+		phone.reveal(phone.item("autoSendSwitch"));
+		phone.tap(phone.item("autoSendSwitch"));
+		want(session->autoSend() && QTest::qWaitFor([&] { return session->shownHz() > 60; }, 6000), QStringLiteral("no frames: %1 a second, \"%2\"").arg(session->shownHz()).arg(session->autoSendText()));
+		const int written = config();
+		want((written & 8) && (written >> 8) == 79, QStringLiteral("CONFIG %1").arg(written, 4, 16, QLatin1Char('0')));
+		const auto points = [&] {
+			const ChartData::Series *s = chart ? chart->series(int(regKey(session->registers()->rows()[row].def))) : nullptr;
+			return s ? s->dropped + s->times.size() : 0;
+		};
+		session->setPolling(false);
+		QTest::qWait(300);
+		const auto before = points();
+		QTest::qWait(1500);
+		const auto came = points() - before;
+		want(came > 75, QStringLiteral("the chart: %1 points in 1.5 s with the polls off").arg(came));
+		QTest::qWait(2000);
+		want(session->autoSendText().contains(QLatin1String("100")) && phone.text("autoSendText") == session->autoSendText(), session->autoSendText());
+		session->setPolling(true);
+		session->setAutoSendHz(50);
+		want(QTest::qWaitFor([&] { return (config() >> 8) == 159; }, 4000), QStringLiteral("another rate not written"));
+		if (const QString prefix = qEnvironmentVariable("EVRE_PHONE_SHOT"); !prefix.isEmpty()) phone.grab().save(prefix + QStringLiteral("_auto_send.png"));
+		phone.closeSettings();
+		session->disconnectLink();
+		want(!session->autoSend() && QTest::qWaitFor([&] { return (config() & 8) == 0; }, 3000), QStringLiteral("still on in the device after Disconnect"));
+		connectFake(phone, FAKE_FAST_PORT);
+		QTest::qWait(1200);
+		want(!session->autoSend() && (config() & 8) == 0, QStringLiteral("on again by itself"));
+		session->setPlot(row, false);
+		session->disconnectLink();
+	}
+	fake.kill();
+	fake.waitForFinished(3000);
+	{
+		Phone phone(PORTRAIT); /* with no link: the switch off, and why */
+		PhoneSession *session = phone.session();
+		phone.openSettings();
+		const QQuickItem *toggle = phone.item("autoSendSwitch");
+		want(session && !session->autoSendOffered() && toggle && !toggle->isEnabled() && phone.text("autoSendText").size() > 10, QStringLiteral("offered with no link"));
+		session->setAutoSend(true);
+		want(!session->autoSend(), QStringLiteral("on with no link"));
+		session->setIntervalMs(100);
+	}
+	QSettings().remove(QStringLiteral("phone/autoSendHz"));
+	QSettings().remove(QStringLiteral("phone/recents"));
+	check(bad.isEmpty(), QStringLiteral("phone, Auto send: off until it is tapped; the device's own frames at the rate chosen feed the values and the chart, polls off "
+			"too; another rate at once; Disconnect clears it in the device, not on again; not offered without a link %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
 /* a map as Android's side leaves it (EvreOpen.java): the bytes, then the name the other app gives it */
 QString inboxFolder() { return PhoneSession::ownFolder() + QStringLiteral("/incoming"); }
 void handOver(const QString &name, const QByteArray &bytes) {
@@ -12869,6 +12962,7 @@ int main(int argc, char **argv) {
 	RUN(checkRecordingView);
 	RUN(checkChartLinkNote);
 	RUN(checkMathLines);
+	RUN(checkAutoSend);
 	RUN(checkMapHandedOver);
 	RUN(checkMapHandedOverWrong);
 	RUN(checkMapSheetFits);
