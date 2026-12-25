@@ -2,7 +2,7 @@
 // A map handed over by another app (a chat, a mail, the files app), asked about before anything changes (MapInbox): the
 // device it describes, how many registers it has and the file's name; what using it does now (the registers change on a
 // link that is up, a recording ends, an older copy is replaced); Not now, or Use this map. A file that is no map says so
-// here, with one button: a tap in the other app never ends in silence. Closed any other way (a pull down, a back, a
+// here, with one button, and so does the very map that is open: a tap in the other app never ends in silence. Closed any other way (a pull down, a back, a
 // tap beside it) it is Not now.
 import QtQuick
 import QtQuick.Controls
@@ -15,6 +15,8 @@ Drawer {
     property bool rtl: false
     readonly property MapInbox inbox: PhoneSession.inbox
     readonly property bool wrong: inbox.problem.length > 0
+    // nothing to ask: it is no map, or the one open now
+    readonly property bool told: wrong || inbox.same
     signal used()
 
     edge: Qt.BottomEdge
@@ -87,7 +89,7 @@ Drawer {
                 objectName: "mapSheetTitle"
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignLeft
-                text: sheet.wrong ? qsTr("Map not opened") : qsTr("Use this map?")
+                text: sheet.wrong ? qsTr("Map not opened") : sheet.inbox.same ? qsTr("This map is open already") : qsTr("Use this map?")
                 color: PhoneTheme.muted
                 font.pixelSize: 14
             }
@@ -134,17 +136,17 @@ Drawer {
             }
             Effect {
                 objectName: "mapSheetRecording"
-                visible: !sheet.wrong && PhoneSession.recording
+                visible: !sheet.told && PhoneSession.recording
                 text: qsTr("The recording that runs now ends: its columns are the other map's.")
             }
             Effect {
                 objectName: "mapSheetConnected"
-                visible: !sheet.wrong && PhoneSession.connected
+                visible: !sheet.told && PhoneSession.connected
                 text: qsTr("You are connected: the registers change to this map's at once, the link stays.")
             }
             Effect {
                 objectName: "mapSheetReplaces"
-                visible: !sheet.wrong && sheet.inbox.replaces
+                visible: !sheet.told && sheet.inbox.replaces
                 text: qsTr("It takes the place of the copy of this file you added before.")
             }
             Label {
@@ -170,8 +172,8 @@ Drawer {
                     // the two as wide as their words ask, the rest shared: halves cut the longer one's in Arabic
                     Layout.preferredWidth: implicitWidth
                     implicitHeight: 52
-                    flat: !sheet.wrong
-                    text: sheet.wrong ? qsTr("Close") : qsTr("Not now")
+                    flat: !sheet.told
+                    text: sheet.told ? qsTr("Close") : qsTr("Not now")
                     font.pixelSize: 15
                     onClicked: sheet.close()
                 }
@@ -181,7 +183,7 @@ Drawer {
                     Layout.fillWidth: true
                     Layout.preferredWidth: implicitWidth
                     implicitHeight: 52
-                    visible: !sheet.wrong
+                    visible: !sheet.told
                     highlighted: true
                     Material.accent: PhoneTheme.accentFill
                     text: qsTr("Use this map")

@@ -9,7 +9,7 @@
  * write sheet's question. They are mixed, not see-through, so a text on them keeps a known contrast (the state's
  * colour, or the text colour, on them stays at 4.5:1 or more in both looks); the desktop has no such tone.
  * unitTones: a colour per kind of unit (unitFamily), for the small lines of the last values: volts one, amperes another,
- * so a list of rows is told apart at a glance. Not the chart's colours (series): those say which line of the chart a register is.
+ * so a list of rows is told apart at a glance. Not the chart's colours (series): those say which line of the chart a register is, on the bar at its row's start.
  * Told apart by colour-blind eyes too, in this order, 3:1 or more to the surface in both looks; no red, which means an error here.
  * monoFamily: a fixed-pitch family the font database has (the Monitor's bytes in columns). Android's "monospace" is an
  * alias of its fonts.xml that Qt does not read: asked by that name, a Samsung phone drew Roboto, its "1"s narrow and

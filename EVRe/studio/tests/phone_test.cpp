@@ -6768,8 +6768,8 @@ void checkRowTrends() {
 	if (session) session->disconnectLink();
 }
 
-/* a plotted register's row wears its line's colour: the bar at its start and its trend, the chart's own colour for that
- * line, in both themes; taken off, the bar goes and the trend is in its unit's colour again */
+/* a plotted register's row has a bar at its start in its line's colour, the chart's own for that line, in both themes; its trend
+ * keeps its unit's colour, so a voltage and a current are apart whichever is on the chart; taken off, the bar goes */
 void checkRowSeries() {
 	QStringList bad, seen;
 	Phone phone(PORTRAIT);
@@ -6792,7 +6792,8 @@ void checkRowSeries() {
 			const QColor drawn = Phone::pixel(image, at(bar, 2, bar ? bar->height() / 2 : 0));
 			seen << QStringLiteral("%1 %2 %3").arg(QLatin1String(reg), dark ? "dark" : "light", drawn.name());
 			if (!line.isValid() || !bar || !bar->isVisible() || !near(drawn, line, 6) || !trend || !trend->isVisible()
-					|| !near(trend->property("color").value<QColor>(), line, 2))
+					|| !theme || trend->property("color").value<QColor>()
+							!= theme->unitTones()[QLatin1String(reg) == QLatin1String("SUPPLY_V") ? PhoneTheme::Voltage : PhoneTheme::Current].value<QColor>())
 				bad << seen.last() + QStringLiteral(" for the line's ") + line.name();
 		}
 	}
@@ -6804,9 +6805,9 @@ void checkRowSeries() {
 	const QQuickItem *bar = part("SUPPLY_V", "rowSeriesBar"), *trend = part("SUPPLY_V", "rowTrend");
 	if (!bar || bar->isVisible() || !trend || !theme
 			|| !near(trend->property("color").value<QColor>(), theme->unitTones()[PhoneTheme::Voltage].value<QColor>(), 2))
-		bad << QStringLiteral("taken off, still in its colour");
+		bad << QStringLiteral("taken off, the bar still there or the trend in another colour");
 	QSettings().remove(QStringLiteral("ui/dark"));
-	check(bad.isEmpty(), QStringLiteral("phone, a row on the chart: a bar at its start and its trend in its line's colour, dark "
+	check(bad.isEmpty(), QStringLiteral("phone, a row on the chart: a bar at its start in its line's colour, its trend in its unit's, dark "
 			"and light (%1), gone when it is taken off %2").arg(seen.join(QStringLiteral(", ")), bad.join(QStringLiteral(" | "))));
 	if (session) session->disconnectLink();
 }
@@ -11889,11 +11890,19 @@ void checkMapHandedOver() {
 		want(NoMapsKept::files() == QStringList{ QStringLiteral("board.json") } && session && session->mapNames().contains(QStringLiteral("Test board"))
 						&& session->mapFiles().contains(session->mapFile()), "not kept, or not in the list");
 
-		/* a newer copy; then another device's map with the same file name */
+		/* the very map that is open: said, nothing asked; the file seen as it comes, with no other sign */
 		handOver(QStringLiteral("board.json"), mapNamed(QStringLiteral("Test board")));
+		want(QTest::qWaitFor([&] { return asks(phone); }, 4000) && phone.text("mapSheetTitle") == QLatin1String("This map is open already")
+						&& !shown("mapSheetUse") && !shown("mapSheetConnected"), "the open map asked about, or nothing said");
+		phone.tap(phone.item("mapSheetNo"));
+		want(!asks(phone) && NoMapsKept::files() == QStringList{ QStringLiteral("board.json") }, "the open map kept twice");
+
+		/* a newer copy; then another device's map with the same file name */
+		handOver(QStringLiteral("board.json"), mapNamed(QStringLiteral("Test board")) + "\n");
 		comesBack(phone);
 		want(shown("mapSheetReplaces"), "the older copy not said");
 		phone.tap(phone.item("mapSheetUse"));
+		want(phone.text("registerNoticeText").contains(QLatin1String("Map opened: ")), "the map opened not said"); /* it looks as before */
 		handOver(QStringLiteral("board.json"), mapNamed(QStringLiteral("Other board")));
 		comesBack(phone);
 		want(asks(phone) && !shown("mapSheetReplaces"), "another device's map replaced");

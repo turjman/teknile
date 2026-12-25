@@ -9,7 +9,9 @@
 
 #include "model/device_map.h"
 
-MapInbox::MapInbox(const QString &folder, QObject *parent) : QObject(parent), folder_(folder) {}
+MapInbox::MapInbox(const QString &folder, QObject *parent) : QObject(parent), folder_(folder) {
+	connect(&watcher_, &QFileSystemWatcher::directoryChanged, this, &MapInbox::look);
+}
 
 QString MapInbox::problem() const {
 	switch (state_) {
@@ -23,7 +25,9 @@ QString MapInbox::problem() const {
 }
 
 void MapInbox::look() {
+	/* watched from the first look on, and again when the folder went */
 	const QFileInfo file(incoming());
+	if (watcher_.directories().isEmpty() && QDir().mkpath(file.path())) watcher_.addPath(file.path());
 	if (!file.exists()) return;
 	/* a name from another app is only shown and made into a file name here, never followed as a path */
 	QFile named(folder_ + QStringLiteral("/incoming/map.name"));
@@ -33,7 +37,7 @@ void MapInbox::look() {
 	detail_.clear();
 	target_.clear();
 	registers_ = 0;
-	replaces_ = false;
+	replaces_ = same_ = false;
 	DeviceMap map;
 	/* Java leaves an empty file where it could not read the other app's */
 	if (file.size() == 0) state_ = Unreadable;
@@ -44,8 +48,16 @@ void MapInbox::look() {
 		device_ = map.device;
 		registers_ = int(map.regs.size());
 		chooseTarget();
+		same_ = isOpen();
 	}
 	emit changed();
+}
+
+bool MapInbox::isOpen() const {
+	/* one opened through the picker is not the app's own and may go: that one is asked about, and kept */
+	if (open_.isEmpty() || open_.startsWith(QLatin1String("content:"))) return false;
+	QFile fresh(incoming()), open(open_);
+	return fresh.open(QIODevice::ReadOnly) && open.open(QIODevice::ReadOnly) && fresh.size() == open.size() && fresh.readAll() == open.readAll();
 }
 
 /* maps/<its name>.json; one of that name for the same device is an older copy and is replaced, another device's stays and

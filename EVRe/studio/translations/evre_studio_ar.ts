@@ -4846,7 +4846,7 @@ that was reset or plugged in again.&lt;/li&gt;
 &lt;li&gt;A row per register, in its group: the name, a small line of its last values while they move, the value and its unit
 (an enum by its name). A second line only when there is more to say: the decoded fields, &lt;i&gt;not refreshed&lt;/i&gt; (a value
 not read for a while), or an error in red. The small line has its unit&apos;s colour
-(volts one, amperes another); with a bar at the row&apos;s start it is on the chart and has its colour there. A
+(volts one, amperes another); a bar at the row&apos;s start, in its line&apos;s colour: it is on the chart. A
 changed value glows.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Hold&lt;/b&gt; a row to pin the register: a tile over the list with its value large, up to eight, kept for the map. Hold
 the tile to unpin it, or use &lt;b&gt;Pin&lt;/b&gt; and &lt;b&gt;Unpin&lt;/b&gt; in the register&apos;s sheet.&lt;/li&gt;
@@ -4965,7 +4965,7 @@ Studio&lt;/b&gt;، أو شاركها مع التطبيق. يذكر الجهاز 
 &lt;ul&gt;
 &lt;li&gt;صف لكل مسجّل، في مجموعته: الاسم، وخط صغير لآخر قيمه ما دامت تتحرك، والقيمة ووحدتها (والقيمة ذات الأسماء باسمها).
 وسطر ثانٍ حين يكون هناك ما يُقال فقط: الحقول المفكوكة، أو &lt;i&gt;غير محدّث&lt;/i&gt; (قيمة لم تُقرأ منذ مدة)، أو خطأ بالأحمر.
-وللخط الصغير لون وحدته (للفولت لون وللأمبير آخر)؛ ومع شريط في أول الصف فهو على المخطط وله لونه هناك. القيمة التي تتغيّر تتوهّج.&lt;/li&gt;
+وللخط الصغير لون وحدته (للفولت لون وللأمبير آخر)؛ وشريط في أول الصف بلون خطه: إنه على المخطط. القيمة التي تتغيّر تتوهّج.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;اضغط مطوّلًا&lt;/b&gt; على صف لتثبيت المسجّل: بطاقة فوق القائمة بقيمته كبيرةً، حتى ثماني بطاقات، تُحفظ للخريطة. واضغط
 مطوّلًا على البطاقة لإلغاء تثبيته، أو استخدم &lt;b&gt;تثبيت&lt;/b&gt; و&lt;b&gt;إلغاء التثبيت&lt;/b&gt; في ورقة المسجّل.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;البحث&lt;/b&gt; في الأعلى: اسم أو وحدة أو عنوان.&lt;/li&gt;
@@ -6780,6 +6780,10 @@ A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمت�
 <context>
     <name>MapSheet</name>
     <message>
+        <source>This map is open already</source>
+        <translation>هذه الخريطة مفتوحة بالفعل</translation>
+    </message>
+    <message>
         <source>Map not opened</source>
         <translation>لم تُفتح الخريطة</translation>
     </message>
@@ -7291,6 +7295,10 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
 </context>
 <context>
     <name>PhoneSession</name>
+    <message>
+        <source>Map opened: %1</source>
+        <translation>فُتحت الخريطة: %1</translation>
+    </message>
     <message>
         <source>Not connected</source>
         <translation>غير متصل</translation>

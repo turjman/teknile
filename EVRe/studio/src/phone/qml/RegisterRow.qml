@@ -3,7 +3,7 @@
 // (TrendLine; a plain number that moves), its value and unit together at the end edge in tabular digits. An enum shows
 // the value's name with the number after it, muted ("blink (2)"). A second, smaller line under the name only when there
 // is more to say: "not refreshed", the decoded text (the bit fields, a special value's name) or the error. While the
-// register is on the chart, a bar at the row's start in its line's colour, the trend in it too. A thin line under each
+// register is on the chart, a bar at the row's start in its line's colour; the trend has its unit's. A thin line under each
 // row; the screen's sections give the groups. A tap opens the register's sheet (its value large, its address, its
 // trend with numbers, Plot, Pin, Copy and Write); a long press pins it over the list. Across (compact, the Registers screen in landscape) a row is one line
 // 42 high: what the second line says goes between the name and the trend, so five rows and their groups' headers show at
@@ -309,8 +309,9 @@ Item {
             registers: PhoneSession.registerList
             source: row.source
             active: row.inView && !row.folded
-            // on the chart its line's colour there, else its unit's: the bar at the row's start says which
-            color: row.plotted ? row.seriesColour : PhoneTheme.unitTones[PhoneTheme.unitFamily(row.unit)]
+            // its unit's colour, on the chart too: the bar at the row's start alone has the line's colour there (a current in
+            // the chart's first blue looked like the voltage over it)
+            color: PhoneTheme.unitTones[PhoneTheme.unitFamily(row.unit)]
             opacity: row.stale ? 0.5 : 1
             visible: varies && !row.failed && valueBox.width <= slot - 4
                      && 20 + nameText.implicitWidth + 8 <= panel.width - 16 - slot - width

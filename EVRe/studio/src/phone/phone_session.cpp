@@ -185,9 +185,9 @@ PhoneSession::PhoneSession(QObject *parent)
 
 	/* the map opened last; else (or when it is gone) the app's first */
 	findMaps();
-	inbox_->look();
 	const QString saved = settings.value(KEY_MAP).toString();
 	if ((saved.isEmpty() || !loadMap(saved)) && !mapFiles_.isEmpty()) loadMap(mapFiles_.first());
+	inbox_->look(); /* the app opened by a map: compared with the one open */
 	pushPolling();
 	refreshPorts();
 }
@@ -300,7 +300,10 @@ bool PhoneSession::useOfferedMap() {
 	const QString file = inbox_->accept();
 	if (file.isEmpty()) return false;
 	findMaps();
-	return loadMap(file);
+	if (!loadMap(file)) return false;
+	/* a newer copy of the map open before looks the same: said */
+	emit notice(tr("Map opened: %1").arg(map_.device));
+	return true;
 }
 
 bool PhoneSession::loadMap(const QString &file) {
@@ -341,6 +344,7 @@ bool PhoneSession::loadMap(const QString &file) {
 	restoring_ = true; /* the lines of the map before go from the chart, not from what is kept of them */
 	map_ = loaded;
 	mapFile_ = path;
+	inbox_->setOpen(path);
 	mapError_.clear();
 	mapErrorWords_ = nullptr;
 	QSettings().setValue(KEY_MAP, path);

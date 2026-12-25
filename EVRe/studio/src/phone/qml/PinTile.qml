@@ -31,7 +31,7 @@ Item {
     readonly property bool rtl: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property bool failed: error.length > 0
     readonly property color lineColour: plotted && series >= 0 && seriesColours.length > 0
-                                        ? seriesColours[series % seriesColours.length] : PhoneTheme.unitTones[PhoneTheme.unitFamily(unit)]
+                                        ? seriesColours[series % seriesColours.length] : PhoneTheme.muted
 
     objectName: "pin_" + name
     implicitHeight: compact ? 76 : 104
@@ -112,7 +112,7 @@ Item {
             registers: PhoneSession.registerList
             source: tile.source
             active: tile.inView
-            color: tile.lineColour
+            color: PhoneTheme.unitTones[PhoneTheme.unitFamily(tile.unit)]
             opacity: tile.stale ? 0.5 : 1
             visible: varies && !tile.failed
         }

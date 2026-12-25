@@ -2,13 +2,15 @@
 /* The maps other apps hand over (MapInbox, PhoneSession.inbox for QML): a map tapped in a chat, a mail or the files app, or
  * shared to EVRe Studio. Android's side (EvreOpen.java) copies the file at once into incoming/ of the app's own folder
  * (map.json, its name as the other app calls it in map.name), since the other app lends it for a moment only; look()
- * finds it there when the app comes to the front.
+ * finds it there when the app comes to the front, or as the file comes in while the app shows.
  *
  * Nothing changes by itself: a file is `offered` with the device it describes and its registers' count, and the person
  * uses it (accept: it moves to maps/ of the same folder and stays in the list of maps) or not (dismiss: it is gone). A file that
- * is no map is offered too, with `problem` saying why, so a tap in the other app never ends in silence. */
+ * is no map is offered too, with `problem` saying why, and the very map that is open now with `same`, so a tap in the other app
+ * never ends in silence. */
 #pragma once
 
+#include <QFileSystemWatcher>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -23,6 +25,7 @@ class MapInbox : public QObject {
 	Q_PROPERTY(QString device READ device NOTIFY changed)
 	Q_PROPERTY(int registers READ registers NOTIFY changed)
 	Q_PROPERTY(bool replaces READ replaces NOTIFY changed)
+	Q_PROPERTY(bool same READ same NOTIFY changed)
 	Q_PROPERTY(QString problem READ problem NOTIFY changed)
 
 public:
@@ -34,6 +37,10 @@ public:
 	int registers() const { return registers_; }
 	/* a map kept before under this file name, for the same device: this one takes its place */
 	bool replaces() const { return state_ == Map && !target_.isEmpty() && replaces_; }
+	/* the map open now, byte for byte, and one the app keeps itself: nothing to ask */
+	bool same() const { return state_ == Map && same_; }
+	/* the map open now (PhoneSession::loadMap) */
+	void setOpen(const QString &file) { open_ = file; }
 	/* why the file is no map, in the app's language; empty: it is one */
 	QString problem() const;
 
@@ -54,10 +61,12 @@ private:
 	QString incoming() const { return folder_ + QStringLiteral("/incoming/map.json"); }
 	QString maps() const { return folder_ + QStringLiteral("/maps"); }
 	void chooseTarget();
+	bool isOpen() const;
 
-	QString folder_;
+	QString folder_, open_;
+	QFileSystemWatcher watcher_;
 	State state_ = Nothing;
 	QString fileName_, device_, detail_, target_;
 	int registers_ = 0;
-	bool replaces_ = false;
+	bool replaces_ = false, same_ = false;
 };

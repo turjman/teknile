@@ -8,7 +8,7 @@
   **EVRe Studio**, or share it to the app. It names the device and its registers' count and asks first; **Use this map** keeps a
   copy in the app and lists it with the other maps. A file that is no map says why.
 - Registers: the small lines have colours by their units (volts one, amperes another, temperatures a third) and are no longer
-  all grey. The bar at a row's start says that the register is on the chart; its line then has the chart's colour.
+  all grey. The bar at a row's start alone says that the register is on the chart, in its line's colour there.
 - Connect: the hint in the token's field is there only while the field is empty. With the keyboard up it was drawn over the
   token typed.
 - While the app starts its icon is on the screen, not an empty one.
