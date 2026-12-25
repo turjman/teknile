@@ -371,6 +371,16 @@ Item {
         Box { x1: 3.5; y1: 3.5; x2: 20.5; y2: 20.5; radius: 4 * icon.u }
         Stroke { x1: 8.5; y1: 12; x2: 15.5; y2: 12 }
     }
+    // math: a formula's sign
+    Text {
+        anchors.centerIn: parent
+        visible: icon.kind === "math"
+        text: "ƒ"
+        color: icon.color
+        font.pixelSize: 20 * icon.u
+        font.weight: Font.DemiBold
+        font.italic: true
+    }
     // share: an arrow up out of an open box
     Item {
         anchors.fill: parent

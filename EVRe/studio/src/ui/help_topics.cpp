@@ -984,6 +984,10 @@ takes them off.</li>
 <li><b>Measure</b> (a ruler; it opens with the cursors too) shows a table under the plot. With the cursors: each line's
 values at A and B, B − A, and between them its min, max, mean, RMS, std dev and peak-peak; without them those over the
 view. Swipe the columns sideways for the rest.</li>
+<li><b>Math lines</b>, in the more menu (three dots) and in the sheet of <b>Lines</b>: a line made from a formula, <code>SUPPLY_V *
+SUPPLY_I</code> for a power. Tap the names offered and the signs, or type; a line under them says that it is right, or what is
+wrong. It is drawn at once with its past, measured as any line, and there again at the next start; its own menu changes the
+formula.</li>
 <li>A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it.
 While the link is lost or silent the chart stands on its last values, and a note at its foot says since when. <b>Clear the
 chart</b>, in the more menu, empties it.</li>
@@ -1021,7 +1025,7 @@ and the sheets move; with Android's <i>Remove animations</i> on, they do not.</l
 frame's sheet, Settings, Connect (an open list in them first); it clears a search; on the Chart it closes Measure, then
 brings the tabs back. With nothing open, while a link or a recording runs, the app goes to the background as with Home and
 both go on; with no link it closes the app.</p>
-<p>Only on the desktop: the Map editor, the Dump, Listen, the API, math lines, the trigger and notes.</p>
+<p>Only on the desktop: the Map editor, the Dump, Listen, the API, the trigger and notes.</p>
 )HTML") },
 };
 

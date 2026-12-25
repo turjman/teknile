@@ -19,6 +19,7 @@ Drawer {
     readonly property var registers: PhoneSession.plotList
     // why the last tap did nothing
     property string said: ""
+    signal mathAsked()
 
     edge: Qt.BottomEdge
     interactive: opened
@@ -78,6 +79,17 @@ Drawer {
                 font.pixelSize: 17
                 font.bold: true
                 elide: Text.ElideRight
+            }
+            // a line made from a formula
+            Button {
+                objectName: "plotSheetMath"
+                Material.roundedScale: Material.SmallScale
+                flat: true
+                focusPolicy: Qt.NoFocus
+                Material.foreground: PhoneTheme.accent
+                text: qsTr("ƒ Math")
+                Accessible.name: qsTr("Math lines")
+                onClicked: sheet.mathAsked()
             }
             ToolButton {
                 id: cross

@@ -626,6 +626,14 @@ Double-click to edit</source>
 <context>
     <name>ChartScreen</name>
     <message>
+        <source>Math lines</source>
+        <translation>الخطوط الرياضية</translation>
+    </message>
+    <message>
+        <source>Change the formula</source>
+        <translation>تغيير الصيغة</translation>
+    </message>
+    <message>
         <source>Link lost at %1: trying again…</source>
         <translation>انقطعت الوصلة عند %1: تجري المحاولة من جديد…</translation>
     </message>
@@ -4938,6 +4946,10 @@ takes them off.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Measure&lt;/b&gt; (a ruler; it opens with the cursors too) shows a table under the plot. With the cursors: each line&apos;s
 values at A and B, B − A, and between them its min, max, mean, RMS, std dev and peak-peak; without them those over the
 view. Swipe the columns sideways for the rest.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Math lines&lt;/b&gt;, in the more menu (three dots) and in the sheet of &lt;b&gt;Lines&lt;/b&gt;: a line made from a formula, &lt;code&gt;SUPPLY_V *
+SUPPLY_I&lt;/code&gt; for a power. Tap the names offered and the signs, or type; a line under them says that it is right, or what is
+wrong. It is drawn at once with its past, measured as any line, and there again at the next start; its own menu changes the
+formula.&lt;/li&gt;
 &lt;li&gt;A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it.
 While the link is lost or silent the chart stands on its last values, and a note at its foot says since when. &lt;b&gt;Clear the
 chart&lt;/b&gt;, in the more menu, empties it.&lt;/li&gt;
@@ -4975,7 +4987,7 @@ and the sheets move; with Android&apos;s &lt;i&gt;Remove animations&lt;/i&gt; on
 frame&apos;s sheet, Settings, Connect (an open list in them first); it clears a search; on the Chart it closes Measure, then
 brings the tabs back. With nothing open, while a link or a recording runs, the app goes to the background as with Home and
 both go on; with no link it closes the app.&lt;/p&gt;
-&lt;p&gt;Only on the desktop: the Map editor, the Dump, Listen, the API, math lines, the trigger and notes.&lt;/p&gt;
+&lt;p&gt;Only on the desktop: the Map editor, the Dump, Listen, the API, the trigger and notes.&lt;/p&gt;
 </source>
         <translation>
 &lt;h2&gt;استخدام تطبيق الهاتف&lt;/h2&gt;
@@ -5060,6 +5072,9 @@ Studio&lt;/b&gt;، أو شاركها مع التطبيق. يذكر الجهاز 
 &lt;li&gt;&lt;b&gt;القياسات&lt;/b&gt; (مسطرة؛ وتُفتح مع المؤشرين أيضًا) تعرض جدولًا تحت الرسم. مع المؤشرين: لكل خط قيمتاه عند
 A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمتوسط وRMS والانحراف المعياري وقمة–قمة؛ وبدونهما هذه على
 المعروض. اسحب الأعمدة جانبيًا لرؤية الباقي.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;الخطوط الرياضية&lt;/b&gt;، في قائمة المزيد (ثلاث نقاط) وفي صفحة &lt;b&gt;الخطوط&lt;/b&gt;: خط من صيغة، مثل &lt;code&gt;SUPPLY_V *
+SUPPLY_I&lt;/code&gt; للقدرة. المس الأسماء المعروضة والعلامات، أو اكتب؛ ويقول سطر تحتها إنها سليمة، أو ما الخطأ فيها.
+يُرسم في الحال مع ماضيه، ويُقاس كأي خط، ويعود عند البدء التالي؛ وقائمته تغيّر الصيغة.&lt;/li&gt;
 &lt;li&gt;الوصلة المفقودة، أو مدة لم يملأها استطلاع، تترك فجوة في الخط: لا يُرسم شيء عبرها.
 وما دامت الوصلة منقطعة أو صامتة يقف المخطط على آخر قيمه، وتقول ملاحظة في أسفله منذ متى. و&lt;b&gt;مسح المخطط&lt;/b&gt;، في قائمة
 المزيد، يُفرغه.&lt;/li&gt;
@@ -5094,7 +5109,7 @@ A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمت�
 &lt;p&gt;إيماءة الرجوع في أندرويد تغلق ما هو مفتوح، خطوةً خطوة: صفحة المساعدة إلى القائمة، ثم المساعدة، ثم ورقة المسجّل أو الإطار، ثم
 الإعدادات، ثم صفحة الاتصال (والقائمة المفتوحة فيهما أولًا)؛ ويمسح البحث؛ وفي المخطط يغلق القياسات، ثم يعيد الألسنة. وإن لم يكن شيء مفتوحًا والوصلة أو التسجيل قائمان، ينتقل التطبيق إلى الخلفية كما بزر الرئيسية ويستمر
 كلاهما؛ وبلا وصلة تُغلق التطبيق.&lt;/p&gt;
-&lt;p&gt;على سطح المكتب فقط: محرر الخريطة، وعرض الذاكرة، والاستماع، وواجهة API، والخطوط الرياضية، والقدح،
+&lt;p&gt;على سطح المكتب فقط: محرر الخريطة، وعرض الذاكرة، والاستماع، وواجهة API، والقدح،
 والملاحظات.&lt;/p&gt;
 </translation>
     </message>
@@ -7034,6 +7049,17 @@ A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمت�
     </message>
 </context>
 <context>
+    <name>MathBook</name>
+    <message>
+        <source>Name a register in it</source>
+        <translation>اذكر مسجّلًا فيها</translation>
+    </message>
+    <message>
+        <source>OK: reads %1</source>
+        <translation>سليم: يقرأ %1</translation>
+    </message>
+</context>
+<context>
     <name>MathLine</name>
     <message>
         <source>%1 and %2: two streams, two clocks: not in this version</source>
@@ -7087,6 +7113,69 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
 أسماء المسجّلات، الأعداد، + − * / ^، ( )، pi، وabs sqrt exp log log10 sin cos tan asin acos atan atan2(y,x) min(a,b) max(a,b) pow(a,b) floor ceil round sign clamp(x,lo,hi) bits(x,lsb,width) (حقل بتات).
 قنوات تدفق سريع (ADC.I_LOAD)، كلها من تدفق واحد: تُحسب لكل سجلّ منه، والمسجّل فيها يُثبَّت عند آخر قيمة استُطلعت.
 أمثلة: SUPPLY_V * SUPPLY_I (القدرة، W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5) + 32 · sqrt(X^2 + Y^2)</translation>
+    </message>
+</context>
+<context>
+    <name>MathSheet</name>
+    <message>
+        <source>Math lines</source>
+        <translation>الخطوط الرياضية</translation>
+    </message>
+    <message>
+        <source>New math line</source>
+        <translation>خط رياضي جديد</translation>
+    </message>
+    <message>
+        <source>Change the math line</source>
+        <translation>تغيير الخط الرياضي</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>إغلاق</translation>
+    </message>
+    <message>
+        <source>Change %1</source>
+        <translation>تغيير %1</translation>
+    </message>
+    <message>
+        <source>No math line yet.</source>
+        <translation>لا خط رياضي بعد.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>الاسم</translation>
+    </message>
+    <message>
+        <source>Unit</source>
+        <translation>الوحدة</translation>
+    </message>
+    <message>
+        <source>Formula, for example %1</source>
+        <translation>الصيغة، مثل %1</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>الصيغة</translation>
+    </message>
+    <message>
+        <source>Type a register&apos;s name</source>
+        <translation>اكتب اسم مسجّل</translation>
+    </message>
+    <message>
+        <source>Delete it?</source>
+        <translation>أتحذفه؟</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>حذف</translation>
+    </message>
+    <message>
+        <source>Draw it</source>
+        <translation>ارسمه</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>حفظ</translation>
     </message>
 </context>
 <context>
@@ -9679,6 +9768,14 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
 </context>
 <context>
     <name>PlotSheet</name>
+    <message>
+        <source>ƒ Math</source>
+        <translation>ƒ رياضي</translation>
+    </message>
+    <message>
+        <source>Math lines</source>
+        <translation>الخطوط الرياضية</translation>
+    </message>
     <message>
         <source>Lines on the chart</source>
         <translation>خطوط المخطط</translation>

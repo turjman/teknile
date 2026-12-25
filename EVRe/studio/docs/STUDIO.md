@@ -5296,6 +5296,8 @@ so the queue waits for it. The client hears of the result only if it asked for a
 | `src/phone/qml/FilterChip.qml` | a filter chip: an icon, a name and a count on a rounded rectangle, on or off (the Log's levels, the Monitor's TX and RX) |
 | `src/phone/qml/PressTint.qml` | a press in the item's own shape: a flat tint over its rounded rectangle, at once on the press and fading on the release; never a ripple's circle (25.6) |
 | `src/phone/qml/SlimScrollBar.qml` | the scroll bar of a sheet that holds more than the window: a slim bar at its edge, beside the content, that takes no touch |
+| `src/phone/math_book.h`,&nbsp;`.cpp` | `MathBook`: the phone's math lines as a list, the names offered for a formula, a formula checked |
+| `src/phone/qml/MathSheet.qml` | the math lines: the list, and the form with names and signs to tap |
 | `src/phone/recording_view.h`,&nbsp;`.cpp` | `RecordingView`: a recording opened on the phone, read on a thread, its columns on a chart of its own |
 | `src/phone/qml/RecordingScreen.qml` | the page of an opened recording: its Chart screen, its columns, Share |
 | `src/phone/recording_list.h`,&nbsp;`.cpp` | `RecordingList`: the recordings in the app's folder, newest first; when, how long and how big; one deleted |
@@ -5932,6 +5934,7 @@ the models, the theme's colours, the language) get no QML macros: QML reaches th
 | `P9Meter` | the proof P-9's frames: `QQuickWindow::frameSwapped` timed on the render thread, a line a second (`EVRE_P9`); with another tag and a "shown" test, the Registers screen's and the chart demo's speed line (`EVRE_PERF`) | `tag`; signal `logged(line)` | phone test (P-9, perf, chart demo) |
 | `ChartItem` | the Chart screen's plot, a `QQuickItem`: lines fed from C++, binned in `updatePolish` by `ChartData` as the desktop's view is, drawn as triangles, one `QSGGeometryNode` per line (under a clip per plot), one for the grid and one for the plot's edge or the lines between the lanes (25.6); a lane per unit with a Y range of its own; a line hidden or shown, Y Auto or a manual range, the legend's model | `windowSeconds`, `live`, `yAuto`, `yLow`, `yHigh`, `colours`, `gridColor`, `frameColor`, `plotRect`, `lineCount`, `timeTicks`, `valueTicks`, `legend`; `lanes`, `lanesShown`, `laneModel`, `laneScroll`, `laneContentHeight`, `lanesOverflow`, `laneSnap`, `setLaneRange`, `setLaneAuto`, `linePlot`, `lineAxes`; `cursorsOn`, `cursorA`, `cursorB`, `cursorAX`, `cursorBX`, `cursorAText`, `cursorBText`, `cursorSpanText`, `topPad`, `measuring`, `measureRows`, `measureOverCursors`, `measureSeconds`, `epochMs`, `clockText`; `addLine`, `addThemedLine` (a fast line with its store), `removeLine`, `removeAll`, `appendSamples`, `setGapSeconds`, `breakLines` (a polled line's gaps, as a fast line's), `clear`, `setLineShown`, `setYRange`, `placeCursors`, `moveCursor`, `clearCursors`, `cursorStats`, `setClock`, `zoomTime`, `panPixels`; signals `framed`, `cursorsChanged`, `cursorsMoved` | phone test (chart, legend, Y, fast lines, cursors) |
 | `ChartTicks` | list model: an axis's labels, a changed one told by `dataChanged` | roles `at`, `label` | phone test (chart, Arabic) |
+| `MathBook` | list model: the math lines (`MathLines`) of the phone (`PhoneSession.math`); `suggest`, `take` and `check` for the form; drawn by `PhoneSession::showMath` |
 | `RecordingView` | list model: the columns of the recording opened (`PhoneSession.viewer`), each on its chart or not, found by a search; reads on a thread, cancelled by `close` |
 | `RecordingList` | list model: the recordings in the app's folder (`PhoneSession.recordings`), read anew when the list opens and when a recording begins or ends; the one being written neither shared nor deleted |
 | `MapInbox` | the map another app handed over (`PhoneSession.inbox`): looked for in `incoming/`, offered with its device and registers' count or with why it is no map; `accept` moves it to `maps/`, `dismiss` drops it |
@@ -7415,6 +7418,15 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   too, but the app does not switch its stream on in the device by itself: a strip under the bar says *Fast stream off: ADC*
   with **Turn on** (`fastOff`, `turnFastOn`); a stream the device stopped is offered so too.
 
+  **Math lines** (`MathSheet.qml`, `MathBook`): the desktop's (chapter 9: the same formulas, the same key `chart/math`), over
+  registers. The sheet opens from the more menu, from the sheet of lines (*ƒ Math*) and from a math line's own menu. A row a
+  line: a tick for the chart, the formula or why it does not compile. The form has the name, the unit and the formula, with
+  the names that fit what is typed as buttons (at first the registers on the chart; ranked as the desktop's list), the
+  signs beside them, and *OK: reads SUPPLY_V, SUPPLY_I* or the error under them; a formula that reads no register is not
+  taken. A line is drawn from the past of the registers that are on the chart, a point for every poll; the registers it reads are
+  sampled also when they are on no line (`PhoneSession::pushPlotted`). *Take off the chart* unticks it. A formula over a fast
+  stream's channels is the desktop's alone, and a recording's chart draws its own columns only.
+
   **A note says why.** A second after the link is lost or falls silent a panel at the plot's foot says so, with the time of
   the last value: *No answer since 17:50:12*, *Link lost at 17:50:12: trying again…*. It goes when the link is back; a
   Disconnect shows none.
@@ -8687,7 +8699,7 @@ The window lives in a block of its own and is destroyed before this check, so wa
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
 Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1184 checks; with
-the phone test's 210 (26.11), 1394. The
+the phone test's 211 (26.11), 1395. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
@@ -9330,6 +9342,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | fast&nbsp;lines&nbsp;left | they come back, their stream not switched on (no record in 1.5 s); the strip's **Turn on** does it |
 | language&nbsp;at&nbsp;once | chosen in Settings, to Arabic and back, upright and across: every page (the tabs, a sheet, Connect, Settings, the Help) has the texts and places of a phone started in that language; the notification too; the link, Settings and the list's place stay |
 | lost&nbsp;link | upright and across, in the middle of the list and at its foot, a tile over it: the values stay, greyed, no row moves at any moment, the strip after 2 s and not for a blink; another device's rows start empty |
+| math&nbsp;lines | the names offered and put in; a formula made by taps, wrong ones not taken; the product at each poll, with its past, and with a register on no line; off, on, taken off, changed, deleted at the second tap; the backs; there at the next start, one the map does not know with its reason; the sheet whole at 384 x 832, 320 x 568 and 760 x 384 dp, both languages |
 | lost&nbsp;link,&nbsp;the&nbsp;chart | silent for longer than its window, then cut: the view stays on the last value, the note says since when and that it tries again, whole in the plot at 412 x 915 (English) and 320 x 568 dp (Arabic); back: no note, the view at now; none after Disconnect |
 | lost&nbsp;link,&nbsp;a&nbsp;sheet | the sheet, its field, the text typed and Write stay in place, Write off until the link is back; the Chart stands still, then goes on |
 | gateway | a device gone behind one that takes the connection and closes it, takes it and is silent, refuses, or goes silent on an open link: the values with their decoded text stay, the header keeps to one word and is never green; back, the trends (row, tile, sheet) and the chart's line are broken at the gap; a first connect to such a one is never green |
@@ -9368,7 +9381,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | map,&nbsp;Android | the manifest: `EvreOpen` takes `.json` files to open and shared ones, Qt's activity none; the file's place the same in Java and in the app |
 | threads | no Qt warning about objects used across threads (the render thread's) |
 
-It ends with "N passed, 0 failed" (210 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+It ends with "N passed, 0 failed" (211 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
 *CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
 ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
 `QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;
