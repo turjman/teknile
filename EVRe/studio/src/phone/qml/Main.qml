@@ -527,6 +527,10 @@ ApplicationWindow {
             mapSheet.close()
             return true
         }
+        if (showing(recordingScreen)) {
+            recordingScreen.back()
+            return true
+        }
         if (showing(recordingsSheet)) {
             // a question asked in it first
             if (recordingsSheet.asking >= 0) recordingsSheet.asking = -1
@@ -599,7 +603,7 @@ ApplicationWindow {
     // held ("": Android's unspecified), so going back from the Chart no longer turns the phone upright (the
     // owner's phone: held across, a tap on Registers flipped it). Android turns the activity (PhoneSession, SystemBridge)
     readonly property string wantedOrientation: !p9 && ((tabBar.currentIndex === 2 && PhoneSession.monitorTurned)
-                                                        || (tabBar.currentIndex === 1 && PhoneSession.chartTurned))
+                                                        || ((tabBar.currentIndex === 1 || recordingScreen.visible) && PhoneSession.chartTurned))
                                                 ? "landscape" : ""
     Binding {
         target: PhoneSession
@@ -688,6 +692,16 @@ ApplicationWindow {
         width: root.width
         Overlay.modal: root.scrim
         Overlay.modeless: root.scrim
+        // the list stays under it: a back from the recording comes back to it
+        onChosen: path => {
+            PhoneSession.openRecording(path)
+            recordingScreen.open()
+        }
+    }
+    RecordingScreen {
+        id: recordingScreen
+        objectName: "recordingScreen"
+        rtl: root.rtl
     }
 
     // a recording ended: what was saved, with Share beside it, on whatever screen, for a while; a tap on the words lists them all

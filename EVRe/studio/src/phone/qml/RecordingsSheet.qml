@@ -14,6 +14,8 @@ Drawer {
     property bool rtl: false
     // the row asked about, -1: none
     property int asking: -1
+    // one to be looked at in the chart
+    signal chosen(string path)
 
     edge: Qt.BottomEdge
     interactive: opened
@@ -125,6 +127,21 @@ Drawer {
                 width: ListView.view.width
                 height: Math.max(64, (asked ? question.implicitHeight : words.implicitHeight) + 20)
 
+                AbstractButton {
+                    objectName: "recordingOpen"
+                    anchors.left: parent.left
+                    anchors.right: actions.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    visible: !row.asked && !row.running
+                    focusPolicy: Qt.NoFocus
+                    Accessible.name: qsTr("Open %1").arg(row.name)
+                    onClicked: sheet.chosen(row.path)
+                    background: PressTint {
+                        radius: 0
+                        pressed: parent ? parent.pressed : false
+                    }
+                }
                 Column {
                     id: words
                     objectName: "recordingWords"
@@ -247,10 +264,11 @@ Drawer {
             Layout.fillWidth: true
             Layout.margins: 12
             Layout.leftMargin: 16
-            visible: list.count > 0 && PhoneSession.canShare
+            visible: list.count > 0
             horizontalAlignment: Text.AlignLeft
             wrapMode: Text.Wrap
-            text: qsTr("Share sends the file to a mail, a chat, a drive or any app of the phone.")
+            text: qsTr("Tap a recording to see it in the chart.")
+                  + (PhoneSession.canShare ? " " + qsTr("Share sends the file to a mail, a chat, a drive or any app of the phone.") : "")
             color: PhoneTheme.muted
             font.pixelSize: 13
         }

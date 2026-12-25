@@ -32,14 +32,19 @@ import EVRe.Phone
 Item {
     id: screen
     property bool demo: false
+    // a recording's chart (RecordingScreen.qml): its lines come from the file, not from the session
+    property RecordingView viewer: null
+    readonly property bool apart: demo || viewer !== null
+    signal columnsAsked()
     readonly property alias chart: chart
 
     // what the soft keyboard covers of the window (Main.qml), for the sheet with a search
     property real keyboardLift: 0
 
     // the window choice's lengths, seconds, and their names (a unit stays as it is in every language)
-    readonly property var windows: [10, 60, 300]
-    readonly property var windowNames: ["10 s", "1 min", "5 min"]
+    // (a recording's: the three longest it holds)
+    readonly property var windows: viewer ? [1, 10, 60, 300, 3600].filter(s => s < viewer.seconds).slice(-3) : [10, 60, 300]
+    readonly property var windowNames: windows.map(s => windowText(s))
 
     // a number for the Y range's button and fields: four significant digits, Western digits in every language
     function shortNumber(v) { return String(Number(v.toPrecision(4))) }
@@ -53,6 +58,7 @@ Item {
 
     // the window's length as its button writes it: "10 s", "1 min", or a pinch's "27.3 s" (units in Latin)
     function windowText(seconds) {
+        if (seconds >= 3600) return String(Number((seconds / 3600).toPrecision(3))) + " h"
         if (seconds >= 60) return String(Number((seconds / 60).toPrecision(3))) + " min"
         return String(Number(seconds.toPrecision(3))) + " s"
     }
@@ -155,7 +161,10 @@ Item {
     }
 
     // the session feeds this chart (not the demo's: it has its own clock and lines)
-    Component.onCompleted: if (!demo) PhoneSession.chart = chart
+    Component.onCompleted: {
+        if (viewer) viewer.chart = chart
+        else if (!demo) PhoneSession.chart = chart
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -193,7 +202,7 @@ Item {
                     BarButton {
                         id: barsButton
                         objectName: "barsButton"
-                        visible: screen.wide
+                        visible: screen.wide && !screen.viewer
                         iconKind: screen.fullScreen ? "shrink" : "expand"
                         tip: screen.fullScreen ? qsTr("Show the tabs and the link")
                                                : qsTr("Hide the tabs: the chart on the whole screen")
@@ -217,13 +226,23 @@ Item {
                     // Live / Hold: the view follows now, or stays where it is. They show what is chosen and are no
                     // toggles: a tap on the one chosen keeps it chosen
                     BarButton {
+                        objectName: "allButton"
+                        visible: screen.viewer !== null
+                        text: qsTr("All")
+                        tip: qsTr("The whole recording")
+                        chosen: chart.allShown
+                        onClicked: chart.showAll()
+                    }
+                    BarButton {
                         objectName: "liveButton"
+                        visible: !screen.viewer
                         text: qsTr("Live")
                         chosen: chart.live
                         onClicked: chart.live = true
                     }
                     BarButton {
                         objectName: "holdButton"
+                        visible: !screen.viewer
                         iconKind: "pause"
                         tip: qsTr("Hold")
                         chosen: !chart.live
@@ -328,7 +347,7 @@ Item {
                     RecordButton {
                         id: recordButton
                         objectName: "chartRecord"
-                        visible: screen.wide && !screen.demo && (screen.fullScreen || !screen.tight)
+                        visible: screen.wide && !screen.apart && (screen.fullScreen || !screen.tight)
                     }
                 }
             }
@@ -343,7 +362,8 @@ Item {
                 Layout.leftMargin: 16
                 Layout.rightMargin: 16
                 Layout.topMargin: 6
-                text: chart.lanesOverflow
+                text: screen.viewer ? qsTr("Pinch: zoom the time · Drag: move · Double tap: all of it")
+                      : chart.lanesOverflow
                       ? qsTr("Pinch: zoom the time · Drag: look back, up: the next lanes · Double tap: live")
                       : qsTr("Pinch: zoom the time · Drag: look back · Double tap: live")
                 color: PhoneTheme.muted
@@ -355,7 +375,7 @@ Item {
             Rectangle {
                 id: fastOffBar
                 objectName: "fastOffBar"
-                visible: PhoneSession.fastOff.length > 0 && !screen.demo
+                visible: PhoneSession.fastOff.length > 0 && !screen.apart
                 Layout.fillWidth: true
                 Layout.topMargin: chartHint.visible ? 6 : 0
                 implicitHeight: 49
@@ -996,7 +1016,7 @@ Item {
                 ToolTip.visible: pressed
                 ToolTip.delay: 500
                 ToolTip.text: Accessible.name
-                onClicked: plotSheet.open()
+                onClicked: screen.viewer ? screen.columnsAsked() : plotSheet.open()
                 contentItem: Item {
                     Rectangle {
                         id: addFace
@@ -1038,7 +1058,7 @@ Item {
             Rectangle {
                 id: empty
                 objectName: "chartEmpty"
-                visible: chart.lineCount === 0 && !screen.demo
+                visible: chart.lineCount === 0 && !screen.demo && (!screen.viewer || screen.viewer.ready)
                 // the text reads in the screen's language (the plot under it does not mirror)
                 LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
                 LayoutMirroring.childrenInherit: true
@@ -1061,11 +1081,12 @@ Item {
                     icon: "chart"
                     iconSize: chart.plotRect.height >= 300 ? 48 : 32
                     title: qsTr("No lines yet")
-                    text: PhoneSession.fastChannels.length > 0
+                    text: screen.viewer ? qsTr("Choose the recording's columns to draw.")
+                          : PhoneSession.fastChannels.length > 0
                           ? qsTr("Choose the registers to draw. A stream's channels are under Fast lines, in the more menu.")
                           : qsTr("Choose the registers to draw. A register's own page has Plot too.")
                     action: qsTr("Choose lines")
-                    onActed: plotSheet.open()
+                    onActed: screen.viewer ? screen.columnsAsked() : plotSheet.open()
                 }
             }
         }
@@ -1171,7 +1192,8 @@ Item {
             danger: true
             footCorner: 11
             onTriggered: {
-                PhoneSession.unplotLine(chipMenu.lineId)
+                if (screen.viewer) screen.viewer.setPlotted(chipMenu.lineId - 1, false)
+                else PhoneSession.unplotLine(chipMenu.lineId)
                 screen.showNotice(qsTr("%1 off the chart").arg(chipMenu.name))
             }
         }
@@ -1390,7 +1412,7 @@ Item {
         }
         MenuRow {
             objectName: "fastLinesButton"
-            readonly property bool offered: PhoneSession.fastChannels.length > 0 && !screen.demo
+            readonly property bool offered: PhoneSession.fastChannels.length > 0 && !screen.apart
             kind: "fast"
             visible: offered
             height: offered ? implicitHeight : 0
@@ -1403,6 +1425,9 @@ Item {
             objectName: "chartClear"
             kind: "bin"
             footCorner: 11
+            // a recording is not cleared
+            visible: !screen.viewer
+            height: visible ? implicitHeight : 0
             enabled: chart.lineCount > 0
             text: qsTr("Clear the chart")
             onTriggered: chart.clear()

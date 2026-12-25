@@ -259,7 +259,7 @@ endif() # NOT ANDROID
 if(EVRE_PHONE)
     # the screens at the module's root (qrc:/qt/qml/EVRe/Phone/Main.qml), where they find each other by name
     foreach(screen Main DrawerPage ConnectDrawer SettingsDrawer LinkPill RecordButton LogScreen MonitorScreen PhoneIcon HelpScreen PlaceholderScreen P9Screen RegistersScreen RegisterRow PinTile
-            RegisterSheet SlimScrollBar EmptyState ChartScreen LaneHeader MeasureStrip PhoneMenu MenuRow MenuLine ChoiceBox SheetFace PlotSheet FilterChip FrameSheet MapSheet RecordingsSheet)
+            RegisterSheet SlimScrollBar EmptyState ChartScreen LaneHeader MeasureStrip PhoneMenu MenuRow MenuLine ChoiceBox SheetFace PlotSheet FilterChip FrameSheet MapSheet RecordingsSheet RecordingScreen)
         set_source_files_properties(src/phone/qml/${screen}.qml PROPERTIES QT_RESOURCE_ALIAS ${screen}.qml)
     endforeach()
     qt_add_library(evre_phone_qml STATIC)
@@ -303,6 +303,7 @@ if(EVRE_PHONE)
             src/phone/qml/PressTint.qml
             src/phone/qml/MapSheet.qml
             src/phone/qml/RecordingsSheet.qml
+            src/phone/qml/RecordingScreen.qml
         SOURCES
             src/phone/phone_theme.h     src/phone/phone_theme.cpp
             src/phone/phone_language.h  src/phone/phone_language.cpp
@@ -321,6 +322,7 @@ if(EVRE_PHONE)
             src/phone/frame_log.h       src/phone/frame_log.cpp
             src/phone/map_inbox.h       src/phone/map_inbox.cpp
             src/phone/recording_list.h  src/phone/recording_list.cpp
+            src/phone/recording_view.h  src/phone/recording_view.cpp
             src/phone/row_filter.h      src/phone/row_filter.cpp)
     # src/phone too: the generated type registrations include the classes' headers by their bare names
     target_include_directories(evre_phone_qml PUBLIC src PRIVATE src/phone)
