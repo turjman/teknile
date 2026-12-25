@@ -331,7 +331,7 @@ private:
 	QByteArray logIn(const evre::Frame &request, Connection &connection) {
 		const bool whole = request.addr == map_.loginAddr && request.cnt == map_.loginSize
 				&& request.data.size() == map_.loginSize;
-		if (whole) std::memcpy(&memory_[request.addr], request.data.constData(), size_t(map_.loginSize));
+		/* never stored, taken or refused (PROTOCOL.md): anyone could read it back */
 		const bool ok = whole && request.data == token_;
 		connection.loggedIn = ok;
 		if (request.fn == evre::WRITE) return {};

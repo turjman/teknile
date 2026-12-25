@@ -56,7 +56,8 @@
 - `evre`: `--slave` takes 1 to 255 (257 went to slave 1); a register named twice in `read` is shown twice, not four
   times.
 - `evre-sim`: DEVICE_ID and STATUS refuse a write also when the map does not list them, an answer sent to it is not
-  answered, and a moving value with a `min` or a `max` alone stays inside it.
+  answered, and a moving value with a `min` or a `max` alone stays inside it. A login token written to it, taken or
+  refused, can no longer be read back.
 - Python package: a count broken on the line costs one answer, not every answer after it; a refused token closes the
   link; a `Studio.stream` with a period longer than the timeout waits for its lines.
 
