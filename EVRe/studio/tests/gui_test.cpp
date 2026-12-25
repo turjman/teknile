@@ -8932,12 +8932,12 @@ private:
 		panel.show();
 		(void) QTest::qWaitForWindowExposed(&panel);
 		QSignalSpy asked(&panel, &QuickWritePanel::writeRequested);
-		auto *bits = panel.findChild<BitView *>();
 		/* the byte a click on the flag writes, -1 for none */
 		const auto clicked = [&](int row, const char *name) {
 			panel.showRegister(row);
 			QTest::qWait(50);
 			asked.clear();
+			auto *bits = panel.findChild<BitView *>(); /* made anew for each register */
 			if (bits) QTest::mouseClick(bits, Qt::LeftButton, Qt::NoModifier, bits->fieldCell(QString::fromLatin1(name)).center());
 			QByteArray bytes;
 			QString err;
