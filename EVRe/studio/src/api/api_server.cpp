@@ -29,6 +29,7 @@ constexpr int MIN_FAST_PERIOD_MS = 10;   /* a fast channel's period: its min, ma
 constexpr qint64 MAX_BLOCK_BACKLOG = 8 * 1024 * 1024;
 constexpr int MAX_LINE = 64 * 1024;      /* a JSON line longer than this: the client is dropped */
 constexpr uint8_t ERROR_PERMISSION_DENIED = 3; /* the EVRe error code of a refused write */
+constexpr uint8_t ERROR_LOGIN_REQUIRED = 13;   /* it says nothing of the addresses */
 
 /* "0xD004" (hex) or "53252" (decimal) -> 0xD004; false past 0xFFFF */
 bool addressFromText(const QString &text, uint16_t &addr) {
@@ -366,23 +367,37 @@ void ApiServer::readRegisters(const QVector<RegKey> &keys, ReadDone done) {
 		ReadResult result;
 	};
 	auto progress = std::make_shared<Progress>(Progress{ int(blocks.size()), ReadResult() });
+	const auto take = [this, progress, done](const BlockRead &block, const evre::Result &r) {
+		ReadResult &result = progress->result;
+		if (r.ok) {
+			for (const RegSpan &reg : block.regs) {
+				const QByteArray raw = r.data.mid(reg.addr - block.addr, reg.size);
+				const RegKey key = regKey(reg.slave, reg.addr);
+				result.raw.insert(key, raw);
+				const int row = rowByKey(key);
+				if (row >= 0) table_->setRaw(row, raw); /* the table sees it too */
+			}
+		} else if (result.ok) {
+			result.ok = false;
+			result.error = tr("%1: %2").arg(addrText(block.addr), r.message);
+		}
+		if (--progress->blocksLeft == 0) done(result);
+	};
 	for (const BlockRead &block : blocks) {
 		const uint16_t count = uint16_t(block.end - block.addr);
-		master_->readFrom(target(block.slave), block.addr, count, [this, progress, block, done](const evre::Result &r) {
-			ReadResult &result = progress->result;
-			if (r.ok) {
-				for (const RegSpan &reg : block.regs) {
-					const QByteArray raw = r.data.mid(reg.addr - block.addr, reg.size);
-					const RegKey key = regKey(reg.slave, reg.addr);
-					result.raw.insert(key, raw);
-					const int row = rowByKey(key);
-					if (row >= 0) table_->setRaw(row, raw); /* the table sees it too */
-				}
-			} else if (result.ok) {
-				result.ok = false;
-				result.error = tr("%1: %2").arg(addrText(block.addr), r.message);
+		master_->readFrom(target(block.slave), block.addr, count, [this, progress, block, take](const evre::Result &r) {
+			if (block.regs.size() < 2 || r.error == 0 || r.error == ERROR_LOGIN_REQUIRED) {
+				take(block, r);
+				return;
 			}
-			if (--progress->blocksLeft == 0) done(result);
+			/* refused: a gap between two of them the device does not have, or one it does not. Each alone then, as the
+			 * poller splits its block */
+			progress->blocksLeft += int(block.regs.size()) - 1;
+			for (const RegSpan &reg : block.regs) {
+				const BlockRead one{ reg.slave, reg.addr, int(reg.addr) + reg.size, { reg } };
+				master_->readFrom(target(reg.slave), reg.addr, uint16_t(reg.size),
+						[take, one](const evre::Result &alone) { take(one, alone); });
+			}
 		});
 	}
 }

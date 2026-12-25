@@ -28,6 +28,8 @@
   and the blocks before were lost.
 - A fast stream stays switched on across a lost link also when the link is lost while the stream is being switched on:
   it was given up as if the device had refused it.
+- API: `get`, `stream` and `set` of registers with a gap between them that the device refuses to read over work, each
+  register read alone then, as the polls do. They failed with *offset out of range*.
 
 ## 1.7.0 (2026-12-23)
 
