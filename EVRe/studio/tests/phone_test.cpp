@@ -3112,6 +3112,16 @@ void checkRecentUsb() {
 					.arg(plugged.join(QStringLiteral(", "))).arg(connects).arg(gone.join(QStringLiteral(", "))).arg(off).arg(forgets));
 }
 
+/* a device as Recent keeps it, the last one connected to */
+void leaveRecent(const QJsonObject &device) {
+	QSettings().setValue(QStringLiteral("phone/recents"),
+			QString::fromUtf8(QJsonDocument(QJsonArray{ device }).toJson(QJsonDocument::Compact)));
+}
+QJsonObject recentTcp(quint16 port, bool token = false) {
+	return { { QStringLiteral("name"), QStringLiteral("Example device") }, { QStringLiteral("host"), QStringLiteral("127.0.0.1") },
+		{ QStringLiteral("port"), int(port) }, { QStringLiteral("token"), token } };
+}
+
 /* Not connected, the strip has the last device by its name: one tap on Connect takes it up again, under the map open now,
  * and no page opens; Other… opens Connect. One that wants its token opens Connect at the token, a USB board not plugged in
  * at its row, lit; neither tries. A Disconnect still keeps the app from connecting by itself. The strip whole upright,
@@ -3251,16 +3261,6 @@ struct FakeSystem : SystemBridge {
 						: orientation == Landscape ? QStringLiteral("landscape") : QStringLiteral("any"));
 	}
 };
-
-/* a device as Recent keeps it, the last one connected to */
-void leaveRecent(const QJsonObject &device) {
-	QSettings().setValue(QStringLiteral("phone/recents"),
-			QString::fromUtf8(QJsonDocument(QJsonArray{ device }).toJson(QJsonDocument::Compact)));
-}
-QJsonObject recentTcp(quint16 port, bool token = false) {
-	return { { QStringLiteral("name"), QStringLiteral("Example device") }, { QStringLiteral("host"), QStringLiteral("127.0.0.1") },
-		{ QStringLiteral("port"), int(port) }, { QStringLiteral("token"), token } };
-}
 
 /* The app opens and connects to the last device by itself: the switch as it comes (on), then off; not after a
  * Disconnect; not with no device yet; a Connect later makes the next start connect again */
