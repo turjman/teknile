@@ -550,10 +550,24 @@ DrawerPage {
                 objectName: "tokenField"
                 visible: !drawer.linkUp
                 echoMode: TextInput.Password
-                placeholderText: drawer.low && drawer.askedFor.length === 0 ? qsTr("Token, only if the device asks for one") : ""
                 Accessible.name: qsTr("Token, only if the device asks for one")
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | Qt.ImhSensitiveData
                 onAccepted: drawer.connectTyped()
+                // its caption, where the page is low, only while the field is empty. Not Material's placeholder: that one
+                // came with the keyboard (the page is low then) and was drawn over the token typed already
+                Label {
+                    objectName: "tokenHint"
+                    anchors.fill: parent
+                    leftPadding: 16
+                    rightPadding: 16
+                    verticalAlignment: Text.AlignVCenter
+                    horizontalAlignment: Text.AlignLeft
+                    visible: drawer.low && drawer.askedFor.length === 0 && tokenField.length === 0 && tokenField.preeditText.length === 0
+                    text: qsTr("Token, only if the device asks for one")
+                    color: PhoneTheme.muted
+                    font.pixelSize: 15
+                    elide: Text.ElideRight
+                }
             }
             // the map: one of the app's, or a file
             RowLayout {

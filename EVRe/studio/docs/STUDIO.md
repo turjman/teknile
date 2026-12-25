@@ -7135,7 +7135,8 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   map's), an older copy is replaced. *Use this map* keeps the file in the app's own folder (`maps/`), opens it and lists it
   with the others; *Not now*, a back or a pull down leaves everything as it was. A copy with the same file name and
   the same device takes the older one's place, another device's gets a number. A file that is no map says why. Android
-  goes by a file's type, not its content, so the app is offered for every `.json` file, and for one the other app calls plain bytes.
+  goes by a file's type, not its content, so the app is offered for every `.json` file (shared, also for one the other app calls
+  plain bytes). An app started by the file asks about it first: Connect does not open for a token then, nor the keyboard.
   How it arrives (`EvreOpen.java`, `MapInbox`): the other app lends its file for a moment only, and an activity of Qt's
   started for it would be a second one in a process that can hold one. So a small activity of its own copies the file
   (8 MB at most, from `content:` addresses that are not the app's own) into `incoming/`, brings the app to the front as
@@ -7489,7 +7490,7 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   off. Until the first frame Android and Qt show the app's own background, dark or light as the app was last shown (at the
   first start as the phone is): the activity's themes (`res/values/themes.xml`: `EvreDark`, `EvreLight`, the colours of `Theme::colorsFor`),
   the light one taken by `EvreApplication` when that look is light (kept by `EvreService.statusBar`, on Android 12 and
-  newer for the system's start picture too), and Qt's splash (`res/drawable/evre_start.xml`), which lies over the window's
+  newer for the system's start picture too), and Qt's splash (`res/drawable/evre_start.xml`: that background with the app's icon in the middle), which lies over the window's
   black surface until `phone_app.cpp` has seen a frame.
 - **The phone turned** keeps the list's first row in view, the Chart's view, window and top lane, an open sheet or page
   and what is typed in it.
@@ -8649,7 +8650,7 @@ The window lives in a block of its own and is destroyed before this check, so wa
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
 Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1177 checks; with
-the phone test's 204 (26.11), 1381. The
+the phone test's 205 (26.11), 1382. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
@@ -9318,13 +9319,14 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | recording's&nbsp;name | a recording stopped and another started in the same second: a file each, the first keeps its rows |
 | Arabic&nbsp;point | *٢٫٥* (the Arabic decimal point) written to SETPOINT as 2.5; the Y range typed in Arabic digits, *٠* to *١٢٫٥* |
 | enum&nbsp;scaled | LED_MODE with a scale of 0.1, then with a value named *2*: *blink* chosen writes the raw 2 in both, *on* the raw 1, and the sheet opened again has that row ticked |
-| map&nbsp;handed&nbsp;over | a map left where Android's side puts it: asked about at the start and when the app comes back; *Not now* and a back change nothing; used while connected and recording on the Log: the recording ends, the link stays, the Registers show; kept, listed, open at the next start; a newer copy replaces, another device's gets a number; a file name that is a path stays in the folder |
+| token's&nbsp;hint | typed, no hint in the field, upright, with the page made low by the keyboard and across; empty, the hint whole where the page is low |
+| map&nbsp;handed&nbsp;over | a map left where Android's side puts it: asked about at the start and when the app comes back; before a page for the last device's token, and over one being typed in, its text kept and the keyboard gone; *Not now* and a back change nothing; used while connected and recording on the Log: the recording ends, the link stays, the Registers show; kept, listed, open at the next start; a newer copy replaces, another device's gets a number; a file name that is a path stays in the folder |
 | no&nbsp;map | a text, another JSON, a bus file, an empty file: each says why, one button, nothing changed |
 | map&nbsp;question | 384 x 832, 320 x 568, 760 x 384 and 568 x 320 dp, English and Arabic, a long device name, every line of what it does: no text cut, both buttons reached and 48 dp |
 | map,&nbsp;Android | the manifest: `EvreOpen` takes `.json` files to open and shared ones, Qt's activity none; the file's place the same in Java and in the app |
 | threads | no Qt warning about objects used across threads (the render thread's) |
 
-It ends with "N passed, 0 failed" (204 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+It ends with "N passed, 0 failed" (205 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
 *CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
 ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
 `QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;

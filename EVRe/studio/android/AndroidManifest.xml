@@ -66,7 +66,8 @@
         </activity>
 
         <!-- a map opened from another app or shared to this one (EvreOpen.java): no window of its own, it copies the file
-             and brings the app to the front. Many apps call a .json file plain bytes (octet-stream) -->
+             and brings the app to the front. Shared, a file called plain bytes (octet-stream) is taken too: some
+             apps say so of a .json; to open, it would offer the app for every unknown file -->
         <activity
             android:name="com.teknile.evre.EvreOpen"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
@@ -80,7 +81,6 @@
                 <data android:scheme="content" />
                 <data android:mimeType="application/json" />
                 <data android:mimeType="text/json" />
-                <data android:mimeType="application/octet-stream" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

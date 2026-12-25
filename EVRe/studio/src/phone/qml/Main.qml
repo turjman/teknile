@@ -497,9 +497,11 @@ ApplicationWindow {
             started = true
         }
         // the last device by itself; one that wants its token: Connect open on it
-        if (!p9 && !chartDemo && PhoneSession.startLink()) drawer.openAtToken()
-        // the app opened by a map tapped in another one
-        askAboutMap()
+        const wantsToken = !p9 && !chartDemo && PhoneSession.startLink()
+        // the app opened by a map tapped in another one: that is what the person came for, not Connect with the keyboard
+        // over it (the strip under the registers has the device, a tap away)
+        if (PhoneSession.inbox.offered) askAboutMap()
+        else if (wantsToken) drawer.openAtToken()
     }
 
     // the poll rate as the link's line writes it: whole numbers (a tenth that came and went made it flicker), a tenth
@@ -661,7 +663,11 @@ ApplicationWindow {
         }
     }
     function askAboutMap() {
-        if (!p9 && PhoneSession.inbox.offered) mapSheet.open()
+        if (p9 || !PhoneSession.inbox.offered) return
+        // a field being typed in keeps its text, not the keyboard: it would lie over the question
+        Qt.inputMethod.hide()
+        if (root.activeFocusItem) root.activeFocusItem.focus = false
+        mapSheet.open()
     }
     Connections {
         target: PhoneSession.inbox

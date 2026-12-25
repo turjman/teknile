@@ -1,6 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- What covers the window until its first frame (AndroidManifest.xml, phone_app.cpp): the activity's own theme's background,
-     so the light app starts light and the dark one dark (themes.xml). -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="?android:attr/colorBackground" />
-</shape>
+     so the light app starts light and the dark one dark (themes.xml), and the app's icon in the middle: a start takes two or
+     three seconds, and an empty screen for that long looked as if the app had stopped. The icon as the launcher's: its dark
+     square, the mark's 108 dp layer over it. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="?android:attr/colorBackground" />
+        </shape>
+    </item>
+    <item android:width="88dp" android:height="88dp" android:gravity="center">
+        <shape android:shape="rectangle">
+            <solid android:color="#FF35363B" />
+            <corners android:radius="16dp" />
+        </shape>
+    </item>
+    <item android:width="124dp" android:height="124dp" android:gravity="center" android:drawable="@drawable/ic_launcher_foreground" />
+</layer-list>

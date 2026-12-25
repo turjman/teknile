@@ -3497,6 +3497,35 @@ void checkStartToken() {
 			"address filled in, the token's field in view with the cursor, upright and across %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
+/* The token's hint and what is typed are never both there: on a page made low by the keyboard (its own window smaller) and
+ * across, empty the hint whole in the field, typed none, in both languages */
+void checkTokenHint() {
+	QStringList bad;
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		Phone phone(PORTRAIT);
+		phone.openDrawer();
+		phone.type("tokenField", QStringLiteral("sixteen letters."));
+		QQuickItem *field = phone.item("tokenField"), *hint = phone.item("tokenHint");
+		if (field) field->forceActiveFocus();
+		for (QSize size : { PORTRAIT, QSize(384, 440), QSize(760, 384) }) {
+			phone.window->resize(size);
+			phone.settle(300);
+			const QString where = code + QLatin1Char(' ') + sizeText(size);
+			if (!field || !hint || hint->isVisible() || !field->property("placeholderText").toString().isEmpty()) bad << where + QStringLiteral(": a hint over the text");
+			phone.type("tokenField", QString());
+			phone.settle(100);
+			const bool low = size.height() < 500;
+			if (hint && hint->isVisible() != low) bad << where + QStringLiteral(": empty, the hint %1").arg(hint->isVisible());
+			if (low && hint && (hint->property("truncated").toBool() || hint->width() > field->width() + 0.5)) bad << where + QStringLiteral(": the hint cut");
+			phone.type("tokenField", QStringLiteral("sixteen letters."));
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	check(bad.isEmpty(), QStringLiteral("phone, Connect: the token's hint only in an empty field, also as the keyboard makes the page low %1")
+			.arg(bad.join(QStringLiteral(" | "))));
+}
+
 /* the lines on the chart as its legend has them: "SUPPLY_V #59a14f, ..." */
 QString linesOn(const ChartItem *chart) {
 	QStringList lines;
@@ -4204,6 +4233,9 @@ void checkFirstFrame() {
 		if (!has("bg", c.bg) || !has("surface", c.surface)) bad << QStringLiteral("themes.xml, dark %1: not the theme's colours").arg(dark);
 	}
 	if (!manifest.contains(QStringLiteral("android:theme=\"@style/EvreDark\""))) bad << QStringLiteral("the manifest without its theme");
+	const QString start = read(QStringLiteral("/res/drawable/evre_start.xml")); /* seconds of it: not an empty screen */
+	if (!start.contains(QStringLiteral("?android:attr/colorBackground")) || !start.contains(QStringLiteral("@drawable/ic_launcher_foreground")))
+		bad << QStringLiteral("the start without the icon, or not in the theme's colour");
 	check(bad.isEmpty(), QStringLiteral("phone, the first frame: the window in the theme's background before anything is drawn, dark and "
 			"light, and Android's own start in the same colours %1").arg(bad.join(QStringLiteral(" | "))));
 }
@@ -11823,6 +11855,28 @@ void checkMapHandedOver() {
 		want(phone.session() && phone.session()->mapName() == QLatin1String("Other board") && !asks(phone), "not open at the next start");
 		want(phone.session() && phone.session()->mapNames().contains(QStringLiteral("Test board")), "not in the next start's list");
 	}
+	/* the last device wants its token: the map first, no page, no field with the keyboard; and over a token being typed */
+	{
+		NoMapsKept::clear();
+		const AsLeft left;
+		OnThread<RefusingDevice> device;
+		leaveRecent(recentTcp(device.stand->port, true));
+		handOver(QStringLiteral("board.json"), mapNamed(QStringLiteral("Test board")));
+		Phone phone(PORTRAIT);
+		phone.settle(900);
+		const QQuickItem *field = phone.item("tokenField");
+		want(asks(phone) && phone.drawerClosed() && field && !field->hasActiveFocus(), "a page for the token over the question");
+		phone.tap(phone.item("mapSheetNo"));
+		want(!asks(phone) && phone.drawerClosed(), "a page after the answer");
+		phone.openDrawer();
+		phone.type("tokenField", QStringLiteral("half a tok"));
+		if (QQuickItem *typing = phone.item("tokenField")) typing->forceActiveFocus();
+		handOver(QStringLiteral("board.json"), mapNamed(QStringLiteral("Test board")));
+		comesBack(phone);
+		want(asks(phone) && field && !field->hasActiveFocus() && phone.text("tokenField") == QLatin1String("half a tok"), "the field keeps the keyboard, or lost its text");
+		phone.tap(phone.item("mapSheetNo"));
+		want(!asks(phone) && phone.drawerOpen(), "the page gone with the question");
+	}
 	check(bad.isEmpty(), QStringLiteral("phone, a map from another app: asked about at the start and when the app comes back, nothing "
 			"changed before Use this map; then kept, open, listed, open at the next start; a recording ends, the link stays; a newer copy "
 			"replaces, another device's does not %1").arg(bad.join(QStringLiteral(" | "))));
@@ -12135,6 +12189,7 @@ int main(int argc, char **argv) {
 	RUN(checkStartNotThere);
 	RUN(checkStartUsb);
 	RUN(checkStartToken);
+	RUN(checkTokenHint);
 	RUN(checkLastDevice);
 	RUN(checkLeftOpen);
 	RUN(checkLeftFast);
