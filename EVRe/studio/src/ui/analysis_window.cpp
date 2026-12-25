@@ -124,6 +124,7 @@ protected:
 			p.drawLine(QPointF(x, a.top()), QPointF(x, a.bottom()));
 			p.setPen(c.muted);
 			p.drawText(QRectF(x - 50, a.bottom() + 6, 100, 16), Qt::AlignCenter, chartAxisLabel(v, xs, false));
+			if (v + xs == v) break; /* values within their rounding: no next line (the chart's gridTicks) */
 		}
 		if (logScale) {
 			for (int d = int(std::ceil(yLo)); d <= int(std::floor(yHi)); d++) {

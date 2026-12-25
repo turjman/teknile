@@ -279,9 +279,10 @@ void BitView::clickField(const BitField &f, const QPoint &globalPos) {
 void BitView::askFieldValue(const BitField &f, quint64 current) {
 	const quint64 max = bitMask(f.width);
 	bool ok = false;
-	const int value = QInputDialog::getInt(this, f.name,
+	/* a whole number in a double: an int ends at 2^31 - 1, and a value past it was offered as 0 */
+	const double value = QInputDialog::getDouble(this, f.name,
 			tr("%1 (bits %2:%3), 0 … %4").arg(f.name).arg(f.lsb + f.width - 1).arg(f.lsb).arg(max),
-			int(current), 0, int(std::min<quint64>(max, 0x7FFFFFFF)), 1, &ok);
+			double(current), 0, double(max), 0, &ok);
 	if (ok) emit writeField(f.lsb, f.width, quint64(value));
 }
 

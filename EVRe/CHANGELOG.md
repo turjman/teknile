@@ -2,15 +2,24 @@
 
 ## Unreleased
 
-### Phone app
+### Studio
 
-- The menus have a new look: an icon on every row, a thin line between two, and what a row is set to at its end. A line's
-  menu says which line it is and lights it; the time shown is three squares; the map, the baud rate, the language and
-  the fast lines come as a sheet from the foot of the screen, with the choice ticked. Several fast lines can be ticked
-  without opening the list again. A map's **Open a file…** is the last row of its list.
-
-### EVRe Studio
-
+- Closing the window with map edits: when **Save** is answered and the map is not saved after all (the file dialog
+  cancelled, the file not writable), the window stays open. It closed and the edits were lost.
+- A fast stream's channel given another type, scale, offset or unit in the map is drawn as defined now. The chart kept
+  reading it as before until the next start; the stream's lines now leave the chart and are ticked again.
+- A Y range as narrow as the rounding of its numbers (Ctrl + wheel kept turning, a math line that comes out a hair
+  apart) no longer hangs the window.
+- The chart's **Clear**, or a line taken off, also takes the samples that waited while the lines were measured. They came
+  back on the cleared chart, and a recording's columns could stand on it twice.
+- The Log shows an event again that comes again after **Clear**; the tab stayed empty while the same fault went on.
+- The Window and Memory boxes write 10000 s and more whole (*10810 s*, not *1.081e+04 s*).
+- The trigger's level keeps all its digits when Enter is pressed in its box with nothing typed.
+- The Fast streams card follows a channel renamed or described anew in the map.
+- **Value…** of a bit field 32 bits wide offers and takes its whole range. A value over 2147483647 was offered as 0, and
+  OK wrote that.
+- A recording's notes file that cannot be read is kept (`….notes.json.unread`) when a note is added, and the Log says so.
+  The new notes were written over it.
 - Saving a map on a full disk no longer empties the map file, and no longer says it was saved: the new map takes the
   file's place only once it is written whole.
 - Map editor: a register whose `default` is written as a value's name, that name changed: the map saved did not load
@@ -40,6 +49,30 @@
   up to 64 KB, and every request timed out until they had come.
 - Quick write: a name picked from the list writes its own raw number also when that is negative on a register with a
   scale (-1 went out as -10), or when the names are numbers themselves.
+
+### Phone app
+
+- The menus have a new look: an icon on every row, a thin line between two, and what a row is set to at its end. A line's
+  menu says which line it is and lights it; the time shown is three squares; the map, the baud rate, the language and
+  the fast lines come as a sheet from the foot of the screen, with the choice ticked. Several fast lines can be ticked
+  without opening the list again. A map's **Open a file…** is the last row of its list.
+- In Arabic, a message that begins with a register's name (*FAN_SPEED: ...* in the Log) reads in the right order.
+- **Enter** pressed twice on a register's new value writes it once: the second waited for nothing and was sent too.
+- Another map chosen while a recording runs ends the recording: the file went on with the new map's registers under the
+  names of the old.
+- A file with no registers chosen as the map (a bus file) is refused with the reason, and the map stays. It emptied the
+  app, at the next start too.
+- With two boards of the same kind on the phone, the one connected to unplugged: the app no longer goes on with the other
+  by itself.
+- A USB board that refused for want of a login is opened again from **Recent**. Its row asked for a token, which then went
+  to the host typed under **New address**.
+- A link that came up while the app was in the background is kept with the screen off too, once the app has been in front:
+  Android refuses its service in the background, and it was not asked for again.
+- Two recordings started in the same second have a file each.
+- A number typed with the Arabic decimal point (*٢٫٥*) is taken, and the Chart's Y range takes Arabic digits as a
+  register's value does.
+- A Connect refused at once with **Reconnect by itself** off could close the app: Android ends an app whose service is
+  stopped before it has come up.
 
 ### Protocol and device library
 

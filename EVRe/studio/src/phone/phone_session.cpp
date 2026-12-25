@@ -156,8 +156,13 @@ PhoneSession::PhoneSession(QObject *parent)
 	readMotion();
 	/* Remove animations may be switched while the app is in the background */
 	connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
-		if (state == Qt::ApplicationActive) readMotion();
-		else if (windowTimer_.isActive()) saveChartWindow(); /* Android may end the app from here on */
+		if (state == Qt::ApplicationActive) {
+			readMotion();
+			/* Android refuses a service started from the background (a link that came up there) and nothing says so:
+			 * asked again in front; one that is up is told its text once more */
+			if (SystemBridge *bridge = systemBridge(); bridge && !serviceText_.isEmpty())
+				bridge->holdService(QStringLiteral("EVRe Studio"), serviceText_);
+		} else if (windowTimer_.isActive()) saveChartWindow(); /* Android may end the app from here on */
 	});
 	startEngine();
 	reconnectTimer_.setSingleShot(true);
@@ -289,6 +294,16 @@ bool PhoneSession::loadMap(const QString &file) {
 		emit mapChanged();
 		return false;
 	}
+	if (loaded.regs.isEmpty()) { /* a bus file, or no map at all: it opened as a map of nothing */
+		mapErrorWords_ = [path] {
+			return tr("map not loaded: %1: %2").arg(QDir::toNativeSeparators(path),
+					tr("no registers in it; a bus file opens on the desktop only"));
+		};
+		mapError_ = say(mapErrorWords_);
+		addLog(LogModel::Error, mapError_);
+		emit mapChanged();
+		return false;
+	}
 	/* the streams of the map before whose lines are on the chart: off (the engine keeps a wish for a stream of the same
 	 * name in the next map) */
 	for (int i = 0; chart_ && i < map_.streams.size(); ++i)
@@ -297,6 +312,9 @@ bool PhoneSession::loadMap(const QString &file) {
 				engine_->post([engine = engine_, i] { engine->setFastStream(i, false); });
 				break;
 			}
+	/* a recording's columns are the map's before, known by their addresses: it would go on with this map's registers
+	 * under their names */
+	if (path != mapFile_) stopRecord();
 	valuesOf_.clear(); /* the rows are new, empty */
 	restoring_ = true; /* the lines of the map before go from the chart, not from what is kept of them */
 	map_ = loaded;
@@ -659,12 +677,17 @@ void PhoneSession::openUsb(const QString &device, int baud) {
 	baud_ = baud > 0 ? baud : 115200;
 	/* its USB IDs: a retry finds the board by them when it comes back under another name (reset, plugged again) */
 	usbVid_ = usbPid_ = 0;
-	if (evre::UsbBridge *bridge = usbBridge())
-		for (const evre::UsbBridge::Device &each : bridge->devices())
+	usbOthers_.clear();
+	if (evre::UsbBridge *bridge = usbBridge()) {
+		const QVector<evre::UsbBridge::Device> devices = bridge->devices();
+		for (const evre::UsbBridge::Device &each : devices)
 			if (each.name == device) {
 				usbVid_ = each.vid;
 				usbPid_ = each.pid;
 			}
+		for (const evre::UsbBridge::Device &each : devices)
+			if (each.name != device && each.vid == usbVid_ && each.pid == usbPid_) usbOthers_ << each.name;
+	}
 	QSettings settings;
 	settings.setValue(KEY_TCP, false);
 	settings.setValue(KEY_USB, usbDevice_);
@@ -755,7 +778,7 @@ void PhoneSession::readRecents() {
 		const QJsonObject o = value.toObject();
 		Recent recent;
 		recent.usb = o.value(QLatin1String("usb")).toBool();
-		recent.token = o.value(QLatin1String("token")).toBool();
+		recent.token = !recent.usb && o.value(QLatin1String("token")).toBool();
 		recent.name = o.value(QLatin1String("name")).toString();
 		recent.map = o.value(QLatin1String("map")).toString();
 		recent.host = o.value(QLatin1String("host")).toString();
@@ -819,8 +842,10 @@ void PhoneSession::noteRecent() {
 	saveRecents();
 }
 
-/* the device refused the link for its token: asked for before the next try */
+/* the device refused the link for its token: asked for before the next try. Over TCP alone: a USB link takes none, and
+ * the token typed for its row went to the host in the fields */
 void PhoneSession::noteTokenWanted() {
+	if (!tcp_) return;
 	const int at = recentOfLink();
 	if (at < 0 || recents_[at].token) return;
 	recents_[at].token = true;
@@ -899,7 +924,8 @@ void PhoneSession::retryConnect() {
 }
 
 /* a USB board reset or plugged in again comes back under another name (/dev/bus/usb/001/002 becomes .../003): the
- * device with the IDs it had at Connect, when its old name is gone; Android asks its permission again */
+ * device with the IDs it had at Connect, when its old name is gone; Android asks its permission again. Another board of the
+ * same kind that was there at Connect too is not it: the writes would go to that one */
 void PhoneSession::findUsbAgain() {
 	evre::UsbBridge *bridge = usbBridge();
 	if (!bridge || (usbVid_ == 0 && usbPid_ == 0)) return;
@@ -907,7 +933,7 @@ void PhoneSession::findUsbAgain() {
 	for (const evre::UsbBridge::Device &each : devices)
 		if (each.name == usbDevice_) return; /* still there */
 	for (const evre::UsbBridge::Device &each : devices) {
-		if (each.vid != usbVid_ || each.pid != usbPid_) continue;
+		if (each.vid != usbVid_ || each.pid != usbPid_ || usbOthers_.contains(each.name)) continue;
 		addLog(LogModel::Info, tr("%1 is back as %2").arg(usbDevice_, each.name));
 		usbDevice_ = each.name;
 		QSettings().setValue(KEY_USB, usbDevice_);
@@ -1298,8 +1324,11 @@ void PhoneSession::startRecord() {
 	if (recording_) return;
 	const QString folder = recordingsFolder();
 	QDir().mkpath(folder);
-	const QString file = folder + QStringLiteral("/evre_%1.csv")
-			.arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss")));
+	const QString name = folder + QStringLiteral("/evre_")
+			+ QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"));
+	/* one there already (two in a second, a clock set back) is not written over */
+	QString file = name + QStringLiteral(".csv");
+	for (int i = 2; QFileInfo::exists(file); ++i) file = name + QStringLiteral("_%1.csv").arg(i);
 	QVector<RegKey> columns;
 	for (const RegisterModel::Row &row : model_->rows()) {
 		if (!row.log || row.unavailable || !isPollable(row.def)) continue;
@@ -1445,15 +1474,18 @@ QString PhoneSession::limitsText(int row) const {
 	return QString();
 }
 
-/* a number as a phone's keypad may type it, as the engine reads it: Arabic-Indic and Eastern Arabic digits as 0-9, a
- * decimal comma (a comma locale's keypad) as a point; hex and binary (0x, 0b) and a text register's bytes as typed */
-QString PhoneSession::typedNumber(const RegDef &def, const QString &text) {
-	if (!def.isNumeric()) return text;
+/* a text register's bytes as typed */
+QString PhoneSession::typedNumber(const RegDef &def, const QString &text) { return def.isNumeric() ? plainNumber(text) : text; }
+
+/* a number as a phone's keypad may type it, as the engine reads it: Arabic-Indic and Eastern Arabic digits as 0-9, their
+ * decimal separator and a decimal comma (a comma locale's keypad) as a point; hex and binary (0x, 0b) as typed */
+QString PhoneSession::plainNumber(const QString &text) {
 	QString out = text;
 	for (QChar &c : out) {
 		const ushort u = c.unicode();
 		if (u >= 0x0660 && u <= 0x0669) c = QChar(u'0' + (u - 0x0660));
 		else if (u >= 0x06F0 && u <= 0x06F9) c = QChar(u'0' + (u - 0x06F0));
+		else if (u == 0x066B) c = QLatin1Char('.');
 	}
 	const QString plain = out.trimmed().toLower();
 	if (!plain.startsWith(QLatin1String("0x")) && !plain.startsWith(QLatin1String("0b")) && out.count(QLatin1Char(',')) == 1

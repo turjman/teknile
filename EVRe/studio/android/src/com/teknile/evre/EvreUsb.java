@@ -190,6 +190,14 @@ public final class EvreUsb {
         new Thread(() -> openNow(manager, device, baud, mine), "EvreUsbOpen").start();
     }
 
+    // an opening closed or replaced meanwhile says nothing: its failure would end the one after it
+    private static void failed(int mine, String why) {
+        synchronized (lock) {
+            if (mine != generation) return;
+        }
+        onFailed(why);
+    }
+
     private static void openNow(UsbManager manager, UsbDevice device, int baud, int mine) {
         UsbInterface comm = null;
         UsbInterface bulk = null;
@@ -209,17 +217,17 @@ public final class EvreUsb {
             }
         }
         if (bulk == null) {
-            onFailed("not a USB CDC device (no data interface with a bulk endpoint each way)");
+            failed(mine, "not a USB CDC device (no data interface with a bulk endpoint each way)");
             return;
         }
         UsbDeviceConnection link = manager.openDevice(device);
         if (link == null) {
-            onFailed("Android did not open the device");
+            failed(mine, "Android did not open the device");
             return;
         }
         if ((comm != null && !link.claimInterface(comm, true)) || !link.claimInterface(bulk, true)) {
             link.close();
-            onFailed("its interfaces are held by another app");
+            failed(mine, "its interfaces are held by another app");
             return;
         }
         if (comm != null) {

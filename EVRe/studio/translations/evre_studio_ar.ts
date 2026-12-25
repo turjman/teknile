@@ -7230,6 +7230,10 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
         <translation>الخريطة لا تعلن مسجّل دخول: لم يُرسل رمز الدخول</translation>
     </message>
     <message>
+        <source>no registers in it; a bus file opens on the desktop only</source>
+        <translation>لا مسجّلات فيه؛ ملف الناقل يُفتح على الحاسوب فقط</translation>
+    </message>
+    <message>
         <source>map not loaded: %1: %2</source>
         <translation>لم تُحمَّل الخريطة: %1: %2</translation>
     </message>
@@ -8696,6 +8700,14 @@ Keep the last part: about the last %5 of %6?</source>
     <message>
         <source>notes not saved beside %1: %2</source>
         <translation>لم تُحفظ الملاحظات بجانب %1: %2</translation>
+    </message>
+    <message>
+        <source>the notes file there cannot be read, and could not be renamed to keep it</source>
+        <translation>ملف الملاحظات هناك لا يمكن قراءته، وتعذّرت إعادة تسميته للاحتفاظ به</translation>
+    </message>
+    <message>
+        <source>the notes file that could not be read is kept as %1; the notes from now on are in a new one</source>
+        <translation>ملف الملاحظات الذي تعذّرت قراءته محفوظ باسم %1؛ والملاحظات من الآن في ملف جديد</translation>
     </message>
     <message>
         <source>Recordings (*.csv *.evrs);;All files (*)</source>

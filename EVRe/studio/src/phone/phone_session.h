@@ -301,6 +301,8 @@ public:
 	 * that is no value is said by write's answer) */
 	Q_INVOKABLE QString writeQuestion(int row, const QString &text) const;
 	Q_INVOKABLE void write(int row, const QString &text);
+	/* a number as a phone's keypad types it, with 0-9 and a decimal point (the Chart's Y range) */
+	Q_INVOKABLE static QString plainNumber(const QString &text);
 	/* Plot: false when refused (a bytes register; the lines' limit, said by notice) */
 	Q_INVOKABLE bool setPlot(int row, bool on);
 	/* a register pinned over the list, or unpinned; false when refused (MAX_PINS, said by notice) */
@@ -504,6 +506,7 @@ private:
 	QTimer reconnectTimer_;
 	QTimer statsTimer_;
 	quint16 usbVid_ = 0, usbPid_ = 0; /* the USB device's IDs at Connect: found again by them */
+	QStringList usbOthers_;      /* the other devices with these IDs then: never taken for it */
 	QTimer serviceTimer_;        /* the notification's recording time, once a second */
 	QElapsedTimer recordClock_;
 	bool keepScreenOn_ = true;
