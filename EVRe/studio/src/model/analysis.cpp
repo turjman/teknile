@@ -71,12 +71,9 @@ Histogram histogram(const QVector<double> &values) {
 	const double iqr = quantile(sorted, 0.75) - quantile(sorted, 0.25);
 	double width = 2 * iqr / std::cbrt(double(n));
 	if (!(width > 0)) width = (hi - lo) / std::ceil(std::sqrt(double(n)));
-	int bins = int(std::ceil((hi - lo) / width));
-	if (bins > MAX_BINS) {
-		bins = MAX_BINS;
-		width = (hi - lo) / MAX_BINS;
-	}
-	bins = std::max(bins, 1);
+	const double wanted = std::ceil((hi - lo) / width); /* may be more than an int counts */
+	if (wanted > MAX_BINS) width = (hi - lo) / MAX_BINS;
+	const int bins = int(std::clamp(wanted, 1.0, double(MAX_BINS)));
 	out.from = lo;
 	out.width = width;
 	out.counts.fill(0, bins);

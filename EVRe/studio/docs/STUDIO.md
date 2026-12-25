@@ -8230,7 +8230,8 @@ clear, its middle not), and is the main window's and the Help's.
 **Analysis and trigger** (`analysisMath`, `analysisWindows`, `chartTrigger`): the FFT of an impulse is flat, a sine of 8
 periods in 256 lands in bin 8 with N/2, and comes back; 0 .. 999 makes 10 bins of 99.9, one value one bin, few levels
 √n bins; a sine of 2 V at 62.5 Hz polled 1 ms ± 0.3 ms apart reads 2 V (± 0.05) at 62.5 Hz with 8 segments of 2048,
-its mean of 1 V at 0 Hz, up to half the rate, and 10 samples give none. A right-click on a line's chip offers its
+its mean of 1 V at 0 Hz, up to half the rate, and 10 samples give none. 12 V with 2 V of ripple at 50 Hz peaks at 50 Hz, and
+10000 values an `f32` step apart with one far away fill 2000 bins, not one (`analysisEdges`). A right-click on a line's chip offers its
 Histogram and Spectrum; the histogram's window over the view with its readout; the spectrum over A → B of 1 s: its
 title, its peak (62.5 Hz at 3 V) in the line above the plot and under the mouse, its CSV (a row a frequency) and its
 picture. The trigger on a 1 Hz sine at 1 kHz, level 0.5: armed, it holds at the crossing at 100 + 1/12 s within 1 µs,
