@@ -7415,7 +7415,12 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   too, but the app does not switch its stream on in the device by itself: a strip under the bar says *Fast stream off: ADC*
   with **Turn on** (`fastOff`, `turnFastOn`); a stream the device stopped is offered so too.
 
-  **While the link is down the chart stands still** (`ChartItem::stopClock`): a live view stays on its last samples and its
+  **A note says why.** A second after the link is lost or falls silent a panel at the plot's foot says so, with the time of
+  the last value: *No answer since 17:50:12*, *Link lost at 17:50:12: trying again…*. It goes when the link is back; a
+  Disconnect shows none.
+
+  **While the link is down the chart stands still** (`ChartItem::stopClock`), on the newest sample, and as soon as an open link is
+  silent (`PhoneSession::silent`: a short window had slid past the last values and was empty): a live view stays on its last samples and its
   time axis with it, instead of sliding away from them; back, it is at now again.
 
   **A lost link is a gap.** A polled line breaks where the link was lost (`ChartItem::breakLines`, called by the
@@ -8682,7 +8687,7 @@ The window lives in a block of its own and is destroyed before this check, so wa
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
 Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1184 checks; with
-the phone test's 209 (26.11), 1393. The
+the phone test's 210 (26.11), 1394. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
@@ -9325,6 +9330,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | fast&nbsp;lines&nbsp;left | they come back, their stream not switched on (no record in 1.5 s); the strip's **Turn on** does it |
 | language&nbsp;at&nbsp;once | chosen in Settings, to Arabic and back, upright and across: every page (the tabs, a sheet, Connect, Settings, the Help) has the texts and places of a phone started in that language; the notification too; the link, Settings and the list's place stay |
 | lost&nbsp;link | upright and across, in the middle of the list and at its foot, a tile over it: the values stay, greyed, no row moves at any moment, the strip after 2 s and not for a blink; another device's rows start empty |
+| lost&nbsp;link,&nbsp;the&nbsp;chart | silent for longer than its window, then cut: the view stays on the last value, the note says since when and that it tries again, whole in the plot at 412 x 915 (English) and 320 x 568 dp (Arabic); back: no note, the view at now; none after Disconnect |
 | lost&nbsp;link,&nbsp;a&nbsp;sheet | the sheet, its field, the text typed and Write stay in place, Write off until the link is back; the Chart stands still, then goes on |
 | gateway | a device gone behind one that takes the connection and closes it, takes it and is silent, refuses, or goes silent on an open link: the values with their decoded text stay, the header keeps to one word and is never green; back, the trends (row, tile, sheet) and the chart's line are broken at the gap; a first connect to such a one is never green |
 | turned | upright, across and back: the list's first row, with tiles and without, the Chart's held view and top lane, a sheet's and Connect's typed text; a tab come back to is where it was |
@@ -9362,7 +9368,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | map,&nbsp;Android | the manifest: `EvreOpen` takes `.json` files to open and shared ones, Qt's activity none; the file's place the same in Java and in the app |
 | threads | no Qt warning about objects used across threads (the render thread's) |
 
-It ends with "N passed, 0 failed" (209 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+It ends with "N passed, 0 failed" (210 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
 *CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
 ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
 `QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;

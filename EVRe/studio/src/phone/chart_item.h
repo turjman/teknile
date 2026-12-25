@@ -41,7 +41,7 @@
  * in wall-clock time (epochMs, taken when the clock is set). The time step is the desktop's (1-2-5 under a second, then
  * 1, 2, 5, 10, 15, 30 s, 1, 2, 5, 10, 15, 30 min ...), with fewer labels while one would not keep a gap to the next.
  *
- * While the link is down the clock stands (stopClock, runClock: PhoneSession): a live view stays on the last samples and
+ * While the link is down or silent the clock stands (stopClock, runClock: PhoneSession): a live view stays on the last samples and
  * its time axis with it, instead of sliding away from them; the link back, the view is at now again.
  *
  * Fed from C++: addLine(id, colour, name, unit) with a colour of its own, or addThemedLine(id, index, ...) with the
@@ -198,6 +198,7 @@ class ChartItem : public QQuickItem {
 	QML_ELEMENT
 	Q_PROPERTY(double windowSeconds READ windowSeconds WRITE setWindowSeconds NOTIFY windowSecondsChanged)
 	Q_PROPERTY(bool live READ live WRITE setLive NOTIFY liveChanged)
+	Q_PROPERTY(QString stoppedText READ stoppedText NOTIFY clockChanged)
 	Q_PROPERTY(bool allShown READ allShown NOTIFY windowSecondsChanged)
 	Q_PROPERTY(bool yAuto READ yAuto WRITE setYAuto NOTIFY yAutoChanged)
 	Q_PROPERTY(double yLow READ yLow NOTIFY yRangeChanged)
@@ -349,10 +350,13 @@ public:
 	 * from it (now less its time), or given (epochMs) */
 	void setClock(std::function<double()> clock);
 	void setClock(std::function<double()> clock, qint64 epochMs);
-	/* the clock held where it is, or let go (a new clock runs) */
+	/* the clock held at the newest sample (a link quiet for seconds had slid a short window past the last of them), where
+	 * there is none at now; or let go (a new clock runs) */
 	void stopClock();
 	void runClock();
 	bool clockStopped() const { return std::isfinite(stoppedAt_); }
+	/* "17:50:12", the time it stands at; empty while it runs */
+	QString stoppedText() const { return clockStopped() ? clockText(stoppedAt_, 1) : QString(); }
 	/* a polled line is broken where two samples lie further apart than this, seconds (0: never), as a fast line is
 	 * over lost records: no segment across a stretch no poll filled. The session gives the time a value goes stale */
 	void setGapSeconds(double seconds);
@@ -390,6 +394,7 @@ public:
 signals:
 	void windowSecondsChanged();
 	void liveChanged();
+	void clockChanged(); /* held, or let go */
 	void yAutoChanged();
 	void yRangeChanged();
 	void colorsChanged();

@@ -984,7 +984,8 @@ takes them off.</li>
 <li><b>Measure</b> (a ruler; it opens with the cursors too) shows a table under the plot. With the cursors: each line's
 values at A and B, B − A, and between them its min, max, mean, RMS, std dev and peak-peak; without them those over the
 view. Swipe the columns sideways for the rest.</li>
-<li>A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it. <b>Clear the
+<li>A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it.
+While the link is lost or silent the chart stands on its last values, and a note at its foot says since when. <b>Clear the
 chart</b>, in the more menu, empties it.</li>
 </ul>
 <h3>Monitor and Log</h3>

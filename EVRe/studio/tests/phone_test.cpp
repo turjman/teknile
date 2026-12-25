@@ -12132,6 +12132,59 @@ void checkRecordingView() {
 			"whole again; the live chart as it was; a back to the list; a broken file says why %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
+/* The chart while the link is away: silent but open, a short window stands on the last values (it slid past them and was
+ * empty) and a note at its foot says since when; cut, it says that it tries again; back, the note goes and the view is at
+ * now. Not for a drop shorter than a second, not after a Disconnect; whole in the plot on small windows, both languages */
+void checkChartLinkNote() {
+	OnThread<Gateway> gate;
+	QStringList bad;
+	const auto want = [&](bool ok, const QString &what) { if (!ok) bad << what; };
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		const bool english = code == QLatin1String("en");
+		Phone phone(english ? PORTRAIT : QSize(320, 568));
+		PhoneSession *session = connectFake(phone, gate.stand->port);
+		ChartItem *chart = showChart(phone);
+		if (!session || !chart) {
+			bad << QStringLiteral("no chart");
+			break;
+		}
+		const int row = modelRow(session, QStringLiteral("SUPPLY_V"));
+		session->setPlot(row, true);
+		chart->setWindowSeconds(5);
+		QTest::qWait(2500);
+		const QQuickItem *note = phone.item("chartLinkNote");
+		want(note && !note->isVisible(), code + QStringLiteral(": a note with the link up"));
+		gate.run([](Gateway *stand) { stand->become(Gateway::Silent, false); });
+		want(QTest::qWaitFor([&] { return note && note->isVisible(); }, 8000) && session->silent(), code + QStringLiteral(": silent, no note"));
+		QTest::qWait(4000); /* longer than the window */
+		const ChartData::Series *s = chart->series(int(regKey(session->registers()->rows()[row].def)));
+		const double last = s && !s->times.isEmpty() ? s->times.last() : -1;
+		want(last > 0 && std::fabs(chart->viewEnd() - last) < 0.2 && chart->live(), code + QStringLiteral(": the view %1 s past the last value").arg(chart->viewEnd() - last));
+		if (english) want(phone.text("chartLinkNoteText") == QStringLiteral("No answer since ") + chart->stoppedText() && chart->stoppedText().size() == 8, phone.text("chartLinkNoteText"));
+		const QRectF at = sceneRect(note), plot = chart->mapRectToScene(chart->plotRect());
+		want(plot.contains(at) && !phone.item("chartLinkNoteText")->property("truncated").toBool(), code + QStringLiteral(": the note not whole in the plot"));
+		if (const QString prefix = qEnvironmentVariable("EVRE_PHONE_SHOT"); !prefix.isEmpty()) phone.grab().save(prefix + QStringLiteral("_link_note_%1.png").arg(code));
+		gate.run([](Gateway *stand) { stand->become(Gateway::Refuses, true); });
+		(void) waitForState(session, PhoneSession::Reconnecting, 4000);
+		phone.settle(1300);
+		want(note->isVisible() && (!english || phone.text("chartLinkNoteText").startsWith(QLatin1String("Link lost at "))), code + QStringLiteral(": cut, \"%1\"").arg(phone.text("chartLinkNoteText")));
+		want(std::fabs(chart->viewEnd() - last) < 0.2, code + QStringLiteral(": cut, the view moved"));
+		gate.run([](Gateway *stand) { stand->become(Gateway::Pass, false); });
+		(void) waitForState(session, PhoneSession::Connected, 8000);
+		QTest::qWait(1500);
+		want(!note->isVisible() && chart->viewEnd() > last + 3 && chart->stoppedText().isEmpty(), code + QStringLiteral(": back, the note or the old view stays"));
+		session->disconnectLink();
+		phone.settle(1500);
+		want(!note->isVisible(), code + QStringLiteral(": a note after Disconnect"));
+		session->setPlot(row, false);
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	QSettings().remove(QStringLiteral("phone/recents"));
+	check(bad.isEmpty(), QStringLiteral("phone, the chart while the link is away: it stands on the last values, silent too, a note says since when and that "
+			"it tries again, gone when the link is back and not there after Disconnect %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
 /* a map as Android's side leaves it (EvreOpen.java): the bytes, then the name the other app gives it */
 QString inboxFolder() { return PhoneSession::ownFolder() + QStringLiteral("/incoming"); }
 void handOver(const QString &name, const QByteArray &bytes) {
@@ -12647,6 +12700,7 @@ int main(int argc, char **argv) {
 	RUN(checkMonitorPausedWhole);
 	RUN(checkRecordings);
 	RUN(checkRecordingView);
+	RUN(checkChartLinkNote);
 	RUN(checkMapHandedOver);
 	RUN(checkMapHandedOverWrong);
 	RUN(checkMapSheetFits);
