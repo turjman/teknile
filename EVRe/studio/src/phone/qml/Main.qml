@@ -711,6 +711,7 @@ ApplicationWindow {
         id: savedBar
         objectName: "savedBar"
         property string path: ""
+        property string length: ""
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 16
@@ -731,8 +732,8 @@ ApplicationWindow {
             anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
             Label {
-                id: savedText
                 objectName: "savedText"
+                text: qsTr("Saved · %1").arg(savedBar.length)
                 width: parent.width
                 horizontalAlignment: Text.AlignLeft
                 wrapMode: Text.Wrap
@@ -796,7 +797,7 @@ ApplicationWindow {
             target: PhoneSession
             function onRecordingSaved(path, name, length) {
                 savedBar.path = path
-                savedText.text = qsTr("Saved · %1").arg(length)
+                savedBar.length = length
                 savedName.text = PhoneTheme.breakable(name)
                 savedBar.opacity = 1
                 savedTimer.restart()
