@@ -35,6 +35,7 @@ class Studio:
 
     def __init__(self, host='127.0.0.1', port=1220, timeout=3.0):
         self.sock = socket.create_connection((host, port), timeout=timeout)
+        self.timeout = timeout
         self.file = self.sock.makefile('rw', encoding='utf-8', newline='\n')
         self._waiting = []  # stream lines read while an answer was awaited
 
@@ -102,6 +103,9 @@ class Studio:
             request['period_ms'] = period_ms
         self._waiting = []
         self.request(**request)
+        # a line comes once a period: the wait for one is the period's on top of an answer's
+        if self.timeout is not None:
+            self.sock.settimeout(self.timeout + max(ms, period_ms or 0) / 1000.0)
         try:
             while True:
                 line = self._waiting.pop(0) if self._waiting else self._line()
@@ -110,6 +114,7 @@ class Studio:
                 elif 'values' in line:
                     yield Line(line['t'], line['values'], None)
         finally:
+            self.sock.settimeout(self.timeout)
             self._send({'cmd': 'stop'})
             self._drain_stop()
 

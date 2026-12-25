@@ -461,6 +461,14 @@ def main():
               'read by name (any case): SUPPLY_V %s' % values.get('SUPPLY_V', {}).get('value'))
         rc, out, _ = run('read', *link, '--addr', '0xA000', '--count', '2')
         check(rc == 0 and out.strip() == '01 10', 'read raw 0xA000: "%s"' % out.strip())
+        rc, out, _ = run('read', *link, '--map', MAP, 'FAN_SPEED', 'fan_speed', '--json')
+        check(rc == 0 and len(lines_json(out)) == 2, 'read a register named twice: two lines (%d)' % len(lines_json(out)))
+        # 257 does not fit the address byte: it was sent to slave 1, another device than the one named
+        rc, _, err = run('write', *link, '--map', MAP, '--slave', '257', 'FAN_SPEED=9')
+        rc2, out2, _ = run('read', *link, '--map', MAP, 'FAN_SPEED', '--json')
+        rc0, _, _ = run('read', *link, '--map', MAP, '--slave', '0', 'FAN_SPEED')
+        check(rc == 2 and rc0 == 2 and '1 to 255' in err and (lines_json(out2) or [{}])[0].get('value') != 9,
+              '--slave 257 and 0: refused as usage errors, nothing written to slave 1 (%s)' % err.strip().splitlines()[:1])
         rc, out, _ = run('dump', *link, '--map', MAP, '--json')
         dumped = lines_json(out)
         polled = [r for r in json.load(open(MAP, encoding='utf-8'))['registers']

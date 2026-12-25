@@ -118,15 +118,24 @@ def load_map(path):
     return DeviceMap.load(path) if isinstance(path, str) else path
 
 
+def _device_on(link, device_map, slave, timeout, token):
+    """a Device on a link opened for it: the link is closed again when the device cannot be made (a refused token)"""
+    try:
+        return Device(link, device_map, slave, timeout, token)
+    except BaseException:
+        link.close()
+        raise
+
+
 def connect_tcp(host, port, device_map=None, token=None, slave=None, timeout=None):
     """a Device over TCP; device_map: a path or a DeviceMap"""
     m = load_map(device_map) if device_map is not None else None
     t = timeout if timeout is not None else ((m.protocol.get('timeout_ms', 1000) / 1000.0) if m else 1.0)
-    return Device(TcpLink(host, port, t), m, slave, timeout, token)
+    return _device_on(TcpLink(host, port, t), m, slave, timeout, token)
 
 
 def connect_serial(port, baud=115200, device_map=None, token=None, slave=None, timeout=None):
     """a Device over a serial or USB CDC port (pyserial)"""
     m = load_map(device_map) if device_map is not None else None
     t = timeout if timeout is not None else 1.0
-    return Device(SerialLink(port, baud, t), m, slave, timeout, token)
+    return _device_on(SerialLink(port, baud, t), m, slave, timeout, token)

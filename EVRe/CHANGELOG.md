@@ -15,7 +15,6 @@
   file's place only once it is written whole.
 - Map editor: a register whose `default` is written as a value's name, that name changed: the map saved did not load
   again (*"default" names no value of it*). The default is saved as its number then.
-- A map's CSV with a `{` in a bit field's name is read back; it was refused (*field "…" has no bits*).
 - A signed register shown in hex takes the hex it shows: `0xFFFE` for -2 in an `i16` was *out of range*.
 - A recording whose file name has a bracket in it (`run [1].csv`) opens with its fast streams; `run.csv` no longer opens
   with those of `run.2.csv` too.
@@ -37,6 +36,25 @@
 - A notes file with a note whose `time_s` is no number is said to be unreadable, not read without that note.
 - Spectrum: a line's mean stays at 0 Hz. 12 V with 2 V of ripple at 50 Hz read a peak of 12 V at 0.49 Hz.
 - Histogram: values very close together with one far away (a spike) no longer fall into a single bin.
+
+### Protocol and device library
+
+- `lib/ports/stm32h7/malloc_lock.c`: the heap lock may be taken again while it is held, as newlib does (`realloc` calls
+  `malloc`). Before, the interrupts it masks stayed masked after such a call.
+
+### Maps and tools
+
+- A value name written on a register with a scale or an offset sends the raw number the map gives it (a name of 3 on a
+  scale of 0.1 went out as 30), and a name that is itself a number ("1", "2", "4") no longer ends the program.
+- A CSV sheet with a brace in a field's name is read back. A field's name with a `%` and a digit in it stays whole in
+  the Python module. A map that needs more than 255 ranges is refused by the device table for library 1.1 (256 was
+  written as 0, and the device then refused its whole bank).
+- `evre`: `--slave` takes 1 to 255 (257 went to slave 1); a register named twice in `read` is shown twice, not four
+  times.
+- `evre-sim`: DEVICE_ID and STATUS refuse a write also when the map does not list them, an answer sent to it is not
+  answered, and a moving value with a `min` or a `max` alone stays inside it.
+- Python package: a count broken on the line costs one answer, not every answer after it; a refused token closes the
+  link; a `Studio.stream` with a period longer than the timeout waits for its lines.
 
 ## 1.7.0 (2026-12-23)
 

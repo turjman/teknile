@@ -48,6 +48,8 @@ MAP = {
          "fields": [{"name": "A", "bits": "1:0"}]},
         {"addr": "0xD018", "name": "S_ON", "type": "u8", "access": "rw"},
         {"addr": "0xD01C", "name": "S_RATE", "type": "u32", "unit": "Hz"},
+        {"addr": "0xD020", "name": "HOT", "type": "f32", "min": 90},
+        {"addr": "0xD024", "name": "COLD", "type": "f32", "max": -10},
     ],
     "streams": [
         {"name": "S", "addr": "0xD800", "size": 64, "rate": 2000, "rate_reg": "S_RATE", "enable": "S_ON",
@@ -123,6 +125,20 @@ def stream_checks(start, evre, link, value):
         sim.wait()
 
 
+def protocol_bank_checks(port):
+    """frames evre would not send: a WRITE_ACK to DEVICE_ID (the map does not list it), an answer in place of a request"""
+    with socket.create_connection(('127.0.0.1', port), 2) as raw:
+        raw.sendall(frame(1, 0xEB, 0xA000, 2, b'\x99\x99'))
+        refused = raw.recv(64)
+        raw.sendall(frame(1, 0xAA, 0xA000, 2))
+        device_id = raw.recv(64)
+        raw.sendall(frame(1, 0xAB, 0xD004, 2, b'\x01\x00') + frame(1, 0xAA, 0xA002, 2))
+        first = raw.recv(64)
+    check(refused[2:3] == b'\xee' and refused[7:8] == b'\x03' and device_id[7:9] == b'\x34\x12',
+          'DEVICE_ID is read-only (3), also when the map does not list it (%s)' % device_id[7:9].hex())
+    check(first[2:5] == b'\xab\x02\xa0', 'an answer sent to the device is not answered (%s)' % first[:5].hex())
+
+
 def check(ok, what):
     global passed, failed
     print('%s %s' % ('PASS' if ok else 'FAIL', what))
@@ -182,6 +198,10 @@ def main():
         temps = [value('TEMP') for _ in range(5)]
         check(all(t is not None and 20 <= t <= 30 for t in temps), 'a read-only float moves inside min..max: %s'
               % ['%.2f' % t for t in temps if t is not None])
+        hot, cold = [value('HOT') for _ in range(3)], [value('COLD') for _ in range(3)]
+        check(all(t is not None and t >= 90 for t in hot) and all(t is not None and t <= -10 for t in cold),
+              'a read-only float with a min or a max alone stays on its side of it: %s %s' % (hot, cold))
+        protocol_bank_checks(opts.port)
         rc, _, err = evre('read', *link, 'KEY')
         check(rc == 1 and 'permission' in err, 'a write-only register refuses a read')
         rc, _, _ = evre('write', *link, 'KEY=7')

@@ -205,6 +205,32 @@ QByteArray encodeLoginToken(const QString &token, int size) {
 	return bytes;
 }
 
+/* a raw number as the register's bytes: an integer rounded to a whole one; `typed` is what was asked for, for the
+ * message */
+static bool encodeRaw(const RegDef &def, double value, const QString &typed, QByteArray &out, QString &err) {
+	out.resize(def.size);
+	auto *bytes = reinterpret_cast<uint8_t *>(out.data());
+	if (def.type == RegType::F32) {
+		const float number = float(value);
+		if (!std::isfinite(number)) {
+			err = QObject::tr("%1 is past the largest f32 value").arg(typed);
+			return false;
+		}
+		std::memcpy(bytes, &number, 4);
+		return true;
+	}
+	const double rounded = std::round(value);
+	double lo, hi;
+	integerRange(def.type, lo, hi);
+	if (rounded < lo || rounded > hi) {
+		err = QObject::tr("%1 is out of range for %2 (%3 … %4)").arg(rounded).arg(typeName(def.type)).arg(lo).arg(hi);
+		return false;
+	}
+	const quint64 bits = quint64(qint64(rounded));
+	for (int i = 0; i < def.size; i++) bytes[i] = uint8_t(bits >> (8 * i));
+	return true;
+}
+
 bool encodeValue(const RegDef &def, const QString &text, QByteArray &out, QString &err) {
 	const QString typed = text.trimmed();
 	if (def.type == RegType::Bytes) {
@@ -215,14 +241,16 @@ bool encodeValue(const RegDef &def, const QString &text, QByteArray &out, QStrin
 		}
 		return true;
 	}
-	/* a special value's name: its shown value; an enum name: its number */
+	const auto rawOf = [&def](double shown) { return (shown - def.offset) / (def.scale == 0 ? 1 : def.scale); };
+	/* a special value's name: its shown value; an enum name: its raw number, whatever the scale. The number itself,
+	 * never its text looked up again: a name can be a number too (a gain of "1", "2", "4") */
 	for (const SpecialValue &special : def.special) {
 		if (special.name.compare(typed, Qt::CaseInsensitive) == 0)
-			return encodeValue(def, shortNumber(special.value), out, err);
+			return encodeRaw(def, rawOf(special.value), typed, out, err);
 	}
 	for (auto it = def.enumValues.begin(); it != def.enumValues.end(); ++it) {
 		if (it.value().compare(typed, Qt::CaseInsensitive) == 0)
-			return encodeValue(def, QString::number(it.key()), out, err);
+			return encodeRaw(def, double(it.key()), typed, out, err);
 	}
 	/* 0x.. and 0b.. are the raw bits; a plain number is the value as shown,
 	 * so scale and offset are undone */
@@ -244,31 +272,15 @@ bool encodeValue(const RegDef &def, const QString &text, QByteArray &out, QStrin
 		err = QObject::tr("not a finite number: \"%1\"").arg(typed);
 		return false;
 	}
-	if (!hex && !binary) value = (value - def.offset) / (def.scale == 0 ? 1 : def.scale);
-	out.resize(def.size);
-	auto *bytes = reinterpret_cast<uint8_t *>(out.data());
-	if (def.type == RegType::F32) {
-		const float number = float(value);
-		if (!std::isfinite(number)) {
-			err = QObject::tr("%1 is past the largest f32 value").arg(typed);
-			return false;
-		}
-		std::memcpy(bytes, &number, 4);
-		return true;
+	if (!hex && !binary) return encodeRaw(def, rawOf(value), typed, out, err);
+	if (def.type != RegType::F32) {
+		/* a signed register's bits, as its hex shows them: 0xFFFE is -2 in an i16 */
+		double lo, hi;
+		integerRange(def.type, lo, hi);
+		const double bitsEnd = double(bitMask(8 * def.size)) + 1;
+		if (value > hi && value < bitsEnd) value -= bitsEnd;
 	}
-	double rounded = std::round(value);
-	double lo, hi;
-	integerRange(def.type, lo, hi);
-	/* a signed register's bits, as its hex shows them: 0xFFFE is -2 in an i16 */
-	const double bitsEnd = double(bitMask(8 * def.size)) + 1;
-	if ((hex || binary) && rounded > hi && rounded < bitsEnd) rounded -= bitsEnd;
-	if (rounded < lo || rounded > hi) {
-		err = QObject::tr("%1 is out of range for %2 (%3 … %4)").arg(rounded).arg(typeName(def.type)).arg(lo).arg(hi);
-		return false;
-	}
-	const quint64 bits = quint64(qint64(rounded));
-	for (int i = 0; i < def.size; i++) bytes[i] = uint8_t(bits >> (8 * i));
-	return true;
+	return encodeRaw(def, value, typed, out, err);
 }
 
 QString limitProblem(const RegDef &def, double shown) {

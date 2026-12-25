@@ -473,8 +473,10 @@ QByteArray exportPython(const DeviceMap &map, const ExportOptions &options) {
 			for (const BitField &field : def.fields) {
 				QStringList values;
 				for (auto it = field.values.begin(); it != field.values.end(); ++it) values << QStringLiteral("%1: %2").arg(it.key()).arg(py(it.value()));
-				fields << QStringLiteral("{\"name\": %1, \"lsb\": %2, \"width\": %3%4}").arg(py(field.name)).arg(field.lsb).arg(field.width)
-						.arg(values.isEmpty() ? QString() : QStringLiteral(", \"values\": {%1}").arg(values.join(QStringLiteral(", "))));
+				/* in one arg(): a name with a % and a digit in it is not a place for the next */
+				fields << QStringLiteral("{\"name\": %1, \"lsb\": %2, \"width\": %3%4}").arg(py(field.name),
+						QString::number(field.lsb), QString::number(field.width),
+						values.isEmpty() ? QString() : QStringLiteral(", \"values\": {%1}").arg(values.join(QStringLiteral(", "))));
 			}
 			items << QStringLiteral("\"fields\": [%1]").arg(fields.join(QStringLiteral(", ")));
 		}
@@ -1195,6 +1197,11 @@ bool exportDeviceTable11(const DeviceMap &map, const ExportOptions &options, QBy
 		if (!ranges.isEmpty() && ranges.last().writable == writable) ranges.last().end = end;
 		else ranges << Range{ regs[i]->addr, end, writable };
 	}
+	if (ranges.size() > 255) { /* D_RANGE_CNT is a byte: 256 would be 0, and the whole bank refused */
+		problems << QObject::tr("%1 ranges: the EVRe library's range table holds 255. Put read-only registers together, and "
+				"writable ones").arg(ranges.size());
+		return false;
+	}
 
 	/* what the map asks and neither the library nor the Guard does, for the comment on top */
 	QStringList clamped, actions, w1c, roBits, writeOnly, persist;
@@ -1377,11 +1384,11 @@ QStringList splitEscaped(const QString &text, QChar separator) {
 	return parts;
 }
 
-/* where `c` is first, not escaped; -1: nowhere */
-int findUnescaped(const QString &text, QChar c) {
+/* the first `mark` that is not escaped, or -1 */
+int indexOfUnescaped(const QString &text, QChar mark) {
 	for (int i = 0; i < text.size(); i++) {
 		if (text[i] == QLatin1Char('\\')) i++;
-		else if (text[i] == c) return i;
+		else if (text[i] == mark) return i;
 	}
 	return -1;
 }
@@ -1602,7 +1609,7 @@ bool importCsv(const QByteArray &text, QVector<RegDef> &regs, QString &err) {
 			const QStringList descSplit = splitEscaped(rest, QLatin1Char('#'));
 			if (descSplit.size() > 1) field.desc = unesc(descSplit.mid(1).join(QLatin1Char('#')));
 			rest = descSplit.value(0);
-			const int brace = findUnescaped(rest, QLatin1Char('{'));
+			const int brace = indexOfUnescaped(rest, QLatin1Char('{')); /* a name's own brace is escaped */
 			if (brace >= 0) {
 				const QString values = rest.mid(brace + 1, rest.lastIndexOf(QLatin1Char('}')) - brace - 1);
 				for (const auto &name : namesFrom(values)) {

@@ -77,6 +77,7 @@ class Master:
             while answer is None:
                 left = deadline - time.monotonic()
                 if left <= 0:
+                    self.parser.resync()
                     raise EvreError('no answer from %s to 0x%02X at 0x%04X' % (self.link.name, fn, addr))
                 self.parser.feed(self.link.receive(left))
                 answer = self.parser.next()
