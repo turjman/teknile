@@ -905,6 +905,7 @@ public:
 		recordWholeNumbers();
 		recordDiskFull();
 		recordFastMapChanged();
+		fastWishKept();
 		listenCard();
 		listenWindow(); /* it ends with the window on the example map again, connected to the fake device as before */
 		listenArabic();
@@ -7091,6 +7092,45 @@ private:
 					(unsigned long long) kept.blocks, (unsigned long long) kept.badBlocks, qPrintable(error));
 		check(ran && first >= 5 && read && quint64(kept.blocks) == first && kept.badBlocks == 0, "a fast stream's recording: a map "
 				"without the stream, back again, then with another layout: its file keeps the blocks it had, and no other's");
+	}
+
+	/* A link lost while a fast stream is being switched on is no refusal by the device: the stream stays wanted and is
+	 * switched on at the next connect (Reconnect by itself). Lost at its rate's read, and at its enable's write */
+	void fastWishKept() {
+		DeviceMap map;
+		QString error;
+		const bool loaded = map.load(QCoreApplication::applicationDirPath() + QStringLiteral("/maps/example_fast.json"), error)
+				&& map.streams.size() == 1;
+		const RegDef *enable = loaded ? map.registerNamed(map.streams[0].enable) : nullptr;
+		const RegDef *rate = loaded ? map.registerNamed(map.streams[0].rateReg) : nullptr;
+		bool kept = enable && rate;
+		QStringList seen;
+		for (const RegDef *lostAt : { rate, enable }) {
+			if (!enable || !rate) break;
+			SmallDevice device(map);
+			IoEngine engine;
+			engine.setPolling(false, 100);
+			engine.setMap(map.regs, 1, map.device, { engineDevice(map) });
+			engine.setLinkOptions(1, 5000, 4); /* no timeout meanwhile */
+			QSignalSpy set(&engine, &IoEngine::fastStreamSet), closed(&engine, &IoEngine::closed);
+			engine.setFastStream(0, true);
+			device.mute = lostAt->addr;
+			const uint8_t fn = lostAt == rate ? evre::READ : evre::WRITE_ACK;
+			const bool asked = device.connectTo(engine) && QTest::qWaitFor([&] { return device.heardAt(fn, lostAt->addr); }, 3000);
+			device.hangUp();
+			const bool lost = QTest::qWaitFor([&] { return !closed.isEmpty(); }, 3000);
+			const bool wanted = engine.stats().fast.value(0).wanted;
+			for (const QList<QVariant> &said : std::as_const(set)) seen << said.value(3).toString();
+			device.mute = -1;
+			device.heard.clear();
+			const bool again = device.connectTo(engine)
+					&& QTest::qWaitFor([&] { return !set.isEmpty() && device.registers[enable->addr] == QByteArray(1, '\1'); }, 3000);
+			kept = kept && asked && lost && set.count() == 1 && wanted && again; /* the one: switched on, after it */
+			engine.shutdown();
+		}
+		if (!kept) std::printf("     (said at the loss: \"%s\")\n", qPrintable(seen.join(QStringLiteral("\", \""))));
+		check(kept && seen.isEmpty(), "a fast stream wanted, the link lost while it is switched on (its rate read, its enable "
+				"written): nothing says it failed, and the next connect switches it on");
 	}
 
 	/* The owner's finding: a stopped stream must not look live. evre_fake_fast at the map's 10 000 records a second,
