@@ -4245,6 +4245,7 @@ private:
 			RecordingWindow::open(nullptr, csv, {}, 2048, [&](RecordingWindow *w) { opened = w; });
 			(void) QTest::qWaitFor([&] { return opened != nullptr; }, 5000);
 			qint64 samples = 0, compared = 0, differ = 0;
+			double apart = 0;
 			quint64 lostThere = 1;
 			bool lined = false;
 			if (opened && opened->fastRecordings().size() == 1 && opened->fastRecordings()[0].store && chartView) {
@@ -4253,17 +4254,22 @@ private:
 				samples = file.size();
 				lostThere = opened->fastRecordings()[0].lost;
 				for (const ChartView::Info &line : opened->chartTab()->view()->lines()) lined = lined || line.key == iLoad;
+				/* the same record of both: the nearest in time, the records 100 us apart. Their times come from a fit of the
+				 * device's clock, the live one's as it was when a block came: they are some us apart, and at 1 us a part of
+				 * them that changed from run to run (865 to 2178) found its record */
+				constexpr double withinS = 4e-5;
 				for (qsizetype i = 0; live && i < file.size(); i += std::max<qsizetype>(1, file.size() / 2000)) {
 					const double t = file.timeAt(i);
-					const qsizetype j = live->lowerBound(t - 1e-7);
-					if (j >= live->size() || std::fabs(live->timeAt(j) - t) > 1e-6) continue;
+					const qsizetype j = live->lowerBound(t - withinS);
+					if (j >= live->size() || std::fabs(live->timeAt(j) - t) > withinS) continue;
 					compared++;
+					apart = std::max(apart, std::fabs(live->timeAt(j) - t));
 					differ += live->value(0, j) != file.value(0, i) || live->value(1, j) != file.value(1, i);
 				}
 			}
 			std::printf("  recorded beside the CSV: %d; opened with it: %lld samples, %llu lost, %lld compared with the live "
-					"chart's, %lld differ\n", int(written), (long long) samples, (unsigned long long) lostThere,
-					(long long) compared, (long long) differ);
+					"chart's, %lld differ, their times at most %.1f us apart\n", int(written), (long long) samples,
+					(unsigned long long) lostThere, (long long) compared, (long long) differ, apart * 1e6);
 			check(written && samples >= 10000 && lostThere == 0 && lined && compared >= 1000 && differ == 0,
 					"fast streams recorded: Record CSV writes the stream's blocks beside the CSV (fast.ADC.evrs), the Log says "
 					"so; the recording opens with them, a fast line whose samples are those the live chart took");
