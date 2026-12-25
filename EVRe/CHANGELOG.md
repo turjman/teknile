@@ -26,6 +26,8 @@
 - A recording on a full disk ends and says so. It went on counting rows that were nowhere, and said they were saved.
 - A fast stream's recording keeps what it holds when another map is loaded and the first one again: its file began anew,
   and the blocks before were lost.
+- A fast stream stays switched on across a lost link also when the link is lost while the stream is being switched on:
+  it was given up as if the device had refused it.
 
 ## 1.7.0 (2026-12-23)
 

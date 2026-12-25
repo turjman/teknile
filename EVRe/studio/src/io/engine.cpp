@@ -639,6 +639,7 @@ void IoEngine::disconnectLink() {
 	offlineTimer_->stop();
 	layoutGeneration_++; /* the answers still due belong to the old link */
 	autoSendRequest_++;  /* and the AUTO_SEND ones: cancelled below, that is no refusal */
+	for (FastRun &run : fastRuns_) run.request++; /* nor of a fast stream: it stays wanted */
 	pollsUnderWay_.clear();
 	pollsSentAt_.clear();
 	if (listening_) { /* the last round, and a frame still waiting: nothing else would end them */
@@ -674,7 +675,6 @@ void IoEngine::disconnectLink() {
 	/* the fast streams' wishes stay too: switched on again at the next connect */
 	for (FastRun &run : fastRuns_) {
 		run.on = run.deviceMaySend = false;
-		run.request++;
 		run.takenMs = -1;
 	}
 	fastWatch_->stop();

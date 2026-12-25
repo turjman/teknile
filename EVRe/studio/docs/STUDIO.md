@@ -7885,6 +7885,8 @@ Four more steps cover several devices on one link (3.9, 3.10), auto send (13.8) 
   file's size; Windows: the bytes after its end locked by another handle): the recording ends by itself, once.
 - **A fast stream's recording and the map** (`recordFastMapChanged`). While it records: a map without the stream, the first
   map again, then a channel more; the `.evrs` keeps exactly the blocks it had before.
+- **A fast stream's wish** (`fastWishKept`). The link lost while the stream's rate is read, then while its enable is
+  written: no failure is said, it stays wanted, and the next connect switches it on.
 - **Listen, the card** (`listenCard`). A sidebar of its own, no link: a refusal on two lines holding the pill's height and
   giving it back; the third segment and its tooltip; chosen, Baud and
   Link hidden and the Listen line under the port box, Connect reads Listen, In flight muted with its tooltip; Serial /
