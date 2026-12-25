@@ -828,6 +828,7 @@ public:
 		measureInBackground();
 		perfLog();
 		analysisMath();
+		analysisEdges();
 		analysisWindows();
 		chartTrigger();
 		chartTriggerLines();
@@ -21494,6 +21495,41 @@ private:
 						&& analysis::spectrum(QVector<double>(10, 1.0), QVector<double>(10, 1.0)).frequency.isEmpty(),
 				"analysis, spectrum: a sine of 2 V at 62.5 Hz polled unevenly reads 2 V at 62.5 Hz (resampled at the mean "
 				"rate, Welch, Hann, 50 % overlap), its mean at 0 Hz, up to half the rate; too few samples: none");
+	}
+
+	/* The mean of a line stays at 0 Hz: 12 V with a ripple of 2 V at 50 Hz peaks at 50 Hz with 2 V. Through the Hann
+	 * window the mean stood in the first bin after 0 at its whole size, 12 V at 0.49 Hz; and a histogram of values a step
+	 * of an f32 apart, with one far away, asked for more bins than an int counts, and put them all into one */
+	void analysisEdges() {
+		QVector<double> times, values;
+		for (int i = 0; i < 10000; i++) {
+			times << i * 0.001;
+			values << 12.0 + 2.0 * std::sin(2 * M_PI * 50.0 * i * 0.001);
+		}
+		for (const bool even : { false, true }) {
+			const analysis::Spectrum s = analysis::spectrum(times, values, even);
+			qsizetype peak = 1;
+			for (qsizetype j = 1; j < s.amplitude.size(); j++)
+				if (s.amplitude[j] > s.amplitude[peak]) peak = j;
+			const double hz = s.frequency.value(peak), volts = s.amplitude.value(peak);
+			const bool ok = std::fabs(hz - 50) <= s.resolution() && std::fabs(volts - 2) < 0.35
+					&& std::fabs(s.amplitude.value(0) - 12) < 0.05 && s.amplitude.value(1) < 0.05;
+			if (!ok) std::printf("     (peak %.4g at %.4g Hz, at 0 Hz %.4g, the bin after it %.4g)\n", volts, hz,
+					s.amplitude.value(0), s.amplitude.value(1));
+			check(ok, even ? "analysis, spectrum of even samples: 12 V with 2 V of ripple at 50 Hz peaks at 50 Hz"
+					: "analysis, spectrum of polls: 12 V with 2 V of ripple at 50 Hz peaks at 50 Hz, its mean at 0 Hz alone");
+		}
+		QVector<double> steps;
+		const double next = double(std::nextafter(1.0f, 2.0f));
+		for (int i = 0; i < 10000; i++) steps << (i % 2 ? next : 1.0);
+		steps << 25.0;
+		const analysis::Histogram h = analysis::histogram(steps);
+		qint64 sum = 0;
+		for (const qint64 count : h.counts) sum += count;
+		if (h.counts.size() != analysis::MAX_BINS) std::printf("     (%d bins of %.4g)\n", int(h.counts.size()), h.width);
+		check(h.counts.size() == analysis::MAX_BINS && h.counts.first() == 10000 && h.counts.last() == 1 && sum == 10001
+						&& std::fabs(h.binTo(int(h.counts.size()) - 1) - 25.0) < 1e-9,
+				"analysis, histogram: 10000 values an f32 step apart at 1 V and one at 25 V: MAX_BINS bins from 1 to 25 V");
 	}
 
 	/* Histogram and Spectrum from a right-click on a line's chip: windows of their own over the view or A -> B, a
