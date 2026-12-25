@@ -768,6 +768,7 @@ public:
 		staleValues();
 		decodedFields();
 		quickWrite();
+		quickWriteNamedRaw();
 		registersFixes();
 		registersGlow();
 		currentRowKept();
@@ -8832,6 +8833,53 @@ private:
 		emit link.received(block.mid(12));
 		check(out && unsolicited == 1, "master: a frame half arrived when a request times out is not given up");
 		master.setLink(nullptr);
+	}
+
+	/* The quick-write panel's list of value names writes the raw number of the name picked: a negative one on a register
+	 * with a scale went out as a shown value (-1 as -10), and where the names are numbers themselves the number picked was
+	 * read as another's name */
+	void quickWriteNamedRaw() {
+		RegDef scaled;
+		scaled.addr = 0xD000;
+		scaled.name = QStringLiteral("GAIN");
+		scaled.type = RegType::I16;
+		scaled.size = 2;
+		scaled.rw = true;
+		scaled.scale = 0.1;
+		scaled.enumValues = { { -1, QStringLiteral("none") }, { 3, QStringLiteral("high") } };
+		RegDef swapped = scaled;
+		swapped.addr = 0xD002;
+		swapped.name = QStringLiteral("INPUT");
+		swapped.type = RegType::U8;
+		swapped.size = 1;
+		swapped.scale = 1;
+		swapped.enumValues = { { 0, QStringLiteral("1") }, { 1, QStringLiteral("2") }, { 2, QStringLiteral("0") } };
+		RegisterModel model;
+		model.setDefinitions({ scaled, swapped });
+		model.setWritesEnabled(true);
+		model.setLinkUp(true);
+		QuickWritePanel panel(&model);
+		panel.setConnected(true);
+		QSignalSpy asked(&panel, &QuickWritePanel::writeRequested);
+		auto *names = panel.findChild<QComboBox *>(QStringLiteral("qwEnum"));
+		QStringList wrong;
+		for (int row = 0; names && row < 2; row++) {
+			const RegDef def = model.rows()[row].def;
+			panel.showRegister(row);
+			for (int i = 0; i < names->count(); i++) {
+				const qint64 raw = names->itemData(i).toLongLong();
+				asked.clear();
+				emit names->activated(i);
+				const QString text = asked.value(0).value(1).toString();
+				QByteArray bytes;
+				QString err;
+				if (!encodeValue(def, text, bytes, err) || decodeRaw(def, bytes) != raw)
+					wrong << QStringLiteral("%1: %2 sent as \"%3\"").arg(def.name, names->itemText(i), text);
+			}
+		}
+		if (!wrong.isEmpty()) std::printf("     (%s)\n", qPrintable(wrong.join(QStringLiteral("; "))));
+		check(names && wrong.isEmpty(), "quick write, the list of value names: the raw number of the name picked is written, a "
+				"negative one on a scaled register and where the names are numbers too");
 	}
 
 	/* The formula box's completion (the Math line dialog): the order of the candidates, the word at the cursor,
