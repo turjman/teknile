@@ -414,7 +414,7 @@ QStringList latinTexts(QQuickWindow *window) {
 		QStringLiteral("offlineDevice"), QStringLiteral("plotGroup"), QStringLiteral("plotRowName"), QStringLiteral("plotRowValue"),
 		QStringLiteral("plotRowUnit"), QStringLiteral("chipName"), QStringLiteral("chipValue"),
 		QStringLiteral("fastChannel"), QStringLiteral("frameTime"), QStringLiteral("frameDirection"),
-		QStringLiteral("frameBytes"), QStringLiteral("frameNote"), QStringLiteral("cursorName"), QStringLiteral("laneName"), QStringLiteral("laneValue"),
+		QStringLiteral("frameBytes"), QStringLiteral("frameSize"), QStringLiteral("frameNote"), QStringLiteral("cursorName"), QStringLiteral("laneName"), QStringLiteral("laneValue"),
 		QStringLiteral("measureName"), QStringLiteral("measureA"), QStringLiteral("measureB"), QStringLiteral("measureDelta"),
 		QStringLiteral("measureMin"), QStringLiteral("measureMax"), QStringLiteral("measureMean"), QStringLiteral("measureRms"),
 		QStringLiteral("measureStd"), QStringLiteral("measureP2p"), QStringLiteral("measureSpan"), QStringLiteral("frameType"),
@@ -4284,7 +4284,7 @@ void checkOneBack() {
 QStringList textsNow(const Phone &phone) {
 	static const QStringList living{ QStringLiteral("logText"), QStringLiteral("linkHealthDot"), QStringLiteral("registerNoticeText"), QStringLiteral("regUnit"), QStringLiteral("logTime"), QStringLiteral("regValue"),
 		QStringLiteral("sheetValue"), QStringLiteral("sheetTrendMin"), QStringLiteral("sheetTrendMax"), QStringLiteral("timeLabel"),
-		QStringLiteral("frameBytes"), QStringLiteral("frameTime"), QStringLiteral("frameType"), QStringLiteral("frameDirection"),
+		QStringLiteral("frameBytes"), QStringLiteral("frameSize"), QStringLiteral("frameTime"), QStringLiteral("frameType"), QStringLiteral("frameDirection"),
 		QStringLiteral("sheetTrendSpan"), QStringLiteral("valueLabel"), QStringLiteral("laneValue"), QStringLiteral("linkPillRate"), QStringLiteral("railLinkText"), QStringLiteral("pollText") };
 	static const QRegularExpression digits(QStringLiteral("[0-9][0-9.]*"));
 	QStringList list;
@@ -4598,9 +4598,8 @@ void checkBarsFit() {
 			"connected and recording (%1) %2").arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
 }
 
-/* each tab's orientation (A-16): the Monitor across; the Registers, the Log and the Chart as the phone is held (Android's
- * unspecified: "any" here, the session's orientation ""), so going back from the Monitor does not turn the phone upright.
- * The Chart's turn button (upright over the plot's top end, across in the bar): Android asked for landscape while the
+/* each tab's orientation (A-16): as the phone is held (Android's unspecified: "any" here, the session's orientation ""). The
+ * Monitor turned the screen by itself; it has a turn button now, a choice of its own. The Chart's turn button (upright over the plot's top end, across in the bar): Android asked for landscape while the
  * Chart shows, let go of on the Registers, asked again on the Chart, in a new window too (saved); a second tap lets go */
 void checkOrientation() {
 	FakeSystem system;
@@ -4617,9 +4616,20 @@ void checkOrientation() {
 		phone.tap(phone.item("tabChart"));
 		expect(phone, "Chart", "any");
 		phone.tap(phone.item("tabMonitor"));
-		expect(phone, "Monitor", "landscape");
+		expect(phone, "Monitor", "any");
+		QQuickItem *own = phone.item("monitorTurn");
+		if (!own || !own->isVisible() || own->width() < 47.5 || own->height() < 47.5) bad << QStringLiteral("no turn button on the Monitor");
+		phone.tap(own);
+		expect(phone, "Monitor turned", "landscape");
 		phone.tap(phone.item("tabRegisters"));
 		expect(phone, "Registers", "any");
+		phone.tap(phone.item("tabChart"));
+		expect(phone, "Chart not turned with it", "any");
+		phone.tap(phone.item("tabMonitor"));
+		expect(phone, "Monitor again", "landscape");
+		phone.tap(own);
+		expect(phone, "Monitor turned back", "any");
+		if (QSettings().value(QStringLiteral("phone/monitorTurned"), true).toBool()) bad << QStringLiteral("the Monitor's not saved");
 		phone.tap(phone.item("tabLog"));
 		expect(phone, "Log", "any");
 		phone.tap(phone.item("tabChart"));
@@ -4644,10 +4654,10 @@ void checkOrientation() {
 		if (QSettings().value(QStringLiteral("phone/chartTurned"), true).toBool()) bad << QStringLiteral("not saved");
 	}
 	QSettings().remove(QStringLiteral("phone/chartTurned"));
+	QSettings().remove(QStringLiteral("phone/monitorTurned"));
 	PhoneSession::setSystemBridgeForTests(nullptr);
-	check(bad.isEmpty(), QStringLiteral("phone, orientation: the Monitor asks Android for landscape, the Registers, the Log and "
-			"the Chart as the phone is held; the Chart's turn button asks for landscape, kept in a new window, and gives it "
-			"back (%1) %2").arg(seen.join(QStringLiteral(", ")), bad.join(QStringLiteral(" | "))));
+	check(bad.isEmpty(), QStringLiteral("phone, orientation: every screen as the phone is held; the Chart's and the Monitor's turn "
+			"buttons ask for landscape, each for its own screen, kept in a new window, and give it back (%1) %2").arg(seen.join(QStringLiteral(", ")), bad.join(QStringLiteral(" | "))));
 }
 
 bool helpOpen(const Phone &phone) {
@@ -6067,6 +6077,66 @@ void checkMonitorFrames() {
 					"them (none added in 1.2 s, the engine writes none), Clear empties (%2 left), Resume goes on, another "
 					"screen stops them").arg(first.left(60)).arg(afterClear));
 	if (session) session->disconnectLink();
+}
+
+/* The Monitor upright: its bar in one row at 384 dp in both languages, and at 360 dp where the font leaves the chips the room
+ * (a phone's does, Linux's wider one not: the buttons then have a row of their own); nothing past the window; a long frame three
+ * lines of bytes at most (255 of them filled the screen) with its size said, 16 bytes to a line at 384 dp, all in its sheet */
+void checkMonitorUpright() {
+	QStringList seen, bad;
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (QSize size : { QSize(384, 832), QSize(360, 640), QSize(320, 568) }) {
+			Phone phone(size);
+			PhoneSession *session = connectFake(phone);
+			phone.tap(phone.item("tabMonitor"));
+			const auto rows = [&] { return visibleNamed(phone.item("monitorList"), QStringLiteral("frameRow")); };
+			(void) QTest::qWaitFor([&] { return rows().size() >= 6; }, 4000);
+			const QString where = code + QLatin1Char(' ') + sizeText(size);
+			const QRectF tx = sceneRect(phone.item("monitorTx")), rx = sceneRect(phone.item("monitorRx"));
+			const double chips = std::max(tx.right(), rx.right()) - std::min(tx.left(), rx.left());
+			/* the bar's margins, the three buttons as icons and the gaps between */
+			const bool room = size.width() >= 384 || chips + 3 * (48 + 4) <= size.width() - 16;
+			double top = -1, buttons = -1;
+			for (const char *name : { "monitorTx", "monitorRx", "monitorPause", "monitorClear", "monitorTurn" }) {
+				const QQuickItem *item = phone.item(name);
+				const QRectF at = sceneRect(item);
+				if (!item || !item->isVisible() || at.left() < -0.5 || at.right() > size.width() + 0.5 || at.width() < 47.5)
+					bad << QStringLiteral("%1: %2 at %3..%4").arg(where, QLatin1String(name)).arg(at.left()).arg(at.right());
+				const bool chip = QLatin1String(name) == QLatin1String("monitorTx") || QLatin1String(name) == QLatin1String("monitorRx");
+				double &row = chip || room ? top : buttons;
+				if (row < 0) row = at.center().y();
+				else if (std::fabs(at.center().y() - row) > 4) bad << QStringLiteral("%1: %2 in another row").arg(where, QLatin1String(name));
+			}
+			/* a frame as long as they come */
+			if (session) session->setPolling(false);
+			QTest::qWait(500); /* what was under way comes in */
+			if (session) session->frames()->add({ QStringLiteral("12:00:00.000  RX  ") + QStringLiteral("7B 01 AB ").repeated(88) + QStringLiteral("7D") }, 0);
+			phone.settle(400);
+			/* by its size, not as the last: the engine's frames are taken as the window draws, so with polling off a last answer
+			 * may wait and come in behind it. The rows by their size where it is not there */
+			QQuickItem *longest = nullptr;
+			QStringList sizes;
+			for (QQuickItem *row : rows()) {
+				const QQuickItem *text = within(row, QStringLiteral("frameSize"));
+				sizes << (text ? text->property("text").toString() : QString());
+				if (sizes.last() == QLatin1String("265 B")) longest = row;
+			}
+			if (!longest) bad << QStringLiteral("%1: the long frame not in the list (%2)").arg(where, sizes.join(QLatin1String(", ")));
+			const QQuickItem *bytes = within(longest, QStringLiteral("frameBytes")), *said = within(longest, QStringLiteral("frameSize"));
+			const int lines = bytes ? bytes->property("lineCount").toInt() : 0;
+			const QString length = said ? said->property("text").toString() : QString();
+			seen << QStringLiteral("%1: %2 lines, %3").arg(where).arg(lines).arg(length);
+			if (lines != 3 || length != QLatin1String("265 B") || !bytes->property("truncated").toBool()) bad << seen.last();
+			if (session) {
+				session->setPolling(true);
+				session->disconnectLink();
+			}
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	check(bad.isEmpty(), QStringLiteral("phone, Monitor upright: the bar in one row where the font has room, always at 384 dp, a long frame three lines with its size (%1) %2")
+								 .arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
 }
 
 /* the owner's phone: the Monitor's bytes in Roboto ("monospace" is not a family Qt finds on Android), the "1"s narrow
@@ -11807,6 +11877,7 @@ int main(int argc, char **argv) {
 	RUN(checkCursorPairs);
 	RUN(checkMonitorFrames);
 	RUN(checkMonitorEmpty);
+	RUN(checkMonitorUpright);
 	RUN(checkMonitorMono);
 	RUN(checkToolsTexts);
 	RUN(checkChartInfinite);

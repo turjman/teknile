@@ -894,8 +894,8 @@ const Topic PHONE_TOPICS[] = {
 	{ QT_TRANSLATE_NOOP("HelpDialog", "Using the phone app"), QT_TRANSLATE_NOOP("HelpDialog", R"HTML(
 <h2>Using the phone app</h2>
 <p>EVRe Studio on a phone: the desktop's engine and maps, four screens in the tab bar at the bottom: <b>Registers</b>,
-<b>Chart</b>, <b>Monitor</b> and <b>Log</b> (across, in a rail at the side, with the link's state, Record and Settings). The
-Monitor turns the screen across; the others follow the way the phone is held. The other topics of this Help are the desktop's: where they speak of the sidebar, here
+<b>Chart</b>, <b>Monitor</b> and <b>Log</b> (across, in a rail at the side, with the link's state, Record and Settings). Every
+screen follows the way the phone is held; the turn button on the Chart and the Monitor puts it across. The other topics of this Help are the desktop's: where they speak of the sidebar, here
 it is the <b>Connect</b> and <b>Settings</b> pages; a click is a tap.</p>
 <p>At the top: the screen's name with the link's line under it (a tap opens <b>Connect</b>), <b>Record</b>, and
 <b>Settings</b> behind the two sliders.</p>

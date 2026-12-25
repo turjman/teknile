@@ -52,6 +52,7 @@ const QString KEY_HINT_SEEN = QStringLiteral("phone/chartHintSeen");
 const QString KEY_PIN_HINT_SEEN = QStringLiteral("phone/pinHintSeen");
 const QString KEY_CHART_LANES = QStringLiteral("phone/chartLanes");
 const QString KEY_CHART_TURNED = QStringLiteral("phone/chartTurned");
+const QString KEY_MONITOR_TURNED = QStringLiteral("phone/monitorTurned");
 const QString KEY_CHART_WINDOW = QStringLiteral("phone/chartWindow"); /* seconds */
 const QString KEY_TAB = QStringLiteral("phone/tab");
 /* + the map's device name, its slashes made underscores (a key's "/" is a group of the settings) */
@@ -98,6 +99,7 @@ PhoneSession::PhoneSession(QObject *parent)
 	connect(ports_, &PortList::countChanged, this, &PhoneSession::recentsChanged);
 	chartLanes_ = settings.value(KEY_CHART_LANES, true).toBool();
 	chartTurned_ = settings.value(KEY_CHART_TURNED, false).toBool();
+	monitorTurned_ = settings.value(KEY_MONITOR_TURNED, false).toBool();
 	tab_ = std::clamp(settings.value(KEY_TAB, 0).toInt(), 0, 3);
 	windowTimer_.setSingleShot(true);
 	windowTimer_.setInterval(SAVE_MS);
@@ -613,6 +615,13 @@ void PhoneSession::setChartTurned(bool on) {
 	if (on == chartTurned_) return;
 	chartTurned_ = on;
 	QSettings().setValue(KEY_CHART_TURNED, on);
+	emit settingsChanged();
+}
+
+void PhoneSession::setMonitorTurned(bool on) {
+	if (on == monitorTurned_) return;
+	monitorTurned_ = on;
+	QSettings().setValue(KEY_MONITOR_TURNED, on);
 	emit settingsChanged();
 }
 

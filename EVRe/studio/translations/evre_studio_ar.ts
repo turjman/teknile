@@ -4803,8 +4803,8 @@ bytes أو f32، و&lt;i&gt;القيم&lt;/i&gt; مع تحديد عدة) علي�
         <source>
 &lt;h2&gt;Using the phone app&lt;/h2&gt;
 &lt;p&gt;EVRe Studio on a phone: the desktop&apos;s engine and maps, four screens in the tab bar at the bottom: &lt;b&gt;Registers&lt;/b&gt;,
-&lt;b&gt;Chart&lt;/b&gt;, &lt;b&gt;Monitor&lt;/b&gt; and &lt;b&gt;Log&lt;/b&gt; (across, in a rail at the side, with the link&apos;s state, Record and Settings). The
-Monitor turns the screen across; the others follow the way the phone is held. The other topics of this Help are the desktop&apos;s: where they speak of the sidebar, here
+&lt;b&gt;Chart&lt;/b&gt;, &lt;b&gt;Monitor&lt;/b&gt; and &lt;b&gt;Log&lt;/b&gt; (across, in a rail at the side, with the link&apos;s state, Record and Settings). Every
+screen follows the way the phone is held; the turn button on the Chart and the Monitor puts it across. The other topics of this Help are the desktop&apos;s: where they speak of the sidebar, here
 it is the &lt;b&gt;Connect&lt;/b&gt; and &lt;b&gt;Settings&lt;/b&gt; pages; a click is a tap.&lt;/p&gt;
 &lt;p&gt;At the top: the screen&apos;s name with the link&apos;s line under it (a tap opens &lt;b&gt;Connect&lt;/b&gt;), &lt;b&gt;Record&lt;/b&gt;, and
 &lt;b&gt;Settings&lt;/b&gt; behind the two sliders.&lt;/p&gt;
@@ -4922,7 +4922,7 @@ both go on; with no link it closes the app.&lt;/p&gt;
         <translation>
 &lt;h2&gt;استخدام تطبيق الهاتف&lt;/h2&gt;
 &lt;p&gt;EVRe Studio على الهاتف: محرّك سطح المكتب وخرائطه، وأربع شاشات في شريط الألسنة أسفل الشاشة: &lt;b&gt;المسجّلات&lt;/b&gt;،
-و&lt;b&gt;المخطط&lt;/b&gt;، و&lt;b&gt;المراقبة&lt;/b&gt;، و&lt;b&gt;السجل&lt;/b&gt; (وبالعرض في شريط جانبي، مع حالة الوصلة والتسجيل والإعدادات). تدير المراقبة الشاشة بالعرض، وتتبع الشاشات الأخرى اتجاه الهاتف كما تمسكه.
+و&lt;b&gt;المخطط&lt;/b&gt;، و&lt;b&gt;المراقبة&lt;/b&gt;، و&lt;b&gt;السجل&lt;/b&gt; (وبالعرض في شريط جانبي، مع حالة الوصلة والتسجيل والإعدادات). كل شاشة تتبع اتجاه الهاتف كما تمسكه، وزر الإدارة في المخطط والمراقبة يضعها بالعرض.
 المواضيع الأخرى في هذه المساعدة مواضيع سطح المكتب: حيث تذكر الشريط الجانبي فهو هنا صفحتا &lt;b&gt;اتصال&lt;/b&gt; و&lt;b&gt;الإعدادات&lt;/b&gt;، والنقرة لمسة.&lt;/p&gt;
 &lt;p&gt;في الأعلى: اسم الشاشة وتحته سطر الوصلة (لمسة عليه تفتح &lt;b&gt;اتصال&lt;/b&gt;)، و&lt;b&gt;تسجيل&lt;/b&gt;، و&lt;b&gt;الإعدادات&lt;/b&gt; خلف
 المنزلقَين.&lt;/p&gt;
@@ -6981,6 +6981,14 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
 </context>
 <context>
     <name>MonitorScreen</name>
+    <message>
+        <source>Turn the Monitor back: as the phone is held</source>
+        <translation>إعادة المراقبة: كما تمسك الهاتف</translation>
+    </message>
+    <message>
+        <source>Turn the Monitor across</source>
+        <translation>إدارة المراقبة بالعرض</translation>
+    </message>
     <message>
         <source>Resume</source>
         <translation>استئناف</translation>

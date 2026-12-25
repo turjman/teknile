@@ -170,6 +170,7 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(bool chartHintSeen READ chartHintSeen WRITE setChartHintSeen NOTIFY settingsChanged)
 	Q_PROPERTY(bool chartLanes READ chartLanes WRITE setChartLanes NOTIFY settingsChanged)
 	Q_PROPERTY(bool chartTurned READ chartTurned WRITE setChartTurned NOTIFY settingsChanged)
+	Q_PROPERTY(bool monitorTurned READ monitorTurned WRITE setMonitorTurned NOTIFY settingsChanged)
 	Q_PROPERTY(QString serviceText READ serviceText NOTIFY systemChanged)
 	Q_PROPERTY(bool screenKeptOn READ screenKeptOn NOTIFY systemChanged)
 	Q_PROPERTY(QString orientation READ orientation WRITE setOrientation NOTIFY systemChanged)
@@ -356,6 +357,9 @@ public:
 	 * it shows; off by default: as the phone is held). Saved: many phones have auto-rotate off */
 	bool chartTurned() const { return chartTurned_; }
 	void setChartTurned(bool on);
+	/* the Monitor turned across by its own button, the same way */
+	bool monitorTurned() const { return monitorTurned_; }
+	void setMonitorTurned(bool on);
 	/* the service's notification text while a link is wanted; empty: the service is not up */
 	QString serviceText() const { return serviceText_; }
 	bool screenKeptOn() const { return screenKeptOn_; }
@@ -522,7 +526,7 @@ private:
 	QElapsedTimer recordClock_;
 	bool keepScreenOn_ = true;
 	bool chartHintSeen_ = false, pinHintSeen_ = false;
-	bool chartLanes_ = true, chartTurned_ = false;
+	bool chartLanes_ = true, chartTurned_ = false, monitorTurned_ = false;
 	QStringList foldedGroups_;
 	bool screenKeptOn_ = false;
 	bool motion_ = true;
