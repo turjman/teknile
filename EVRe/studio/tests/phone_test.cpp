@@ -3203,6 +3203,12 @@ void checkLastDevice() {
 			say(QStringLiteral("a board not plugged in: \"%1\", Connect open %2, its row lit %3").arg(said).arg(open).arg(glow ? glow->opacity() : -1));
 		phone.closeDrawer();
 		bridge.list = { { USB_DEVICE, 0x0483, 0x5740, QString() } };
+		/* the strip looks for it while the app is in front; a screen with no window manager may never say it is */
+		if (phone.window) phone.window->requestActivate();
+		if (!QTest::qWaitFor([] { return qGuiApp->applicationState() == Qt::ApplicationActive; }, 2000)) {
+			std::printf("     (the app is not in front here, state %d: the list of boards read by hand)\n", int(qGuiApp->applicationState()));
+			if (phone.session()) phone.session()->refreshPorts();
+		}
 		if (!QTest::qWaitFor([&] { return phone.text("offlineText") == QStringLiteral("Not connected · USB 0483:5740"); }, 20000)) /* its Timer goes with the frames: slower than the clock without a graphics card */
 			say(QStringLiteral("plugged in, the strip says \"%1\"").arg(phone.text("offlineText")));
 		phone.tap(phone.item("registersConnect"));
