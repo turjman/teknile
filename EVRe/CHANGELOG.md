@@ -36,6 +36,8 @@
 - A notes file with a note whose `time_s` is no number is said to be unreadable, not read without that note.
 - Spectrum: a line's mean stays at 0 Hz. 12 V with 2 V of ripple at 50 Hz read a peak of 12 V at 0.49 Hz.
 - Histogram: values very close together with one far away (a spike) no longer fall into a single bin.
+- An answer whose count was broken on the line (a serial link with noise) costs that one request. The Studio waited for
+  up to 64 KB, and every request timed out until they had come.
 
 ### Protocol and device library
 

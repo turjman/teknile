@@ -64,6 +64,11 @@ public:
 	/* the next whole frame fed so far; false until one is complete */
 	bool next(Frame &out);
 	void clear() { buffer_.clear(); }
+	/* bytes of a frame not whole yet are held */
+	bool waiting() const { return !buffer_.isEmpty(); }
+	/* No more came for the frame that waits: its start byte was no frame's (a count broken on the line can ask for
+	 * 64 KB), so the search goes on after it */
+	void resync();
 	/* frames dropped for a wrong CRC or end byte, since the parser was made */
 	int badFrames() const { return badFrames_; }
 	/* bytes taken out of the stream without a frame, since the parser was made: noise, or what a listener hears of
