@@ -906,6 +906,7 @@ public:
 		recordDiskFull();
 		recordFastMapChanged();
 		fastWishKept();
+		apiReadsOverGap();
 		listenCard();
 		listenWindow(); /* it ends with the window on the example map again, connected to the fake device as before */
 		listenArabic();
@@ -7131,6 +7132,64 @@ private:
 		if (!kept) std::printf("     (said at the loss: \"%s\")\n", qPrintable(seen.join(QStringLiteral("\", \""))));
 		check(kept && seen.isEmpty(), "a fast stream wanted, the link lost while it is switched on (its rate read, its enable "
 				"written): nothing says it failed, and the next connect switches it on");
+	}
+
+	/* the API on a small device, an engine of the check's own: two registers with a gap of two bytes between them, a
+	 * write-only one, and two single bytes side by side */
+	struct SmallApi {
+		DeviceMap map;
+		SmallDevice device;
+		IoEngine engine;
+		QTcpSocket json;
+
+		bool open() {
+			map.device = QStringLiteral("small");
+			map.regs = { smallRegister(0xD000, "LEFT", RegType::U16), smallRegister(0xD004, "RIGHT", RegType::U16),
+				smallRegister(0xD010, "RESET", RegType::U8, true), smallRegister(0xD020, "FAN", RegType::U8, true),
+				smallRegister(0xD021, "PUMP", RegType::U8, true) };
+			map.regs[2].readable = false;
+			for (const RegDef &def : std::as_const(map.regs)) device.registers[def.addr] = QByteArray(def.size, '\0');
+			device.registers[0xD000] = QByteArray::fromHex("0700");
+			device.registers[0xD004] = QByteArray::fromHex("0900");
+			device.writeOnly = { 0xD010 };
+			engine.setPolling(false, 100);
+			engine.setMap(map.regs, 1, map.device, { engineDevice(map) });
+			/* two free ports: the engine tells the numbers it was given, not the ones 0 became */
+			quint16 ports[2] = { 0, 0 };
+			{
+				QTcpServer one, two;
+				if (!one.listen(QHostAddress::LocalHost) || !two.listen(QHostAddress::LocalHost)) return false;
+				ports[0] = one.serverPort();
+				ports[1] = two.serverPort();
+			}
+			engine.apiStart(ports[0], ports[1], false);
+			engine.apiSetWrites(true, true);
+			if (!device.connectTo(engine)) return false;
+			json.connectToHost(QStringLiteral("127.0.0.1"), ports[1]);
+			return QTest::qWaitFor([&] { return json.state() == QAbstractSocket::ConnectedState; }, 3000);
+		}
+		QJsonObject ask(const char *line) {
+			json.write(QByteArray(line) + '\n');
+			(void) QTest::qWaitFor([&] { return json.canReadLine(); }, 3000);
+			return QJsonDocument::fromJson(json.readLine()).object();
+		}
+		static QString text(const QJsonObject &answer) {
+			return QString::fromUtf8(QJsonDocument(answer).toJson(QJsonDocument::Compact));
+		}
+	};
+
+	/* A device refuses a read over a gap between two registers: the API's merged read is then made one by one, as the
+	 * polls' is. `get` of two registers the table showed without fault failed for good */
+	void apiReadsOverGap() {
+		SmallApi api;
+		const bool open = api.open();
+		const QJsonObject got = open ? api.ask(R"({"cmd":"get","names":["LEFT","RIGHT"]})") : QJsonObject();
+		const QJsonObject values = got.value(QLatin1String("values")).toObject();
+		const bool ok = got.value(QLatin1String("ok")).toBool() && values.value(QLatin1String("LEFT")).toInt() == 7
+				&& values.value(QLatin1String("RIGHT")).toInt() == 9;
+		if (!ok) std::printf("     (%s)\n", qPrintable(SmallApi::text(got)));
+		check(open && ok, "API get: two registers with a gap between them the device refuses to read over are read one by one");
+		api.engine.shutdown();
 	}
 
 	/* The owner's finding: a stopped stream must not look live. evre_fake_fast at the map's 10 000 records a second,
