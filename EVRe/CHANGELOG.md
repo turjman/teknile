@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.8.0 (2026-12-25)
+
+The phone app needs fewer taps: lines are chosen on the Chart, the last device is one tap away, and writes are allowed in
+the register's own sheet. The library's tools, the Studio and the phone app were read through for faults: 53 are fixed,
+some of which lost data or wrote a wrong value.
 
 ### Studio
 
@@ -54,6 +58,18 @@
 
 ### Phone app
 
+- **Lines** on the Chart lists the registers that can be drawn, with a search and their values now: a tap puts a line on the
+  chart or takes it off, without leaving it. The empty Chart opens the same list. Each line took five taps over two screens.
+- Not connected, the strip under the registers names the last device: **Connect** takes it up again at one tap, **Other…**
+  opens the Connect page. One that wants its token opens the page at the token, a USB board that is not plugged in at its
+  row.
+- With writes off, a register's sheet has **Allow writes** itself, the same switch as in Settings: the value's field is there
+  after one tap, with the sheet still open. It sent you to Settings, and the register had to be found again. Writes are still
+  off at every start.
+- The protocol's own registers (DEVICE_ID, STATUS and so on) start folded, so the device's come first; a tap on **Protocol**
+  opens them, and that is remembered. Groups folded before stay as they were left.
+- **Theme** in Settings is **System**, **Light** or **Dark**. System, a new install's, follows the phone's day and night
+  while the app runs; a look chosen before is kept.
 - The menus have a new look: an icon on every row, a thin line between two, and what a row is set to at its end. A line's
   menu says which line it is and lights it; the time shown is three squares; the map, the baud rate, the language and
   the fast lines come as a sheet from the foot of the screen, with the choice ticked. Several fast lines can be ticked
@@ -78,20 +94,8 @@
   register's value does.
 - A Connect refused at once with **Reconnect by itself** off could close the app: Android ends an app whose service is
   stopped before it has come up.
-- **Theme** in Settings is **System**, **Light** or **Dark**. System, a new install's, follows the phone's day and night
-  while the app runs; a look chosen before is kept.
 - A value chosen from a register's list is written as its own raw number when the register has a scale or an offset: raw 3
   at a scale of 0.1 went out as 30. The value now is ticked in that list too.
-- With writes off, a register's sheet has **Allow writes** itself, the same switch as in Settings: the value's field is there
-  after one tap, with the sheet still open. It sent you to Settings, and the register had to be found again. Writes are still
-  off at every start.
-- The protocol's own registers (DEVICE_ID, STATUS and so on) start folded, so the device's come first; a tap on **Protocol**
-  opens them, and that is remembered. Groups folded before stay as they were left.
-- Not connected, the strip under the registers names the last device: **Connect** takes it up again at one tap, **Other…**
-  opens the Connect page. One that wants its token opens the page at the token, a USB board that is not plugged in at its
-  row.
-- **Lines** on the Chart lists the registers that can be drawn, with a search and their values now: a tap puts a line on the
-  chart or takes it off, without leaving it. The empty Chart opens the same list. Each line took five taps over two screens.
 
 ### Protocol and device library
 
