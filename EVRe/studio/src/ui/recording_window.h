@@ -110,4 +110,5 @@ private:
 	QLabel *info_ = nullptr;
 	QPushButton *lines_ = nullptr;
 	bool feeding_ = false;
+	bool notesUnread_ = false; /* the notes file there could not be read: set aside before the first save (saveNotes) */
 };

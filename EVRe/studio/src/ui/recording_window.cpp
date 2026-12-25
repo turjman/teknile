@@ -6,6 +6,7 @@
 #include <QCursor>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
@@ -413,7 +414,10 @@ RecordingWindow::RecordingWindow(const QString &file, recording::Data data, cons
 	QVector<ChartNote> notes;
 	QString error;
 	if (recording::loadNotes(file_, notes, error)) tab_->view()->setNotes(notes);
-	else if (!error.isEmpty()) info_->setText(info_->text() + tr(" · notes not read: %1").arg(error));
+	else if (!error.isEmpty()) {
+		notesUnread_ = true;
+		info_->setText(info_->text() + tr(" · notes not read: %1").arg(error));
+	}
 
 	/* a math line or a field added: its points from the file's values (its line made again empty) */
 	connect(tab_, &ChartTab::mathRegistersChanged, this, [this] {
@@ -710,6 +714,20 @@ bool RecordingWindow::roomForLine(QAbstractButton *tick) {
 
 void RecordingWindow::saveNotes() {
 	QString error;
+	/* a notes file that could not be read holds somebody's notes all the same: kept under another name, never written over */
+	const QString path = recording::notesPath(file_);
+	if (notesUnread_ && QFile::exists(path)) {
+		QString kept = path + QStringLiteral(".unread");
+		for (int n = 2; QFile::exists(kept); n++) kept = path + QStringLiteral(".unread%1").arg(n);
+		if (!QFile::rename(path, kept)) {
+			emit logged(int(LogLevel::Warning), tr("notes not saved beside %1: %2").arg(QDir::toNativeSeparators(file_),
+					tr("the notes file there cannot be read, and could not be renamed to keep it")));
+			return;
+		}
+		emit logged(int(LogLevel::Warning), tr("the notes file that could not be read is kept as %1; the notes from now on are "
+				"in a new one").arg(QDir::toNativeSeparators(kept)));
+	}
+	notesUnread_ = false;
 	if (recording::saveNotes(file_, tab_->view()->notes(), data_.epochMs, error)) return;
 	emit logged(int(LogLevel::Warning), tr("notes not saved beside %1: %2").arg(QDir::toNativeSeparators(file_), error));
 }

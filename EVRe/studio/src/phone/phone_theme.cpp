@@ -5,6 +5,7 @@
 #include <QFontDatabase>
 #include <QRegularExpression>
 #include <QSettings>
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -62,5 +63,6 @@ QString PhoneTheme::breakable(const QString &text) {
 		end = match.capturedEnd();
 	}
 	out += QStringView(text).mid(end);
-	return out;
+	const bool arabic = std::any_of(out.cbegin(), out.cend(), [](QChar c) { return c.script() == QChar::Script_Arabic; });
+	return arabic && !out.isRightToLeft() ? QChar(0x200F) + out : out;
 }

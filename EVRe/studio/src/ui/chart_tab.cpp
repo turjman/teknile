@@ -90,6 +90,12 @@ QString areaUnit(const QString &unit, bool hours) {
 	return unit + (hours ? QStringLiteral("·h") : QStringLiteral("·s"));
 }
 
+/* a fast channel as a formula over it reads it: its name, type and scale */
+QString channelText(const StreamChannel &channel) {
+	return QStringLiteral("%1 %2 x %3 + %4").arg(channel.name, typeName(channel.type),
+			QString::number(channel.scale, 'g', 17), QString::number(channel.offset, 'g', 17));
+}
+
 /* the measurement columns' keys, as saved (chart/measureColumns: the hidden ones), in ChartTab::MeasureColumn order */
 const char *const MEASURE_KEYS[ChartTab::MEASURE_COLUMNS] = { "line", "atA", "atB", "diff", "min", "max", "mean", "rms",
 	"std", "p2p", "area", "areaHours", "total" };
@@ -1182,9 +1188,7 @@ void ChartTab::setFastStreams(const QVector<StreamDef> &streams) {
 	ChartView *view = chart_->view();
 	/* a stream changed or gone: its lines go (the window ticks them again) */
 	for (int i = 0; i < fastStreams_.size(); i++) {
-		const bool same = i < streams.size() && streams[i].name == fastStreams_[i].name
-				&& streams[i].addr == fastStreams_[i].addr && streams[i].recordSize() == fastStreams_[i].recordSize();
-		if (same) continue;
+		if (i < streams.size() && ChartView::sameStream(streams[i], fastStreams_[i])) continue;
 		for (int c = 0; c < fastStreams_[i].channels.size(); c++) view->removeSeries(ChartView::fastKey(i, c));
 		if (i >= streams.size()) view->removeFastStream(i);
 	}
@@ -1222,7 +1226,7 @@ QStringList ChartTab::fastChannelNames() const {
 	QStringList names;
 	for (const StreamDef &stream : fastStreams_)
 		for (const StreamChannel &channel : stream.channels)
-			names << stream.name + QLatin1Char('.') + channel.name + QLatin1Char(' ') + typeName(channel.type);
+			names << stream.name + QLatin1Char('.') + channelText(channel);
 	return names;
 }
 
@@ -1358,8 +1362,10 @@ StreamDef ChartTab::fastMathDef(int line) const {
 	if (line < 0 || line >= mathLines_.lines().size()) return def;
 	const MathLine &math = mathLines_.lines()[line];
 	const StreamDef source = math.stream >= 0 && math.stream < fastStreams_.size() ? fastStreams_[math.stream] : StreamDef();
-	/* named for what it is computed from: another formula, name or stream is another store (its records start afresh) */
+	/* named for what it is computed from: another formula, name or stream, or a channel in another scale, is another
+	 * store (its records start afresh) */
 	def.name = QStringLiteral("%1\t%2\t%3\t%4").arg(math.name, math.unit, math.formula, source.name);
+	for (const StreamChannel &used : source.channels) def.name += QLatin1Char('\t') + channelText(used);
 	def.rate = source.rate;
 	StreamChannel channel;
 	channel.name = math.name;
@@ -1661,8 +1667,13 @@ QWidget *ChartTab::buildTriggerRow() {
 			return;
 		}
 		ChartView *view = chart_->view();
-		if (view->triggerOn() && view->triggerKey() == key) view->setTriggerLevel(level);
-		else view->setTriggerSettings(key, { level, ChartView::TriggerEdge(triggerEdge_->currentData().toInt()) });
+		if (view->triggerOn() && view->triggerKey() == key) {
+			/* the six digits of the level as it is, nothing typed: it keeps the rest of its digits (applyTrigger) */
+			if (triggerLevel_->text().trimmed() == ChartView::levelText(view->triggerSettings(key).level)) return;
+			view->setTriggerLevel(level);
+		} else {
+			view->setTriggerSettings(key, { level, ChartView::TriggerEdge(triggerEdge_->currentData().toInt()) });
+		}
 		saveTriggerSettings();
 	});
 	connect(triggerArm_, &QPushButton::clicked, this, [this] {

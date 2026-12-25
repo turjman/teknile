@@ -680,6 +680,16 @@ public:
 		chartInfoLine();
 		chartYRangeTyped();
 		chartPanRefused();
+		chartStreamRedefined();
+		chartHeldSamplesGo();
+		closeKeepsUnsavedMap();
+		chartGridWithinRounding();
+		longWindowText();
+		logClearedSaysAgain();
+		chartTriggerLevelUntouched();
+		fastCardFollowsMap();
+		wideFieldValue();
+		unreadNotesKept();
 		mathLinesKept();
 		measureSinceFollows();
 		chartTotalsSlowPolls();
@@ -17264,6 +17274,373 @@ private:
 				"the view");
 		QToolTip::hideText();
 		chart.tab.hide();
+	}
+
+	/* A fast stream's channel redefined in the map (its scale; two i16 channels made one u32: the block's bytes the same):
+	 * the store was kept with the channels as they were, so the chart went on in the old scale, and a line of a channel
+	 * that is gone stayed on a store that has none */
+	void chartStreamRedefined() {
+		const QString group = QStringLiteral("streamRedefinedTest");
+		QSettings().remove(group);
+		StreamDef def;
+		def.name = QStringLiteral("ADC");
+		def.addr = 0xDC00;
+		def.size = 1024;
+		def.rate = 1000;
+		for (const char *name : { "I_LOAD", "V_BUS" }) {
+			StreamChannel channel;
+			channel.name = QString::fromLatin1(name);
+			channel.type = RegType::I16;
+			def.channels << channel;
+		}
+		def.channels[0].scale = 0.001;
+		QByteArray records; /* 100 records: I_LOAD 1000 raw, V_BUS 2 */
+		for (int i = 0; i < 100; i++) records += QByteArray::fromHex("e8030200");
+		double now = 100.5;
+		ChartTab tab{ [&now] { return now; }, nullptr, group };
+		tab.setFastStreams({ def });
+		tab.plotFastChannel(0, 0, true);
+		tab.plotFastChannel(0, 1, true);
+		MathLine twice;
+		twice.name = QStringLiteral("M");
+		twice.formula = QStringLiteral("ADC.I_LOAD * 2");
+		tab.addMathLine(twice);
+		const auto feed = [&](quint64 first, bool start) {
+			tab.appendFast(0, first, 100, records, start, 0, true, first + 100, 100.0 + double(first + 100) / 1000, 1e-3);
+		};
+		const auto newest = [&](int stream) {
+			const fast::Store *store = tab.view()->fastStore(stream);
+			return store && store->size() > 0 ? store->value(0, store->size() - 1) : NAN;
+		};
+		const auto is = [](double value, double want) { return std::fabs(value - want) < 1e-6; };
+		const int mathStream = MathLines::fastStream(0);
+		feed(0, true);
+		const double before = newest(0), mathBefore = newest(mathStream);
+
+		StreamDef rescaled = def;
+		rescaled.channels[0].scale = 0.004;
+		tab.setFastStreams({ rescaled });
+		tab.plotFastChannel(0, 0, true);
+		tab.plotFastChannel(0, 1, true);
+		feed(100, true);
+		const double after = newest(0), mathAfter = newest(mathStream);
+		const double total = tab.view()->total(ChartView::fastKey(0, 0)); /* 99 ms of 4 A, nothing of the 1 A before */
+		const fast::Store *mathStore = tab.view()->fastStore(mathStream);
+		const bool mathAfresh = mathStore && mathStore->size() == 100;
+
+		StreamDef merged = rescaled;
+		merged.channels.resize(1);
+		merged.channels[0].name = QStringLiteral("COUNT");
+		merged.channels[0].type = RegType::U32;
+		tab.setFastStreams({ merged });
+		int left = 0;
+		for (const ChartView::Info &line : tab.view()->lines()) left += ChartView::isFastKey(line.key);
+		const bool ok = is(before, 1) && is(mathBefore, 2) && is(after, 4) && is(mathAfter, 8) && mathAfresh && is(total, 0.396)
+				&& left == 0;
+		if (!ok) std::printf("     (1 A then 4 A: %g, %g; twice it: %g, %g, afresh %d; total %g; lines left of the channels gone: %d)\n",
+					before, after, mathBefore, mathAfter, int(mathAfresh), total, left);
+		check(ok, "chart, a fast stream redefined in the map: a channel's new scale is the chart's too (and its math line's), "
+				"and the lines of channels that are gone go, though the block's bytes are the same");
+		QSettings().remove(group);
+	}
+
+	/* The samples held back while the lines are measured on the threads went in once they were done, also after a Clear or
+	 * into another line drawn under the same key: older samples back on a cleared chart, a recording's columns fed twice */
+	void chartHeldSamplesGo() {
+		LoneChart chart(QStringLiteral("HELD"), QStringLiteral("V"));
+		const int key = chart.key();
+		for (int i = 0; i < 100; i++) chart.view->append(key, 90 + i * 0.01, 1);
+		QVector<double> cleared, replaced, values;
+		chart.view->measureAsync({ key }, [](const QVector<ChartView::Stats> &, double) {});
+		const bool first = chart.view->measuring();
+		chart.view->append(key, 91.5, 2); /* held back */
+		chart.view->clearData();
+		chart.view->append(key, 95, 3);
+		measured(chart.view);
+		chart.view->lineSamples(key, 0, 200, cleared, values);
+		chart.view->measureAsync({ key }, [](const QVector<ChartView::Stats> &, double) {});
+		const bool second = chart.view->measuring();
+		chart.view->append(key, 96, 4); /* held back, of the line taken off next */
+		chart.view->removeSeries(key);
+		chart.view->addSeries(key, QStringLiteral("OTHER"), QStringLiteral("A"), Qt::red);
+		chart.view->append(key, 97, 5);
+		measured(chart.view);
+		chart.view->lineSamples(key, 0, 200, replaced, values);
+		if (cleared != QVector<double>{ 95 } || replaced != QVector<double>{ 97 })
+			std::printf("     (after the Clear %lld samples, the first at %g; the other line %lld, the first at %g)\n",
+					(long long) cleared.size(), cleared.value(0), (long long) replaced.size(), replaced.value(0));
+		check(first && second && cleared == QVector<double>{ 95 } && replaced == QVector<double>{ 97 },
+				"chart: samples held back while the lines are measured go with a Clear, and with their line taken off (not "
+				"into another line under its key)");
+	}
+
+	/* The window closed with map edits, Save answered, and the save failed (or its file dialog was cancelled): the window
+	 * closed all the same and the edits were lost. The map is saved to a folder that is gone here */
+	void closeKeepsUnsavedMap() {
+		QTemporaryDir folder;
+		const QString inside = folder.filePath(QStringLiteral("gone")), file = inside + QStringLiteral("/map.json");
+		QDir().mkpath(inside);
+		const bool copied = QFile::copy(map_.path, file);
+		bool closed = true, modified = false;
+		QStringList asked;
+		{
+			MainWindow other(file);
+			other.show();
+			(void) QTest::qWaitForWindowExposed(&other);
+			auto *doc = other.findChild<MapDocument *>();
+			if (doc) doc->edit(QStringLiteral("test"), [](DeviceMap &m) { m.desc = QStringLiteral("edited, not saved"); });
+			QFile::setPermissions(file, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+			const bool gone = QFile::remove(file) && QDir().rmdir(inside);
+			QTimer answer;
+			answer.setInterval(50);
+			connectAnswer(answer, asked);
+			answer.start();
+			closed = other.close();
+			answer.stop();
+			modified = doc && doc->isModified();
+			if (!copied || !gone) std::printf("     (the map's folder not made or not removed: %d %d)\n", int(copied), int(gone));
+		}
+		const QStringList want{ QStringLiteral("Unsaved map"), QStringLiteral("Map not saved") };
+		if (closed || asked != want)
+			std::printf("     (closed %d, still modified %d, asked: %s)\n", int(closed), int(modified),
+					qPrintable(asked.join(QStringLiteral(" | "))));
+		check(!closed && modified && asked == want, "closing with map edits: Save answered and the save failed (its folder "
+				"gone): the window stays open with the edits, it no longer closes without them");
+	}
+
+	/* the message boxes of a close, answered in turn: Save where it is offered, else the only button; their titles kept */
+	static void connectAnswer(QTimer &timer, QStringList &asked) {
+		QObject::connect(&timer, &QTimer::timeout, &timer, [&asked] {
+			auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if (!box) return;
+			asked << box->windowTitle();
+			QAbstractButton *button = box->button(QMessageBox::Save);
+			if (!button) button = box->buttons().value(0);
+			if (button) button->click();
+			else box->reject();
+		});
+	}
+
+	/* A Y range as narrow as the numbers' own rounding (a math line that comes out a hair apart, Ctrl + wheel kept
+	 * turning): the grid's next line was the same number, so the loop never ended and the window hung */
+	void chartGridWithinRounding() {
+		LoneChart chart(QStringLiteral("CLOCK_HZ"), QStringLiteral("Hz"));
+		chart.view->setYLog(false);
+		chart.view->setYAuto();
+		const double low = 1e8, high = std::nextafter(low, 2e8); /* 1.5e-8 apart */
+		for (int i = 0; i < 200; i++) chart.view->append(chart.key(), 90 + i * 0.05, i % 2 ? high : low);
+		chart.tab.show();
+		(void) QTest::qWaitForWindowExposed(&chart.tab);
+		(void) chart.view->grab();
+		const bool drawn = chart.view->yHi() > chart.view->yLo();
+		/* the values a unit apart, the wheel turned 300 notches in */
+		chart.view->clearData();
+		for (int i = 0; i < 200; i++) chart.view->append(chart.key(), 90 + i * 0.05, 12 + i % 2);
+		(void) chart.view->grab();
+		const QPointF at = chart.view->lastPlot().center();
+		for (int i = 0; i < 300; i++) {
+			QWheelEvent wheel(at, chart.view->mapToGlobal(at), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::ControlModifier,
+					Qt::NoScrollPhase, false);
+			QApplication::sendEvent(chart.view, &wheel);
+		}
+		(void) chart.view->grab();
+		const double lo = chart.view->yLo(), hi = chart.view->yHi();
+		if (!drawn || !(hi > lo)) std::printf("     (drawn %d; zoomed in to %.17g .. %.17g)\n", int(drawn), lo, hi);
+		check(drawn && hi > lo && hi - lo < 1e-6, "chart: a Y range as narrow as the numbers' own rounding is drawn (its grid "
+				"ended, the window went on), and Ctrl + wheel stops zooming in where the range would close");
+		chart.view->setYAuto();
+		for (const char *saved : { "chart/yAuto", "chart/yMin", "chart/yMax" }) QSettings().remove(QLatin1String(saved)); /* the wheel's Manual */
+		chart.tab.hide();
+	}
+
+	/* The Window and Memory boxes over 2 h 47 min: "1.081e+04 s", which the box itself does not read back */
+	void longWindowText() {
+		const QString text = secondsText(10810.4), day = secondsText(86399);
+		if (text != QLatin1String("10810 s") || day != QLatin1String("86399 s"))
+			std::printf("     (\"%s\", \"%s\")\n", qPrintable(text), qPrintable(day));
+		check(text == QLatin1String("10810 s") && day == QLatin1String("86399 s") && parseSeconds(text) == 10810
+						&& parseSeconds(day) == 86399 && secondsText(7523) == QLatin1String("7523 s")
+						&& secondsText(9999.7) == QLatin1String("10000 s") && secondsText(10800) == QLatin1String("3 h"),
+				"chart, the Window box: a length of 10000 s and more is written whole (10810 s, not 1.081e+04 s), as the box "
+				"reads it");
+	}
+
+	/* The Log cleared, then the same event again: it was counted on the line that is gone, and the tab stayed empty while
+	 * the fault went on */
+	void logClearedSaysAgain() {
+		EventLog log;
+		auto *view = log.findChild<QPlainTextEdit *>(QStringLiteral("eventLog"));
+		QPushButton *clear = nullptr;
+		for (QPushButton *button : log.findChildren<QPushButton *>())
+			if (button->text() == QLatin1String("Clear")) clear = button;
+		if (!view || !clear) {
+			check(false, "Log: its lines and Clear found");
+			return;
+		}
+		const QString fault = QStringLiteral("the same fault (a test)");
+		log.add(LogLevel::Warning, fault, false);
+		log.add(LogLevel::Warning, fault, false);
+		const bool once = view->toPlainText().count(fault) == 1;
+		clear->click();
+		const bool empty = view->toPlainText().isEmpty();
+		log.add(LogLevel::Warning, fault, false);
+		const QString after = view->toPlainText();
+		log.add(LogLevel::Info, QStringLiteral("another line (a test)"), false);
+		const bool noCount = !view->toPlainText().contains(QStringLiteral("the line above"));
+		if (after.count(fault) != 1) std::printf("     (after Clear: \"%s\")\n", qPrintable(after));
+		check(once && empty && after.count(fault) == 1 && noCount,
+				"Log: the event before Clear, come again after it, is a line again (it was only counted, the tab empty)");
+	}
+
+	/* The level box shows six digits: Enter in it with nothing typed wrote those back, so a level dragged to 0.1234567
+	 * became 0.123457 and the T went hollow (another level than the crossing's) */
+	void chartTriggerLevelUntouched() {
+		clearTriggerSettings();
+		LoneChart chart(QStringLiteral("LEVEL"), QStringLiteral("V"));
+		for (int i = 0; i < 100; i++) chart.view->append(chart.key(), 90 + i * 0.05, i % 2);
+		auto *action = chart.tab.findChild<QAction *>(QStringLiteral("chartTrigger"));
+		auto *box = chart.tab.findChild<QLineEdit *>(QStringLiteral("triggerLevel"));
+		if (!action || !box) {
+			check(false, "chart, Trigger: its entry and its level box found");
+			return;
+		}
+		action->setChecked(true);
+		chart.view->setTriggerLevel(0.1234567);
+		emit chart.view->triggerSettingsChanged(); /* as after a drag of the level's line */
+		const QString shown = box->text();
+		emit box->editingFinished();
+		const double kept = chart.view->triggerLevel();
+		box->setText(QStringLiteral("0.25"));
+		emit box->editingFinished();
+		const double typed = chart.view->triggerLevel();
+		if (kept != 0.1234567 || typed != 0.25) std::printf("     (\"%s\": %.9g; typed: %.9g)\n", qPrintable(shown), kept, typed);
+		check(shown == QLatin1String("0.123457") && kept == 0.1234567 && typed == 0.25, "chart, Trigger: Enter in the level "
+				"box with nothing typed leaves the level as it was dragged (0.1234567, shown as 0.123457); a level typed is taken");
+		action->setChecked(false);
+		clearTriggerSettings();
+	}
+
+	/* A channel renamed in the map: its tick in the Fast streams card kept the old name (until the sidebar was resized),
+	 * and its tooltip for good */
+	void fastCardFollowsMap() {
+		StreamDef stream;
+		stream.name = QStringLiteral("ADC");
+		StreamChannel channel;
+		channel.name = QStringLiteral("I_LOAD");
+		channel.desc = QStringLiteral("the load's current");
+		stream.channels << channel;
+		Sidebar side;
+		side.resize(360, 900);
+		side.setFastStreams({ stream });
+		side.show();
+		(void) QTest::qWaitForWindowExposed(&side);
+		QTest::qWait(100);
+		stream.channels[0].name = QStringLiteral("I_OUT");
+		stream.channels[0].desc = QStringLiteral("the output's current");
+		side.setFastStreams({ stream });
+		const QCheckBox *box = side.fastPlotBox(0, 0);
+		const QString text = box ? box->text() : QString(), tip = box ? box->toolTip() : QString();
+		const bool ok = text == QLatin1String("I_OUT") && tip.contains(QStringLiteral("ADC.I_OUT"))
+				&& tip.contains(QStringLiteral("the output's current"));
+		if (!ok) std::printf("     (\"%s\"; \"%s\")\n", qPrintable(text), qPrintable(tip));
+		check(ok, "Fast streams: a channel renamed or described anew in the map: its tick and its tooltip say so "
+				"at once");
+	}
+
+	/* A bit field of a whole u32 at 0xF0000000: Value… offered 0 (the value taken as an int, then its lowest), and OK
+	 * wrote it; the box ended at 2147483647 */
+	void wideFieldValue() {
+		RegDef def;
+		def.name = QStringLiteral("SERIAL");
+		def.type = RegType::U32;
+		def.size = 4;
+		BitField whole;
+		whole.name = QStringLiteral("NUMBER");
+		whole.width = 32;
+		def.fields << whole;
+		BitView bits;
+		bits.setRegister(def);
+		bits.setValue(0xF0000000u, true);
+		bits.resize(bits.sizeHint());
+		bits.show();
+		(void) QTest::qWaitForWindowExposed(&bits);
+		quint64 written = 0;
+		int writes = 0;
+		QObject::connect(&bits, &BitView::writeField, &bits, [&](int, int, quint64 value) {
+			written = value;
+			writes++;
+		});
+		/* the field's menu, then the dialog it opens: a timer each, the first still in its own call while the dialog runs */
+		QString shown;
+		QTimer menuTimer, dialogTimer;
+		QObject::connect(&menuTimer, &QTimer::timeout, &bits, [&] {
+			auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+			if (!menu) return;
+			menuTimer.stop();
+			QAction *value = menu->actions().isEmpty() ? nullptr : menu->actions().last();
+			dialogTimer.start(50);
+			menu->close();
+			if (value) value->trigger();
+		});
+		QObject::connect(&dialogTimer, &QTimer::timeout, &bits, [&] {
+			auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+			if (!dialog) return;
+			dialogTimer.stop();
+			if (const auto *box = dialog->findChild<QAbstractSpinBox *>()) shown = box->text();
+			dialog->accept(); /* OK with nothing changed */
+		});
+		menuTimer.start(50);
+		QTest::mouseClick(&bits, Qt::LeftButton, Qt::NoModifier, bits.fieldCell(whole.name).center());
+		menuTimer.stop();
+		dialogTimer.stop();
+		if (writes != 1 || written != 0xF0000000u || shown != QLatin1String("4026531840"))
+			std::printf("     (the box: \"%s\"; %d writes, the last %llu)\n", qPrintable(shown), writes, (unsigned long long) written);
+		check(writes == 1 && written == 0xF0000000u && shown == QLatin1String("4026531840"), "bit fields: Value… of a field 32 "
+				"bits wide offers its value over 2147483647 as it is (4026531840), and OK writes that, not 0");
+	}
+
+	/* A recording whose notes file cannot be read (a comma too many after an edit by hand, a newer format): the next note
+	 * was saved over it, and the notes in it were lost */
+	void unreadNotesKept() {
+		QTemporaryDir folder;
+		const QString path = folder.filePath(QStringLiteral("run.csv"));
+		recording::Line volts{ QStringLiteral("VOLTS"), QStringLiteral("V"), {}, {} };
+		for (int i = 0; i < 50; i++) {
+			volts.times << i * 0.1;
+			volts.values << 12.0 + i % 3;
+		}
+		std::atomic<bool> cancel{ false };
+		qint64 rows = 0;
+		QString error;
+		recording::Data data;
+		bool ready = recording::write(path, { volts }, 1'760'000'000'000, cancel, [](double) {}, rows, error)
+				&& recording::read(path, 0, cancel, [](double) {}, data, error);
+		const QByteArray byHand = "{ \"format\": \"evre-notes/1\", \"notes\": [ { \"time_s\": 1.5, \"text\": \"by hand\" }, ] }";
+		QFile file(recording::notesPath(path));
+		ready = ready && file.open(QIODevice::WriteOnly) && file.write(byHand) == byHand.size();
+		file.close();
+		QStringList said;
+		QVector<ChartNote> saved;
+		bool untouched = false, kept = false;
+		{
+			RecordingWindow window(path, std::move(data), {}, 512);
+			QObject::connect(&window, &RecordingWindow::logged, &window, [&said](int, const QString &text) { said << text; });
+			const auto holds = [&byHand](const QString &name) {
+				QFile f(name);
+				return f.open(QIODevice::ReadOnly) && f.readAll() == byHand;
+			};
+			untouched = holds(recording::notesPath(path)); /* opened only: nothing moved */
+			window.chartTab()->view()->addNote(2.0, QStringLiteral("new"));
+			window.chartTab()->view()->addNote(3.0, QStringLiteral("newer"));
+			for (const QFileInfo &info : QDir(folder.path()).entryInfoList(QDir::Files)) kept = kept || holds(info.filePath());
+		}
+		const bool read = recording::loadNotes(path, saved, error);
+		const bool told = said.size() == 1 && said[0].contains(QStringLiteral("run.csv.notes.json.unread"));
+		if (!ready || !untouched || !kept || !told || saved.size() != 2)
+			std::printf("     (ready %d, untouched %d, kept %d; %lld notes read back; said: %s)\n", int(ready), int(untouched),
+					int(kept), (long long) saved.size(), qPrintable(said.join(QStringLiteral(" | "))));
+		check(ready && untouched && kept && told && read && saved.size() == 2, "recording window: a notes file that cannot be "
+				"read is kept beside the new one when a note is added, and the Log says where; the new notes are saved");
 	}
 
 	/* Math lines (9.1): a change to one line (a new one, Shown off, removed) leaves the others' samples on the chart;
