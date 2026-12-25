@@ -344,6 +344,8 @@ signals:
 	void readDone(quint64 id, bool ok, const QByteArray &data, const QString &msg, double latencyMs);
 	void recordStarted(bool ok, const QString &err);
 	void recordStopped(const QString &file, quint64 rows);
+	/* the file takes no more (a full disk): recordStopped follows; its rows may be more than the file holds */
+	void recordFailed(const QString &file, const QString &why);
 	void apiStarted(bool ok, const QString &err);
 	void apiStopped(const QString &why);    /* a running API stopped by the engine, not by the card */
 	/* AUTO_SEND switched on (at hz) or off; err not empty: it was not, and is no longer wanted */
@@ -402,6 +404,7 @@ private:
 	void pollDone(double sentAt = -1); /* sentAt: when the poll's requests went out (sampleAtRequest_), else -1 */
 	/* only: these table rows and no others (a heard tick); null: every plotted row, every CSV column */
 	void appendSamples(double t, const QSet<int> *only = nullptr);
+	void dropUnwritten();
 	void writeCsvRow(double t, const QSet<int> *only = nullptr);
 	void readBack(uint8_t tableSlave, uint16_t addr, int writtenSize);
 	/* the Dump tab's store (with dumpOn_): a block's answer kept, and the replies of blocks no longer read dropped */

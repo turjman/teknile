@@ -5648,6 +5648,10 @@ A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمت�
         <translation>بدأ تسجيل CSV</translation>
     </message>
     <message>
+        <source>CSV recording: %1 cannot be written any more: %2. Its last rows are missing</source>
+        <translation>تسجيل CSV: لم تعد الكتابة في %1 ممكنة: %2. صفوفه الأخيرة ناقصة</translation>
+    </message>
+    <message>
         <source>notes not saved beside %1: %2</source>
         <translation>لم تُحفظ الملاحظات بجانب %1: %2</translation>
     </message>

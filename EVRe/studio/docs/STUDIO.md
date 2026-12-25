@@ -2959,6 +2959,8 @@ time_s,datetime,DEVICE_ID,STATUS,CONFIG,MSG_CNT,UPTIME [ms],SUPPLY_V [V],SUPPLY_
   and its lines get no chart points.
 - **Rows are written in the I/O thread.** The window's drawing never delays a row, and CSV gets every poll.
 - **The file is flushed every 250 ms** and when the recording stops.
+- **A file that takes no more** (a full disk, a stick pulled out) ends the recording, and the Log says why, with a
+  pop-up: *CSV recording: … cannot be written any more: … Its last rows are missing*.
 - **A failed read keeps the last good value.** When a read times out, that poll's row still carries the register's last good value. A row therefore shows what the Studio knew at the end of the poll, not proof of a fresh read. To find gaps, compare `time_s` with the interval, and check the Log for timeouts.
 
 ### 12.5 Notes beside a recording
@@ -4726,7 +4728,7 @@ The window does not call the engine's functions directly. It uses three paths:
 | Direction | How | Used for |
 |---|---|---|
 | window&nbsp;→&nbsp;engine | `IoEngine::post(std::function<void()>)`, which calls `QMetaObject::invokeMethod(engine, f, Qt::QueuedConnection)` | every request: map, link, polling, plotted set, CSV, writes, reads, API switches |
-| engine&nbsp;→&nbsp;window | signals, queued because the sender lives in the other thread | `opened`, `closed`, `deviceInfo`, `loginRefused`, `loginSkipped`, `readDone`, `writeDone`, `recordStarted`, `recordStopped`, `apiStarted` |
+| engine&nbsp;→&nbsp;window | signals, queued because the sender lives in the other thread | `opened`, `closed`, `deviceInfo`, `loginRefused`, `loginSkipped`, `readDone`, `writeDone`, `recordStarted`, `recordStopped`, `recordFailed`, `apiStarted` |
 | window&nbsp;reads&nbsp;engine&nbsp;state | copies&nbsp;under&nbsp;a&nbsp;mutex | `table().snapshot()`, `takeSamples()`, `takeFrames()`, `takeDumps()`, `stats()` |
 
 The posted lambdas capture their arguments by value. They run in the order they were posted, so a `setMap` posted
@@ -7876,6 +7878,8 @@ Four more steps cover several devices on one link (3.9, 3.10), auto send (13.8) 
   other scale comes under the column's title.
 - **Whole numbers recorded** (`recordWholeNumbers`). 4000000001 in a `u32`, and the same with a scale of 0.001, in a
   recording and in an export: read back without a digit lost.
+- **A recording on a full disk** (`recordDiskFull`). The CSV's file takes no more bytes (Linux: the process's limit on a
+  file's size; Windows: the bytes after its end locked by another handle): the recording ends by itself, once.
 - **Listen, the card** (`listenCard`). A sidebar of its own, no link: a refusal on two lines holding the pill's height and
   giving it back; the third segment and its tooltip; chosen, Baud and
   Link hidden and the Listen line under the port box, Connect reads Listen, In flight muted with its tooltip; Serial /

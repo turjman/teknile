@@ -23,6 +23,7 @@
   longer lands under the old name or in another scale.
 - Recordings and CSV exports keep every digit of a whole number: a `u32` past 999 999 999 was rounded to nine
   (4000000001 was written *4e+09*).
+- A recording on a full disk ends and says so. It went on counting rows that were nowhere, and said they were saved.
 
 ## 1.7.0 (2026-12-23)
 

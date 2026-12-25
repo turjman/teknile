@@ -5,6 +5,7 @@
  * ticker's loop and the take*() copies. */
 #include "io/engine.h"
 
+#include <QBuffer>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -1123,7 +1124,16 @@ void IoEngine::updateStats() {
 		}
 		rateClock_.restart();
 	}
-	if (csvFile_->isOpen()) csvStream_.flush();
+	if (csvFile_->isOpen()) {
+		csvStream_.flush();
+		/* a full disk, a stick pulled out: the rows counted from here on would be nowhere */
+		if (csvStream_.status() != QTextStream::Ok || csvFile_->error() != QFileDevice::NoError) {
+			const QString file = csvFile_->fileName(), why = csvFile_->errorString();
+			dropUnwritten();
+			emit recordFailed(file, why);
+			stopRecord();
+		}
+	}
 	for (FastRun &run : fastRuns_)
 		if (run.writer) run.writer->flush();
 	if (listening_) dropOldRequests(); /* a request that never gets its answer is counted without waiting for a next one */
@@ -2036,6 +2046,14 @@ void IoEngine::startRecord(const QString &file, const QVector<RegKey> &cols, con
 	}
 	csvStream_ << '\n';
 	csvRows_ = 0;
+	csvStream_.flush();
+	if (csvStream_.status() != QTextStream::Ok || csvFile_->error() != QFileDevice::NoError) {
+		const QString why = csvFile_->errorString();
+		dropUnwritten();
+		csvFile_->close();
+		emit recordStarted(false, why);
+		return;
+	}
 	updateStats();
 	emit recordStarted(true, QString());
 }
@@ -2058,6 +2076,16 @@ void IoEngine::writeCsvRow(double t, const QSet<int> *only) {
 	}
 	csvStream_ << '\n';
 	csvRows_++;
+}
+
+/* The rows a failed write left in the text stream go nowhere: a stream that failed keeps them, and the next recording
+ * would begin with them */
+void IoEngine::dropUnwritten() {
+	QBuffer nowhere;
+	(void) nowhere.open(QIODevice::WriteOnly);
+	csvStream_.setDevice(&nowhere); /* the stream's state is good again with a new device */
+	csvStream_.flush();
+	csvStream_.setDevice(nullptr);
 }
 
 void IoEngine::stopRecord() {

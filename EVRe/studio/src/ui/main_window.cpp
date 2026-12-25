@@ -317,6 +317,10 @@ void MainWindow::startEngine() {
 	});
 	connect(engine_, &IoEngine::recordStarted, this, &MainWindow::onRecordStarted);
 	connect(engine_, &IoEngine::recordStopped, this, &MainWindow::onRecordStopped);
+	connect(engine_, &IoEngine::recordFailed, this, [this](const QString &file, const QString &why) {
+		logEvent(LogLevel::Error, tr("CSV recording: %1 cannot be written any more: %2. Its last rows are missing")
+				.arg(QDir::toNativeSeparators(file), why)); /* and a pop-up */
+	});
 	connect(engine_, &IoEngine::apiStarted, this, &MainWindow::onApiStarted);
 	connect(engine_, &IoEngine::apiStopped, this, &MainWindow::onApiStopped);
 	connect(engine_, &IoEngine::autoSendSet, this, &MainWindow::onAutoSendSet);
