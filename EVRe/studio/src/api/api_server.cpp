@@ -803,7 +803,9 @@ void ApiServer::cmdRead(const ClientPtr &client, const QJsonObject &request, con
 /* {"cmd":"write","addr":"0xD085","hex":"02"}: raw bytes written */
 void ApiServer::cmdWrite(const ClientPtr &client, const QJsonObject &request, const QJsonValue &id) {
 	uint16_t addr = 0;
-	const QByteArray data = QByteArray::fromHex(request.value(QStringLiteral("hex")).toString().toLatin1());
+	/* "0x02": the 0x is no byte (fromHex skips the x alone, and 0 02 are two bytes: the register after got one) */
+	const QString hex = request.value(QStringLiteral("hex")).toString().remove(QStringLiteral("0x"), Qt::CaseInsensitive);
+	const QByteArray data = QByteArray::fromHex(hex.toLatin1());
 	if (!addressFromJson(request.value(QStringLiteral("addr")), addr) || data.isEmpty()) {
 		fail(*client, tr("write needs \"addr\" and \"hex\""), id);
 		return;

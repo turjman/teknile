@@ -4317,7 +4317,7 @@ Raw bytes to any address, with acknowledgement. There is no read-back and no acc
 {"ok":true}
 ```
 
-- Characters that are not hex digits are ignored in `hex`, so `"00 64"` works.
+- Characters that are not hex digits, and a `0x` before a byte, are ignored in `hex`, so `"00 64"` and `"0x00 0x64"` work.
 - Errors: `write needs "addr" and "hex"`, the write refusals, or the device's refusal.
 
 #### `broadcast`
@@ -7889,7 +7889,7 @@ Four more steps cover several devices on one link (3.9, 3.10), auto send (13.8) 
   written: no failure is said, it stays wanted, and the next connect switches it on.
 - **The API on a small device** (`apiReadsOverGap`). `get` of two registers with a gap of two bytes the device refuses to
   read over: both values, read one by one. `set` of a write-only register (`apiSetsWriteOnly`): written, not read back,
-  and a refusal of the write said.
+  and a refusal of the write said. `write` with `0x02` (`apiRawHexPrefix`): one byte, the next register as it was.
 - **Listen, the card** (`listenCard`). A sidebar of its own, no link: a refusal on two lines holding the pill's height and
   giving it back; the third segment and its tooltip; chosen, Baud and
   Link hidden and the Listen line under the port box, Connect reads Listen, In flight muted with its tooltip; Serial /
