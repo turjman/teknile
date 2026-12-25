@@ -908,6 +908,7 @@ public:
 		fastWishKept();
 		apiReadsOverGap();
 		apiSetsWriteOnly();
+		apiRawHexPrefix();
 		listenCard();
 		listenWindow(); /* it ends with the window on the example map again, connected to the fake device as before */
 		listenArabic();
@@ -7210,6 +7211,22 @@ private:
 		check(open && written && ok && !refused.value(QLatin1String("ok")).toBool(true)
 						&& refused.value(QLatin1String("error")).toString().contains(QLatin1String("offset out of range")),
 				"API set: a write-only register is written and not read back, alone or with others; the device's refusal is said");
+		api.engine.shutdown();
+	}
+
+	/* the API's raw `write`, its bytes with a 0x before them: "0x02" wrote two bytes, 00 and 02, the second into the
+	 * register after the one meant (hex digits only are taken from the text, and the 0 of 0x is one) */
+	void apiRawHexPrefix() {
+		SmallApi api;
+		const bool open = api.open();
+		const QJsonObject one = open ? api.ask(R"({"cmd":"write","addr":"0xD020","hex":"0x02"})") : QJsonObject();
+		const QByteArray fan = api.device.registers.value(0xD020), pump = api.device.registers.value(0xD021);
+		const QJsonObject two = open ? api.ask(R"({"cmd":"write","addr":"0xD020","hex":"0x03 0x04"})") : QJsonObject();
+		const bool ok = fan == QByteArray(1, '\2') && pump == QByteArray(1, '\0') && two.value(QLatin1String("ok")).toBool()
+				&& api.device.registers.value(0xD020) == QByteArray(1, '\3') && api.device.registers.value(0xD021) == QByteArray(1, '\4');
+		if (!ok) std::printf("     (after 0x02: FAN %s, PUMP %s)\n", fan.toHex().constData(), pump.toHex().constData());
+		check(open && one.value(QLatin1String("ok")).toBool() && ok, "API write: \"hex\":\"0x02\" is the one byte 02, not 00 02 "
+				"into the next register too");
 		api.engine.shutdown();
 	}
 
