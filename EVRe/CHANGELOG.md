@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Phone app
+
+- A map sent to the phone opens from where it is: tap the `.json` file in a chat, a mail or the files app and choose
+  **EVRe Studio**, or share it to the app. It names the device and its registers' count and asks first; **Use this map** keeps a
+  copy in the app and lists it with the other maps. A file that is no map says why.
+
 ## 1.8.0 (2026-12-25)
 
 The phone app needs fewer taps: lines are chosen on the Chart, the last device is one tap away, and writes are allowed in

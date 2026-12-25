@@ -36,6 +36,7 @@ public final class EvreApplication extends QtApplication implements Application.
     // inside Activity.onCreate, before Qt takes the window's background from the theme and before anything is drawn
     @Override
     public void onActivityCreated(Activity activity, Bundle state) {
+        if (activity instanceof EvreOpen) return; // its window is see-through and stays so
         int night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         if (!getSharedPreferences(LOOK, Context.MODE_PRIVATE).getBoolean(LIGHT, night == Configuration.UI_MODE_NIGHT_NO)) return;
         int theme = themeOf(this, true);

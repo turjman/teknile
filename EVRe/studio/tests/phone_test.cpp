@@ -11725,6 +11725,209 @@ void checkEnumScaled() {
 			"own raw number, and its row is the one ticked %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
+/* a map as Android's side leaves it (EvreOpen.java): the bytes, then the name the other app gives it */
+QString inboxFolder() { return PhoneSession::ownFolder() + QStringLiteral("/incoming"); }
+void handOver(const QString &name, const QByteArray &bytes) {
+	QDir().mkpath(inboxFolder());
+	QFile named(inboxFolder() + QStringLiteral("/map.name")), map(inboxFolder() + QStringLiteral("/map.json"));
+	if (named.open(QIODevice::WriteOnly)) named.write(name.toUtf8());
+	if (map.open(QIODevice::WriteOnly)) map.write(bytes);
+}
+/* the example's map under another device name */
+QByteArray mapNamed(const QString &device) {
+	QFile in(phone::mapsFolder() + QStringLiteral("/example_device.json"));
+	if (!in.open(QIODevice::ReadOnly)) return {};
+	QJsonObject root = QJsonDocument::fromJson(in.readAll()).object();
+	root.insert(QStringLiteral("device"), device);
+	return QJsonDocument(root).toJson();
+}
+/* the maps handed over before gone, and the example open again */
+struct NoMapsKept {
+	NoMapsKept() { clear(); }
+	~NoMapsKept() {
+		clear();
+		QSettings().remove(QStringLiteral("phone/map"));
+	}
+	static void clear() {
+		QDir(inboxFolder()).removeRecursively();
+		QDir(PhoneSession::ownFolder() + QStringLiteral("/maps")).removeRecursively();
+	}
+	static QStringList files() { return QDir(PhoneSession::ownFolder() + QStringLiteral("/maps")).entryList(QDir::Files, QDir::Name); }
+};
+
+/* A map tapped in another app: asked about at the start and when the app comes back to the front, nothing changed before
+ * Use this map; then kept in the app's folder, open, in the list, and open again at the next start. A newer copy of it takes
+ * its place, another device's map of the same file name does not; a name that is a path leads nowhere */
+void checkMapHandedOver() {
+	const NoMapsKept none;
+	QStringList bad;
+	const auto want = [&](bool ok, const char *what) { if (!ok) bad << QLatin1String(what); };
+	const auto comesBack = [](Phone &phone) {
+		emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+		phone.settle();
+	};
+	const auto asks = [](const Phone &phone) {
+		const QObject *sheet = phone.object("mapSheet");
+		return sheet && sheet->property("opened").toBool();
+	};
+	handOver(QStringLiteral("board.json"), mapNamed(QStringLiteral("Test board")));
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		const QString before = session ? session->mapFile() : QString();
+		want(asks(phone) && phone.text("mapSheetDevice") == QLatin1String("Test board")
+						&& phone.text("mapSheetCount") == QLatin1String("registers: 16") && phone.text("mapSheetFile").contains(QLatin1String("board")),
+				"not asked at the start");
+		phone.tap(phone.item("mapSheetNo"));
+		want(!asks(phone) && session && session->mapFile() == before && NoMapsKept::files().isEmpty() && !QFile::exists(inboxFolder() + QStringLiteral("/map.json")),
+				"Not now changed something");
+		handOver(QStringLiteral("board.json"), mapNamed(QStringLiteral("Test board")));
+		comesBack(phone);
+		want(asks(phone), "not asked when the app comes back");
+		want(pressBack(phone), "the back not taken");
+		phone.settle();
+		want(!asks(phone) && session && session->mapFile() == before && NoMapsKept::files().isEmpty(), "a back is not Not now");
+
+		/* connected and recording, on another screen: both are said, the recording ends, the link stays */
+		connectFake(phone);
+		phone.tap(phone.item("tabLog"));
+		if (session) session->startRecord();
+		want(session && QTest::qWaitFor([&] { return session->recording(); }, 4000), "no recording");
+		handOver(QStringLiteral("../../board.json"), mapNamed(QStringLiteral("Test board")));
+		comesBack(phone);
+		const auto shown = [&](const char *name) { const QQuickItem *item = phone.item(name); return item && item->isVisible(); };
+		want(asks(phone) && shown("mapSheetRecording") && shown("mapSheetConnected") && !shown("mapSheetReplaces"), "what it does not said");
+		want(session && session->recording() && session->mapFile() == before, "changed before the answer");
+		phone.tap(phone.item("mapSheetUse"));
+		want(session && QTest::qWaitFor([&] { return !session->recording(); }, 4000), "the recording goes on");
+		want(session && session->state() == PhoneSession::Connected && session->mapName() == QLatin1String("Test board"), "not open, or the link gone");
+		want(!asks(phone) && phone.object("screenRegisters") && phone.window && phone.window->property("registersShown").toBool(), "the Registers not shown");
+		want(NoMapsKept::files() == QStringList{ QStringLiteral("board.json") } && session && session->mapNames().contains(QStringLiteral("Test board"))
+						&& session->mapFiles().contains(session->mapFile()), "not kept, or not in the list");
+
+		/* a newer copy; then another device's map with the same file name */
+		handOver(QStringLiteral("board.json"), mapNamed(QStringLiteral("Test board")));
+		comesBack(phone);
+		want(shown("mapSheetReplaces"), "the older copy not said");
+		phone.tap(phone.item("mapSheetUse"));
+		handOver(QStringLiteral("board.json"), mapNamed(QStringLiteral("Other board")));
+		comesBack(phone);
+		want(asks(phone) && !shown("mapSheetReplaces"), "another device's map replaced");
+		phone.tap(phone.item("mapSheetUse"));
+		want(NoMapsKept::files() == QStringList{ QStringLiteral("board.json"), QStringLiteral("board_2.json") } && session
+						&& session->mapName() == QLatin1String("Other board"), "the two not both kept");
+		if (session) session->disconnectLink();
+	}
+	{
+		Phone phone(PORTRAIT);
+		want(phone.session() && phone.session()->mapName() == QLatin1String("Other board") && !asks(phone), "not open at the next start");
+		want(phone.session() && phone.session()->mapNames().contains(QStringLiteral("Test board")), "not in the next start's list");
+	}
+	check(bad.isEmpty(), QStringLiteral("phone, a map from another app: asked about at the start and when the app comes back, nothing "
+			"changed before Use this map; then kept, open, listed, open at the next start; a recording ends, the link stays; a newer copy "
+			"replaces, another device's does not %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
+/* What is no map says why, with one button, and changes nothing: no JSON, JSON without registers, a bus file, a file that
+ * could not be read (empty) */
+void checkMapHandedOverWrong() {
+	const NoMapsKept none;
+	QStringList bad, seen;
+	Phone phone(PORTRAIT);
+	PhoneSession *session = phone.session();
+	const QString before = session ? session->mapFile() : QString();
+	QFile bus(phone::mapsFolder() + QStringLiteral("/example_bus.json"));
+	const QByteArray busBytes = bus.open(QIODevice::ReadOnly) ? bus.readAll() : QByteArray();
+	const std::pair<const char *, QByteArray> files[] = { { "a text", QByteArrayLiteral("Hello, this is no map") },
+		{ "another JSON", QByteArrayLiteral("{\"name\": \"settings\", \"version\": 3}") }, { "a bus", busBytes }, { "not read", QByteArray() } };
+	for (const auto &[what, bytes] : files) {
+		handOver(QStringLiteral("file.json"), bytes);
+		emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+		phone.settle();
+		const QQuickItem *use = phone.item("mapSheetUse"), *problem = phone.item("mapSheetProblem");
+		seen << phone.text("mapSheetProblem");
+		if (!problem || !problem->isVisible() || seen.last().size() < 20 || (use && use->isVisible())) bad << QLatin1String(what);
+		phone.tap(phone.item("mapSheetNo"));
+		const QObject *sheet = phone.object("mapSheet");
+		if (!sheet || sheet->property("visible").toBool() || !session || session->mapFile() != before || !NoMapsKept::files().isEmpty())
+			bad << QLatin1String(what) + QStringLiteral(": changed something");
+	}
+	check(bad.isEmpty(), QStringLiteral("phone, a file from another app that is no map: it says why, one button, nothing changed (%1) %2")
+			.arg(seen.join(QStringLiteral(" / ")), bad.join(QStringLiteral(" | "))));
+}
+
+/* The question on small and low windows, both languages, with a long device name and every line of what it does: no text
+ * cut, both buttons in the window (scrolled to where it is low), 48 dp or more */
+void checkMapSheetFits() {
+	const NoMapsKept none;
+	QStringList bad;
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (QSize size : { QSize(384, 832), QSize(320, 568), QSize(760, 384), QSize(568, 320) }) {
+			NoMapsKept::clear();
+			const QString where = code + QLatin1Char(' ') + sizeText(size), name = QStringLiteral("Power distribution board (rev C), registers and settings");
+			QDir().mkpath(PhoneSession::ownFolder() + QStringLiteral("/maps"));
+			QFile old(PhoneSession::ownFolder() + QStringLiteral("/maps/power_distribution_board_rev_c_registers.json"));
+			if (old.open(QIODevice::WriteOnly)) old.write(mapNamed(name));
+			old.close();
+			Phone phone(size);
+			PhoneSession *session = connectFake(phone);
+			if (session) session->startRecord();
+			(void) QTest::qWaitFor([&] { return session && session->recording(); }, 4000);
+			handOver(QStringLiteral("power_distribution_board_rev_c_registers.json"), mapNamed(name));
+			emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+			phone.settle(600);
+			QQuickItem *flick = phone.item("mapSheetFlick");
+			const double most = flick ? std::max(0.0, flick->property("contentHeight").toDouble() - flick->height()) : 0;
+			for (const char *text : { "mapSheetTitle", "mapSheetDevice", "mapSheetCount", "mapSheetFile" }) {
+				const QQuickItem *item = phone.item(text);
+				if (!item || !item->isVisible() || item->property("truncated").toBool() || item->property("contentWidth").toDouble() > item->width() + 0.5
+						|| sceneRect(item).left() < 15.5 || sceneRect(item).right() > size.width() - 15.5)
+					bad << where + QLatin1String(": ") + QLatin1String(text);
+			}
+			for (const char *line : { "mapSheetRecording", "mapSheetConnected", "mapSheetReplaces" })
+				if (const QQuickItem *item = phone.item(line); !item || !item->isVisible()) bad << where + QLatin1String(": no ") + QLatin1String(line);
+			if (flick) flick->setProperty("contentY", most);
+			QTest::qWait(60);
+			for (const char *button : { "mapSheetNo", "mapSheetUse" }) {
+				const QRectF at = sceneRect(phone.item(button));
+				if (at.height() < 48 || at.width() < 96 || at.left() < 0 || at.right() > size.width() || at.bottom() > size.height())
+					bad << QStringLiteral("%1: %2 at %3,%4 %5 x %6").arg(where, QLatin1String(button)).arg(at.x()).arg(at.y()).arg(at.width()).arg(at.height());
+			}
+			if (const QString prefix = qEnvironmentVariable("EVRE_PHONE_SHOT"); !prefix.isEmpty())
+				phone.grab().save(prefix + QStringLiteral("_map_sheet_%1_%2.png").arg(code).arg(size.width()));
+			if (session) {
+				session->stopRecord();
+				session->disconnectLink();
+			}
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	check(bad.isEmpty(), QStringLiteral("phone, the question about a map: whole on small and low windows, in both languages %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
+/* Android's side: another app may open or share a .json to EvreOpen alone, by its type; Qt's activity keeps only the icon's
+ * intent (an activity of Qt's in another app's task would be a second one in the process) */
+void checkMapManifest() {
+	QFile file(QStringLiteral(EVRE_ANDROID_DIR) + QStringLiteral("/AndroidManifest.xml")), java(QStringLiteral(EVRE_ANDROID_DIR)
+			+ QStringLiteral("/src/com/teknile/evre/EvreOpen.java"));
+	const QString manifest = file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+	const QString code = java.open(QIODevice::ReadOnly) ? QString::fromUtf8(java.readAll()) : QString();
+	const auto activity = [&](const QString &name) {
+		const qsizetype at = manifest.indexOf(QStringLiteral("android:name=\"%1\"").arg(name));
+		return at < 0 ? QString() : manifest.mid(at, manifest.indexOf(QLatin1String("</activity>"), at) - at);
+	};
+	const QString qt = activity(QStringLiteral("org.qtproject.qt.android.bindings.QtActivity")), open = activity(QStringLiteral("com.teknile.evre.EvreOpen"));
+	const bool filters = open.contains(QLatin1String("action.VIEW")) && open.contains(QLatin1String("action.SEND"))
+			&& open.count(QLatin1String("\"application/json\"")) == 2 && open.count(QLatin1String("category.DEFAULT")) == 2
+			&& open.contains(QLatin1String("android:exported=\"true\""));
+	const bool alone = !qt.isEmpty() && !qt.contains(QLatin1String("action.VIEW")) && !qt.contains(QLatin1String("action.SEND"));
+	const bool folder = code.contains(QLatin1String("\"incoming\"")) && code.contains(QLatin1String("\"map.json\"")) && code.contains(QLatin1String("\"map.name\""))
+			&& code.contains(QLatin1String("SCHEME_CONTENT"));
+	check(filters && alone && folder, QStringLiteral("phone, Android's side of a map from another app: EvreOpen takes .json files to open and "
+			"shared ones (%1), Qt's activity none (%2), the file where the app looks for it (%3)").arg(filters).arg(alone).arg(folder));
+}
+
 void checkThreadWarnings() {
 	const int seen = threadWarnings.load();
 	check(seen == 0, QStringLiteral("phone: no Qt warnings about objects used across threads (%1 seen)").arg(seen));
@@ -12000,6 +12203,10 @@ int main(int argc, char **argv) {
 	RUN(checkMenuLook);
 	RUN(checkArabicFromTheRight);
 	RUN(checkMonitorPausedWhole);
+	RUN(checkMapHandedOver);
+	RUN(checkMapHandedOverWrong);
+	RUN(checkMapSheetFits);
+	RUN(checkMapManifest);
 	RUN(checkLinesSheetNamesAtStart);
 	RUN(checkConnectInSight);
 	RUN(checkChipsStill);
