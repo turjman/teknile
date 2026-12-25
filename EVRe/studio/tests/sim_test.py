@@ -282,6 +282,15 @@ def main():
         check(rc == 1, '--require-login: a wrong token, no write')
         rc, _, _ = evre('write', *link, 'LEVEL=50')
         check(rc == 0 and value('LEVEL') == 50, '--require-login: with the token, written')
+        held = b''
+        with socket.create_connection(('127.0.0.1', opts.port), 2) as raw:
+            for token in (b'mistyped', b'example-token'):
+                raw.sendall(globals()['frame'](1, 0xEB, 0xF000, 16, token.ljust(16, b'\0')))
+                raw.recv(64)
+                raw.sendall(globals()['frame'](1, 0xAA, 0xF000, 16))
+                held += raw.recv(64)
+        check(b'mistyped' not in held and b'example-token' not in held,
+              'a login token, refused or taken, cannot be read back from the login register')
     finally:
         sim.kill()
         sim.wait()
