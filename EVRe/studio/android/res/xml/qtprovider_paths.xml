@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the app's FileProvider (AndroidManifest.xml) may lend to another app: only the recordings, one file at a time and
+     only the one shared (EvreShare.java). In place of Qt's own file, which opens the whole of the app's private folder. -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-files-path name="recordings" path="recordings/" />
+    <files-path name="recordings_inside" path="recordings/" />
+</paths>

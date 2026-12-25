@@ -119,6 +119,8 @@ PhoneSession::PhoneSession(QObject *parent)
 	pins_ = new PinList(list_, this);
 	frames_ = new FrameLog(this);
 	inbox_ = new MapInbox(ownFolder(), this);
+	recordings_ = new RecordingList(recordingsFolder(), this);
+	recordings_->refresh();
 	/* the Monitor's sheet names the registers a frame covers: the map's (one device: the link's slave) */
 	frames_->setNamer([this](int slave, int addr, int count) {
 		QStringList names;
@@ -1314,6 +1316,7 @@ void PhoneSession::retranslate() {
 	list_->retranslate();
 	plotList_->retranslate();
 	inbox_->retranslate();
+	recordings_->retranslate();
 }
 
 QString PhoneSession::pillText() const {
@@ -1463,6 +1466,15 @@ void PhoneSession::stopRecord() {
 	engine_->post([engine = engine_] { engine->stopRecord(); });
 }
 
+bool PhoneSession::canShare() const { return systemBridge() != nullptr; }
+
+void PhoneSession::shareRecording(const QString &path) {
+	SystemBridge *bridge = systemBridge();
+	if (bridge && bridge->shareFile(path, QStringLiteral("text/csv"))) return;
+	emit notice(tr("Not shared: %1 is not there any more").arg(QFileInfo(path).fileName()));
+	recordings_->refresh();
+}
+
 void PhoneSession::onRecordStarted(bool ok, const QString &err) {
 	if (!ok) {
 		addLog(LogModel::Error, tr("CSV recording not started: %1").arg(err));
@@ -1477,14 +1489,18 @@ void PhoneSession::onRecordStarted(bool ok, const QString &err) {
 	recordTimer_.start();
 	addLog(LogModel::Info, tr("CSV recording started: %1").arg(QDir::toNativeSeparators(recordFile_)));
 	setRecordText([name = QFileInfo(recordFile_).fileName()] { return tr("Recording to %1").arg(name); });
+	recordings_->setRunning(recordFile_);
 	emit recordingChanged();
 }
 
 void PhoneSession::onRecordStopped(const QString &file, quint64 rows) {
 	recording_ = false;
+	const QString length = RecordingList::lengthText(double(recordClock_.elapsed()) / 1000);
+	recordings_->setRunning(QString());
 	recordTimer_.stop();
 	updateRecordTime();
 	const QString name = QFileInfo(file).fileName();
+	const bool whole = recordFailure_.isEmpty();
 	if (const QString why = std::exchange(recordFailure_, QString()); !why.isEmpty()) { /* its rows may not all be in it */
 		setRecordText([name, why] { return tr("Recording ended: %1 takes no more: %2").arg(name, why); });
 		addLog(LogModel::Error, recordText_);
@@ -1493,7 +1509,9 @@ void PhoneSession::onRecordStopped(const QString &file, quint64 rows) {
 		addLog(LogModel::Info, tr("CSV recording stopped: %1 rows in %2").arg(rows).arg(QDir::toNativeSeparators(file)));
 	}
 	emit recordingChanged();
-	emit notice(recordText_); /* the header's Record has no line of its own for it */
+	/* the header's Record has no line of its own for it: said at the window's foot, with Share */
+	if (whole) emit recordingSaved(file, name, length);
+	else emit notice(recordText_);
 }
 
 void PhoneSession::setRecordText(const Words &words) {

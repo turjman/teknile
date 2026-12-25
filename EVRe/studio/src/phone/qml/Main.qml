@@ -527,6 +527,12 @@ ApplicationWindow {
             mapSheet.close()
             return true
         }
+        if (showing(recordingsSheet)) {
+            // a question asked in it first
+            if (recordingsSheet.asking >= 0) recordingsSheet.asking = -1
+            else recordingsSheet.close()
+            return true
+        }
         if (showing(helpScreen)) {
             helpScreen.back()
             return true
@@ -624,6 +630,7 @@ ApplicationWindow {
         Overlay.modal: root.scrim
         Overlay.modeless: root.scrim
         onHelpAsked: helpScreen.open()
+        onRecordingsAsked: recordingsSheet.open()
     }
 
     HelpScreen {
@@ -672,6 +679,115 @@ ApplicationWindow {
     Connections {
         target: PhoneSession.inbox
         function onChanged() { root.askAboutMap() }
+    }
+
+    RecordingsSheet {
+        id: recordingsSheet
+        objectName: "recordingsSheet"
+        rtl: root.rtl
+        width: root.width
+        Overlay.modal: root.scrim
+        Overlay.modeless: root.scrim
+    }
+
+    // a recording ended: what was saved, with Share beside it, on whatever screen, for a while; a tap on the words lists them all
+    Rectangle {
+        id: savedBar
+        objectName: "savedBar"
+        property string path: ""
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 16
+        width: Math.min(parent.width - 32, 480)
+        height: Math.max(60, savedWords.implicitHeight + 20)
+        radius: 8
+        color: PhoneTheme.text
+        opacity: 0
+        visible: opacity > 0
+        LayoutMirroring.enabled: root.rtl
+        LayoutMirroring.childrenInherit: true
+        Behavior on opacity { NumberAnimation { duration: PhoneSession.motion ? 200 : 0 } }
+        Column {
+            id: savedWords
+            anchors.left: parent.left
+            anchors.right: savedShare.visible ? savedShare.left : parent.right
+            anchors.leftMargin: 16
+            anchors.rightMargin: 12
+            anchors.verticalCenter: parent.verticalCenter
+            Label {
+                id: savedText
+                objectName: "savedText"
+                width: parent.width
+                horizontalAlignment: Text.AlignLeft
+                wrapMode: Text.Wrap
+                color: PhoneTheme.surface
+                font.pixelSize: 15
+                font.weight: Font.DemiBold
+            }
+            Label {
+                id: savedName
+                objectName: "savedName"
+                width: parent.width
+                horizontalAlignment: Text.AlignLeft
+                wrapMode: Text.Wrap
+                color: PhoneTheme.surface
+                font.pixelSize: 13
+            }
+        }
+        AbstractButton {
+            objectName: "savedOpen"
+            anchors.fill: savedWords
+            anchors.margins: -10
+            focusPolicy: Qt.NoFocus
+            Accessible.name: qsTr("Recordings")
+            onClicked: {
+                savedBar.opacity = 0
+                recordingsSheet.open()
+            }
+        }
+        AbstractButton {
+            id: savedShare
+            objectName: "savedShare"
+            anchors.right: parent.right
+            anchors.rightMargin: 4
+            anchors.verticalCenter: parent.verticalCenter
+            visible: PhoneSession.canShare
+            implicitWidth: savedShareText.implicitWidth + 24
+            implicitHeight: 48
+            focusPolicy: Qt.NoFocus
+            Accessible.name: qsTr("Share")
+            onClicked: {
+                savedBar.opacity = 0
+                PhoneSession.shareRecording(savedBar.path)
+            }
+            contentItem: Text {
+                id: savedShareText
+                text: qsTr("Share")
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                // the accent on the text's colour: the other look's, which is made for such a ground
+                color: PhoneTheme.dark ? "#1d4ed8" : "#7aa7ff"
+                font.pixelSize: 15
+                font.weight: Font.DemiBold
+            }
+        }
+        Timer {
+            id: savedTimer
+            interval: 8000
+            onTriggered: savedBar.opacity = 0
+        }
+        Connections {
+            target: PhoneSession
+            function onRecordingSaved(path, name, length) {
+                savedBar.path = path
+                savedText.text = qsTr("Saved · %1").arg(length)
+                savedName.text = PhoneTheme.breakable(name)
+                savedBar.opacity = 1
+                savedTimer.restart()
+            }
+            // the next one runs: the word about the last is over
+            function onRecordingChanged() { if (PhoneSession.recording) savedBar.opacity = 0 }
+        }
     }
 
     Loader {

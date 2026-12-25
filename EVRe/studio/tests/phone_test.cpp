@@ -3282,6 +3282,7 @@ struct FakeSystem : SystemBridge {
 	double scale = 1; /* the animator scale it says: 0, Remove animations */
 	bool serviceUp = false, screenOn = false;
 	QString text;
+	QStringList shared; /* "path type" */
 	QStringList orientations, statusBars; /* "#181b21 light": the colour and the icons on it */
 	void holdService(const QString &, const QString &line) override {
 		++holds;
@@ -3298,6 +3299,10 @@ struct FakeSystem : SystemBridge {
 	}
 	void moveToBack() override { ++toBack; }
 	void haptic() override { ++buzzes; }
+	bool shareFile(const QString &path, const QString &type) override {
+		shared << path + QLatin1Char(' ') + type;
+		return QFile::exists(path);
+	}
 	double animationScale() override { return scale; }
 	void requestOrientation(Orientation orientation) override {
 		orientations << (orientation == Portrait ? QStringLiteral("portrait")
@@ -4659,9 +4664,9 @@ void checkRecordButton() {
 	const bool still = before == sceneRect(record) && settingsBefore == sceneRect(settings);
 	phone.tap(record);
 	const bool stopped = QTest::qWaitFor([&] { return session && !session->recording(); }, 3000);
-	const QQuickItem *notice = phone.item("registerNotice");
+	const QQuickItem *notice = phone.item("savedBar");
 	const bool said = QTest::qWaitFor([&] { return notice && notice->isVisible(); }, 2000)
-			&& phone.text("registerNoticeText").startsWith(QLatin1String("Saved evre_"));
+			&& phone.text("savedText").startsWith(QLatin1String("Saved · 00:0")) && phone.text("savedName").startsWith(QLatin1String("evre_"));
 	const bool back = phone.text("recordButton") == QLatin1String("Record");
 	if (session) {
 		QFile::remove(session->recordFile());
@@ -4672,7 +4677,7 @@ void checkRecordButton() {
 			QStringLiteral("phone, Record in the header: off with no link (%1, %2), connected a tap records and it shows the "
 					"time so far (%3 %4) on the danger's tone (%5), nothing moved (%6); a tap stops it (%7) and \"%8\" (%9)")
 					.arg(offAlone).arg(offAgain).arg(started).arg(ticks).arg(lit).arg(still).arg(stopped && back)
-					.arg(phone.text("registerNoticeText")).arg(said));
+					.arg(phone.text("savedText")).arg(said));
 }
 
 /* The header at 384 and 412 dp and the rail in the height a phone leaves it across (384 dp less its status bar: 356;
@@ -11918,6 +11923,118 @@ void checkEnumScaled() {
 			"own raw number, and its row is the one ticked %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
+/* The recordings: Settings says how many, a tap lists them newest first with when, how long and how big; Share hands the file
+ * itself to the phone's share sheet; the bin asks in the row, a back or Cancel keeps it, Delete removes the file and its notes
+ * alone; the one being written has neither; ended, the bar at the foot says so with Share, and a tap on it opens the list */
+void checkRecordings() {
+	QStringList bad;
+	const auto want = [&](bool ok, const char *what) { if (!ok) bad << QLatin1String(what); };
+	const QDate day(2026, 12, 25);
+	want(RecordingList::lengthText(151) == QLatin1String("02:31") && RecordingList::lengthText(3751) == QLatin1String("1:02:31"), "a length's text");
+	want(RecordingList::sizeText(640) == QLatin1String("640 B") && RecordingList::sizeText(12340) == QLatin1String("12 KB")
+					&& RecordingList::sizeText(2700000) == QLatin1String("2.7 MB"), "a size's text");
+	want(RecordingList::whenText(QDateTime(day, QTime(16, 28)), day) == QLatin1String("Today 16:28")
+					&& RecordingList::whenText(QDateTime(day.addDays(-1), QTime(9, 5)), day) == QLatin1String("Yesterday 09:05")
+					&& RecordingList::whenText(QDateTime(day.addDays(-3), QTime(18, 55)), day) == QLatin1String("2026-12-22 18:55"), "a time's text");
+	const QString folder = PhoneSession::recordingsFolder();
+	QDir(folder).removeRecursively();
+	QDir().mkpath(folder);
+	const auto file = [&](const QString &name, int seconds) {
+		QFile out(folder + QLatin1Char('/') + name);
+		if (!out.open(QIODevice::WriteOnly)) return;
+		out.write("time_s,datetime,SUPPLY_V [V]\n");
+		for (int i = 0; i <= seconds * 2; ++i)
+			out.write(QStringLiteral("%1,2026-12-22T18:55:%2.000,12.5\n").arg(i / 2.0, 0, 'f', 6).arg(i / 2 % 60, 2, 10, QLatin1Char('0')).toLatin1());
+	};
+	file(QStringLiteral("evre_20261222_185530.csv"), 90);
+	file(QStringLiteral("evre_20261220_080000.csv"), 5);
+	QFile notes(folder + QStringLiteral("/evre_20261220_080000.csv.notes.json"));
+	if (notes.open(QIODevice::WriteOnly)) notes.write("{}");
+	notes.close();
+	FakeSystem system;
+	PhoneSession::setSystemBridgeForTests(&system);
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = connectFake(phone);
+		const auto row = [&](int i, const char *name) {
+			const QList<QQuickItem *> rows = visibleNamed(phone.item("recordingsList"), QStringLiteral("recordingRow"));
+			for (QQuickItem *item : rows)
+				if (item->property("index").toInt() == i) return within(item, QLatin1String(name));
+			return static_cast<QQuickItem *>(nullptr);
+		};
+		const auto textOf = [&](int i, const char *name) { const QQuickItem *item = row(i, name); return item ? item->property("text").toString().remove(QChar(0x200B)) : QString(); };
+		const auto opened = [&] { const QObject *sheet = phone.object("recordingsSheet"); return sheet && sheet->property("visible").toBool(); };
+		phone.openSettings();
+		want(phone.text("recordingsCount") == QLatin1String("2"), "Settings' count");
+		phone.tap(phone.item("recordingsRow"));
+		want(opened() && textOf(0, "recordingName") == QLatin1String("evre_20261222_185530.csv") && textOf(0, "recordingDetail").startsWith(QLatin1String("2026-12-22 18:55 · 01:30 · "))
+						&& textOf(1, "recordingName") == QLatin1String("evre_20261220_080000.csv"), "the list");
+		phone.tap(row(1, "recordingShare"));
+		want(system.shared == QStringList{ QFileInfo(folder + QStringLiteral("/evre_20261220_080000.csv")).absoluteFilePath() + QStringLiteral(" text/csv") }, "Share");
+		phone.tap(row(1, "recordingDelete"));
+		want(row(1, "recordingQuestion") && row(1, "recordingQuestion")->isVisible() && textOf(1, "recordingQuestion").contains(QLatin1String("evre_20261220_080000.csv")), "not asked");
+		want(pressBack(phone) && opened() && session->recordings()->count() == 2, "a back does not keep it");
+		phone.settle();
+		phone.tap(row(1, "recordingDelete"));
+		phone.tap(row(1, "recordingDeleteNow"));
+		want(session->recordings()->count() == 1 && !QFile::exists(folder + QStringLiteral("/evre_20261220_080000.csv"))
+						&& !QFile::exists(notes.fileName()) && QFile::exists(folder + QStringLiteral("/evre_20261222_185530.csv")), "Delete");
+		want(pressBack(phone), "the back not taken");
+		phone.settle();
+		want(!opened(), "a back does not close it");
+		phone.closeSettings();
+		/* one being written */
+		phone.tap(phone.item("recordButton"));
+		want(QTest::qWaitFor([&] { return session->recording(); }, 4000), "no recording");
+		const QString running = QFileInfo(session->recordFile()).fileName();
+		phone.openSettings();
+		phone.tap(phone.item("recordingsRow"));
+		want(textOf(0, "recordingName") == running && textOf(0, "recordingDetail").endsWith(QLatin1String("recording now"))
+						&& !row(0, "recordingShare")->isVisible() && !row(0, "recordingDelete")->isVisible() && !session->recordings()->remove(0), "the one being written");
+		pressBack(phone);
+		phone.settle();
+		phone.closeSettings();
+		QTest::qWait(1200);
+		phone.tap(phone.item("tabLog"));
+		phone.tap(phone.item("recordButton"));
+		const QQuickItem *bar = phone.item("savedBar");
+		want(QTest::qWaitFor([&] { return bar && bar->property("opacity").toDouble() > 0.95; }, 4000)
+						&& phone.text("savedText").startsWith(QLatin1String("Saved · 00:0")) && phone.text("savedName").remove(QChar(0x200B)) == running, "not said, on the Log");
+		phone.tap(phone.item("savedShare"));
+		want(system.shared.size() == 2 && system.shared.constLast().contains(running) && !opened(), "the bar's Share");
+		phone.settle(300);
+		want(!bar->isVisible(), "the bar stays");
+		session->disconnectLink();
+	}
+	/* whole on small and low windows, both languages, the question too */
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (QSize size : { QSize(384, 832), QSize(320, 568), QSize(760, 384) }) {
+			Phone phone(size);
+			QMetaObject::invokeMethod(phone.object("recordingsSheet"), "open");
+			phone.settle(500);
+			const auto fits = [&](const char *name) {
+				for (QQuickItem *item : visibleNamed(phone.item("recordingsList"), QLatin1String(name))) {
+					const QRectF at = sceneRect(item);
+					if (at.left() < -0.5 || at.right() > size.width() + 0.5 || item->property("truncated").toBool() || (item->property("clicked").isValid() && at.height() < 47.5))
+						bad << QStringLiteral("%1 %2: %3").arg(code, sizeText(size), QLatin1String(name));
+				}
+			};
+			for (const char *name : { "recordingName", "recordingDetail", "recordingShare", "recordingDelete" }) fits(name);
+			if (QObject *sheet = phone.object("recordingsSheet")) sheet->setProperty("asking", 0);
+			phone.settle(200);
+			for (const char *name : { "recordingQuestion", "recordingKeep", "recordingDeleteNow" }) fits(name);
+			if (const QString prefix = qEnvironmentVariable("EVRE_PHONE_SHOT"); !prefix.isEmpty())
+				phone.grab().save(prefix + QStringLiteral("_recordings_%1_%2.png").arg(code).arg(size.width()));
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	PhoneSession::setSystemBridgeForTests(nullptr);
+	QDir(folder).removeRecursively();
+	check(bad.isEmpty(), QStringLiteral("phone, the recordings: counted in Settings, listed newest first, shared, deleted once asked, the one being written "
+			"left alone; the bar when one ends with Share; whole on small windows in both languages %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
 /* a map as Android's side leaves it (EvreOpen.java): the bytes, then the name the other app gives it */
 QString inboxFolder() { return PhoneSession::ownFolder() + QStringLiteral("/incoming"); }
 void handOver(const QString &name, const QByteArray &bytes) {
@@ -12431,6 +12548,7 @@ int main(int argc, char **argv) {
 	RUN(checkMenuLook);
 	RUN(checkArabicFromTheRight);
 	RUN(checkMonitorPausedWhole);
+	RUN(checkRecordings);
 	RUN(checkMapHandedOver);
 	RUN(checkMapHandedOverWrong);
 	RUN(checkMapSheetFits);
