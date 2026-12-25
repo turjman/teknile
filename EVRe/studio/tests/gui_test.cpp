@@ -19514,6 +19514,22 @@ private:
 		check(skipped && estimated && middle, "recording files: a column of hex (a byte array) left out; the estimate from "
 				"the head and the tail (rows, first and last time); a read from the middle keeps the last part");
 
+		/* cut off as it was written (a crash, a full disk): the last line's last cell is half a number and is not read. A
+		 * lone "-" there made the whole column one of text, and left it out */
+		const auto cutAt = [&](const char *cell) {
+			const QString cut = folder.filePath(QStringLiteral("cut.csv"));
+			QFile half(cut);
+			if (half.open(QIODevice::WriteOnly))
+				half.write(QByteArray("time_s,datetime,A,B\n1.0,2026-10-05T14:03:13.000,5,-16.5\n"
+						"2.0,2026-10-05T14:03:14.000,6,-17\n3.0,2026-10-05T14:03:15.000,7,") + cell);
+			half.close();
+			recording::Data got;
+			if (!recording::read(cut, 0, cancel, {}, got, error) || got.columns.size() != 2) return false;
+			return got.columns[0].values == QVector<double>{ 5, 6, 7 } && got.columns[1].values == QVector<double>{ -16.5, -17 };
+		};
+		check(cutAt("-") && cutAt("-1"), "recording files: a file cut off inside its last number keeps every column, and that "
+				"half number (\"-\", or -1 of -17.25) is no sample");
+
 		/* the notes beside it */
 		const QVector<ChartNote> notes{ { 0.25, QStringLiteral("pump on") }, { 0.75, QStringLiteral("Ü, \"quoted\"") } };
 		QVector<ChartNote> back;
