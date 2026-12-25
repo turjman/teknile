@@ -20,7 +20,7 @@
    hooks (lock_hooks.h). Both see decodePacket's calloc (-Wl,--wrap=calloc).
 3. configure_test.cpp: protocolInit with a device's own protocolConfigure
    (D-20). Run where an override of a weak function is reliable; on MinGW only
-   compiled, and the suite says so.
+   compiled, and the suite says so. malloc_lock_test.cpp: the heap lock of ports/stm32h7, taken again while held.
 4. api_compat.cpp: every public name, used as existing code uses it.
 5. The library compiled with -Wall -Wextra at -O0, -O1, -O2, -Os and -O3, as
    C++11 and C++17: 1.1 may not add a warning.
@@ -418,6 +418,24 @@ def configure_override(cc, folder):
             if line.startswith(('PASS', 'FAIL')):
                 check(line.startswith('PASS'), '[configure] ' + line.split(' ', 1)[1])
         check(code == 0, 'the configure program passed')
+
+
+def malloc_lock(cc, folder):
+    """malloc_lock_test.cpp: the heap lock for newlib on a Cortex-M7, taken again while it is held (realloc)"""
+    stubs = os.path.join(folder, 'stubs')
+    os.makedirs(os.path.join(stubs, 'sys'))
+    for name, text in ((os.path.join('sys', 'reent.h'), 'struct _reent;\n'), ('stm32h7xx.h', '#define __NVIC_PRIO_BITS 4\n'),
+                       ('cmsis_gcc.h', '#define __DSB()\n#define __ISB()\n')):
+        with open(os.path.join(stubs, name), 'w', encoding='ascii', newline='\n') as f:
+            f.write(text)
+    exe = build(cc, folder, 'malloc_lock', NEW, [], ['-isystem', stubs], source='malloc_lock_test.cpp')
+    check(exe is not None, 'built: malloc_lock_test (lib/ports/stm32h7/malloc_lock.c with a BASEPRI of its own)')
+    if exe:
+        code, out = execute(exe)
+        for line in out.splitlines():
+            if line.startswith(('PASS', 'FAIL')):
+                check(line.startswith('PASS'), '[malloc_lock] ' + line.split(' ', 1)[1])
+        check(code == 0, 'the malloc_lock program passed')
 
 
 FNV_START = '811C9DC5'  # the handlers' hash when none was asked
@@ -1055,6 +1073,7 @@ def main():
                 check(code == 0, 'the %s program passed' % what)
 
         configure_override(opts.cc, folder)
+        malloc_lock(opts.cc, folder)
         api_compat(opts.cc, folder)
 
         old_w = warnings(opts.cc, opts.old, folder)
