@@ -3497,6 +3497,35 @@ void checkStartToken() {
 			"address filled in, the token's field in view with the cursor, upright and across %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
+/* The token's hint and what is typed are never both there: on a page made low by the keyboard (its own window smaller) and
+ * across, empty the hint whole in the field, typed none, in both languages */
+void checkTokenHint() {
+	QStringList bad;
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		Phone phone(PORTRAIT);
+		phone.openDrawer();
+		phone.type("tokenField", QStringLiteral("sixteen letters."));
+		QQuickItem *field = phone.item("tokenField"), *hint = phone.item("tokenHint");
+		if (field) field->forceActiveFocus();
+		for (QSize size : { PORTRAIT, QSize(384, 440), QSize(760, 384) }) {
+			phone.window->resize(size);
+			phone.settle(300);
+			const QString where = code + QLatin1Char(' ') + sizeText(size);
+			if (!field || !hint || hint->isVisible() || !field->property("placeholderText").toString().isEmpty()) bad << where + QStringLiteral(": a hint over the text");
+			phone.type("tokenField", QString());
+			phone.settle(100);
+			const bool low = size.height() < 500;
+			if (hint && hint->isVisible() != low) bad << where + QStringLiteral(": empty, the hint %1").arg(hint->isVisible());
+			if (low && hint && (hint->property("truncated").toBool() || hint->width() > field->width() + 0.5)) bad << where + QStringLiteral(": the hint cut");
+			phone.type("tokenField", QStringLiteral("sixteen letters."));
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	check(bad.isEmpty(), QStringLiteral("phone, Connect: the token's hint only in an empty field, also as the keyboard makes the page low %1")
+			.arg(bad.join(QStringLiteral(" | "))));
+}
+
 /* the lines on the chart as its legend has them: "SUPPLY_V #59a14f, ..." */
 QString linesOn(const ChartItem *chart) {
 	QStringList lines;
@@ -4204,6 +4233,9 @@ void checkFirstFrame() {
 		if (!has("bg", c.bg) || !has("surface", c.surface)) bad << QStringLiteral("themes.xml, dark %1: not the theme's colours").arg(dark);
 	}
 	if (!manifest.contains(QStringLiteral("android:theme=\"@style/EvreDark\""))) bad << QStringLiteral("the manifest without its theme");
+	const QString start = read(QStringLiteral("/res/drawable/evre_start.xml")); /* seconds of it: not an empty screen */
+	if (!start.contains(QStringLiteral("?android:attr/colorBackground")) || !start.contains(QStringLiteral("@drawable/ic_launcher_foreground")))
+		bad << QStringLiteral("the start without the icon, or not in the theme's colour");
 	check(bad.isEmpty(), QStringLiteral("phone, the first frame: the window in the theme's background before anything is drawn, dark and "
 			"light, and Android's own start in the same colours %1").arg(bad.join(QStringLiteral(" | "))));
 }
@@ -6736,8 +6768,8 @@ void checkRowTrends() {
 	if (session) session->disconnectLink();
 }
 
-/* a plotted register's row wears its line's colour: the bar at its start and its trend, the chart's own colour for that
- * line, in both themes; taken off, the bar goes and the trend is muted */
+/* a plotted register's row has a bar at its start in its line's colour, the chart's own for that line, in both themes; its trend
+ * keeps its unit's colour, so a voltage and a current are apart whichever is on the chart; taken off, the bar goes */
 void checkRowSeries() {
 	QStringList bad, seen;
 	Phone phone(PORTRAIT);
@@ -6760,7 +6792,8 @@ void checkRowSeries() {
 			const QColor drawn = Phone::pixel(image, at(bar, 2, bar ? bar->height() / 2 : 0));
 			seen << QStringLiteral("%1 %2 %3").arg(QLatin1String(reg), dark ? "dark" : "light", drawn.name());
 			if (!line.isValid() || !bar || !bar->isVisible() || !near(drawn, line, 6) || !trend || !trend->isVisible()
-					|| !near(trend->property("color").value<QColor>(), line, 2))
+					|| !theme || trend->property("color").value<QColor>()
+							!= theme->unitTones()[QLatin1String(reg) == QLatin1String("SUPPLY_V") ? PhoneTheme::Voltage : PhoneTheme::Current].value<QColor>())
 				bad << seen.last() + QStringLiteral(" for the line's ") + line.name();
 		}
 	}
@@ -6770,12 +6803,64 @@ void checkRowSeries() {
 	if (session) session->setPlot(modelRow(session, QStringLiteral("SUPPLY_V")), false);
 	phone.settle(300);
 	const QQuickItem *bar = part("SUPPLY_V", "rowSeriesBar"), *trend = part("SUPPLY_V", "rowTrend");
-	if (!bar || bar->isVisible() || !trend || !near(trend->property("color").value<QColor>(), themeColor(&ThemeColors::muted), 2))
-		bad << QStringLiteral("taken off, still in its colour");
+	if (!bar || bar->isVisible() || !trend || !theme
+			|| !near(trend->property("color").value<QColor>(), theme->unitTones()[PhoneTheme::Voltage].value<QColor>(), 2))
+		bad << QStringLiteral("taken off, the bar still there or the trend in another colour");
 	QSettings().remove(QStringLiteral("ui/dark"));
-	check(bad.isEmpty(), QStringLiteral("phone, a row on the chart: a bar at its start and its trend in its line's colour, dark "
+	check(bad.isEmpty(), QStringLiteral("phone, a row on the chart: a bar at its start in its line's colour, its trend in its unit's, dark "
 			"and light (%1), gone when it is taken off %2").arg(seen.join(QStringLiteral(", ")), bad.join(QStringLiteral(" | "))));
 	if (session) session->disconnectLink();
+}
+
+/* the small lines by their units while not on the chart: volts, amperes and degrees each a colour of their own, the same in the
+ * row, the tile and the sheet, dark and light, 3:1 or more to the surface; the units' kinds, with their prefixes */
+void checkUnitColours() {
+	QStringList bad;
+	const std::pair<const char *, int> units[] = { { "V", PhoneTheme::Voltage }, { "mV", PhoneTheme::Voltage }, { "kV", PhoneTheme::Voltage },
+		{ "A", PhoneTheme::Current }, { "µA", PhoneTheme::Current }, { "μA", PhoneTheme::Current }, { "mAh", PhoneTheme::Current }, { "W", PhoneTheme::Power },
+		{ "kWh", PhoneTheme::Power }, { "Hz", PhoneTheme::Speed }, { "kHz", PhoneTheme::Speed }, { "rpm", PhoneTheme::Speed }, { "°C", PhoneTheme::Temperature },
+		{ "K", PhoneTheme::Temperature }, { "%", PhoneTheme::Share }, { "ms", PhoneTheme::Rest }, { "m", PhoneTheme::Rest }, { "min", PhoneTheme::Rest },
+		{ "bytes", PhoneTheme::Rest }, { "bar", PhoneTheme::Rest }, { "Ω", PhoneTheme::Rest }, { "", PhoneTheme::Rest } };
+	for (const auto &[unit, family] : units)
+		if (PhoneTheme::unitFamily(QString::fromUtf8(unit)) != family) bad << QStringLiteral("the unit \"%1\"").arg(QString::fromUtf8(unit));
+	Phone phone(PORTRAIT);
+	PhoneSession *session = connectFake(phone);
+	auto *theme = phone.engine->singletonInstance<PhoneTheme *>("EVRe.Phone", "PhoneTheme");
+	if (session) {
+		session->setPin(modelRow(session, QStringLiteral("SUPPLY_V")), true);
+		for (const char *reg : { "SUPPLY_V", "SUPPLY_I", "TEMPERATURE" }) session->setPlot(modelRow(session, QLatin1String(reg)), false);
+	}
+	QTest::qWait(2500);
+	for (bool dark : { true, false }) {
+		if (theme) theme->setDark(dark);
+		phone.settle(400);
+		const QString look = dark ? QStringLiteral("dark ") : QStringLiteral("light ");
+		const QVariantList tones = theme ? theme->unitTones() : QVariantList();
+		if (tones.size() != PhoneTheme::UnitFamilies) bad << look + QStringLiteral("not a colour for each kind");
+		for (int i = 0; i < tones.size(); ++i) {
+			if (contrast(tones[i].value<QColor>(), themeColor(&ThemeColors::surface)) < 3) bad << look + tones[i].value<QColor>().name() + QStringLiteral(" too faint");
+			for (int k = 0; k < i; ++k)
+				if (tones[i] == tones[k]) bad << look + QStringLiteral("two kinds in one colour");
+		}
+		const std::pair<const char *, int> rows[] = { { "SUPPLY_V", PhoneTheme::Voltage }, { "SUPPLY_I", PhoneTheme::Current }, { "TEMPERATURE", PhoneTheme::Temperature } };
+		for (const auto &[reg, family] : rows) {
+			revealRow(phone, regRow(phone, QLatin1String(reg)));
+			const QQuickItem *trend = within(regRow(phone, QLatin1String(reg)), QStringLiteral("rowTrend")),
+							 *bar = within(regRow(phone, QLatin1String(reg)), QStringLiteral("rowSeriesBar"));
+			if (!trend || !trend->isVisible() || family >= tones.size() || trend->property("color").value<QColor>() != tones[family].value<QColor>() || !bar || bar->isVisible())
+				bad << look + QLatin1String(reg);
+		}
+		const QQuickItem *tile = within(pinTile(phone, "SUPPLY_V"), QStringLiteral("pinTrend"));
+		if (!tile || tones.isEmpty() || tile->property("color").value<QColor>() != tones[PhoneTheme::Voltage].value<QColor>()) bad << look + QStringLiteral("the tile");
+		if (const QString prefix = qEnvironmentVariable("EVRE_PHONE_SHOT"); !prefix.isEmpty()) phone.grab().save(prefix + QStringLiteral("_units_%1.png").arg(dark ? "dark" : "light"));
+	}
+	if (session) {
+		session->setPin(modelRow(session, QStringLiteral("SUPPLY_V")), false);
+		session->disconnectLink();
+	}
+	QSettings().remove(QStringLiteral("ui/dark"));
+	check(bad.isEmpty(), QStringLiteral("phone, the small lines by their units: volts, amperes and degrees each in a colour of their own, in the row and the "
+			"tile, dark and light, 3:1 to the surface %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
 /* an enum's row: the value's name in the value's place, its number after it, no second line; a number the map gives no
@@ -11725,6 +11810,241 @@ void checkEnumScaled() {
 			"own raw number, and its row is the one ticked %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
+/* a map as Android's side leaves it (EvreOpen.java): the bytes, then the name the other app gives it */
+QString inboxFolder() { return PhoneSession::ownFolder() + QStringLiteral("/incoming"); }
+void handOver(const QString &name, const QByteArray &bytes) {
+	QDir().mkpath(inboxFolder());
+	QFile named(inboxFolder() + QStringLiteral("/map.name")), map(inboxFolder() + QStringLiteral("/map.json"));
+	if (named.open(QIODevice::WriteOnly)) named.write(name.toUtf8());
+	if (map.open(QIODevice::WriteOnly)) map.write(bytes);
+}
+/* the example's map under another device name */
+QByteArray mapNamed(const QString &device) {
+	QFile in(phone::mapsFolder() + QStringLiteral("/example_device.json"));
+	if (!in.open(QIODevice::ReadOnly)) return {};
+	QJsonObject root = QJsonDocument::fromJson(in.readAll()).object();
+	root.insert(QStringLiteral("device"), device);
+	return QJsonDocument(root).toJson();
+}
+/* the maps handed over before gone, and the example open again */
+struct NoMapsKept {
+	NoMapsKept() { clear(); }
+	~NoMapsKept() {
+		clear();
+		QSettings().remove(QStringLiteral("phone/map"));
+	}
+	static void clear() {
+		QDir(inboxFolder()).removeRecursively();
+		QDir(PhoneSession::ownFolder() + QStringLiteral("/maps")).removeRecursively();
+	}
+	static QStringList files() { return QDir(PhoneSession::ownFolder() + QStringLiteral("/maps")).entryList(QDir::Files, QDir::Name); }
+};
+
+/* A map tapped in another app: asked about at the start and when the app comes back to the front, nothing changed before
+ * Use this map; then kept in the app's folder, open, in the list, and open again at the next start. A newer copy of it takes
+ * its place, another device's map of the same file name does not; a name that is a path leads nowhere */
+void checkMapHandedOver() {
+	const NoMapsKept none;
+	QStringList bad;
+	const auto want = [&](bool ok, const char *what) { if (!ok) bad << QLatin1String(what); };
+	const auto comesBack = [](Phone &phone) {
+		emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+		phone.settle();
+	};
+	const auto asks = [](const Phone &phone) {
+		const QObject *sheet = phone.object("mapSheet");
+		return sheet && sheet->property("opened").toBool();
+	};
+	handOver(QStringLiteral("board.json"), mapNamed(QStringLiteral("Test board")));
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		const QString before = session ? session->mapFile() : QString();
+		want(asks(phone) && phone.text("mapSheetDevice") == QLatin1String("Test board")
+						&& phone.text("mapSheetCount") == QLatin1String("registers: 16") && phone.text("mapSheetFile").contains(QLatin1String("board")),
+				"not asked at the start");
+		phone.tap(phone.item("mapSheetNo"));
+		want(!asks(phone) && session && session->mapFile() == before && NoMapsKept::files().isEmpty() && !QFile::exists(inboxFolder() + QStringLiteral("/map.json")),
+				"Not now changed something");
+		handOver(QStringLiteral("board.json"), mapNamed(QStringLiteral("Test board")));
+		comesBack(phone);
+		want(asks(phone), "not asked when the app comes back");
+		want(pressBack(phone), "the back not taken");
+		phone.settle();
+		want(!asks(phone) && session && session->mapFile() == before && NoMapsKept::files().isEmpty(), "a back is not Not now");
+
+		/* connected and recording, on another screen: both are said, the recording ends, the link stays */
+		connectFake(phone);
+		phone.tap(phone.item("tabLog"));
+		if (session) session->startRecord();
+		want(session && QTest::qWaitFor([&] { return session->recording(); }, 4000), "no recording");
+		handOver(QStringLiteral("../../board.json"), mapNamed(QStringLiteral("Test board")));
+		comesBack(phone);
+		const auto shown = [&](const char *name) { const QQuickItem *item = phone.item(name); return item && item->isVisible(); };
+		want(asks(phone) && shown("mapSheetRecording") && shown("mapSheetConnected") && !shown("mapSheetReplaces"), "what it does not said");
+		want(session && session->recording() && session->mapFile() == before, "changed before the answer");
+		phone.tap(phone.item("mapSheetUse"));
+		want(session && QTest::qWaitFor([&] { return !session->recording(); }, 4000), "the recording goes on");
+		want(session && session->state() == PhoneSession::Connected && session->mapName() == QLatin1String("Test board"), "not open, or the link gone");
+		want(!asks(phone) && phone.object("screenRegisters") && phone.window && phone.window->property("registersShown").toBool(), "the Registers not shown");
+		want(NoMapsKept::files() == QStringList{ QStringLiteral("board.json") } && session && session->mapNames().contains(QStringLiteral("Test board"))
+						&& session->mapFiles().contains(session->mapFile()), "not kept, or not in the list");
+
+		/* the very map that is open: said, nothing asked; the file seen as it comes, with no other sign */
+		handOver(QStringLiteral("board.json"), mapNamed(QStringLiteral("Test board")));
+		want(QTest::qWaitFor([&] { return asks(phone); }, 4000) && phone.text("mapSheetTitle") == QLatin1String("This map is open already")
+						&& !shown("mapSheetUse") && !shown("mapSheetConnected"), "the open map asked about, or nothing said");
+		phone.tap(phone.item("mapSheetNo"));
+		want(!asks(phone) && NoMapsKept::files() == QStringList{ QStringLiteral("board.json") }, "the open map kept twice");
+
+		/* a newer copy; then another device's map with the same file name */
+		handOver(QStringLiteral("board.json"), mapNamed(QStringLiteral("Test board")) + "\n");
+		comesBack(phone);
+		want(shown("mapSheetReplaces"), "the older copy not said");
+		phone.tap(phone.item("mapSheetUse"));
+		want(phone.text("registerNoticeText").contains(QLatin1String("Map opened: ")), "the map opened not said"); /* it looks as before */
+		handOver(QStringLiteral("board.json"), mapNamed(QStringLiteral("Other board")));
+		comesBack(phone);
+		want(asks(phone) && !shown("mapSheetReplaces"), "another device's map replaced");
+		phone.tap(phone.item("mapSheetUse"));
+		want(NoMapsKept::files() == QStringList{ QStringLiteral("board.json"), QStringLiteral("board_2.json") } && session
+						&& session->mapName() == QLatin1String("Other board"), "the two not both kept");
+		if (session) session->disconnectLink();
+	}
+	{
+		Phone phone(PORTRAIT);
+		want(phone.session() && phone.session()->mapName() == QLatin1String("Other board") && !asks(phone), "not open at the next start");
+		want(phone.session() && phone.session()->mapNames().contains(QStringLiteral("Test board")), "not in the next start's list");
+	}
+	/* the last device wants its token: the map first, no page, no field with the keyboard; and over a token being typed */
+	{
+		NoMapsKept::clear();
+		const AsLeft left;
+		OnThread<RefusingDevice> device;
+		leaveRecent(recentTcp(device.stand->port, true));
+		handOver(QStringLiteral("board.json"), mapNamed(QStringLiteral("Test board")));
+		Phone phone(PORTRAIT);
+		phone.settle(900);
+		const QQuickItem *field = phone.item("tokenField");
+		want(asks(phone) && phone.drawerClosed() && field && !field->hasActiveFocus(), "a page for the token over the question");
+		phone.tap(phone.item("mapSheetNo"));
+		want(!asks(phone) && phone.drawerClosed(), "a page after the answer");
+		phone.openDrawer();
+		phone.type("tokenField", QStringLiteral("half a tok"));
+		if (QQuickItem *typing = phone.item("tokenField")) typing->forceActiveFocus();
+		handOver(QStringLiteral("board.json"), mapNamed(QStringLiteral("Test board")));
+		comesBack(phone);
+		want(asks(phone) && field && !field->hasActiveFocus() && phone.text("tokenField") == QLatin1String("half a tok"), "the field keeps the keyboard, or lost its text");
+		phone.tap(phone.item("mapSheetNo"));
+		want(!asks(phone) && phone.drawerOpen(), "the page gone with the question");
+	}
+	check(bad.isEmpty(), QStringLiteral("phone, a map from another app: asked about at the start and when the app comes back, nothing "
+			"changed before Use this map; then kept, open, listed, open at the next start; a recording ends, the link stays; a newer copy "
+			"replaces, another device's does not %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
+/* What is no map says why, with one button, and changes nothing: no JSON, JSON without registers, a bus file, a file that
+ * could not be read (empty) */
+void checkMapHandedOverWrong() {
+	const NoMapsKept none;
+	QStringList bad, seen;
+	Phone phone(PORTRAIT);
+	PhoneSession *session = phone.session();
+	const QString before = session ? session->mapFile() : QString();
+	QFile bus(phone::mapsFolder() + QStringLiteral("/example_bus.json"));
+	const QByteArray busBytes = bus.open(QIODevice::ReadOnly) ? bus.readAll() : QByteArray();
+	const std::pair<const char *, QByteArray> files[] = { { "a text", QByteArrayLiteral("Hello, this is no map") },
+		{ "another JSON", QByteArrayLiteral("{\"name\": \"settings\", \"version\": 3}") }, { "a bus", busBytes }, { "not read", QByteArray() } };
+	for (const auto &[what, bytes] : files) {
+		handOver(QStringLiteral("file.json"), bytes);
+		emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+		phone.settle();
+		const QQuickItem *use = phone.item("mapSheetUse"), *problem = phone.item("mapSheetProblem");
+		seen << phone.text("mapSheetProblem");
+		if (!problem || !problem->isVisible() || seen.last().size() < 20 || (use && use->isVisible())) bad << QLatin1String(what);
+		phone.tap(phone.item("mapSheetNo"));
+		const QObject *sheet = phone.object("mapSheet");
+		if (!sheet || sheet->property("visible").toBool() || !session || session->mapFile() != before || !NoMapsKept::files().isEmpty())
+			bad << QLatin1String(what) + QStringLiteral(": changed something");
+	}
+	check(bad.isEmpty(), QStringLiteral("phone, a file from another app that is no map: it says why, one button, nothing changed (%1) %2")
+			.arg(seen.join(QStringLiteral(" / ")), bad.join(QStringLiteral(" | "))));
+}
+
+/* The question on small and low windows, both languages, with a long device name and every line of what it does: no text
+ * cut, both buttons in the window (scrolled to where it is low), 48 dp or more */
+void checkMapSheetFits() {
+	const NoMapsKept none;
+	QStringList bad;
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (QSize size : { QSize(384, 832), QSize(320, 568), QSize(760, 384), QSize(568, 320) }) {
+			NoMapsKept::clear();
+			const QString where = code + QLatin1Char(' ') + sizeText(size), name = QStringLiteral("Power distribution board (rev C), registers and settings");
+			QDir().mkpath(PhoneSession::ownFolder() + QStringLiteral("/maps"));
+			QFile old(PhoneSession::ownFolder() + QStringLiteral("/maps/power_distribution_board_rev_c_registers.json"));
+			if (old.open(QIODevice::WriteOnly)) old.write(mapNamed(name));
+			old.close();
+			Phone phone(size);
+			PhoneSession *session = connectFake(phone);
+			if (session) session->startRecord();
+			(void) QTest::qWaitFor([&] { return session && session->recording(); }, 4000);
+			handOver(QStringLiteral("power_distribution_board_rev_c_registers.json"), mapNamed(name));
+			emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+			phone.settle(600);
+			QQuickItem *flick = phone.item("mapSheetFlick");
+			const double most = flick ? std::max(0.0, flick->property("contentHeight").toDouble() - flick->height()) : 0;
+			for (const char *text : { "mapSheetTitle", "mapSheetDevice", "mapSheetCount", "mapSheetFile" }) {
+				const QQuickItem *item = phone.item(text);
+				if (!item || !item->isVisible() || item->property("truncated").toBool() || item->property("contentWidth").toDouble() > item->width() + 0.5
+						|| sceneRect(item).left() < 15.5 || sceneRect(item).right() > size.width() - 15.5)
+					bad << where + QLatin1String(": ") + QLatin1String(text);
+			}
+			for (const char *line : { "mapSheetRecording", "mapSheetConnected", "mapSheetReplaces" })
+				if (const QQuickItem *item = phone.item(line); !item || !item->isVisible()) bad << where + QLatin1String(": no ") + QLatin1String(line);
+			if (flick) flick->setProperty("contentY", most);
+			QTest::qWait(60);
+			for (const char *button : { "mapSheetNo", "mapSheetUse" }) {
+				const QQuickItem *item = phone.item(button);
+				const QRectF at = sceneRect(item);
+				if (item && item->width() < item->implicitWidth() - 0.5) bad << where + QLatin1String(": the words cut of ") + QLatin1String(button);
+				if (at.height() < 48 || at.width() < 64 || at.left() < 0 || at.right() > size.width() || at.bottom() > size.height())
+					bad << QStringLiteral("%1: %2 at %3,%4 %5 x %6").arg(where, QLatin1String(button)).arg(at.x()).arg(at.y()).arg(at.width()).arg(at.height());
+			}
+			if (const QString prefix = qEnvironmentVariable("EVRE_PHONE_SHOT"); !prefix.isEmpty())
+				phone.grab().save(prefix + QStringLiteral("_map_sheet_%1_%2.png").arg(code).arg(size.width()));
+			if (session) {
+				session->stopRecord();
+				session->disconnectLink();
+			}
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	check(bad.isEmpty(), QStringLiteral("phone, the question about a map: whole on small and low windows, in both languages %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
+/* Android's side: another app may open or share a .json to EvreOpen alone, by its type; Qt's activity keeps only the icon's
+ * intent (an activity of Qt's in another app's task would be a second one in the process) */
+void checkMapManifest() {
+	QFile file(QStringLiteral(EVRE_ANDROID_DIR) + QStringLiteral("/AndroidManifest.xml")), java(QStringLiteral(EVRE_ANDROID_DIR)
+			+ QStringLiteral("/src/com/teknile/evre/EvreOpen.java"));
+	const QString manifest = file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+	const QString code = java.open(QIODevice::ReadOnly) ? QString::fromUtf8(java.readAll()) : QString();
+	const auto activity = [&](const QString &name) {
+		const qsizetype at = manifest.indexOf(QStringLiteral("android:name=\"%1\"").arg(name));
+		return at < 0 ? QString() : manifest.mid(at, manifest.indexOf(QLatin1String("</activity>"), at) - at);
+	};
+	const QString qt = activity(QStringLiteral("org.qtproject.qt.android.bindings.QtActivity")), open = activity(QStringLiteral("com.teknile.evre.EvreOpen"));
+	const bool filters = open.contains(QLatin1String("action.VIEW")) && open.contains(QLatin1String("action.SEND"))
+			&& open.count(QLatin1String("\"application/json\"")) == 2 && open.count(QLatin1String("category.DEFAULT")) == 2
+			&& open.contains(QLatin1String("android:exported=\"true\""));
+	const bool alone = !qt.isEmpty() && !qt.contains(QLatin1String("action.VIEW")) && !qt.contains(QLatin1String("action.SEND"));
+	const bool folder = code.contains(QLatin1String("\"incoming\"")) && code.contains(QLatin1String("\"map.json\"")) && code.contains(QLatin1String("\"map.name\""))
+			&& code.contains(QLatin1String("SCHEME_CONTENT"));
+	check(filters && alone && folder, QStringLiteral("phone, Android's side of a map from another app: EvreOpen takes .json files to open and "
+			"shared ones (%1), Qt's activity none (%2), the file where the app looks for it (%3)").arg(filters).arg(alone).arg(folder));
+}
+
 void checkThreadWarnings() {
 	const int seen = threadWarnings.load();
 	check(seen == 0, QStringLiteral("phone: no Qt warnings about objects used across threads (%1 seen)").arg(seen));
@@ -11930,6 +12250,7 @@ int main(int argc, char **argv) {
 	RUN(checkStartNotThere);
 	RUN(checkStartUsb);
 	RUN(checkStartToken);
+	RUN(checkTokenHint);
 	RUN(checkLastDevice);
 	RUN(checkLeftOpen);
 	RUN(checkLeftFast);
@@ -11961,6 +12282,7 @@ int main(int argc, char **argv) {
 	RUN(checkRowDensity);
 	RUN(checkRowTrends);
 	RUN(checkRowSeries);
+	RUN(checkUnitColours);
 	RUN(checkRowEnum);
 	RUN(checkPins);
 	RUN(checkPinsScroll);
@@ -12000,6 +12322,10 @@ int main(int argc, char **argv) {
 	RUN(checkMenuLook);
 	RUN(checkArabicFromTheRight);
 	RUN(checkMonitorPausedWhole);
+	RUN(checkMapHandedOver);
+	RUN(checkMapHandedOverWrong);
+	RUN(checkMapSheetFits);
+	RUN(checkMapManifest);
 	RUN(checkLinesSheetNamesAtStart);
 	RUN(checkConnectInSight);
 	RUN(checkChipsStill);

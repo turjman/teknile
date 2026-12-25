@@ -59,7 +59,9 @@ Drawer {
         interval: 600
     }
     readonly property bool writable: sheet.entry.writable === true
-    // its line's colour on the chart, as its row has it; the accent while it has none
+    // its trend's: its unit's, as its row has it
+    readonly property color unitColour: PhoneTheme.unitTones[PhoneTheme.unitFamily(sheet.entry.unit || "")]
+    // its line's colour on the chart, as its row's bar has it
     readonly property color lineColour: sheet.entry.series >= 0
                                         ? PhoneTheme.series[sheet.entry.series % PhoneTheme.series.length] : PhoneTheme.accent
     readonly property bool failed: (sheet.entry.error || "").length > 0
@@ -531,7 +533,7 @@ Drawer {
                             const flat = high - low <= 0
                             const xOf = p => (1 + p.x / span) * (width - 4) + 1
                             const yOf = p => flat ? height / 2 : height - (p.y - low) / (high - low) * height
-                            ctx.strokeStyle = sheet.lineColour
+                            ctx.strokeStyle = sheet.unitColour
                             ctx.lineWidth = 2
                             ctx.lineJoin = "round"
                             ctx.beginPath()
@@ -544,7 +546,7 @@ Drawer {
                             }
                             ctx.stroke()
                             const last = points[points.length - 1]
-                            ctx.fillStyle = sheet.lineColour
+                            ctx.fillStyle = sheet.unitColour
                             ctx.beginPath()
                             ctx.roundedRect(xOf(last) - 3, yOf(last) - 3, 6, 6, 1.5, 1.5)
                             ctx.fill()

@@ -118,6 +118,7 @@ PhoneSession::PhoneSession(QObject *parent)
 	plotList_ = new RegisterList(model_, this, RegisterList::Plottable);
 	pins_ = new PinList(list_, this);
 	frames_ = new FrameLog(this);
+	inbox_ = new MapInbox(ownFolder(), this);
 	/* the Monitor's sheet names the registers a frame covers: the map's (one device: the link's slave) */
 	frames_->setNamer([this](int slave, int addr, int count) {
 		QStringList names;
@@ -162,6 +163,7 @@ PhoneSession::PhoneSession(QObject *parent)
 	connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
 		if (state == Qt::ApplicationActive) {
 			readMotion();
+			inbox_->look(); /* a map handed over by the app that was in front */
 			/* Android refuses a service started from the background (a link that came up there) and nothing says so:
 			 * asked again in front; one that is up is told its text once more */
 			if (SystemBridge *bridge = systemBridge(); bridge && !serviceText_.isEmpty())
@@ -185,6 +187,7 @@ PhoneSession::PhoneSession(QObject *parent)
 	findMaps();
 	const QString saved = settings.value(KEY_MAP).toString();
 	if ((saved.isEmpty() || !loadMap(saved)) && !mapFiles_.isEmpty()) loadMap(mapFiles_.first());
+	inbox_->look(); /* the app opened by a map: compared with the one open */
 	pushPolling();
 	refreshPorts();
 }
@@ -270,20 +273,37 @@ void PhoneSession::startEngine() {
 
 /* ------------------------------------------------------------------- the map */
 
-/* the maps that come with the app, by their devices' names; example_device.json first. A file that is no map (a bus)
- * is left out. */
+/* the maps that come with the app, by their devices' names; example_device.json first; then the ones kept from other
+ * apps. A file that is no map (a bus) is left out. */
 void PhoneSession::findMaps() {
 	const QDir folder(phone::mapsFolder());
 	QStringList files = folder.entryList({ QStringLiteral("*.json") }, QDir::Files, QDir::Name);
 	if (files.removeOne(FIRST_MAP)) files.prepend(FIRST_MAP);
-	for (const QString &name : files) {
+	for (QString &file : files) file = folder.filePath(file);
+	files += inbox_->kept();
+	mapNames_.clear();
+	mapFiles_.clear();
+	for (const QString &file : files) {
 		DeviceMap map;
 		QString err;
-		const QString file = folder.filePath(name);
 		if (!map.load(file, err) || map.regs.isEmpty()) continue; /* a bus file opens as a map of nothing */
 		mapNames_ << map.device;
 		mapFiles_ << file;
 	}
+	emit mapsChanged();
+}
+
+bool PhoneSession::useOfferedMap() {
+	/* a newer copy of the map open now has its path, and loadMap would take it for the same map: the recording's
+	 * columns are the old one's all the same */
+	if (recording_) stopRecord();
+	const QString file = inbox_->accept();
+	if (file.isEmpty()) return false;
+	findMaps();
+	if (!loadMap(file)) return false;
+	/* a newer copy of the map open before looks the same: said */
+	emit notice(tr("Map opened: %1").arg(map_.device));
+	return true;
 }
 
 bool PhoneSession::loadMap(const QString &file) {
@@ -324,6 +344,7 @@ bool PhoneSession::loadMap(const QString &file) {
 	restoring_ = true; /* the lines of the map before go from the chart, not from what is kept of them */
 	map_ = loaded;
 	mapFile_ = path;
+	inbox_->setOpen(path);
 	mapError_.clear();
 	mapErrorWords_ = nullptr;
 	QSettings().setValue(KEY_MAP, path);
@@ -1252,6 +1273,7 @@ void PhoneSession::retranslate() {
 	if (connected_) updateHealth(engine_->stats().master);
 	list_->retranslate();
 	plotList_->retranslate();
+	inbox_->retranslate();
 }
 
 QString PhoneSession::pillText() const {
@@ -1360,6 +1382,10 @@ QString ownDataFolder; /* setDataFolder's */
 }
 
 void PhoneSession::setDataFolder(const QString &folder) { ownDataFolder = folder; }
+
+QString PhoneSession::ownFolder() {
+	return ownDataFolder.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) : ownDataFolder;
+}
 
 QString PhoneSession::recordingsFolder() {
 	if (!ownDataFolder.isEmpty()) return ownDataFolder + QStringLiteral("/recordings");

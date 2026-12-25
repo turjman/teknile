@@ -112,7 +112,7 @@ Item {
             registers: PhoneSession.registerList
             source: tile.source
             active: tile.inView
-            color: tile.lineColour
+            color: PhoneTheme.unitTones[PhoneTheme.unitFamily(tile.unit)]
             opacity: tile.stale ? 0.5 : 1
             visible: varies && !tile.failed
         }

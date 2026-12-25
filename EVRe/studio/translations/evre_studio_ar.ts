@@ -4821,6 +4821,9 @@ board ignores the baud rate.&lt;/li&gt;
 off the list. A device that wants a token asks for it each time: the token is never stored.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;New address&lt;/b&gt;: the &lt;b&gt;host&lt;/b&gt; and &lt;b&gt;port&lt;/b&gt; of the device or its gateway, the &lt;b&gt;token&lt;/b&gt; when the device asks
 for one, the map (&lt;b&gt;Open a file…&lt;/b&gt;, under its list, chooses another &lt;code&gt;.json&lt;/code&gt;), then &lt;b&gt;Connect&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;A map from another app&lt;/b&gt;: tap a &lt;code&gt;.json&lt;/code&gt; map in a chat, a mail or the files app and choose &lt;b&gt;EVRe
+Studio&lt;/b&gt;, or share it to the app. It names the device and its registers&apos; count and asks; &lt;b&gt;Use this map&lt;/b&gt; keeps a copy in
+the app and opens it, &lt;b&gt;Not now&lt;/b&gt; changes nothing. The copy stays in the list of maps.&lt;/li&gt;
 &lt;li&gt;Connected, the line turns green with the device&apos;s name and the polls a second (&lt;i&gt;Example device · 48 Hz&lt;/i&gt;), and the
 page shows the link: the device&apos;s ID and its health, as the desktop&apos;s status bar (the latency, the frames sent and
 received, the timeouts, the error answers and the bad frames), and &lt;b&gt;Disconnect&lt;/b&gt;. While timeouts or errors rise the
@@ -4842,7 +4845,8 @@ that was reset or plugged in again.&lt;/li&gt;
 &lt;ul&gt;
 &lt;li&gt;A row per register, in its group: the name, a small line of its last values while they move, the value and its unit
 (an enum by its name). A second line only when there is more to say: the decoded fields, &lt;i&gt;not refreshed&lt;/i&gt; (a value
-not read for a while), or an error in red. A bar at the row&apos;s start, in its line&apos;s colour: it is on the chart. A
+not read for a while), or an error in red. The small line has its unit&apos;s colour
+(volts one, amperes another); a bar at the row&apos;s start, in its line&apos;s colour: it is on the chart. A
 changed value glows.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Hold&lt;/b&gt; a row to pin the register: a tile over the list with its value large, up to eight, kept for the map. Hold
 the tile to unpin it, or use &lt;b&gt;Pin&lt;/b&gt; and &lt;b&gt;Unpin&lt;/b&gt; in the register&apos;s sheet.&lt;/li&gt;
@@ -4938,6 +4942,9 @@ both go on; with no link it closes the app.&lt;/p&gt;
 الجهاز من القائمة. والجهاز الذي يطلب رمز دخول يسأل عنه كل مرة: لا يُحفظ الرمز أبدًا.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;عنوان جديد&lt;/b&gt;: &lt;b&gt;المضيف&lt;/b&gt; و&lt;b&gt;المنفذ&lt;/b&gt; للجهاز أو لبوابته، و&lt;b&gt;رمز الدخول&lt;/b&gt; حين يطلبه الجهاز، والخريطة
 (&lt;b&gt;فتح ملف…&lt;/b&gt;، تحت قائمتها، يختار ملف &lt;code&gt;.json&lt;/code&gt; آخر)، ثم &lt;b&gt;اتصال&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;خريطة من تطبيق آخر&lt;/b&gt;: المس خريطة &lt;code&gt;.json&lt;/code&gt; في محادثة أو بريد أو في تطبيق الملفات واختر &lt;b&gt;EVRe
+Studio&lt;/b&gt;، أو شاركها مع التطبيق. يذكر الجهاز وعدد مسجّلاته ويسأل؛ &lt;b&gt;استخدام هذه الخريطة&lt;/b&gt; يحفظ نسخة في التطبيق ويفتحها،
+و&lt;b&gt;ليس الآن&lt;/b&gt; لا يغيّر شيئًا. وتبقى النسخة في قائمة الخرائط.&lt;/li&gt;
 &lt;li&gt;عند الاتصال يخضرّ السطر ويحمل اسم الجهاز وعدد الاستطلاعات في الثانية (&lt;i&gt;⁦Example device · 48 Hz⁩&lt;/i&gt;)، وتعرض
 الصفحة الوصلة: معرّف الجهاز وصحتها كشريط الحالة في سطح المكتب (زمن الاستجابة، والإطارات المرسلة والمستقبلة، والمهلات،
 وردود الخطأ، والإطارات التالفة)، و&lt;b&gt;قطع الاتصال&lt;/b&gt;. وما دامت المهلات أو الأخطاء تتزايد يصفرّ السطر وتقول الصفحة السبب؛
@@ -4958,7 +4965,7 @@ both go on; with no link it closes the app.&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;صف لكل مسجّل، في مجموعته: الاسم، وخط صغير لآخر قيمه ما دامت تتحرك، والقيمة ووحدتها (والقيمة ذات الأسماء باسمها).
 وسطر ثانٍ حين يكون هناك ما يُقال فقط: الحقول المفكوكة، أو &lt;i&gt;غير محدّث&lt;/i&gt; (قيمة لم تُقرأ منذ مدة)، أو خطأ بالأحمر.
-وشريط في أول الصف بلون خطه: إنه على المخطط. القيمة التي تتغيّر تتوهّج.&lt;/li&gt;
+وللخط الصغير لون وحدته (للفولت لون وللأمبير آخر)؛ وشريط في أول الصف بلون خطه: إنه على المخطط. القيمة التي تتغيّر تتوهّج.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;اضغط مطوّلًا&lt;/b&gt; على صف لتثبيت المسجّل: بطاقة فوق القائمة بقيمته كبيرةً، حتى ثماني بطاقات، تُحفظ للخريطة. واضغط
 مطوّلًا على البطاقة لإلغاء تثبيته، أو استخدم &lt;b&gt;تثبيت&lt;/b&gt; و&lt;b&gt;إلغاء التثبيت&lt;/b&gt; في ورقة المسجّل.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;البحث&lt;/b&gt; في الأعلى: اسم أو وحدة أو عنوان.&lt;/li&gt;
@@ -6425,6 +6432,21 @@ A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمت�
     </message>
 </context>
 <context>
+    <name>MapInbox</name>
+    <message>
+        <source>The file could not be read, or it is larger than a map can be (8 MB).</source>
+        <translation>تعذّرت قراءة الملف، أو هو أكبر مما تبلغه خريطة (8 MB).</translation>
+    </message>
+    <message>
+        <source>This file is not an EVRe map: %1</source>
+        <translation>هذا الملف ليس خريطة EVRe: %1</translation>
+    </message>
+    <message>
+        <source>There are no registers in this file. A bus file opens on the desktop only.</source>
+        <translation>لا مسجّلات في هذا الملف. وملف الناقل يُفتح على سطح المكتب فقط.</translation>
+    </message>
+</context>
+<context>
     <name>MapSettingsDialog</name>
     <message>
         <source>Map settings</source>
@@ -6753,6 +6775,53 @@ A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمت�
     <message>
         <source>%1 Hz</source>
         <translation>⁦%1 Hz⁩</translation>
+    </message>
+</context>
+<context>
+    <name>MapSheet</name>
+    <message>
+        <source>This map is open already</source>
+        <translation>هذه الخريطة مفتوحة بالفعل</translation>
+    </message>
+    <message>
+        <source>Map not opened</source>
+        <translation>لم تُفتح الخريطة</translation>
+    </message>
+    <message>
+        <source>Use this map?</source>
+        <translation>أتستخدم هذه الخريطة؟</translation>
+    </message>
+    <message>
+        <source>registers: %1</source>
+        <translation>المسجّلات: %1</translation>
+    </message>
+    <message>
+        <source>The recording that runs now ends: its columns are the other map&apos;s.</source>
+        <translation>ينتهي التسجيل الجاري: أعمدته للخريطة الأخرى.</translation>
+    </message>
+    <message>
+        <source>You are connected: the registers change to this map&apos;s at once, the link stays.</source>
+        <translation>أنت متصل: تتغيّر المسجّلات إلى مسجّلات هذه الخريطة فورًا، وتبقى الوصلة.</translation>
+    </message>
+    <message>
+        <source>It takes the place of the copy of this file you added before.</source>
+        <translation>تحلّ محلّ نسخة هذا الملف التي أضفتها من قبل.</translation>
+    </message>
+    <message>
+        <source>The map could not be kept: is the phone&apos;s storage full?</source>
+        <translation>تعذّر حفظ الخريطة: هل امتلأت سعة الهاتف؟</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>إغلاق</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>ليس الآن</translation>
+    </message>
+    <message>
+        <source>Use this map</source>
+        <translation>استخدام هذه الخريطة</translation>
     </message>
 </context>
 <context>
@@ -7226,6 +7295,10 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
 </context>
 <context>
     <name>PhoneSession</name>
+    <message>
+        <source>Map opened: %1</source>
+        <translation>فُتحت الخريطة: %1</translation>
+    </message>
     <message>
         <source>Not connected</source>
         <translation>غير متصل</translation>

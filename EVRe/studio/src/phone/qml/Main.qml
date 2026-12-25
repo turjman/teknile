@@ -497,7 +497,11 @@ ApplicationWindow {
             started = true
         }
         // the last device by itself; one that wants its token: Connect open on it
-        if (!p9 && !chartDemo && PhoneSession.startLink()) drawer.openAtToken()
+        const wantsToken = !p9 && !chartDemo && PhoneSession.startLink()
+        // the app opened by a map tapped in another one: that is what the person came for, not Connect with the keyboard
+        // over it (the strip under the registers has the device, a tap away)
+        if (PhoneSession.inbox.offered) askAboutMap()
+        else if (wantsToken) drawer.openAtToken()
     }
 
     // the poll rate as the link's line writes it: whole numbers (a tenth that came and went made it flicker), a tenth
@@ -516,6 +520,11 @@ ApplicationWindow {
             Qt.inputMethod.hide()
             // the field's own focus off (the window's content taking it would hand it back down to the field)
             if (root.activeFocusItem) root.activeFocusItem.focus = false
+            return true
+        }
+        // a map handed over is asked about over everything else
+        if (showing(mapSheet)) {
+            mapSheet.close()
             return true
         }
         if (showing(helpScreen)) {
@@ -634,6 +643,35 @@ ApplicationWindow {
         onConnectAsked: drawer.open()
         Overlay.modal: root.scrim
         Overlay.modeless: root.scrim
+    }
+
+    // a map another app handed over: asked about as soon as it is there, whatever screen or page shows
+    MapSheet {
+        id: mapSheet
+        objectName: "mapSheet"
+        rtl: root.rtl
+        width: root.width
+        Overlay.modal: root.scrim
+        Overlay.modeless: root.scrim
+        // what it changed is seen: the Registers, with no page over them
+        onUsed: {
+            helpScreen.close()
+            registerSheet.close()
+            settings.close()
+            drawer.close()
+            tabBar.setCurrentIndex(0)
+        }
+    }
+    function askAboutMap() {
+        if (p9 || !PhoneSession.inbox.offered) return
+        // a field being typed in keeps its text, not the keyboard: it would lie over the question
+        Qt.inputMethod.hide()
+        if (root.activeFocusItem) root.activeFocusItem.focus = false
+        mapSheet.open()
+    }
+    Connections {
+        target: PhoneSession.inbox
+        function onChanged() { root.askAboutMap() }
     }
 
     Loader {

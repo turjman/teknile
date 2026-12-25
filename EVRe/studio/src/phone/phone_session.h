@@ -4,7 +4,10 @@
  * RegisterModel, the USB ports (PortList) and the Log (LogModel).
  *
  *   the map       from the app's maps (maps/ beside the program, the APK's assets:/maps on Android), example_device.json
- *                 first, or a file the picker gives (a content:// path on Android); the last one opens at the next start
+ *                 first, then the ones kept from other apps, or a file the picker gives (a content:// path on Android); the
+ *                 last one opens at the next start
+ *   the inbox     a map another app hands over (a chat, a mail, the files app: MapInbox), looked for at the start and each
+ *                 time the app comes to the front; MapSheet asks, useOfferedMap keeps the file and opens it
  *   the link      a USB device (AndroidUsbLink through the UsbBridge: Android's, or the test's fake) or TCP (host,
  *                 port, a token that is never saved); its states below, each with its words for the drawer and the
  *                 header's pill; Reconnect by itself tries again 0.5 s after a lost link and every 2 s after a failed
@@ -94,6 +97,7 @@
 #include "model/fast_store.h"
 #include "phone/chart_item.h"
 #include "phone/frame_log.h"
+#include "phone/map_inbox.h"
 #include "phone/log_model.h"
 #include "phone/pin_list.h"
 #include "phone/port_list.h"
@@ -126,8 +130,9 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(QString mapFile READ mapFile NOTIFY mapChanged)
 	Q_PROPERTY(QString mapText READ mapText NOTIFY mapChanged)
 	Q_PROPERTY(QString mapError READ mapError NOTIFY mapChanged)
-	Q_PROPERTY(QStringList mapNames READ mapNames CONSTANT)
-	Q_PROPERTY(QStringList mapFiles READ mapFiles CONSTANT)
+	Q_PROPERTY(QStringList mapNames READ mapNames NOTIFY mapsChanged)
+	Q_PROPERTY(QStringList mapFiles READ mapFiles NOTIFY mapsChanged)
+	Q_PROPERTY(MapInbox *inbox READ inbox CONSTANT)
 	Q_PROPERTY(bool tcp READ tcp WRITE setTcp NOTIFY settingsChanged)
 	Q_PROPERTY(QString host READ host NOTIFY settingsChanged)
 	Q_PROPERTY(int port READ port NOTIFY settingsChanged)
@@ -221,6 +226,7 @@ public:
 	QString mapError() const { return mapError_; }
 	QStringList mapNames() const { return mapNames_; }
 	QStringList mapFiles() const { return mapFiles_; }
+	MapInbox *inbox() const { return inbox_; }
 	bool tcp() const { return tcp_; }
 	void setTcp(bool tcp);
 	QString host() const { return host_; }
@@ -295,6 +301,8 @@ public:
 	Q_INVOKABLE void disconnectLink(); /* Disconnect, Cancel and Stop reconnecting: no try comes by itself */
 	/* a map file: a path, a file: URL or a content:// one from the picker; false (and mapError) when it did not load */
 	Q_INVOKABLE bool loadMap(const QString &file);
+	/* the map another app handed over kept in the app's folder and opened; false: it could not be kept (it stays offered) */
+	Q_INVOKABLE bool useOfferedMap();
 	Q_INVOKABLE void refreshPorts();
 	Q_INVOKABLE void startRecord();
 	Q_INVOKABLE void stopRecord();
@@ -382,6 +390,9 @@ public:
 	/* where recordings go: the app's own folder (A-8), "recordings" in Android's external files folder for the app
 	 * (Android/data/<package>/files, reached by a file manager and by a PC over USB), else in the app's data folder */
 	static QString recordingsFolder();
+	/* the app's own folder: the maps handed over by other apps (MapInbox; getFilesDir on Android, where EvreOpen.java
+	 * puts them) */
+	static QString ownFolder();
 	/* a folder of its own for the recordings in place of the app's (phone::useOwnFolder: a test run's, so two runs at
 	 * once never write into each other's); empty: the app's */
 	static void setDataFolder(const QString &folder);
@@ -389,6 +400,7 @@ public:
 signals:
 	void linkChanged();
 	void deviceChanged();
+	void mapsChanged(); /* the list of maps */
 	void mapChanged();
 	void settingsChanged();
 	void recentsChanged();
@@ -494,6 +506,7 @@ private:
 	QString mapFile_, mapError_;
 	Words mapErrorWords_;
 	QStringList mapNames_, mapFiles_;
+	MapInbox *inbox_ = nullptr;
 	quint64 mapGeneration_ = 0;
 
 	State state_ = Off;

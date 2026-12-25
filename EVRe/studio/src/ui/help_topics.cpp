@@ -912,6 +912,9 @@ board ignores the baud rate.</li>
 off the list. A device that wants a token asks for it each time: the token is never stored.</li>
 <li><b>New address</b>: the <b>host</b> and <b>port</b> of the device or its gateway, the <b>token</b> when the device asks
 for one, the map (<b>Open a file…</b>, under its list, chooses another <code>.json</code>), then <b>Connect</b>.</li>
+<li><b>A map from another app</b>: tap a <code>.json</code> map in a chat, a mail or the files app and choose <b>EVRe
+Studio</b>, or share it to the app. It names the device and its registers' count and asks; <b>Use this map</b> keeps a copy in
+the app and opens it, <b>Not now</b> changes nothing. The copy stays in the list of maps.</li>
 <li>Connected, the line turns green with the device's name and the polls a second (<i>Example device · 48 Hz</i>), and the
 page shows the link: the device's ID and its health, as the desktop's status bar (the latency, the frames sent and
 received, the timeouts, the error answers and the bad frames), and <b>Disconnect</b>. While timeouts or errors rise the
@@ -933,7 +936,8 @@ that was reset or plugged in again.</li>
 <ul>
 <li>A row per register, in its group: the name, a small line of its last values while they move, the value and its unit
 (an enum by its name). A second line only when there is more to say: the decoded fields, <i>not refreshed</i> (a value
-not read for a while), or an error in red. A bar at the row's start, in its line's colour: it is on the chart. A
+not read for a while), or an error in red. The small line has its unit's colour
+(volts one, amperes another); a bar at the row's start, in its line's colour: it is on the chart. A
 changed value glows.</li>
 <li><b>Hold</b> a row to pin the register: a tile over the list with its value large, up to eight, kept for the map. Hold
 the tile to unpin it, or use <b>Pin</b> and <b>Unpin</b> in the register's sheet.</li>
