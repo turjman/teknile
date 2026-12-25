@@ -322,6 +322,14 @@ QString writeProblem(const RegDef &def, const QByteArray &raw) {
 	return def.clamps ? QString() : limitProblem(def, shown);
 }
 
+quint64 bitsClearedByOnes(const RegDef &def) {
+	if (def.write == WriteKind::WriteOneToClear) return bitMask(8 * def.size);
+	quint64 bits = 0;
+	for (const BitField &field : def.fields)
+		if (field.access == FieldAccess::WriteOneToClear) bits |= bitMask(field.width) << field.lsb;
+	return bits;
+}
+
 bool hostWrites(const RegDef &def) {
 	if (def.rw || !def.readable) return true;
 	for (const BitField &field : def.fields)

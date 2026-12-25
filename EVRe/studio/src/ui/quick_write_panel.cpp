@@ -496,13 +496,14 @@ bool QuickWritePanel::readsAsRaw(const QString &text, qint64 raw) const {
 	});
 }
 
-/* `width` bits from `lsb` up become value: the rest is what the device holds now (nothing read yet: no write) */
+/* `width` bits from `lsb` up become value: the rest is what the device holds now (nothing read yet: no write), but a 0 for
+ * the bits a 1 would clear (MAP_FORMAT.md, 6: 1 to the bits to clear and 0 elsewhere) */
 void QuickWritePanel::writeField(int lsb, int width, quint64 value) {
 	if (row_ < 0) return;
 	const RegisterModel::Row &row = model_->rows()[row_];
 	if (!row.valid) return;
 	const quint64 mask = bitMask(width) << lsb;
-	requestWrite(bitsText(row.def, (rawBits(row.raw) & ~mask) | ((value << lsb) & mask)));
+	requestWrite(bitsText(row.def, (rawBits(row.raw) & ~mask & ~bitsClearedByOnes(row.def)) | ((value << lsb) & mask)));
 }
 
 void QuickWritePanel::requestWrite(const QString &text) {

@@ -227,6 +227,18 @@
         <translation>البت %1: اسحب عبر البتات لتجعل منها حقلًا</translation>
     </message>
     <message>
+        <source>bit %1: click to clear it, a 1 is written&lt;br&gt;</source>
+        <translation>البت %1: انقر لمسحه، فيُكتب 1&lt;br&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;br&gt;&lt;i&gt;click to clear it, a 1 is written&lt;/i&gt;</source>
+        <translation>&lt;br&gt;&lt;i&gt;انقر لمسحه، فيُكتب 1&lt;/i&gt;</translation>
+    </message>
+    <message>
+        <source>bit %1: click to clear it, a 1 is written&lt;br&gt;in no field</source>
+        <translation>البت %1: انقر لمسحه، فيُكتب 1&lt;br&gt;ليس في أي حقل</translation>
+    </message>
+    <message>
         <source>bit %1: click to flip&lt;br&gt;</source>
         <translation>البت %1: انقر لقلبه&lt;br&gt;</translation>
     </message>
@@ -3680,7 +3692,7 @@ no undo.&lt;/p&gt;
 &lt;li&gt;a value box: type, &lt;b&gt;Enter&lt;/b&gt; or &lt;b&gt;Write&lt;/b&gt;;&lt;/li&gt;
 &lt;li&gt;for an enum register, a list of its values: pick one and it is written;&lt;/li&gt;
 &lt;li&gt;for a register with bit fields, its &lt;b&gt;bits drawn as in a datasheet&lt;/b&gt;: a cell per bit (click to flip that
-bit only), each flag by its name (click to flip it), and each wider field with its value (click for its named
+bit only), each flag by its name (click to flip it, or to clear it where a written 1 does), and each wider field with its value (click for its named
 values, or &lt;i&gt;Value…&lt;/i&gt;);&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Bits&lt;/b&gt;: the same bit view for an integer register without fields, the highest bit first.&lt;/li&gt;
 &lt;/ul&gt;
@@ -3750,7 +3762,7 @@ columns&lt;/b&gt;, &lt;b&gt;Decoded column&lt;/b&gt;, &lt;b&gt;Log all&lt;/b&gt;
 &lt;li&gt;مربع قيمة: اكتب، ثم &lt;b&gt;Enter&lt;/b&gt; أو &lt;b&gt;كتابة&lt;/b&gt;؛&lt;/li&gt;
 &lt;li&gt;لمسجّل له أسماء قيم، قائمة بقيمه: اختر واحدة فتُكتب؛&lt;/li&gt;
 &lt;li&gt;لمسجّل له حقول بتات، &lt;b&gt;بتاته مرسومة كما في ورقة البيانات&lt;/b&gt;: خلية لكل بت (انقر لقلب ذلك
-البت وحده)، وكل علم باسمه (انقر لقلبه)، وكل حقل أعرض بقيمته (انقر لقيمه
+البت وحده)، وكل علم باسمه (انقر لقلبه، أو لمسحه حيث تمسحه كتابة 1)، وكل حقل أعرض بقيمته (انقر لقيمه
 المسمّاة، أو &lt;i&gt;القيمة…&lt;/i&gt;)؛&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;البتات&lt;/b&gt;: عرض البتات نفسه لمسجّل صحيح بلا حقول، البت الأعلى أولًا.&lt;/li&gt;
 &lt;/ul&gt;

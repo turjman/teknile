@@ -67,6 +67,8 @@ private:
 	const BitField *fieldAt(int bit) const;
 	quint64 fieldValue(const BitField &f) const;
 	QString fieldText(const BitField &f) const;
+	quint64 clickedBit(int bit) const;
+	bool clearsByOne(int bit) const; /* "w1c": a written 1 clears it */
 
 	/* drawing, one line at a time */
 	void drawBitNumbers(QPainter &p, int line) const;

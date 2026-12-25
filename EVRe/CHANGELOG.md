@@ -47,6 +47,8 @@
 - Histogram: values very close together with one far away (a spike) no longer fall into a single bin.
 - An answer whose count was broken on the line (a serial link with noise) costs that one request. The Studio waited for
   up to 64 KB, and every request timed out until they had come.
+- Bit view: a click on a flag that a written 1 clears (`w1c`) clears that flag alone. The other flags set were written
+  back as 1, which cleared them, and the one clicked stayed; a change of another field in the register did it too.
 - Quick write: a name picked from the list writes its own raw number also when that is negative on a register with a
   scale (-1 went out as -10), or when the names are numbers themselves.
 

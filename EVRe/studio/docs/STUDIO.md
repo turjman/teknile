@@ -1380,6 +1380,8 @@ refuses them (15).
 
 The bit view writes one bit or one field at a time, but the device only knows whole registers. The Studio therefore takes the value the device holds now, changes only that field's bits, and writes the whole register. The other bits stay as the device had them.
 
+Bits that a written 1 clears (`w1c`, the register's or a field's) are not written back: a click on such a flag writes a 1 to it and a 0 to every other one, so it alone is cleared, and a change of another field leaves them all as they are.
+
 If the register has not been read yet, a bit click writes nothing, because there is no value to change safely. For a signed register the result is written as a signed number, so the range check passes.
 
 Between the last read and the write, the device may have changed the other bits itself. The write carries the value the Studio last saw. If the device changes a register's other bits often, poll fast, or write the whole value in the value box.
@@ -3927,7 +3929,7 @@ A scaled integer register has no bit view.
 | `values` | Optional names of the field's values, with keys in decimal or `0x` hex, as for `enum`. |
 
 - **How fields are shown:** a register with fields shows its value in hex. Decoded lists `NAME=value` for wider fields, and the names of one-bit fields that are set (4.10).
-- **Writing:** the bit view writes one field at a time, keeping the other bits (5.3).
+- **Writing:** the bit view writes one field at a time, keeping the other bits (5.3); a click on a `w1c` flag clears that one alone.
 - **Overlaps and gaps:** fields may leave gaps, which show `—` in the bit view. Fields should not overlap. With overlaps, the bit view shows the first field that contains a bit.
 - **Enum and fields together:** Decoded shows the enum name.
 
@@ -7896,6 +7898,8 @@ Four more steps cover several devices on one link (3.9, 3.10), auto send (13.8) 
 - **The API on a small device** (`apiReadsOverGap`). `get` of two registers with a gap of two bytes the device refuses to
   read over: both values, read one by one. `set` of a write-only register (`apiSetsWriteOnly`): written, not read back,
   and a refusal of the write said. `write` with `0x02` (`apiRawHexPrefix`): one byte, the next register as it was.
+- **A flag a written 1 clears** (`clearFlagWritesAlone`). Three set, one clicked: a 1 for it, a 0 for the others; another flag
+  of its register clicked: a 0 for it.
 - **The quick-write list's raw values** (`quickWriteNamedRaw`). A name of -1 on a register with a scale of 0.1, and names
   that are numbers themselves (`0` named *1*): what the panel asks to write is the name's raw number.
 - **A count broken on the line** (`masterBrokenCount`). A `READ_RESP` whose count asks for 16 KB: its request times out,
@@ -8622,8 +8626,8 @@ looks for messages that contain one of these phrases:
 The window lives in a block of its own and is destroyed before this check, so warnings raised while the window and
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
-Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1176 checks; with
-the phone test's 192 (26.11), 1368. The
+Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1177 checks; with
+the phone test's 192 (26.11), 1369. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
