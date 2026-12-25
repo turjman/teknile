@@ -642,10 +642,6 @@ Double-click to edit</source>
         <translation>المزيد: إخفاء، إزالة من المخطط</translation>
     </message>
     <message>
-        <source>Go to Registers</source>
-        <translation>الانتقال إلى المسجّلات</translation>
-    </message>
-    <message>
         <source>Hide</source>
         <translation>إخفاء</translation>
     </message>
@@ -696,14 +692,6 @@ Double-click to edit</source>
     <message>
         <source>No lines yet</source>
         <translation>لا خطوط بعد</translation>
-    </message>
-    <message>
-        <source>Tap a register on the Registers screen, then Plot. Or choose a stream&apos;s channel under Fast lines.</source>
-        <translation>يُرسم المسجّل من صفحته: لمسة عليه في شاشة المسجّلات، ثم «رسم». أو تُختار قناة تدفق من الخطوط السريعة.</translation>
-    </message>
-    <message>
-        <source>Tap a register on the Registers screen, then Plot.</source>
-        <translation>يُرسم المسجّل من صفحته: لمسة عليه في شاشة المسجّلات، ثم «رسم».</translation>
     </message>
     <message>
         <source>Show the tabs and the link</source>
@@ -800,6 +788,26 @@ Double-click to edit</source>
     <message>
         <source>Time shown</source>
         <translation>الزمن المعروض</translation>
+    </message>
+    <message>
+        <source>Lines</source>
+        <translation>خطوط</translation>
+    </message>
+    <message>
+        <source>Lines: choose what is on the chart</source>
+        <translation>الخطوط: اختيار ما على المخطط</translation>
+    </message>
+    <message>
+        <source>Choose the registers to draw. A stream&apos;s channels are under Fast lines, in the more menu.</source>
+        <translation>تُختار المسجّلات التي تُرسم. وقنوات التدفق تحت الخطوط السريعة، في قائمة المزيد.</translation>
+    </message>
+    <message>
+        <source>Choose the registers to draw. A register&apos;s own page has Plot too.</source>
+        <translation>تُختار المسجّلات التي تُرسم. وفي صفحة كل مسجّل «رسم» أيضًا.</translation>
+    </message>
+    <message>
+        <source>Choose lines</source>
+        <translation>اختيار الخطوط</translation>
     </message>
 </context>
 <context>
@@ -4839,7 +4847,8 @@ switch in Settings does, and the field is there; nothing is written by it.&lt;/l
 &lt;/ul&gt;
 &lt;h3&gt;Chart&lt;/h3&gt;
 &lt;ul&gt;
-&lt;li&gt;The lines: registers plotted from their sheet (a tap on a row, &lt;b&gt;Plot&lt;/b&gt;), and with &lt;b&gt;Fast lines&lt;/b&gt; in the
+&lt;li&gt;The lines: &lt;b&gt;Lines&lt;/b&gt; over the plot lists the registers, a tap ticks each one to draw; or &lt;b&gt;Plot&lt;/b&gt; in a register&apos;s
+own sheet. And with &lt;b&gt;Fast lines&lt;/b&gt; in the
 &lt;b&gt;more&lt;/b&gt; menu (three dots; a map with streams) a stream&apos;s channels. They are there again when the app is opened again,
 with the window; a stream is not switched on in the device by that: &lt;b&gt;Turn on&lt;/b&gt; under the buttons does it.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Live&lt;/b&gt; follows the newest samples, &lt;b&gt;Hold&lt;/b&gt; (two bars) keeps the view still. The window&apos;s button shows its
@@ -4952,7 +4961,7 @@ both go on; with no link it closes the app.&lt;/p&gt;
 &lt;/ul&gt;
 &lt;h3&gt;المخطط&lt;/h3&gt;
 &lt;ul&gt;
-&lt;li&gt;الخطوط: المسجّلات المرسومة من ورقتها (لمسة على صف، ثم &lt;b&gt;رسم&lt;/b&gt;)، ومع &lt;b&gt;الخطوط السريعة&lt;/b&gt; في قائمة
+&lt;li&gt;الخطوط: &lt;b&gt;خطوط&lt;/b&gt; فوق الرسم تعرض المسجّلات، ولمسة تختار كل واحد يُرسم؛ أو &lt;b&gt;رسم&lt;/b&gt; في ورقة المسجّل نفسه. ومع &lt;b&gt;الخطوط السريعة&lt;/b&gt; في قائمة
 &lt;b&gt;المزيد&lt;/b&gt; (النقاط الثلاث؛ خريطة فيها تدفقات) قنوات تدفق سريع. تعود الخطوط والنافذة عند فتح التطبيق مرة أخرى؛ ولا يُشغَّل
 التدفق في الجهاز بذلك: يشغّله &lt;b&gt;تشغيل&lt;/b&gt; تحت الأزرار.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;مباشر&lt;/b&gt; يتابع أحدث العينات، و&lt;b&gt;تثبيت&lt;/b&gt; (عمودان) يُبقي العرض ساكنًا. زر النافذة يُظهر طولها
@@ -9337,6 +9346,45 @@ They are for integer registers: u8 … u64, i8 … i64.</source>
     <message>
         <source>Allow writes</source>
         <translation>السماح بالكتابة</translation>
+    </message>
+</context>
+<context>
+    <name>PlotSheet</name>
+    <message>
+        <source>Lines on the chart</source>
+        <translation>خطوط المخطط</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>إغلاق</translation>
+    </message>
+    <message>
+        <source>Search: name, unit, address</source>
+        <translation>بحث: الاسم، الوحدة، العنوان</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>مسح</translation>
+    </message>
+    <message>
+        <source>No match</source>
+        <translation>لا تطابق</translation>
+    </message>
+    <message>
+        <source>No registers</source>
+        <translation>لا مسجّلات</translation>
+    </message>
+    <message>
+        <source>No register matches &quot;%1&quot;.</source>
+        <translation>لا مسجّل يطابق «%1».</translation>
+    </message>
+    <message>
+        <source>Choose a map in the Connect drawer.</source>
+        <translation>تُختار الخريطة في لوحة الاتصال.</translation>
+    </message>
+    <message>
+        <source>Clear the search</source>
+        <translation>مسح البحث</translation>
     </message>
 </context>
 <context>

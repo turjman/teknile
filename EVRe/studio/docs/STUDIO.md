@@ -5290,6 +5290,7 @@ so the queue waits for it. The client hears of the result only if it asked for a
 | `src/phone/qml/MenuLine.qml` | the thin line between two rows of a menu or a list of choices |
 | `src/phone/qml/ChoiceBox.qml` | a choice in Connect and Settings (the map, the baud rate, the language): a ComboBox whose list is a sheet from the window's foot |
 | `src/phone/qml/SheetFace.qml` | the face of a sheet from the foot: round top corners and the drag handle |
+| `src/phone/qml/PlotSheet.qml` | the Chart's sheet *Lines on the chart*: a search and the registers that can be drawn, a tick each |
 | `android/AndroidManifest.xml` | the APK's manifest: package `com.teknile.evrestudio`, USB host, the launcher icon |
 | `android/res/` | the launcher icon, drawn: an adaptive icon, the dark square of `packaging/icons/evre-studio.svg` behind its mark, inside the circle every launcher's mask keeps; the notification's small icon, the mark in white (`ic_stat_evre`) |
 | `src/ui/elided_combo.h` | `ElidedComboBox`: a combo box whose text ends in "…" when the box is narrower, in Arabic too |
@@ -7342,7 +7343,7 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   too; another tab chosen forgets that, so the Chart is the whole window again when it is chosen again. At its end
   **Record** (the header's is away): off while not connected, *Stop* while a recording runs.
 
-  The lines (part B.3b) are the registers plotted from their sheets (a tap on a row, **Plot**): each a line in the theme's next series
+  The lines (part B.3b) are the registers plotted from the Chart's **Lines** sheet or their own (a tap on a row, **Plot**): each a line in the theme's next series
   colour (as the desktop gives them), named with its unit, fed with every poll's samples once a frame
   (`PhoneSession::sync`, the engine's `takeSamples` on its clock, as `MainWindow::sync`). A disconnect keeps the lines
   and their samples, as on the desktop; another map takes them all off.
@@ -7381,7 +7382,8 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   | **Y&nbsp;range** | from a line's menu, which says it at the row's end (*Auto*, *0 to 10*), or the more menu: *Auto* spans the values in view (it grows at once and shrinks gently, a twentieth of the span's margin each side, as the desktop's Auto). A small sheet near the top (the keyboard comes from the foot; it slides down; across both fields are on one row): with lanes the lane, chosen by its unit, then **Min** and **Max** with **Apply** hold its axis between them (a max under the min is refused), **Auto** spans the values again. A lane whose range is held says *Manual* in amber at the end of its header line (as the desktop's tag); a tap there opens the sheet. Held by unit while the app runs |
   | **Clear&nbsp;the&nbsp;chart** | in the more menu: every line's samples go; the lines stay |
   | **Fast&nbsp;lines** | in the more menu, which says how many are on (*2 of 4*), with a map that has streams (Fast EVRe, 23.11): a sheet of their channels (*ADC.I_LOAD*, its unit at the row's end), each ticked in its line's colour when it is on the chart; the sheet stays while several are chosen. The first channel of a stream on the chart switches the stream on, the last one off switches it off; the blocks go into the stream's store, kept 5 min, and the line is binned by the desktop's `binFast` |
-  | **No&nbsp;line** | on a panel over the plot: the chart's icon, *No lines yet*, *Tap a register on the Registers screen, then Plot.* (and, with streams, *Or choose a stream's channel under Fast lines.*), with **Go to Registers** |
+  | **No&nbsp;line** | on a panel over the plot: the chart's icon, *No lines yet*, *Choose the registers to draw. A register's own page has Plot too.* (with streams: *A stream's channels are under Fast lines, in the more menu.*), with **Choose lines**, which opens the sheet of lines |
+  | **Lines** | a button with a plus at the end of the first lane's header line (or the legend's row), before the turn button; the plus alone on a phone narrower than 360 dp, and where the names beside it are whole only so. It opens *Lines on the chart* (`PlotSheet.qml`), a sheet from the foot: a search of its own, the registers that can be drawn in their groups with their values live, the protocol's own last (`PhoneSession::plotList`), each with a tick in its line's colour. A tap puts the line on the chart or takes it off, and the sheet stays for the next; at the limit of lines it says at its foot what **Plot** says |
   | **Cursors** | (part B.4) puts A and B where the lines have samples in view, at a quarter and three quarters of the span every shown line has samples in (of the span any has when they share none, of the view when there are none), and holds the view: a view whose data starts late no longer puts A before the first sample; a second tap takes them off. The Measure strip opens with them (and goes with them, if they opened it). Each cursor is a line in every lane's plot, not over the header lines, with a tag, a rounded square with its letter, in the time axis' row under the plots, so it covers no curve and no value; a time label under a tag, or closer than 6 dp, gives way, and two close tags stand side by side. A tag is 48 dp to the touch: a drag moves its cursor along the time, inside the plot; the view does not move |
 
 - **The Monitor** (part B.4) shows the frames on the link as the desktop's Monitor tab writes them, newest last: each
@@ -8588,7 +8590,7 @@ The window lives in a block of its own and is destroyed before this check, so wa
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
 Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1150 checks; with
-the phone test's 196 (26.11), 1346. The
+the phone test's 197 (26.11), 1347. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
@@ -9081,7 +9083,8 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | clear | Clear, in the more menu: no samples, bins or pixels of the line; the line and its chip stay |
 | Y&nbsp;range | (Lanes off) Auto spans the values in view (the more menu's *Y range*, *Auto* at its end); it opens the sheet, Min 0 and Max 10 hold the axis, the line's rows where those values put them, the row then *0 to 10*; a max under the min refused; the sheet's Auto spans them again |
 | fast&nbsp;lines | `maps/example_fast.json` against `evre_fake_fast`: the more menu's Fast lines lists ADC.I_LOAD (A) and ADC.V_BUS (V); one chosen switches the stream on, the sheet stays, its bins equal `binFast`'s, drawn in its colour inside the plot |
-| empty&nbsp;chart | no line: the plot shows the chart's icon, *No lines yet* and how to plot one; Go to Registers shows the Registers screen |
+| empty&nbsp;chart | no line: the plot shows the chart's icon, *No lines yet* and what to do; Choose lines opens the sheet of lines |
+| lines&nbsp;on&nbsp;the&nbsp;Chart | the Lines button whole and 48 dp, clear of every name, value, chip, *+N*, the plot and the turn button, upright, across and on a narrow phone, in lanes and in one plot, both languages; its sheet lists the registers that can be drawn, the protocol's last, their values live, a line ticked in its colour; a tap puts one on, a second takes it off, the sheet open; at the limit nothing is ticked and the words are Plot's; its search leaves the Registers' alone |
 | chart&nbsp;themes | a line in the theme's first series colour, its chip on the surface with its name in the text colour, dark and light |
 | cursors | the Cursors button puts A at a quarter and B at three quarters of the samples in view and holds it; A drawn there, the tags under the plot, 48 dp to the touch; the Measure strip opens with them; a second tap takes them and it off |
 | cursor&nbsp;drag | a drag of A's handle by 120 px moves A by the view's seconds of 120 px; B and the view stay |
@@ -9250,7 +9253,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | enum&nbsp;scaled | LED_MODE with a scale of 0.1, then with a value named *2*: *blink* chosen writes the raw 2 in both, *on* the raw 1, and the sheet opened again has that row ticked |
 | threads | no Qt warning about objects used across threads (the render thread's) |
 
-It ends with "N passed, 0 failed" (196 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+It ends with "N passed, 0 failed" (197 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
 *CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
 ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
 `QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;

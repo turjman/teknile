@@ -37,6 +37,8 @@
 - Not connected, the strip under the registers names the last device: **Connect** takes it up again at one tap, **Other…**
   opens the Connect page. One that wants its token opens the page at the token, a USB board that is not plugged in at its
   row.
+- **Lines** on the Chart lists the registers that can be drawn, with a search and their values now: a tap puts a line on the
+  chart or takes it off, without leaving it. The empty Chart opens the same list. Each line took five taps over two screens.
 
 ## 1.7.0 (2026-12-23)
 

@@ -155,6 +155,7 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(PortList *ports READ ports CONSTANT)
 	Q_PROPERTY(LogModel *log READ log CONSTANT)
 	Q_PROPERTY(RegisterList *registerList READ registerList CONSTANT)
+	Q_PROPERTY(RegisterList *plotList READ plotList CONSTANT)
 	Q_PROPERTY(PinList *pins READ pins CONSTANT)
 	Q_PROPERTY(bool pinHintSeen READ pinHintSeen WRITE setPinHintSeen NOTIFY settingsChanged)
 	Q_PROPERTY(bool connected READ connected NOTIFY linkChanged)
@@ -254,6 +255,7 @@ public:
 	PortList *ports() const { return ports_; }
 	LogModel *log() const { return log_; }
 	RegisterList *registerList() const { return list_; }
+	RegisterList *plotList() const { return plotList_; } /* the registers a line can be made of, for the Chart's sheet */
 	PinList *pins() const { return pins_; }
 	bool connected() const { return connected_; }
 	ChartItem *chart() const { return chart_; }
@@ -480,6 +482,7 @@ private:
 	PortList *ports_ = nullptr;
 	LogModel *log_ = nullptr;
 	RegisterList *list_ = nullptr;
+	RegisterList *plotList_ = nullptr;
 	PinList *pins_ = nullptr;
 	DeviceMap map_;
 	QString mapFile_, mapError_;

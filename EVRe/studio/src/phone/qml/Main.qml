@@ -471,7 +471,7 @@ ApplicationWindow {
             objectName: "screenChart"
             demo: root.chartDemo
             fullScreen: root.chartFull
-            onRegistersAsked: tabBar.currentIndex = 0
+            keyboardLift: root.keyboardLift
             onBarsAsked: shown => root.chartBars = shown
         }
         MonitorScreen {

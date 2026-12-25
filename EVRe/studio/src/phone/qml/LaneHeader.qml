@@ -36,12 +36,15 @@ Item {
     // the lines shown (the first `fitted`), set by fit()
     property int fitted: 0
     readonly property int hiddenCount: entries.count - fitted
+    // the width every line of it would take whole, however wide it is (the Lines button gives way to it)
+    property real needs: 0
 
     function fit() {
         const n = entries.count
         const room = width - tagRoom
         let all = 0
         for (let i = 0; i < n; ++i) all += (entries.itemAt(i) ? entries.itemAt(i).natural : 0) + (i > 0 ? gap : 0)
+        needs = all + tagRoom
         if (all <= room + 0.5) {
             fitted = n
             return

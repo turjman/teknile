@@ -10,7 +10,10 @@
 #include <cmath>
 #include <limits>
 
-RegisterList::RegisterList(RegisterModel *model, QObject *parent) : QAbstractListModel(parent), model_(model) {
+#include "evre/registers.h"
+
+RegisterList::RegisterList(RegisterModel *model, QObject *parent, Kind kind)
+	: QAbstractListModel(parent), model_(model), kind_(kind) {
 	/* the filter is asked only in rebuild(): a value's change never moves a row, so it need not look at changes */
 	filter_.setDynamicSortFilter(false);
 	filter_.setSourceModel(model_); /* before our own connections: it is reset first */
@@ -32,9 +35,13 @@ void RegisterList::rebuild() {
 	QHash<QString, int> rank;
 	for (const RegisterModel::Row &row : rows)
 		if (!rank.contains(row.def.group)) rank.insert(row.def.group, int(rank.size()));
+	if (kind_ == Plottable) /* a group with registers of the protocol's bank after every other */
+		for (const RegisterModel::Row &row : rows)
+			if (row.def.addr >= evre::RESERVED_FIRST && row.def.addr < evre::RESERVED_END && rank[row.def.group] < rows.size())
+				rank[row.def.group] += int(rows.size());
 	QVector<int> shown;
 	for (int i = 0; i < rows.size(); ++i)
-		if (filter_.mapFromSource(model_->index(i, 0)).isValid()) shown << i;
+		if ((kind_ == Every || rows[i].def.canPlot()) && filter_.mapFromSource(model_->index(i, 0)).isValid()) shown << i;
 	std::stable_sort(shown.begin(), shown.end(),
 			[&](int a, int b) { return rank.value(rows[a].def.group) < rank.value(rows[b].def.group); });
 

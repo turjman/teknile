@@ -950,7 +950,8 @@ switch in Settings does, and the field is there; nothing is written by it.</li>
 </ul>
 <h3>Chart</h3>
 <ul>
-<li>The lines: registers plotted from their sheet (a tap on a row, <b>Plot</b>), and with <b>Fast lines</b> in the
+<li>The lines: <b>Lines</b> over the plot lists the registers, a tap ticks each one to draw; or <b>Plot</b> in a register's
+own sheet. And with <b>Fast lines</b> in the
 <b>more</b> menu (three dots; a map with streams) a stream's channels. They are there again when the app is opened again,
 with the window; a stream is not switched on in the device by that: <b>Turn on</b> under the buttons does it.</li>
 <li><b>Live</b> follows the newest samples, <b>Hold</b> (two bars) keeps the view still. The window's button shows its

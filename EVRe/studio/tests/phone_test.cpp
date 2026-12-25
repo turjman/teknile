@@ -411,7 +411,8 @@ QStringList latinTexts(QQuickWindow *window) {
 		QStringLiteral("regAddr"), QStringLiteral("regError"), QStringLiteral("sheetName"), QStringLiteral("sheetAddr"),
 		QStringLiteral("sheetValue"), QStringLiteral("sheetValueUnit"), QStringLiteral("sheetUnit"), QStringLiteral("sheetDecoded"),
 		QStringLiteral("sheetError"), QStringLiteral("sheetTrendMin"), QStringLiteral("sheetTrendMax"), QStringLiteral("linkPillText"), QStringLiteral("linkPillRate"),
-		QStringLiteral("offlineDevice"), QStringLiteral("chipName"), QStringLiteral("chipValue"),
+		QStringLiteral("offlineDevice"), QStringLiteral("plotGroup"), QStringLiteral("plotRowName"), QStringLiteral("plotRowValue"),
+		QStringLiteral("plotRowUnit"), QStringLiteral("chipName"), QStringLiteral("chipValue"),
 		QStringLiteral("fastChannel"), QStringLiteral("frameTime"), QStringLiteral("frameDirection"),
 		QStringLiteral("frameBytes"), QStringLiteral("frameNote"), QStringLiteral("cursorName"), QStringLiteral("laneName"), QStringLiteral("laneValue"),
 		QStringLiteral("measureName"), QStringLiteral("measureA"), QStringLiteral("measureB"), QStringLiteral("measureDelta"),
@@ -4806,6 +4807,8 @@ void checkBackOnChart() {
 	phone.tap(phone.item("linesSheetMore"));
 	backCloses("chipMenu", "linesSheet");
 	backCloses("linesSheet");
+	phone.tap(phone.item("addLines"));
+	backCloses("plotSheet");
 	const bool stripFirst = pressBack(phone) && !strip->isVisible() && !rail->isVisible() && chart && chart->cursorsOn();
 	const bool thenTabs = pressBack(phone) && rail->isVisible();
 	if (!stripFirst || !thenTabs) bad << QStringLiteral("then the strip %1, then the tabs %2").arg(stripFirst).arg(thenTabs);
@@ -5452,7 +5455,7 @@ void checkChartFast() {
 	fake.waitForFinished(3000);
 }
 
-/* no line: the plot shows the chart's icon, "No lines yet" and how to plot one; its button goes to the Registers screen */
+/* no line: the plot shows the chart's icon, "No lines yet" and what to do; its button opens the sheet of lines there */
 void checkChartEmpty() {
 	Phone phone(PORTRAIT);
 	showChart(phone);
@@ -5462,11 +5465,13 @@ void checkChartEmpty() {
 	const QString title = phone.text("chartEmptyTitle"), text = phone.text("chartEmptyText");
 	const bool chartTab = phone.item("screens") && phone.item("screens")->property("currentIndex").toInt() == 1;
 	phone.tap(phone.item("chartEmptyButton"));
+	const QObject *sheet = phone.object("plotSheet");
+	const bool opened = sheet && QTest::qWaitFor([&] { return sheet->property("opened").toBool(); }, 3000);
 	const int tab = phone.item("screens") ? phone.item("screens")->property("currentIndex").toInt() : -1;
 	check(shown && chartTab && title == QLatin1String("No lines yet")
-					&& text == QLatin1String("Tap a register on the Registers screen, then Plot.") && tab == 0,
-			QStringLiteral("phone, chart: with no line the plot shows its icon, \"%1\" and \"%2\", and its Go to Registers "
-					"button shows the Registers screen (tab %3)").arg(title, text).arg(tab));
+					&& text == QLatin1String("Choose the registers to draw. A register's own page has Plot too.") && opened && tab == 1,
+			QStringLiteral("phone, chart: with no line the plot shows its icon, \"%1\" and \"%2\", and its Choose lines "
+					"button opens the sheet of lines over the chart (tab %3)").arg(title, text).arg(tab));
 }
 
 /* both themes: a line in the theme's series colour, its chip on the surface with its name in the text colour */
@@ -8947,6 +8952,7 @@ void checkLaneHeaders() {
 					if (r.left() < end - 0.5 || r.right() > plot.right() + 0.5 || r.height() < 47.5)
 						bad << QStringLiteral("%1: a line at %2..%3, %4 high").arg(where).arg(r.left()).arg(r.right()).arg(r.height());
 					if (h == 0 && turn->isVisible() && r.right() > sceneRect(turn).left() + 14) bad << where + QStringLiteral(": under the turn button");
+					if (h == 0 && r.right() > sceneRect(phone.item("addLinesFace")).left()) bad << where + QStringLiteral(": under the Lines button");
 					end = r.right();
 				}
 			}
@@ -8977,6 +8983,135 @@ void checkLaneHeaders() {
 	check(bad.isEmpty(), QStringLiteral("phone, a lane's header line: whole lines from the plot's left edge, left to right in Arabic "
 			"too, \"+N\" for the rest opens the Lines sheet, clear of the turn button, still while a value changes (%1) %2")
 			.arg(seen.join(QStringLiteral("; ")), bad.join(QStringLiteral(" | "))));
+}
+
+/* a register's row in the Chart's sheet of lines, by its name */
+QQuickItem *plotRow(const Phone &phone, const QString &reg) {
+	for (QQuickItem *row : visibleNamed(phone.item("plotSheetList"), QStringLiteral("plotRow")))
+		if (row->property("name").toString() == reg) return row;
+	return nullptr;
+}
+
+/* Lines chosen on the Chart itself. The Lines button: whole in the window, 48 dp to the touch, clear of every name, value,
+ * chip, "+N" and the turn button, over no plot; upright, across and on a narrow phone, in lanes and in one plot, both
+ * languages. Its sheet: the registers that can be drawn in their groups, the protocol's last, none that cannot (bytes, a
+ * fixed value); their values live; a line on the chart ticked in its colour; a tap puts one on or takes it off, the sheet
+ * stays. Its search is its own, a search with no match says so. At the limit of lines the tap ticks nothing and the sheet
+ * says what Plot says */
+void checkPlotSheet() {
+	QStringList bad;
+	const auto say = [&](const QString &what) { bad << what; };
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (const bool lanes : { true, false }) {
+			const OnePlot kind(lanes);
+			for (QSize size : { QSize(384, 832), QSize(760, 384), QSize(320, 568) }) {
+				Phone phone(size);
+				ChartItem *chart = chartWithUnits(phone, 3, true);
+				if (!chart) continue;
+				phone.settle(300);
+				const QString where = QStringLiteral("%1 %2 %3").arg(code, sizeText(size), lanes ? QStringLiteral("lanes") : QStringLiteral("one plot"));
+				const QRectF touch = sceneRect(phone.item("addLines")), face = sceneRect(phone.item("addLinesFace"));
+				const QRectF window(QPointF(0, 0), QSizeF(size)), area = sceneRect(phone.item("chartArea"));
+				const double plotTop = chart->mapToScene(chart->plotRect().topLeft()).y() + (lanes ? 22 : 0);
+				if (!phone.item("addLines") || !phone.item("addLines")->isVisible() || touch.width() < 48 || touch.height() < 48
+						|| !window.contains(face) || face.top() < area.top() || face.bottom() > plotTop + 2)
+					say(QStringLiteral("%1: the button's face %2..%3 x %4..%5, the plot from %6").arg(where).arg(face.left()).arg(face.right())
+									.arg(face.top()).arg(face.bottom()).arg(plotTop));
+				for (const char *name : { "laneName", "laneValue", "laneMore", "legendChip", "legendMore" })
+					for (const QQuickItem *item : visibleNamed(phone.item("chartArea"), QString::fromLatin1(name)))
+						if (sceneRect(item).adjusted(0.5, 0.5, -0.5, -0.5).intersects(face)) say(where + QStringLiteral(": over a ") + QLatin1String(name));
+				const QQuickItem *turn = phone.item("turnUpright");
+				if (turn->isVisible() && face.right() > sceneRect(turn).left() + 14) say(where + QStringLiteral(": over the turn button"));
+				if (visibleNamed(phone.item("chartArea"), lanes ? QStringLiteral("laneName") : QStringLiteral("legendChip")).isEmpty())
+					say(where + QStringLiteral(": no name left beside it"));
+				phone.tap(phone.item("addLines"));
+				const QObject *sheet = phone.object("plotSheet");
+				if (!sheet || !QTest::qWaitFor([&] { return sheet->property("opened").toBool(); }, 3000)) say(where + QStringLiteral(": no sheet"));
+				phone.settle(300);
+				int texts = 0;
+				const QStringList outside = textsOutside(phone.window, texts);
+				if (!outside.isEmpty()) say(where + QStringLiteral(": ") + outside.join(QStringLiteral(", ")));
+				if (code == QLatin1String("ar")) {
+					const QStringList latin = latinTexts(phone.window);
+					if (!latin.isEmpty()) say(where + QStringLiteral(": in English: ") + latin.join(QStringLiteral(", ")));
+				}
+			}
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	{
+		Phone phone(QSize(384, 832));
+		PhoneSession *session = connectFake(phone);
+		ChartItem *chart = showChart(phone);
+		const int volt = modelRow(session, QStringLiteral("SUPPLY_V")), amp = modelRow(session, QStringLiteral("SUPPLY_I"));
+		if (session) session->setPlot(volt, true);
+		phone.settle(300);
+		phone.tap(phone.item("addLines"));
+		const QObject *sheet = phone.object("plotSheet");
+		(void) QTest::qWaitFor([&] { return sheet && sheet->property("opened").toBool(); }, 3000);
+		phone.settle(400);
+		const auto isOpen = [&] { return sheet && sheet->property("opened").toBool(); };
+		const auto tick = [&](const QString &reg) {
+			const QQuickItem *box = within(plotRow(phone, reg), QStringLiteral("plotTick"));
+			return box ? box->property("color").value<QColor>() : QColor();
+		};
+		const auto lineColour = [&](int row) { return chart && session ? chart->lineColour(int(regKey(session->registers()->rows()[row].def))) : QColor(); };
+		/* what it lists */
+		const RegisterList *list = session ? session->plotList() : nullptr;
+		QStringList names, groups;
+		for (int i = 0; list && i < list->count(); ++i) {
+			names << list->data(list->index(i), RegisterList::NameRole).toString();
+			const QString group = list->data(list->index(i), RegisterList::GroupRole).toString();
+			if (groups.isEmpty() || groups.last() != group) groups << group;
+		}
+		if (names.contains(QStringLiteral("MSG_BUFFER")) || names.contains(QStringLiteral("DEVICE_ID")) || !names.contains(QStringLiteral("SUPPLY_I"))
+				|| groups.size() != 5 || groups.last() != QLatin1String("Protocol"))
+			say(QStringLiteral("it lists %1 (%2)").arg(names.join(QLatin1Char(' ')), groups.join(QStringLiteral(", "))));
+		if (!near(tick(QStringLiteral("SUPPLY_V")), lineColour(volt)) || tick(QStringLiteral("SUPPLY_I")).alpha() != 0)
+			say(QStringLiteral("the ticks: SUPPLY_V %1, SUPPLY_I %2").arg(tick(QStringLiteral("SUPPLY_V")).name(), tick(QStringLiteral("SUPPLY_I")).name(QColor::HexArgb)));
+		/* live */
+		const auto value = [&] {
+			const QQuickItem *text = within(plotRow(phone, QStringLiteral("SUPPLY_V")), QStringLiteral("plotRowValue"));
+			return text ? text->property("text").toString() : QString();
+		};
+		const QString before = value();
+		if (before.isEmpty() || !QTest::qWaitFor([&] { return value() != before; }, 3000)) say(QStringLiteral("SUPPLY_V's value stands at ") + before);
+		/* on and off, the sheet open */
+		phone.tap(plotRow(phone, QStringLiteral("SUPPLY_I")));
+		if (!session || !session->registers()->rows()[amp].plot || !chart || chart->lineCount() != 2 || !isOpen() || !near(tick(QStringLiteral("SUPPLY_I")), lineColour(amp)))
+			say(QStringLiteral("a tap: %1 lines, the sheet open %2").arg(chart ? chart->lineCount() : -1).arg(isOpen()));
+		phone.tap(plotRow(phone, QStringLiteral("SUPPLY_I")));
+		if (!session || session->registers()->rows()[amp].plot || !chart || chart->lineCount() != 1 || !isOpen())
+			say(QStringLiteral("a second tap: %1 lines").arg(chart ? chart->lineCount() : -1));
+		/* the limit */
+		if (session) session->registers()->setPlotLimit(1);
+		phone.tap(plotRow(phone, QStringLiteral("SUPPLY_I")));
+		if (!session || session->registers()->rows()[amp].plot || !phone.text("plotSaidText").startsWith(QLatin1String("At most ")) || !phone.item("plotSaid")->isVisible())
+			say(QStringLiteral("at the limit: \"%1\"").arg(phone.text("plotSaidText")));
+		if (session) session->registers()->setPlotLimit(RegisterModel::MAX_PLOTTED);
+		/* its own search */
+		phone.type("plotSearch", QStringLiteral("press"));
+		phone.settle(300);
+		if (!plotRow(phone, QStringLiteral("PRESSURE")) || list->count() != 1 || !phone.text("registerSearch").isEmpty()
+				|| session->registerList()->count() != session->registerList()->total())
+			say(QStringLiteral("the search finds %1, the Registers show %2").arg(list->count()).arg(session->registerList()->count()));
+		phone.type("plotSearch", QStringLiteral("no such register"));
+		phone.settle(300);
+		const QQuickItem *clear = phone.item("plotSheetEmptyButton");
+		const bool said = phone.text("plotSheetEmptyTitle") == QLatin1String("No match") && clear && clear->isVisible();
+		phone.tap(clear);
+		if (!said || list->count() != names.size() || !phone.text("plotSearch").isEmpty()) say(QStringLiteral("no match: said %1, %2 rows after").arg(said).arg(list->count()));
+		phone.tap(phone.item("plotSheetClose"));
+		if (!QTest::qWaitFor([&] { return sheet && !sheet->property("visible").toBool(); }, 3000)) say(QStringLiteral("its cross does not close it"));
+		if (session) {
+			session->setPlot(volt, false);
+			session->disconnectLink();
+		}
+	}
+	check(bad.isEmpty(), QStringLiteral("phone, Lines on the Chart: the button clear of the names, the plot and the turn button at every "
+			"size, in lanes and one plot; its sheet has the registers that can be drawn, live, ticked in their lines' colours; a tap "
+			"on and off, the limit said, a search of its own %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
 /* the cursors in lanes: a line in each lane's plot, none over a header line; their tags in the time axis' row under every
@@ -11503,6 +11638,7 @@ int main(int argc, char **argv) {
 	RUN(checkLaneRange);
 	RUN(checkLaneHide);
 	RUN(checkLaneHeaders);
+	RUN(checkPlotSheet);
 	RUN(checkCursorTags);
 	RUN(checkChartRecord);
 	RUN(checkCursorPanelScroll);

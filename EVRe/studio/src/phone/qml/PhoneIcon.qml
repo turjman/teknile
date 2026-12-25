@@ -6,7 +6,7 @@
 // Log's levels (info: a filled rounded square with an i; warn: a triangle with an exclamation mark; error: a filled
 // rounded square with a cross: their marks and the triangle tell a level without its colour too) and the Chart's: its full screen (expand: four corners out,
 // the bars hidden; shrink: four corners in, the bars back), Hold (pause), lanes, cursors, measure, turn (the phone across)
-// and more; and the menus' (eye, range, remove, bin, fast, folder).
+// and more; and the menus' (eye, range, remove, bin, fast, folder); add: a plus.
 // The strokes are 2 units wide with round ends (a line's ends, not a shape); a stroke at an angle is a turned
 // rectangle, smoothed. The shapes are rounded squares (the owner: no circles), but for the magnifier's lens, which is
 // round because a magnifier is.
@@ -188,6 +188,13 @@ Item {
         visible: icon.kind === "clear"
         Stroke { x1: 6.5; y1: 6.5; x2: 17.5; y2: 17.5 }
         Stroke { x1: 17.5; y1: 6.5; x2: 6.5; y2: 17.5 }
+    }
+    // add: a plus
+    Item {
+        anchors.fill: parent
+        visible: icon.kind === "add"
+        Stroke { x1: 5; y1: 12; x2: 19; y2: 12 }
+        Stroke { x1: 12; y1: 5; x2: 12; y2: 19 }
     }
     // back and next: a chevron pointing left or right
     Item {

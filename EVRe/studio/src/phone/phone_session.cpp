@@ -113,6 +113,7 @@ PhoneSession::PhoneSession(QObject *parent)
 	deviceWords_ = [] { return tr("Device ID not read yet"); };
 	deviceText_ = say(deviceWords_);
 	list_ = new RegisterList(model_, this);
+	plotList_ = new RegisterList(model_, this, RegisterList::Plottable);
 	pins_ = new PinList(list_, this);
 	frames_ = new FrameLog(this);
 	/* the Monitor's sheet names the registers a frame covers: the map's (one device: the link's slave) */
@@ -1233,6 +1234,7 @@ void PhoneSession::retranslate() {
 	emit statsChanged();
 	if (connected_) updateHealth(engine_->stats().master);
 	list_->retranslate();
+	plotList_->retranslate();
 }
 
 QString PhoneSession::pillText() const {
@@ -1750,6 +1752,7 @@ void PhoneSession::onPlotChanged(int row, bool on) {
 			showLines();
 		}
 		list_->setSeries(row, colour); /* the row in its line's colour */
+		plotList_->setSeries(row, colour);
 		savePlotted();
 	}
 	pushPlotted();
