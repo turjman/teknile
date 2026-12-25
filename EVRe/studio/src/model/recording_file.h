@@ -66,6 +66,10 @@ void splitTitle(const QString &title, QString &name, QString &unit);
 /* a column's title for name and unit (a comma becomes a semicolon) */
 QString title(const QString &name, const QString &unit);
 
+/* a value as a cell has it: a whole number with all its digits (4000000001, not 4e+09), any other to `digits`
+ * significant ones: 9 hold an f32, 10 an integer with a scale */
+QString valueText(double value, int digits = 9);
+
 bool estimate(const QString &path, Estimate &out, QString &error);
 /* the rows from byte `from` on (0 or the header's end: all; further: the first whole row after it); progress
  * gets 0..1 now and then; false and error empty when cancelled */

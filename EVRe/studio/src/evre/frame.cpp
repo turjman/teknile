@@ -100,6 +100,13 @@ bool Parser::next(Frame &out) {
 	}
 }
 
+void Parser::resync() {
+	if (buffer_.isEmpty()) return;
+	badFrames_++;
+	skippedBytes_++;
+	buffer_.remove(0, 1);
+}
+
 QString errorName(uint8_t code) {
 	switch (code) {
 	case 0: return QStringLiteral("no error");

@@ -1357,7 +1357,7 @@ Every quick write follows exactly the same path as an edit in the table: the dan
 | Typed | Meaning | Example on the example map |
 |---|---|---|
 | A&nbsp;plain&nbsp;number | The value **as shown**: scale and offset are undone before writing. Use a dot for decimals, in any locale. | `22.5` on SETPOINT; `1.5` on a register with scale 0.01 writes the raw integer 150 |
-| `0x…` | Hex: the raw integer, with no scale or offset undone | `0x02` on LED_MODE |
+| `0x…` | Hex: the raw integer, with no scale or offset undone. On a signed register the bits, as the table shows them: `0xFFFE` is -2 in an `i16` | `0x02` on LED_MODE |
 | `0b…` | Binary: the raw integer, with no scale or offset undone | `0b101` |
 | A&nbsp;value&nbsp;name | Its number (names match in any case) | `blink` on LED_MODE |
 | A&nbsp;special&nbsp;value's&nbsp;name | Its&nbsp;shown&nbsp;value | `off` on a register with `"special": { "0": "off" }` |
@@ -1379,6 +1379,8 @@ refuses them (15).
 ### 5.3 Read-modify-write
 
 The bit view writes one bit or one field at a time, but the device only knows whole registers. The Studio therefore takes the value the device holds now, changes only that field's bits, and writes the whole register. The other bits stay as the device had them.
+
+Bits that a written 1 clears (`w1c`, the register's or a field's) are not written back: a click on such a flag writes a 1 to it and a 0 to every other one, so it alone is cleared, and a change of another field leaves them all as they are.
 
 If the register has not been read yet, a bit click writes nothing, because there is no value to change safely. For a signed register the result is written as a signed number, so the range check passes.
 
@@ -2921,7 +2923,8 @@ While another tab is shown, the Log tab's title counts the warnings and errors l
 
 ### 12.2 Which columns
 
-The columns are fixed when the recording starts:
+The columns are fixed when the recording starts, with each register's type, scale and offset as they are then. Another
+map loaded meanwhile changes no column: a register of another size at the address leaves the cell empty. They are:
 
 1. `time_s`
 2. `datetime`
@@ -2938,7 +2941,7 @@ A register's column title is `NAME [unit]`, or `NAME` when it has no unit. A com
 - **Line endings:** the platform's (CRLF on Windows, LF on Linux).
 - **`time_s`:** seconds on the Studio's own clock, with 6 decimals. It is the same time base as the chart, and it starts when the program starts, not when the recording starts.
 - **`datetime`:** local clock time in ISO 8601 with milliseconds, for example `2026-09-25T14:03:12.345`.
-- **A numeric register:** the value **as shown**, with scale and offset applied, to 9 significant digits. Integers are written in decimal, even when the table shows them in hex.
+- **A numeric register:** the value **as shown**, with scale and offset applied, to 9 significant digits (10 for an integer with a scale); a whole number with all its digits. Integers are written in decimal, even when the table shows them in hex.
 - **A byte array (up to 32 bytes):** hex digits without spaces.
 - **A register with no good value yet, or whose last read failed** (the device did not answer, or refused it): an empty cell, until it is read again. The last value is not repeated.
 
@@ -2958,6 +2961,8 @@ time_s,datetime,DEVICE_ID,STATUS,CONFIG,MSG_CNT,UPTIME [ms],SUPPLY_V [V],SUPPLY_
   and its lines get no chart points.
 - **Rows are written in the I/O thread.** The window's drawing never delays a row, and CSV gets every poll.
 - **The file is flushed every 250 ms** and when the recording stops.
+- **A file that takes no more** (a full disk, a stick pulled out) ends the recording, and the Log says why, with a
+  pop-up: *CSV recording: … cannot be written any more: … Its last rows are missing*.
 - **A failed read keeps the last good value.** When a read times out, that poll's row still carries the register's last good value. A row therefore shows what the Studio knew at the end of the poll, not proof of a fresh read. To find gaps, compare `time_s` with the interval, and check the Log for timeouts.
 
 ### 12.5 Notes beside a recording
@@ -3098,6 +3103,9 @@ the window:
   the data's end, not a line cut. When the stream ends first, the line above the chart says so: *· ADC: 298 410 884
   samples, its last 4.8 ms before the CSV's last row*; its tooltip gives both spans, *The CSV's rows: 14:15:13.123 –
   14:20:12.456* and *ADC's samples (run.ADC.evrs): …*.
+- **The map changed while recording.** A stream taken away by another map, or whose records are laid out otherwise, ends
+  its file there, with all it holds; when its blocks come again the Log says *its recording stopped: the map changed*.
+  The next recording writes it again.
 - **A file cut off** (a crash, a full disk) opens up to its last whole piece, and that line says *(the file ends cut
   off: read up to its last whole piece)*. A file that is not a recording says so.
 - **Lines** lists the channels too, each with its tick. A fast line in the window is measured, exported and analysed
@@ -3921,7 +3929,7 @@ A scaled integer register has no bit view.
 | `values` | Optional names of the field's values, with keys in decimal or `0x` hex, as for `enum`. |
 
 - **How fields are shown:** a register with fields shows its value in hex. Decoded lists `NAME=value` for wider fields, and the names of one-bit fields that are set (4.10).
-- **Writing:** the bit view writes one field at a time, keeping the other bits (5.3).
+- **Writing:** the bit view writes one field at a time, keeping the other bits (5.3); a click on a `w1c` flag clears that one alone.
 - **Overlaps and gaps:** fields may leave gaps, which show `—` in the bit view. Fields should not overlap. With overlaps, the bit view shows the first field that contains a bit.
 - **Enum and fields together:** Decoded shows the enum name.
 
@@ -4254,7 +4262,7 @@ Writes values by name, then answers with what the device holds after the writes.
 - **Limits:** a value past the register's `min` or `max` is refused: *NAME: 150 is above the maximum 100 % (the
   map's limit)*. There is no one to ask *write anyway* (6.4). A special value is always allowed.
 - **Order:** each write is acknowledged (`WRITE_ACK`). They go out in the key order of the parsed object, which is alphabetical. When the order of writes matters, send separate `set` requests.
-- **Read-back:** after the writes, all the registers are read back, and the answer carries those values. A device that clamps a value answers with the clamped one.
+- **Read-back:** after the writes, all the registers are read back, and the answer carries those values. A device that clamps a value answers with the clamped one. A write-only (`wo`) register is not read back and not in the answer's `values`.
 - **Errors:**
   - `no register "X" in the map`
   - `NAME is read-only`
@@ -4315,7 +4323,7 @@ Raw bytes to any address, with acknowledgement. There is no read-back and no acc
 {"ok":true}
 ```
 
-- Characters that are not hex digits are ignored in `hex`, so `"00 64"` works.
+- Characters that are not hex digits, and a `0x` before a byte, are ignored in `hex`, so `"00 64"` and `"0x00 0x64"` work.
 - Errors: `write needs "addr" and "hex"`, the write refusals, or the device's refusal.
 
 #### `broadcast`
@@ -4729,7 +4737,7 @@ The window does not call the engine's functions directly. It uses three paths:
 | Direction | How | Used for |
 |---|---|---|
 | window&nbsp;→&nbsp;engine | `IoEngine::post(std::function<void()>)`, which calls `QMetaObject::invokeMethod(engine, f, Qt::QueuedConnection)` | every request: map, link, polling, plotted set, CSV, writes, reads, API switches |
-| engine&nbsp;→&nbsp;window | signals, queued because the sender lives in the other thread | `opened`, `closed`, `deviceInfo`, `loginRefused`, `loginSkipped`, `readDone`, `writeDone`, `recordStarted`, `recordStopped`, `apiStarted` |
+| engine&nbsp;→&nbsp;window | signals, queued because the sender lives in the other thread | `opened`, `closed`, `deviceInfo`, `loginRefused`, `loginSkipped`, `readDone`, `writeDone`, `recordStarted`, `recordStopped`, `recordFailed`, `apiStarted` |
 | window&nbsp;reads&nbsp;engine&nbsp;state | copies&nbsp;under&nbsp;a&nbsp;mutex | `table().snapshot()`, `takeSamples()`, `takeFrames()`, `takeDumps()`, `stats()` |
 
 The posted lambdas capture their arguments by value. They run in the order they were posted, so a `setMap` posted
@@ -7876,6 +7884,26 @@ Four more steps cover several devices on one link (3.9, 3.10), auto send (13.8) 
   acknowledge), `read`, `setAutoSend`, `setFastStream` and `apiStart` refused with their texts; a map without the
   stream, a map loaded while listening; no `TX` line; Disconnect with AUTO_SEND's off and a stream's 0 due; and the
   link's own `send()`, counted and dropped. (`trySendingForTests` sets up what each path needs to send.)
+- **A recording keeps its columns** (`recordKeepsItsColumns`). An engine of the test's own on a small device
+  (`SmallDevice`, in the test): another map, then another scale, while a CSV records; no other register's value and no
+  other scale comes under the column's title.
+- **Whole numbers recorded** (`recordWholeNumbers`). 4000000001 in a `u32`, and the same with a scale of 0.001, in a
+  recording and in an export: read back without a digit lost.
+- **A recording on a full disk** (`recordDiskFull`). The CSV's file takes no more bytes (Linux: the process's limit on a
+  file's size; Windows: the bytes after its end locked by another handle): the recording ends by itself, once.
+- **A fast stream's recording and the map** (`recordFastMapChanged`). While it records: a map without the stream, the first
+  map again, then a channel more; the `.evrs` keeps exactly the blocks it had before.
+- **A fast stream's wish** (`fastWishKept`). The link lost while the stream's rate is read, then while its enable is
+  written: no failure is said, it stays wanted, and the next connect switches it on.
+- **The API on a small device** (`apiReadsOverGap`). `get` of two registers with a gap of two bytes the device refuses to
+  read over: both values, read one by one. `set` of a write-only register (`apiSetsWriteOnly`): written, not read back,
+  and a refusal of the write said. `write` with `0x02` (`apiRawHexPrefix`): one byte, the next register as it was.
+- **A flag a written 1 clears** (`clearFlagWritesAlone`). Three set, one clicked: a 1 for it, a 0 for the others; another flag
+  of its register clicked: a 0 for it.
+- **The quick-write list's raw values** (`quickWriteNamedRaw`). A name of -1 on a register with a scale of 0.1, and names
+  that are numbers themselves (`0` named *1*): what the panel asks to write is the name's raw number.
+- **A count broken on the line** (`masterBrokenCount`). A `READ_RESP` whose count asks for 16 KB: its request times out,
+  the next one is answered; and a frame half arrived when a request times out is taken when its rest comes.
 - **Listen, the card** (`listenCard`). A sidebar of its own, no link: a refusal on two lines holding the pill's height and
   giving it back; the third segment and its tooltip; chosen, Baud and
   Link hidden and the Listen line under the port box, Connect reads Listen, In flight muted with its tooltip; Serial /
@@ -8216,7 +8244,8 @@ clear, its middle not), and is the main window's and the Help's.
 **Analysis and trigger** (`analysisMath`, `analysisWindows`, `chartTrigger`): the FFT of an impulse is flat, a sine of 8
 periods in 256 lands in bin 8 with N/2, and comes back; 0 .. 999 makes 10 bins of 99.9, one value one bin, few levels
 √n bins; a sine of 2 V at 62.5 Hz polled 1 ms ± 0.3 ms apart reads 2 V (± 0.05) at 62.5 Hz with 8 segments of 2048,
-its mean of 1 V at 0 Hz, up to half the rate, and 10 samples give none. A right-click on a line's chip offers its
+its mean of 1 V at 0 Hz, up to half the rate, and 10 samples give none. 12 V with 2 V of ripple at 50 Hz peaks at 50 Hz, and
+10000 values an `f32` step apart with one far away fill 2000 bins, not one (`analysisEdges`). A right-click on a line's chip offers its
 Histogram and Spectrum; the histogram's window over the view with its readout; the spectrum over A → B of 1 s: its
 title, its peak (62.5 Hz at 3 V) in the line above the plot and under the mouse, its CSV (a row a frequency) and its
 picture. The trigger on a 1 Hz sine at 1 kHz, level 0.5: armed, it holds at the crossing at 100 + 1/12 s within 1 µs,
@@ -8597,8 +8626,8 @@ looks for messages that contain one of these phrases:
 The window lives in a block of its own and is destroyed before this check, so warnings raised while the window and
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
-Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1160 checks; with
-the phone test's 192 (26.11), 1352. The
+Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1177 checks; with
+the phone test's 192 (26.11), 1369. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
@@ -8815,9 +8844,13 @@ settings but takes no picture and does not quit.
 `EVRE_MAP_TEST_FILES` (separated by `;`), and checks:
 
 - **save byte for byte:** each map saved without a change is the same file (and a copy of the map too)
+- **a save whole or not at all:** the new map takes the old one's place, it is not written into it (a hard link keeps
+  the old one); on Linux a save past the size a file may have fails, says so and leaves the map as it was
 - **edits:** one register changed in a compact map changes one line; in a map written one key per line, only the
   lines of that key; keys the Studio does not know stay; hex value names stay hex; a register added lands in
   address order and a removed one takes nothing else with it; the blank lines between groups stay
+- **hex of a signed register:** what the table shows of -2 in an `i16`, `0xFFFE`, is a value it takes; one bit more is not
+- **a default by its name:** kept as written, but the number once the name was changed or given to another value
 - **the keys:** min, max, default (a number or a name), special, decimals, write, persist, notes, protocol, groups,
   `wo` never polled; a new map saved and loaded back; a UTF-8 BOM and Windows line ends kept
 - **overlays:** merged on load, saved as differences, `extends` written again from another folder, flattened, a
@@ -8908,7 +8941,8 @@ python3 tests/fast_lib_test.py build            # [--lib DIR]: the EVRe library 
   restart) and read back mapped: as many records as a store fed live, the same values, the same gaps and records
   lost, times within 0.1 ms (1.8e-15 s here), the same min and max; a copy cut 5 bytes into its last piece reads one
   block less and says it is cut; a CSV is refused; `recordingsBeside` finds it beside its CSV
-  (`recordingReadBack`)
+  (`recordingReadBack`), also beside `run [1].csv`, and those of `run.2.csv` not beside `run.csv`
+  (`recordingsOfTheirCsv`)
 
 `tests/fast_lib_test.py` compiles `EVRe/lib/fast/evre_fast.cpp` with the library and a test program as C++11, 14, 17
 and 20 at -O0, -O1, -O2, -O3 and -Os, the helper with `-Wall -Wextra -Wpedantic -Werror`, and runs each build: a
@@ -9899,7 +9933,7 @@ evre record LINK --map MAP --stream NAME -o FILE [--seconds S]   a fast stream's
 |---|---|
 | `--tcp HOST:PORT` or `--serial PORT[:BAUD]` | the link (baud 115200 when not given) |
 | `--bus BUS` | in place of `--map MAP` for `read`, `dump`, `watch`, `write` and `broadcast`: several devices on one link (a bus file, 3.9). The registers are named after their devices (`D1_SPEED`, `D2_SPEED`), each request goes to its device's slave, and every device with a login register is logged in |
-| `--slave N`,&nbsp;`--timeout MS` | else the map's slave address and `protocol.timeout_ms` (1, 1000 ms) |
+| `--slave N`,&nbsp;`--timeout MS` | else the map's slave address and `protocol.timeout_ms` (1, 1000 ms). N is 1 to 255; another value ends it with exit code 2 |
 | `--json` | one JSON object per line: for scripts |
 | `EVRE_TOKEN` | the login token, sent first when the map has a `login` register. Never an option: a command line can be seen by other users of the computer |
 
@@ -10004,22 +10038,22 @@ evre-sim MAP [--port 1210] [--any] [--slave N] [--token T] [--require-login] [--
 ```
 
 It answers its own slave address only: the map's `"slave"`, or `--slave N` (1 to 255; another value ends it with exit code 2). A frame for another slave
-gets no answer; a broadcast (slave 0) WRITE is taken as a WRITE to it and not answered.
+gets no answer, nor does an answer sent to it; a broadcast (slave 0) WRITE is taken as a WRITE to it and not answered.
 
 The device does what its map says:
 
 | The&nbsp;map&nbsp;says | The simulator |
 |---|---|
-| `device_id` | DEVICE_ID; STATUS reads `0x0001`: protocol revision 1 and no optional capability (no auto send, so the Studio's Auto send is not offered, 13.8). The protocol's bank (`0xA000`…) is never moved or reset, even when the map lists its registers |
+| `device_id` | DEVICE_ID; STATUS reads `0x0001`: protocol revision 1 and no optional capability (no auto send, so the Studio's Auto send is not offered, 13.8). The protocol's bank (`0xA000`…) is never moved or reset, even when the map lists its registers; a write to DEVICE_ID or STATUS is refused (3), listed or not |
 | `default` | the register's value at the start (else 0) |
-| a&nbsp;read-only&nbsp;number | moves: a float as a slow sine wave, an integer as a slow wave, inside `min` … `max` when given; a `u32` in `ms` counts milliseconds. Registers with value names, fields or a default stay put |
+| a&nbsp;read-only&nbsp;number | moves: a float as a slow sine wave, an integer as a slow wave, inside `min` … `max` when given (one of them alone too); a `u32` in `ms` counts milliseconds. Registers with value names, fields or a default stay put |
 | `"access": "wo"` | takes writes, refuses reads (ERROR_RESP 3) |
 | `"access": "ro"` | refuses writes (ERROR_RESP 3) |
 | `"write": "action"` | holds the value written 200 ms, then reads back idle (its default, else 0) |
 | `"write": "w1c"`, a field `"access": "w1c"` | a 1 written clears the bit, a 0 leaves it; such bits start set, like a latched fault |
 | a field `"access": "ro"` in a writable register | keeps its bits whatever is written |
 | `min`,&nbsp;`max`&nbsp;with&nbsp;`--strict` | as a device with EVRe Guard's register checks: a value past them (a special aside), NaN or an infinity is refused with ERROR_RESP 15 (*value refused*), a write of part of a number with 3; a register with `"past_limits": "clamp"` takes a value past them and is set to the limit it passed; `"closed"` and `"reserved_zero"` are refused with 15 as the Guard refuses them |
-| `login` | a write of the whole login register is accepted with the token (`--token`, default `example-token`), else refused; `--require-login`: nothing else is written on a connection before its login |
+| `login` | a write of the whole login register is accepted with the token (`--token`, default `example-token`), else refused, and never stored: the register reads 0; `--require-login`: nothing else is written on a connection before its login |
 | `persist`&nbsp;with&nbsp;`--state FILE` | those registers are kept in FILE (JSON) across restarts |
 | an&nbsp;address&nbsp;in&nbsp;no&nbsp;register | ERROR_RESP 4 (offset out of range); a READ of a stream's window too |
 | `streams` | each served on every connection as `evre_fake_fast` serves it (26.4): its `enable` written not 0 starts it (a sine per channel at the map's rate, in blocks when full or 10 ms old), 0 stops it, and so do 2 s without a request (the host watchdog, which sets the `enable` back) and the connection's end; its `rate_reg` holds the rate it runs at. The test aids `--fast-lose`, `--fast-ppm`, `--fast-first`, `--fast-rate` as there |

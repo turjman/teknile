@@ -23,7 +23,7 @@
  *   named after their devices (D1_SPEED, D2_SPEED) and each request goes to its device's slave.
  *
  *   LINK: --tcp HOST:PORT | --serial PORT[:BAUD]   (baud 115200 when not given)
- *   --slave N, --timeout MS: else the map's (1, 1000 ms)     --json: one JSON object per line
+ *   --slave N (1 to 255), --timeout MS: else the map's (1, 1000 ms)     --json: one JSON object per line
  *
  * Writes are only what `write` is told. A read-only register is refused; a
  * register marked danger, and a value past the map's min or max, need --force.
@@ -142,7 +142,14 @@ bool parseArgs(const QStringList &argv, Args &a, QString &why) {
 		else if (arg == QLatin1String("--stream")) ok = value(a.stream);
 		else if (arg == QLatin1String("--seconds")) ok = number(a.seconds);
 		else if (arg == QLatin1String("--count")) ok = number(a.count);
-		else if (arg == QLatin1String("--slave")) ok = number(a.slave);
+		else if (arg == QLatin1String("--slave")) {
+			/* 0 is the broadcast address, and past 255 the address byte would wrap round to another device's */
+			ok = number(a.slave);
+			if (ok && (a.slave < 1 || a.slave > 255)) {
+				why = QStringLiteral("--slave 1 to 255 (0 is the broadcast address)");
+				return false;
+			}
+		}
 		else if (arg == QLatin1String("--timeout")) ok = number(a.timeoutMs);
 		else if (arg == QLatin1String("--interval")) ok = number(a.intervalMs);
 		else if (arg == QLatin1String("--force")) a.force = true;
@@ -629,8 +636,11 @@ int cmdRead(const Args &a) {
 	QVector<QPair<const RegDef *, QByteArray>> values;
 	const bool all = readRegisters(session, regs, values);
 	for (const RegDef *def : regs)
-		for (const auto &value : values)
-			if (value.first == def) jsonOutput ? outJson(valueJson(*def, value.second)) : out(valueLine(*def, value.second));
+		for (const auto &value : values) {
+			if (value.first != def) continue;
+			jsonOutput ? outJson(valueJson(*def, value.second)) : out(valueLine(*def, value.second));
+			break; /* a register named twice was read twice: a line for each name, not for each pair */
+		}
 	return all ? 0 : 1;
 }
 

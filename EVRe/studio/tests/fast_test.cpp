@@ -565,6 +565,23 @@ private slots:
 		QCOMPARE(recordingsBeside(folder.filePath(QStringLiteral("run.csv"))), QStringList{ path });
 	}
 
+	/* The streams' files of a CSV are its own: a bracket in the CSV's name is no pattern (run [1].csv opened without its
+	 * streams), and those of run.2.csv are not beside run.csv; a stream's own name may hold a dot */
+	void recordingsOfTheirCsv() {
+		QTemporaryDir folder;
+		const auto file = [&](const char *name) {
+			const QString path = folder.filePath(QLatin1String(name));
+			return QFile(path).open(QIODevice::WriteOnly) ? path : QString();
+		};
+		const QString bracket = file("run [1].csv"), bracketAdc = file("run [1].ADC.evrs");
+		const QString run = file("run.csv"), runAdc = file("run.ADC.evrs"), runDotted = file("run.B.fast.evrs");
+		const QString second = file("run.2.csv"), secondAdc = file("run.2.ADC.evrs");
+		QCOMPARE(recordingsBeside(bracket), QStringList{ bracketAdc });
+		QCOMPARE(recordingsBeside(run), (QStringList{ runAdc, runDotted }));
+		QCOMPARE(recordingsBeside(second), QStringList{ secondAdc });
+		QCOMPARE(recordingFileFor(bracket, QStringLiteral("ADC")), bracketAdc);
+	}
+
 	/* trims drop whole pieces; what stays reads the same; the bytes it says it holds are what its arrays hold */
 	void storeTrim() {
 		fast::Store store(exampleStream(1000000));

@@ -81,6 +81,11 @@ class Parser:
     def feed(self, data):
         self.buffer += data
 
+    def resync(self):
+        """no more bytes came for the frame that waits for them: its start byte was no frame's (a count broken on the
+        line can ask for 64 KB), so the search goes on after it"""
+        del self.buffer[:1]
+
     def next(self):
         """the next whole frame, or None until more bytes come"""
         while True:
