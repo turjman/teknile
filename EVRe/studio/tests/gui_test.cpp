@@ -884,6 +884,7 @@ public:
 		listenRounds();
 		listenNothingSent();
 		recordKeepsItsColumns();
+		recordWholeNumbers();
 		listenCard();
 		listenWindow(); /* it ends with the window on the example map again, connected to the fake device as before */
 		listenArabic();
@@ -6920,6 +6921,44 @@ private:
 				std::printf("     (%d cells \"%s\" under VOLTS)\n", it.value(), qPrintable(it.key()));
 		check(rows && title == QLatin1String("time_s,datetime,VOLTS") && own, "recording, another map meanwhile: its values are "
 				"not put under the columns' names (their cells stay empty), and a scale changed later changes no column");
+	}
+
+	/* A whole number is recorded with all its digits: a u32 past 999 999 999 (an uptime in ms after 11.6 days) was
+	 * rounded to 9 significant ones, 4e+09 for 4000000001; a scaled one keeps its last step */
+	void recordWholeNumbers() {
+		DeviceMap map;
+		map.device = QStringLiteral("small");
+		map.regs = { smallRegister(0xD000, "UPTIME", RegType::U32), smallRegister(0xD004, "ENERGY", RegType::U32) };
+		map.regs[1].scale = 0.001;
+		SmallDevice device(map);
+		device.registers[0xD000] = device.registers[0xD004] = QByteArray::fromHex("01286bee"); /* 4000000001 */
+		QTemporaryDir folder;
+		const QString csv = folder.filePath(QStringLiteral("whole.csv"));
+		IoEngine engine;
+		engine.setMap(map.regs, 1, map.device, { engineDevice(map) });
+		engine.setPolling(true, 5);
+		const bool up = device.connectTo(engine);
+		engine.startRecord(csv, { regKey(map.regs[0]), regKey(map.regs[1]) });
+		const bool rows = up && QTest::qWaitFor([&] { return engine.stats().csvRows > 3; }, 3000);
+		engine.stopRecord();
+		engine.shutdown();
+		std::atomic<bool> cancel{ false };
+		QString error;
+		recording::Data data;
+		const bool read = recording::read(csv, 0, cancel, {}, data, error) && data.columns.size() == 2;
+		const double uptime = read ? data.columns[0].values.value(0) : 0, energy = read ? data.columns[1].values.value(0) : 0;
+		/* and the chart's export, in the same format */
+		recording::Line line{ QStringLiteral("UPTIME"), QString(), { 1.0, 2.0 }, { 4000000001.0, 4000000002.0 } };
+		qint64 written = 0;
+		recording::Data exported;
+		const QString file = folder.filePath(QStringLiteral("export.csv"));
+		const bool kept = recording::write(file, { line }, 0, cancel, {}, written, error)
+				&& recording::read(file, 0, cancel, {}, exported, error) && exported.columns.size() == 1
+				&& exported.columns[0].values == line.values;
+		if (uptime != 4000000001.0 || std::fabs(energy - 4000000.001) > 1e-6 || !kept)
+			std::printf("     (recorded %.3f and %.6f; exported %s)\n", uptime, energy, kept ? "whole" : "rounded");
+		check(rows && uptime == 4000000001.0 && std::fabs(energy - 4000000.001) < 1e-6 && kept,
+				"recording and export: 4000000001 of a u32 is written with every digit, and 4000000.001 of a scaled one");
 	}
 
 	/* The owner's finding: a stopped stream must not look live. evre_fake_fast at the map's 10 000 records a second,
