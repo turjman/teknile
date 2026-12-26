@@ -54,6 +54,12 @@ Drawer {
         // the keyboard stays as it is: up for one who types, away for one who taps names and signs
         formulaField.insert(at, text)
     }
+    // here, not in the name's button: the text changes the names offered, and the button is gone before its next line
+    function takeName(name) {
+        const taken = book.take(formulaField.text, formulaField.cursorPosition, name)
+        formulaField.text = taken.text
+        formulaField.cursorPosition = taken.cursor
+    }
 
     edge: Qt.BottomEdge
     interactive: opened
@@ -381,11 +387,7 @@ Drawer {
                         implicitHeight: 48
                         implicitWidth: Math.max(48, chipWords.implicitWidth + 24)
                         focusPolicy: Qt.NoFocus
-                        onClicked: {
-                            const taken = sheet.book.take(formulaField.text, formulaField.cursorPosition, modelData.name)
-                            formulaField.text = taken.text
-                            formulaField.cursorPosition = taken.cursor
-                        }
+                        onClicked: sheet.takeName(modelData.name)
                         background: Item {
                             Rectangle {
                                 anchors.fill: parent

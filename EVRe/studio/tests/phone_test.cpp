@@ -12249,6 +12249,11 @@ void checkMathLines() {
 		phone.type("mathFormulaField", QStringLiteral("2 * 3"));
 		phone.settle(100);
 		want(!phone.item("mathSave")->isEnabled(), "a formula of numbers taken");
+		phone.type("mathFormulaField", QStringLiteral("sq"));
+		phone.settle(100);
+		phone.tap(nameButton("sqrt"));
+		phone.tap(signButton("-"));
+		want(phone.text("mathFormulaField") == QLatin1String("sqrt(-)"), "the cursor not between a function's brackets");
 		phone.type("mathFormulaField", QString());
 		phone.settle(100);
 		phone.tap(nameButton("SUPPLY_V"));
@@ -12310,6 +12315,7 @@ void checkMathLines() {
 		want(pressBack(phone), "a back from the list");
 		phone.settle(400);
 		want(!phone.object("mathSheet")->property("visible").toBool(), "the sheet stays");
+		if (!phone.warnings.isEmpty()) bad << phone.warnings.constFirst();
 		session->disconnectLink();
 	}
 	{
