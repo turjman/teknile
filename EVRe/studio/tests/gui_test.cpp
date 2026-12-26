@@ -28356,9 +28356,9 @@ private:
 
 		device->cuts = 2;
 		const bool cutStopped = tryWith(QString::fromUtf8(wrongToken), cutTries, cutSaid);
+		std::printf("     (the first two links dropped at the token: %d link(s) in 3 s, the pill \"%s\")\n", cutTries, qPrintable(cutSaid));
 		check(cutStopped && device->cuts == 0 && cutTries == 3 && cutSaid.contains(QLatin1String("token refused")),
-				QStringLiteral("a link dropped while the token is under way is no refusal: reconnected by itself (%1 links), stopped only "
-						"by the device's own refusal").arg(cutTries));
+				"a link dropped while the token is under way is no refusal: reconnected by itself, stopped only by the device's own refusal");
 
 		/* the fake device of the other steps again, with its token */
 		stopDevice();
