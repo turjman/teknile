@@ -5196,6 +5196,7 @@ so the queue waits for it. The client hears of the result only if it asked for a
 | `src/evre/link.h`,&nbsp;`.cpp` | `Link` interface, `TcpLink`, `SerialLink` (its errors in plain words, `plainReason`) |
 | `src/evre/usb_bridge.h` | `UsbBridge`: what the Android link needs of Android's USB host API (the devices, open, send, close) and its `Sink`; `UsbBridge::system()` on Android |
 | `src/evre/link_android.h`,&nbsp;`.cpp` | `AndroidUsbLink`: a USB CDC device on Android through a `UsbBridge`, its words queued to the link's thread. Built on every system, so the GUI test drives it with a fake bridge |
+| `android/src/com/teknile/evre/EvreShare.java` | a recording handed to another app through Android's share sheet (25.6) |
 | `android/src/com/teknile/evre/EvreTokens.java` | the phone's remembered tokens: sealed with a key of Android's Keystore, outside of backups (3.6) |
 | `android/src/com/teknile/evre/EvreOpen.java` | a map opened from another app or shared to this one: the file copied into the app's folder, then the app brought to the front (25.6) |
 | `android/src/com/teknile/evre/EvreService.java` | the phone's foreground service (type `connectedDevice`) and its notification while a link is wanted; the screen kept on; a screen's orientation |
@@ -5295,6 +5296,8 @@ so the queue waits for it. The client hears of the result only if it asked for a
 | `src/phone/qml/FilterChip.qml` | a filter chip: an icon, a name and a count on a rounded rectangle, on or off (the Log's levels, the Monitor's TX and RX) |
 | `src/phone/qml/PressTint.qml` | a press in the item's own shape: a flat tint over its rounded rectangle, at once on the press and fading on the release; never a ripple's circle (25.6) |
 | `src/phone/qml/SlimScrollBar.qml` | the scroll bar of a sheet that holds more than the window: a slim bar at its edge, beside the content, that takes no touch |
+| `src/phone/recording_list.h`,&nbsp;`.cpp` | `RecordingList`: the recordings in the app's folder, newest first; when, how long and how big; one deleted |
+| `src/phone/qml/RecordingsSheet.qml` | the recordings listed: Share, and Delete once asked |
 | `src/phone/map_inbox.h`,&nbsp;`.cpp` | `MapInbox`: a map another app handed over, offered, then kept or dropped; the maps kept |
 | `src/phone/qml/MapSheet.qml` | the question about a map from another app, or why the file is none |
 | `src/phone/qml/FrameSheet.qml` | a frame's sheet: the Monitor's frame field by field as the Dump spells it, Copy the bytes |
@@ -5927,6 +5930,7 @@ the models, the theme's colours, the language) get no QML macros: QML reaches th
 | `P9Meter` | the proof P-9's frames: `QQuickWindow::frameSwapped` timed on the render thread, a line a second (`EVRE_P9`); with another tag and a "shown" test, the Registers screen's and the chart demo's speed line (`EVRE_PERF`) | `tag`; signal `logged(line)` | phone test (P-9, perf, chart demo) |
 | `ChartItem` | the Chart screen's plot, a `QQuickItem`: lines fed from C++, binned in `updatePolish` by `ChartData` as the desktop's view is, drawn as triangles, one `QSGGeometryNode` per line (under a clip per plot), one for the grid and one for the plot's edge or the lines between the lanes (25.6); a lane per unit with a Y range of its own; a line hidden or shown, Y Auto or a manual range, the legend's model | `windowSeconds`, `live`, `yAuto`, `yLow`, `yHigh`, `colours`, `gridColor`, `frameColor`, `plotRect`, `lineCount`, `timeTicks`, `valueTicks`, `legend`; `lanes`, `lanesShown`, `laneModel`, `laneScroll`, `laneContentHeight`, `lanesOverflow`, `laneSnap`, `setLaneRange`, `setLaneAuto`, `linePlot`, `lineAxes`; `cursorsOn`, `cursorA`, `cursorB`, `cursorAX`, `cursorBX`, `cursorAText`, `cursorBText`, `cursorSpanText`, `topPad`, `measuring`, `measureRows`, `measureOverCursors`, `measureSeconds`, `epochMs`, `clockText`; `addLine`, `addThemedLine` (a fast line with its store), `removeLine`, `removeAll`, `appendSamples`, `setGapSeconds`, `breakLines` (a polled line's gaps, as a fast line's), `clear`, `setLineShown`, `setYRange`, `placeCursors`, `moveCursor`, `clearCursors`, `cursorStats`, `setClock`, `zoomTime`, `panPixels`; signals `framed`, `cursorsChanged`, `cursorsMoved` | phone test (chart, legend, Y, fast lines, cursors) |
 | `ChartTicks` | list model: an axis's labels, a changed one told by `dataChanged` | roles `at`, `label` | phone test (chart, Arabic) |
+| `RecordingList` | list model: the recordings in the app's folder (`PhoneSession.recordings`), read anew when the list opens and when a recording begins or ends; the one being written neither shared nor deleted |
 | `MapInbox` | the map another app handed over (`PhoneSession.inbox`): looked for in `incoming/`, offered with its device and registers' count or with why it is no map; `accept` moves it to `maps/`, `dismiss` drops it |
 | `FrameLog` | list model: the Monitor's frames as the engine writes them (`IoEngine::takeFrames`), the newest 5000; a pile the engine dropped said in a line of its own; nothing added while paused; each frame's side and function (`evre::fnName` of its third byte) with its kind (`read`, `write`, `answer`, `error`); a frame spelled out field by field (`evre::Parser`, the Dump's words), the registers its offset covers named by the session | roles `time`, `direction`, `bytes`, `note`, `side`, `type`, `kind`; `count`, `sentCount`, `receivedCount`, `paused`, `clear`, `decode(bytes, direction)`, `copyText`, `setNamer`; `added`, `line` (tests) | phone test (Monitor, Monitor kinds, frame sheet) |
 | `ChartLanes` | list model: the lanes, a row per unit in the order the units came: where it lies in the item (the scroll taken off), its plot, folded (every line hidden), its Y range when held, its lines (a `ChartLines`) | roles `unit`, `laneY`, `laneHeight`, `plotY`, `plotHeight`, `folded`, `yAuto`, `low`, `high`, `lines` | phone test (lanes) |
@@ -7177,7 +7181,7 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   | **Reconnect&nbsp;by&nbsp;itself** | after a lost link a try 0.5 s later, after a failed try every 2 s, as on the desktop. A USB board that comes back under another name (reset, plugged in again: Android numbers it anew) is found by the USB IDs it had at Connect, and Android asks its permission again; another board of the same kind that was plugged in then is not taken for it. A refused token, a device that wants a token, and a USB permission refused stop the tries: the same try would be refused again (the permission asked again every 2 s) |
   | **Connect&nbsp;to&nbsp;the&nbsp;last&nbsp;device** | *Connect to the last device when the app opens*, on by default (`phone/connectAtStart`; above) |
   | **Polling** | on or off, and its interval in ms (0: as fast as the device answers): by its − and + or typed, a typed number taken once the typing rests (0.6 s; a phone's keyboard gives no Enter to a number box); the polls a second measured under it while connected |
-  | **Recording** | where the file goes, or what the last one is (*Saved evre_20261113_140312.csv · rows: 512*); **Record** itself is in the header |
+  | **Recording** | **Recordings** with how many there are: a tap lists them (below); where the file goes, or what the last one is (*Saved evre_20261113_140312.csv · rows: 512*); **Record** itself is in the header |
   | **Theme** | **System**, **Light** or **Dark**, side by side, the one chosen lit (on a narrow phone under their name). System follows the phone's day and night, also while the app runs; a new install starts with it. Light and Dark stay, saved at once in `ui/dark`, the desktop's key; System is that key not there, so a look chosen in an older version is kept. Material's theme, accent and background follow `PhoneTheme` |
   | **Language** | System, English, العربية (`ui/language`), applied at once, the mirroring too (the desktop applies it at its next start): the translators and the direction change, the texts made in C++ are said again, then every `qsTr` of the QML (`QQmlEngine::retranslate`). Nothing is loaded again: the link, the lists' places and this page stay. Written before, and kept as they were: the Log's lines (a record, as a file's), and the reason a closed link gave until its next try |
   | **Keep&nbsp;the&nbsp;screen&nbsp;on** | while connected (`android/keepScreenOn`, on by default) |
@@ -7189,6 +7193,13 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   device is not the map's) with the polls a second (*Example device · 48 Hz*: whole numbers, a tenth under 2 Hz,
   *0.5 Hz*); amber too while connected but timeouts, error answers or bad frames rise. A long name is cut at its
   end, the rate stays whole.
+- **The recordings** (`RecordingsSheet.qml`, `RecordingList`), a sheet opened from Settings: a row each, newest first, with the
+  file's name over when it was begun, how long it is and its size (*Today 16:28 · 02:31 · 12 KB*; from the file's head and
+  tail alone). At a row's end **Share**: Android's share sheet with the file itself, for a mail, a chat or a drive
+  (`EvreShare.java`: the other app is lent this one file, to read; `res/xml/qtprovider_paths.xml` keeps all but the
+  recordings out of reach), and a bin, which asks in the row first and then removes the file and its notes. The one being
+  written says *recording now* and has neither. When a recording ends a bar at the window's foot says so for 8 s, on
+  whatever screen (*Saved · 02:31* and the name), with **Share**; a tap on it opens the list.
 - **Record** (`RecordButton.qml`), in the header and on the rail: a red rounded square and the word; a tap writes a CSV of
   the registers ticked Log, one row a poll, into the app's own folder (A-8): `recordings` in Android's folder for the
   app (`Android/data/com.teknile.evrestudio/files`, reached by a file manager and by a PC over USB), on a desktop in the
@@ -8660,7 +8671,7 @@ The window lives in a block of its own and is destroyed before this check, so wa
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
 Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1184 checks; with
-the phone test's 207 (26.11), 1391. The
+the phone test's 208 (26.11), 1392. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
@@ -9332,13 +9343,14 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | units'&nbsp;colours | each kind of unit, with its prefixes; the rows and the tile of a voltage, a current and a temperature not on the chart in their kinds' colours, no bar; seven different ones, 3:1 to the surface, dark and light |
 | Remember | through a vault in memory: nothing kept without the tick; kept once the device took the token, in no setting and no Log line; the app opened again connects with it, no page; a tap on Recent too; unticked, off Recent or refused: forgotten; the device switched off: kept; not offered without a vault |
 | token's&nbsp;hint | typed, no hint in the field, upright, with the page made low by the keyboard and across; empty, the hint whole where the page is low |
+| recordings | the texts of a length, a size and a time; Settings' count, the list newest first; Share hands over the file; the bin asks, a back keeps it, Delete removes the file and its notes; the one being written has neither; the bar when one ends, on the Log too, with Share; every row and the question whole at 384 x 832, 320 x 568 and 760 x 384 dp, English and Arabic |
 | map&nbsp;handed&nbsp;over | a map left where Android's side puts it: asked about at the start and when the app comes back; before a page for the last device's token, and over one being typed in, its text kept and the keyboard gone; *Not now* and a back change nothing; used while connected and recording on the Log: the recording ends, the link stays, the Registers show; kept, listed, open at the next start; a newer copy replaces, another device's gets a number; the very map that is open said so, seen as its file comes in; a file name that is a path stays in the folder |
 | no&nbsp;map | a text, another JSON, a bus file, an empty file: each says why, one button, nothing changed |
 | map&nbsp;question | 384 x 832, 320 x 568, 760 x 384 and 568 x 320 dp, English and Arabic, a long device name, every line of what it does: no text cut, both buttons reached and 48 dp |
 | map,&nbsp;Android | the manifest: `EvreOpen` takes `.json` files to open and shared ones, Qt's activity none; the file's place the same in Java and in the app |
 | threads | no Qt warning about objects used across threads (the render thread's) |
 
-It ends with "N passed, 0 failed" (207 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+It ends with "N passed, 0 failed" (208 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
 *CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
 ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
 `QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;

@@ -371,6 +371,17 @@ Item {
         Box { x1: 3.5; y1: 3.5; x2: 20.5; y2: 20.5; radius: 4 * icon.u }
         Stroke { x1: 8.5; y1: 12; x2: 15.5; y2: 12 }
     }
+    // share: an arrow up out of an open box
+    Item {
+        anchors.fill: parent
+        visible: icon.kind === "share"
+        Stroke { x1: 12; y1: 3.5; x2: 12; y2: 15 }
+        Stroke { x1: 12; y1: 3.5; x2: 7.8; y2: 7.7 }
+        Stroke { x1: 12; y1: 3.5; x2: 16.2; y2: 7.7 }
+        Stroke { x1: 5; y1: 11.5; x2: 5; y2: 20.5 }
+        Stroke { x1: 19; y1: 11.5; x2: 19; y2: 20.5 }
+        Stroke { x1: 5; y1: 20.5; x2: 19; y2: 20.5 }
+    }
     // bin: Clear
     Item {
         anchors.fill: parent

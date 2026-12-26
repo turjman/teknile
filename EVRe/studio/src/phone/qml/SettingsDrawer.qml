@@ -13,6 +13,7 @@ DrawerPage {
     id: drawer
     // the Help screen asked for: Main.qml opens it once the drawer is gone
     signal helpAsked()
+    signal recordingsAsked()
 
     edge: rtl ? Qt.LeftEdge : Qt.RightEdge
     prefix: "settings"
@@ -146,6 +147,43 @@ DrawerPage {
         },
         DrawerPage.Group {
             text: qsTr("Recording")
+            // every recording on the phone: how many, a tap lists them
+            AbstractButton {
+                id: recordingsRow
+                objectName: "recordingsRow"
+                Layout.fillWidth: true
+                implicitHeight: 48
+                focusPolicy: Qt.NoFocus
+                Accessible.name: qsTr("Recordings") + ", " + PhoneSession.recordings.count
+                onClicked: drawer.recordingsAsked()
+                background: PressTint {
+                    radius: 8
+                    pressed: recordingsRow.pressed
+                }
+                contentItem: RowLayout {
+                    spacing: 8
+                    Label {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignLeft
+                        text: qsTr("Recordings")
+                        color: PhoneTheme.text
+                        font.pixelSize: 16
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        objectName: "recordingsCount"
+                        text: PhoneSession.recordings.count
+                        color: PhoneTheme.muted
+                        font.pixelSize: 15
+                    }
+                    PhoneIcon {
+                        kind: "next"
+                        size: 18
+                        color: PhoneTheme.muted
+                        rotation: Qt.application.layoutDirection === Qt.RightToLeft ? 180 : 0
+                    }
+                }
+            }
             DrawerPage.Note {
                 objectName: "recordText"
                 text: PhoneSession.recordText.length > 0 ? PhoneSession.recordText

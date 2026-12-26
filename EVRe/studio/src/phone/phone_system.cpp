@@ -42,6 +42,11 @@ public:
 	void haptic() override {
 		QJniObject::callStaticMethod<void>(SERVICE, "haptic", "(Landroid/content/Context;)V", context().object());
 	}
+	bool shareFile(const QString &path, const QString &type) override {
+		return QJniObject::callStaticMethod<jboolean>("com/teknile/evre/EvreShare", "file",
+				"(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Z", context().object(),
+				QJniObject::fromString(path).object<jstring>(), QJniObject::fromString(type).object<jstring>());
+	}
 	double animationScale() override {
 		return QJniObject::callStaticMethod<jfloat>(SERVICE, "animationScale", "(Landroid/content/Context;)F",
 				context().object());

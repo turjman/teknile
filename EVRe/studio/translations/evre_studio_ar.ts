@@ -4928,7 +4928,9 @@ empties it.&lt;/li&gt;
 &lt;h3&gt;Recording and the background&lt;/h3&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;b&gt;Record&lt;/b&gt; at the top writes a CSV of the logged registers in the app&apos;s folder and shows the time so far; a tap ends
-it, and the Log says where the file is.&lt;/li&gt;
+it, and a bar at the foot says what was saved, with &lt;b&gt;Share&lt;/b&gt; beside it.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Settings&lt;/b&gt;, &lt;b&gt;Recordings&lt;/b&gt; lists them all, newest first: when, how long and how big. &lt;b&gt;Share&lt;/b&gt; sends the file to a
+mail, a chat, a drive or any app of the phone; the bin deletes it, once asked.&lt;/li&gt;
 &lt;li&gt;While a link is up or wanted, Android shows a notification with the link&apos;s state and the recording&apos;s time: the
 link and a recording go on with the screen off or another app in front. A tap on it opens the app; &lt;b&gt;Disconnect&lt;/b&gt;
 takes it away.&lt;/li&gt;
@@ -5044,7 +5046,9 @@ A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمت�
 &lt;h3&gt;التسجيل والخلفية&lt;/h3&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;b&gt;تسجيل&lt;/b&gt; في الأعلى يكتب ملف CSV للمسجّلات المفعّل عليها تسجيل، في مجلد التطبيق، ويعرض الزمن حتى الآن؛ لمسة تنهيه،
-ويقول السجل أين الملف.&lt;/li&gt;
+ويقول شريط في الأسفل ما حُفظ، وبجانبه &lt;b&gt;مشاركة&lt;/b&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;الإعدادات&lt;/b&gt; ثم &lt;b&gt;التسجيلات&lt;/b&gt; تسردها كلها، والأحدث أولًا: متى، وكم طولها وحجمها. و&lt;b&gt;مشاركة&lt;/b&gt; ترسل الملف إلى
+بريد أو محادثة أو تخزين سحابي أو أي تطبيق في الهاتف؛ والسلة تحذفه بعد سؤال.&lt;/li&gt;
 &lt;li&gt;ما دامت الوصلة قائمة أو مطلوبة، يعرض أندرويد إشعارًا بحالة الوصلة وزمن التسجيل: تستمر الوصلة والتسجيل والشاشة
 مطفأة أو تطبيق آخر في المقدمة. لمسة عليه تفتح التطبيق؛ و&lt;b&gt;قطع الاتصال&lt;/b&gt; يزيله.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;إبقاء الشاشة مضاءة أثناء الاتصال&lt;/b&gt; (في الإعدادات، مفعّل في البداية): لا تُظلم الشاشة ما دامت الوصلة
@@ -5310,6 +5314,18 @@ A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمت�
 </context>
 <context>
     <name>Main</name>
+    <message>
+        <source>Saved · %1</source>
+        <translation>حُفظ · %1</translation>
+    </message>
+    <message>
+        <source>Share</source>
+        <translation>مشاركة</translation>
+    </message>
+    <message>
+        <source>Recordings</source>
+        <translation>التسجيلات</translation>
+    </message>
     <message>
         <source>EVRe Studio</source>
         <translation>EVRe Studio</translation>
@@ -7330,6 +7346,10 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
 <context>
     <name>PhoneSession</name>
     <message>
+        <source>Not shared: %1 is not there any more</source>
+        <translation>لم يُشارك: لم يعد %1 موجودًا</translation>
+    </message>
+    <message>
         <source>the token kept for %1:%2 was refused and is forgotten</source>
         <translation>رُفض رمز الدخول المحفوظ لـ %1:%2 فنُسي</translation>
     </message>
@@ -8786,6 +8806,21 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
     </message>
 </context>
 <context>
+    <name>RecordingList</name>
+    <message>
+        <source>recording now</source>
+        <translation>يُسجَّل الآن</translation>
+    </message>
+    <message>
+        <source>Today %1</source>
+        <translation>اليوم %1</translation>
+    </message>
+    <message>
+        <source>Yesterday %1</source>
+        <translation>أمس %1</translation>
+    </message>
+</context>
+<context>
     <name>RecordingWindow</name>
     <message>
         <source>Cannot open the recording</source>
@@ -8980,6 +9015,45 @@ Keep the last part: about the last %5 of %6?</source>
     <message>
         <source>Not drawn: this recording has no %1</source>
         <translation>لا يُرسم: لا يحوي هذا التسجيل %1</translation>
+    </message>
+</context>
+<context>
+    <name>RecordingsSheet</name>
+    <message>
+        <source>Recordings</source>
+        <translation>التسجيلات</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>إغلاق</translation>
+    </message>
+    <message>
+        <source>Share %1</source>
+        <translation>مشاركة %1</translation>
+    </message>
+    <message>
+        <source>Delete %1</source>
+        <translation>حذف %1</translation>
+    </message>
+    <message>
+        <source>Delete %1? It does not come back.</source>
+        <translation>أتحذف %1؟ لن يعود.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>إلغاء</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>حذف</translation>
+    </message>
+    <message>
+        <source>No recordings yet: Record at the top makes one.</source>
+        <translation>لا تسجيلات بعد: زر تسجيل في الأعلى ينشئ واحدًا.</translation>
+    </message>
+    <message>
+        <source>Share sends the file to a mail, a chat, a drive or any app of the phone.</source>
+        <translation>ترسل المشاركة الملف إلى بريد أو محادثة أو تخزين سحابي أو أي تطبيق في الهاتف.</translation>
     </message>
 </context>
 <context>
@@ -10031,6 +10105,10 @@ Right-click the table to remove them again.</source>
 </context>
 <context>
     <name>SettingsDrawer</name>
+    <message>
+        <source>Recordings</source>
+        <translation>التسجيلات</translation>
+    </message>
     <message>
         <source>Settings</source>
         <translation>الإعدادات</translation>

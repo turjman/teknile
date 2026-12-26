@@ -14,6 +14,7 @@
  *                     and the recording go on
  *   a short buzz      a write the device took, a link that came up, a register pinned: the view's haptic feedback (CONFIRM), which
  *                     follows the phone's own touch feedback setting and needs no permission
+ *   a file shared     handed to another app through Android's share sheet (EvreShare.java): a recording
  *   the animations    Android's animator scale (Settings, Developer options, or Remove animations in Accessibility,
  *                     which sets it to 0): 0 turns the app's own motion off (the tabs, the sheets)
  *
@@ -39,6 +40,8 @@ public:
 	virtual void statusBar(const QColor &color, bool darkIcons) = 0;
 	virtual void moveToBack() = 0;
 	virtual void haptic() = 0;
+	/* false: it could not be offered (the file is gone) */
+	virtual bool shareFile(const QString &path, const QString &type) = 0;
 	/* the system's animator duration scale: 1 normal, 0 animations removed */
 	virtual double animationScale() = 0;
 
