@@ -12153,6 +12153,8 @@ void checkRecordingView() {
  * is there; a token whose bytes were lost on a link that stays up is sent again */
 void checkLoginCutOff() {
 	OnThread<Gateway> gate;
+	MemoryVault vault; /* the token is kept only once the device took it */
+	TokenVault::setForTests(&vault);
 	QStringList bad;
 	const auto want = [&](bool ok, const char *what) { if (!ok) bad << QLatin1String(what); };
 	for (const Gateway::Mode mode : { Gateway::Cuts, Gateway::Swallows }) {
@@ -12163,19 +12165,22 @@ void checkLoginCutOff() {
 		if (!session) break;
 		const int before = gate.stand->connections;
 		session->setAutoReconnect(true);
-		session->connectTcp(QStringLiteral("127.0.0.1"), gate.stand->port, QStringLiteral("example-token"));
+		session->connectTcp(QStringLiteral("127.0.0.1"), gate.stand->port, QStringLiteral("example-token"), true);
 		if (cuts) {
 			want(QTest::qWaitFor([&] { return gate.stand->connections >= before + 3; }, 8000) && session->wantConnected(), "cut off, not tried on");
 			gate.run([](Gateway *stand) { stand->become(Gateway::Pass, true); });
 		}
 		want(QTest::qWaitFor([&] { return session->state() == PhoneSession::Connected && session->deviceId() >= 0; }, 8000),
 				cuts ? "not connected once the device is there" : "the token lost, not sent again");
+		want(QTest::qWaitFor([&] { return vault.kept.size() == 1; }, 3000), cuts ? "the token not taken in the end" : "the token lost, not taken later");
 		if (!cuts) want(gate.stand->connections == before + 1, "the token lost, another link");
+		vault.kept.clear();
 		want(!session->log()->contains(QStringLiteral("token refused")) && !session->log()->contains(QStringLiteral("not reconnecting")), "a refusal in the Log");
 		session->disconnectLink();
 		phone.settle(300);
 	}
 	QSettings().remove(QStringLiteral("phone/recents"));
+	TokenVault::setForTests(nullptr);
 	check(bad.isEmpty(), QStringLiteral("phone, the link gone while the token is under way: tried on until the device is there, no refusal; a token "
 			"lost on a link that stays is sent again %1").arg(bad.join(QStringLiteral(" | "))));
 }
