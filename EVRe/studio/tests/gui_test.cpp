@@ -7332,7 +7332,10 @@ private:
 				.toString(QStringLiteral("HH:mm:ss.zzz"));
 		const QString corner = view->stateFullText();
 		const bool rightTime = corner.startsWith(QStringLiteral("ADC stopped · last record %1").arg(at));
+		/* many lines on a narrower screen: the chip may lie past the legend's end */
+		view->setLegendScroll(view->legendScroll() + view->chipButtonRect(iLoad).left() - 200);
 		const QString chipTip = view->toolTipAt(view->chipButtonRect(iLoad).center());
+		view->setLegendScroll(0);
 		const QString mathTip = view->stoppedTip(mathKey); /* its chip may lie past the legend's scroll */
 		const bool greyed = view->lineStopped(iLoad) && view->lineStopped(mathKey)
 				&& chipTip.startsWith(QStringLiteral("ADC stopped at %1").arg(at)) && mathTip.startsWith(QLatin1String("ADC stopped at "));
