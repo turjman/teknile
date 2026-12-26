@@ -12303,7 +12303,11 @@ void checkMathLines() {
 		session->unplotLine(id);
 		want(!chart->hasLine(id) && book->count() == 1 && !book->lines().lines()[0].on, "taken off the chart");
 		book->setOn(0, true);
+		/* a register it reads is on no line: what is drawn stays when the lines are made anew for a second one */
+		(void) QTest::qWaitFor([&] { return chart->hasLine(id) && chart->series(id)->times.size() >= 5; }, 4000);
+		const double first = chart->hasLine(id) && !chart->series(id)->times.isEmpty() ? chart->series(id)->times.first() : 0;
 		want(book->save(-1, QStringLiteral("R"), QStringLiteral("Ω"), QStringLiteral("SUPPLY_V / SUPPLY_I")) && chart->hasLine(id + 1) && points > 0, "a second one");
+		want(first > 0 && chart->hasLine(id) && chart->series(id)->times.value(0) == first, "the past lost when a second one is made");
 		want(!book->save(-1, QStringLiteral("  "), QString(), QStringLiteral("SUPPLY_V")) && book->freeName() == QLatin1String("P2"), "one without a name");
 		/* the first changed and the list */
 		QMetaObject::invokeMethod(phone.object("mathSheet"), "openList");
@@ -12616,6 +12620,7 @@ void checkMapHandedOverWrong() {
 		if (!sheet || sheet->property("visible").toBool() || !session || session->mapFile() != before || !NoMapsKept::files().isEmpty())
 			bad << QLatin1String(what) + QStringLiteral(": changed something");
 	}
+	if (!seen.last().contains(QLatin1String("could not be read"))) bad << QStringLiteral("not read: another reason");
 	check(bad.isEmpty(), QStringLiteral("phone, a file from another app that is no map: it says why, one button, nothing changed (%1) %2")
 			.arg(seen.join(QStringLiteral(" / ")), bad.join(QStringLiteral(" | "))));
 }
@@ -12684,7 +12689,7 @@ void checkMapManifest() {
 		return at < 0 ? QString() : manifest.mid(at, manifest.indexOf(QLatin1String("</activity>"), at) - at);
 	};
 	const QString qt = activity(QStringLiteral("org.qtproject.qt.android.bindings.QtActivity")), open = activity(QStringLiteral("com.teknile.evre.EvreOpen"));
-	const bool filters = open.contains(QLatin1String("action.VIEW")) && open.contains(QLatin1String("action.SEND"))
+	const bool filters = open.contains(QLatin1String("action.VIEW\"")) && open.contains(QLatin1String("action.SEND\""))
 			&& open.count(QLatin1String("\"application/json\"")) == 2 && open.count(QLatin1String("category.DEFAULT")) == 2
 			&& open.contains(QLatin1String("android:exported=\"true\""));
 	const bool alone = !qt.isEmpty() && !qt.contains(QLatin1String("action.VIEW")) && !qt.contains(QLatin1String("action.SEND"));
