@@ -623,12 +623,15 @@ Some devices, or the TCP gateway in front of them, answer only after the client 
 - **When it is sent.** The token is written only when a token is set **and** the map declares a login register. It is the very first request after the TCP link opens, because a gateway may drop a client that does not log in soon.
 - **What is written.** The token is encoded as UTF-8, then cut or zero-padded to exactly `size` bytes. It is written with an acknowledged write (`WRITE_ACK`). For example, the token `abc` with size 16 becomes `61 62 63 00 00 00 00 00 00 00 00 00 00 00 00 00`.
 - **A token but no login register.** The Log shows the warning *the map declares no login register: the token was not sent*.
-- **A refused login.** When the write fails (an error answer, or a timeout), the Log shows the error *token refused: <reason>*, and it pops up. For example: *token refused: permission denied*. The line under the pill shows it too, until the answer to the device ID read replaces that line.
+- **A refused login.** When the device answers with an error, the Log shows the error *token refused: <reason>*, and it pops up. For example: *token refused: permission denied*. The line under the pill shows it too, until the answer to the device ID read replaces that line.
 - **The link closed after a refused login.** A device (or a gateway) may close the link when it refuses the token.
   The Studio then does not reconnect by itself, even with *Reconnect by itself* ticked: the same token would only be
   refused again (a board whose token was changed was tried twice a second, 4000 times in 35 minutes). The pill says
   *token refused: type the right token, then Connect*, the Log *not reconnecting: ...* beside its *token refused:
   permission denied*, and the link stays closed until Connect is pressed.
+- **No answer to the login.** That is no refusal. When the link goes while the token is under way (a weak Wi-Fi),
+  *Reconnect by itself* goes on as after any lost link. With the link still up the token is sent up to three times
+  (once on a bus); after that the Log warns *the device did not answer the login: it may refuse what needs one*.
 - **No token.** Nothing is written, whatever the map says.
 - **A device that requires the login.** A device with EVRe Guard's login (library 1.1) refuses every other request with code 13 until a token is accepted, and after an idle time without requests. The registers then show *error*, the Log says once *login required: the device takes no request without a session. Give its token in the sidebar and connect again*, and the Studio does not log in again by itself (18.3).
 - **No token, and the device wants one.** When the map declares a login register, no token is given, and the device
@@ -2844,6 +2847,7 @@ start (one *map loaded*), not after the one chosen last.
 | `the map is for device 0x1001, this is 0x1002` | Warning |
 | `DEVICE_ID not read: <why>` | Error |
 | `token refused: <why>` | Error |
+| `the device did not answer the login: it may refuse what needs one` | Warning |
 | `the map declares no login register: the token was not sent` | Warning |
 | `map loaded: <path> (16 registers)` | Info |
 | `map not loaded: <path>: <why>` (also a message box) | Error |
@@ -3562,7 +3566,7 @@ The map opened at start is the one saved in `map/file` if that file still exists
 
 ### 14.4 Help, the theme and the language
 
-The foot of the sidebar holds two buttons, the language and the version line (*v1.9.0 · teknile*):
+The foot of the sidebar holds two buttons, the language and the version line (*v1.9.1 · teknile*):
 
 - **Help** (tooltip *Help (F1)*) opens the built-in help, a short form of Part I, in a window of its own that does not block the main window. **F1** anywhere does the same. Its pages: Getting started, Connecting, Polling & speed, Fast streams, Registers & writes, Chart & recording, Device maps, Map editor, API (MATLAB, LabVIEW, Python), Dump, Monitor, Log & pop-ups, Command line, Keys & mouse.
 - The **theme button** switches between the dark and the light theme at once: the window, the table's glow colour and the chart follow without a restart. Its text names the other theme: *☀  Light theme* while the dark one is shown, *☾  Dark theme* while the light one is. The Studio starts dark; the theme in use is saved on close (`ui/dark`). In both themes a menu entry that cannot be used now is drawn in the muted grey and is not highlighted under the mouse; where it matters its tooltip says why.
@@ -4747,7 +4751,7 @@ The window does not call the engine's functions directly. It uses three paths:
 | Direction | How | Used for |
 |---|---|---|
 | window&nbsp;→&nbsp;engine | `IoEngine::post(std::function<void()>)`, which calls `QMetaObject::invokeMethod(engine, f, Qt::QueuedConnection)` | every request: map, link, polling, plotted set, CSV, writes, reads, API switches |
-| engine&nbsp;→&nbsp;window | signals, queued because the sender lives in the other thread | `opened`, `closed`, `deviceInfo`, `loginRefused`, `loginSkipped`, `readDone`, `writeDone`, `recordStarted`, `recordStopped`, `recordFailed`, `apiStarted` |
+| engine&nbsp;→&nbsp;window | signals, queued because the sender lives in the other thread | `opened`, `closed`, `deviceInfo`, `loginRefused`, `loginUnanswered`, `loginSkipped`, `readDone`, `writeDone`, `recordStarted`, `recordStopped`, `recordFailed`, `apiStarted` |
 | window&nbsp;reads&nbsp;engine&nbsp;state | copies&nbsp;under&nbsp;a&nbsp;mutex | `table().snapshot()`, `takeSamples()`, `takeFrames()`, `takeDumps()`, `stats()` |
 
 The posted lambdas capture their arguments by value. They run in the order they were posted, so a `setMap` posted
@@ -5028,8 +5032,9 @@ poll get the same time. Math lines rely on this to pair their inputs (9.6, 23.8)
      `the map declares no login register: the token was not sent`.
    - Otherwise `encodeLoginToken(token, loginSize)` (in `device_map.cpp`, shared with `evre_probe`) converts the
      token to UTF-8, cut or zero-padded to `loginSize` bytes, and it is written with
-     acknowledge (`WRITE_ACK`) to `loginAddr`. If the device refuses, the engine emits `loginRefused(reason)`. The
-     window shows `token refused: <reason>` under the pill and logs the same text as an error.
+     acknowledge (`WRITE_ACK`) to `loginAddr`. If the device answers with an error, the engine emits `loginRefused(reason)`.
+     The window shows `token refused: <reason>` under the pill and logs the same text as an error. A timeout sends the
+     token again (`logIn()`, `LOGIN_TRIES`), then emits `loginUnanswered()`; a link that went emits neither.
 
    Only the TCP path carries a token (`connectSerial` passes none). The login is queued first because a gateway may
    drop a client that does not log in soon. The master sends nothing else while a write is unanswered (18.6), so
@@ -7031,7 +7036,7 @@ its own.
 
 The project's one option is `EVRE_PHONE` (off; always on for Android): the phone's program and its test (25.6).
 With it off, nothing more is asked of Qt and the desktop builds as before. The usual CMake variables apply: `CMAKE_BUILD_TYPE`, `CMAKE_PREFIX_PATH`
-(where Qt is) and the generator. The version comes from `project(EVReStudio VERSION 1.9.0)`. It reaches the code as
+(where Qt is) and the generator. The version comes from `project(EVReStudio VERSION 1.9.1)`. It reaches the code as
 `EVRE_STUDIO_VERSION`, is shown in the sidebar's footer, and is printed by `--version`. AUTOMOC is on.
 
 The Studio's icon is the teknile mark (`packaging/icons/evre-studio.svg`, made from the logo's mark on its dark rounded
@@ -7430,8 +7435,8 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   stream's channels is the desktop's alone, and a recording's chart draws its own columns only.
 
   **A note says why.** A second after the link is lost or falls silent a panel at the plot's foot says so, with the time of
-  the last value: *No answer since 17:50:12*, *Link lost at 17:50:12: trying again…*. It goes when the link is back; a
-  Disconnect shows none.
+  the last value: *No answer since 17:50:12*, *Link lost at 17:50:12: trying again…*, or *Not reached, trying again…* when
+  the device never was connected. It goes when the link is back; a Disconnect shows none.
 
   **While the link is down the chart stands still** (`ChartItem::stopClock`), on the newest sample, and as soon as an open link is
   silent (`PhoneSession::silent`: a short window had slid past the last values and was empty): a live view stays on its last samples and its
@@ -8700,8 +8705,8 @@ looks for messages that contain one of these phrases:
 The window lives in a block of its own and is destroyed before this check, so warnings raised while the window and
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
-Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1184 checks; with
-the phone test's 212 (26.11), 1396. The
+Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1185 checks; with
+the phone test's 213 (26.11), 1398. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
@@ -9384,7 +9389,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | map,&nbsp;Android | the manifest: `EvreOpen` takes `.json` files to open and shared ones, Qt's activity none; the file's place the same in Java and in the app |
 | threads | no Qt warning about objects used across threads (the render thread's) |
 
-It ends with "N passed, 0 failed" (212 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+It ends with "N passed, 0 failed" (213 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
 *CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
 ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
 `QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;

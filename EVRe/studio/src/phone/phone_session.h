@@ -155,6 +155,7 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(bool connectAtStart READ connectAtStart WRITE setConnectAtStart NOTIFY settingsChanged)
 	Q_PROPERTY(bool valuesKept READ valuesKept NOTIFY linkChanged)
 	Q_PROPERTY(bool silent READ silent NOTIFY linkChanged)
+	Q_PROPERTY(bool wasUp READ wasUp NOTIFY linkChanged)
 	Q_PROPERTY(QString waitingFor READ waitingFor NOTIFY linkChanged)
 	Q_PROPERTY(bool polling READ polling WRITE setPolling NOTIFY settingsChanged)
 	Q_PROPERTY(int intervalMs READ intervalMs WRITE setIntervalMs NOTIFY settingsChanged)
@@ -271,6 +272,7 @@ public:
 	bool valuesKept() const { return !valuesOf_.isEmpty(); }
 	/* the link is up, polls go out, and nothing has come back for SILENT_MS */
 	bool silent() const { return silent_; }
+	bool wasUp() const { return wasUp_; }
 	/* the USB device the start waits for, by its name; empty: none */
 	QString waitingFor() const { return awaited_.name; }
 	bool polling() const { return polling_; }

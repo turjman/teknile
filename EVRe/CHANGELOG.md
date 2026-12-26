@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.9.1 (2026-12-26)
+
+### Studio and phone app
+
+- **Reconnect by itself** goes on when the link is lost again while the token is on its way, as on a weak Wi-Fi. That was
+  taken for a token refused: the app stopped trying and stayed *Not connected*. It stops only when the device itself refuses
+  the token. A token that gets no answer is sent again.
+
+### Phone app
+
+- The note on the chart says *Not reached, trying again…* for a device that was never connected. It said *Link lost*.
+
 ## 1.9.0 (2026-12-26)
 
 The phone app stands on its own feet: maps open from a chat, recordings are listed, viewed and shared on the phone, and Auto

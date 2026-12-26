@@ -1099,7 +1099,9 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     horizontalAlignment: Text.AlignLeft
                     wrapMode: Text.Wrap
-                    text: PhoneSession.state === PhoneSession.Reconnecting ? qsTr("Link lost at %1: trying again…").arg(linkNote.since)
+                    // a link that never was up is not lost: the header's words
+                    text: linkNote.lost && !PhoneSession.wasUp ? PhoneSession.pillText
+                          : PhoneSession.state === PhoneSession.Reconnecting ? qsTr("Link lost at %1: trying again…").arg(linkNote.since)
                           : linkNote.lost ? qsTr("Link lost at %1").arg(linkNote.since)
                           : qsTr("No answer since %1").arg(linkNote.since)
                     color: PhoneTheme.text

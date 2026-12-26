@@ -730,14 +730,26 @@ void IoEngine::sendLogin() {
 		given = true;
 		if (device.loginAddr == 0 || device.loginSize <= 0) continue;
 		sent = true;
-		const uint8_t slave = device.slave;
-		master_->writeTo(target(slave), device.loginAddr, encodeLoginToken(token, device.loginSize),
-				[this, slave, own = !device.token.isEmpty()](const evre::Result &r) {
-					if (!r.ok) emit loginRefused(slave, r.message, r.error == ERROR_PERMISSION_DENIED);
-					else if (!own) emit loginTaken(slave);
-				});
+		logIn(device.slave, device.loginAddr, encodeLoginToken(token, device.loginSize), !device.token.isEmpty(), 1);
 	}
 	if (given && !sent) emit loginSkipped();
+}
+
+/* Refused is only what the device answered. A link that went while the token was under way says nothing of the token: taken
+ * for a refusal, it ended Reconnect by itself for good, on a weak Wi-Fi within minutes. A token that got no answer on a link
+ * that is up is sent again (not on a bus: a device that is off would hold up the others) */
+void IoEngine::logIn(uint8_t slave, uint16_t addr, const QByteArray &token, bool own, int tries) {
+	master_->writeTo(target(slave), addr, token, [this, slave, addr, token, own, tries](const evre::Result &r) {
+		if (r.ok) {
+			if (!own) emit loginTaken(slave);
+			if (tries > 1) readDeviceInfo(); /* asked before the device knew the token */
+		} else if (r.error != 0) {
+			emit loginRefused(slave, r.message, r.error == ERROR_PERMISSION_DENIED);
+		} else if (r.timedOut) {
+			if (tries < LOGIN_TRIES && !isBus()) logIn(slave, addr, token, own, tries + 1);
+			else emit loginUnanswered(slave);
+		}
+	});
 }
 
 /* DEVICE_ID and STATUS of every device: every EVRe device has them */

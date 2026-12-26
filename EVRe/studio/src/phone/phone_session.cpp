@@ -250,6 +250,9 @@ void PhoneSession::startEngine() {
 		noteTokenWanted();
 		loginStop_ = [] { return tr("token refused: type the right token, then Connect"); };
 	});
+	connect(engine_, &IoEngine::loginUnanswered, this, [this](int) {
+		addLog(LogModel::Warning, tr("the device did not answer the login: it may refuse what needs one"));
+	});
 	connect(engine_, &IoEngine::loginTaken, this, [this](int) {
 		TokenVault *vault = TokenVault::current();
 		if (!vault || !tcp_ || !remember_ || token_.isEmpty()) return;
