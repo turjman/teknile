@@ -12028,6 +12028,12 @@ void checkRecordings() {
 				}
 			};
 			for (const char *name : { "recordingName", "recordingDetail", "recordingShare", "recordingDelete" }) fits(name);
+			if (code == QLatin1String("ar")) /* from the right in every row, the size and the date not turned around */
+				for (const QQuickItem *item : visibleNamed(phone.item("recordingsList"), QStringLiteral("recordingDetail"))) {
+					static const QRegularExpression bytes(QStringLiteral("\u2066[\\d.]+ [KMG]?B\u2069$"));
+					const QString text = item->property("text").toString();
+					if (!text.startsWith(QChar(0x200F)) || !bytes.match(text).hasMatch()) bad << QStringLiteral("the order in ") + text;
+				}
 			if (QObject *sheet = phone.object("recordingsSheet")) sheet->setProperty("asking", 0);
 			phone.settle(200);
 			for (const char *name : { "recordingQuestion", "recordingKeep", "recordingDeleteNow" }) fits(name);
