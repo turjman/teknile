@@ -554,7 +554,9 @@ ApplicationWindow {
         // the Chart's menus and sheets, the topmost first
         for (const popup of chartScreen.popups) {
             if (showing(popup)) {
-                popup.close()
+                // the math lines' form goes back to its list first
+                if (popup.back) popup.back()
+                else popup.close()
                 return true
             }
         }

@@ -371,6 +371,15 @@ Item {
         Box { x1: 3.5; y1: 3.5; x2: 20.5; y2: 20.5; radius: 4 * icon.u }
         Stroke { x1: 8.5; y1: 12; x2: 15.5; y2: 12 }
     }
+    // math: a formula's sign, the slanted f, drawn as the others are (no letter of a font)
+    Item {
+        anchors.fill: parent
+        visible: icon.kind === "math"
+        Stroke { x1: 17.5; y1: 4.5; x2: 14.5; y2: 5 }
+        Stroke { x1: 14.5; y1: 5; x2: 10; y2: 19 }
+        Stroke { x1: 10; y1: 19; x2: 7; y2: 19.5 }
+        Stroke { x1: 8; y1: 10.5; x2: 16; y2: 10.5 }
+    }
     // share: an arrow up out of an open box
     Item {
         anchors.fill: parent

@@ -122,6 +122,14 @@ PhoneSession::PhoneSession(QObject *parent)
 	recordings_ = new RecordingList(recordingsFolder(), this);
 	recordings_->refresh();
 	viewer_ = new RecordingView(this);
+	math_ = new MathBook(this);
+	math_->setOnChart([this] {
+		QStringList names;
+		for (const RegisterModel::Row &row : model_->rows())
+			if (row.plot) names << row.def.name;
+		return names;
+	});
+	connect(math_, &MathBook::changed, this, &PhoneSession::showMath);
 	/* the Monitor's sheet names the registers a frame covers: the map's (one device: the link's slave) */
 	frames_->setNamer([this](int slave, int addr, int count) {
 		QStringList names;
@@ -357,6 +365,7 @@ bool PhoneSession::loadMap(const QString &file) {
 	 * under their names */
 	if (path != mapFile_) stopRecord();
 	valuesOf_.clear(); /* the rows are new, empty */
+	mathShown_.clear(); /* another map's registers under the same formulas */
 	restoring_ = true; /* the lines of the map before go from the chart, not from what is kept of them */
 	map_ = loaded;
 	mapFile_ = path;
@@ -378,6 +387,7 @@ bool PhoneSession::loadMap(const QString &file) {
 	readPins();
 	resetStreams();
 	readPlotted();
+	math_->setRegisters(map_.regs); /* drawn with it (showMath) */
 	restoring_ = false;
 	addLog(LogModel::Info, tr("map loaded: %1 (%2 registers)").arg(QDir::toNativeSeparators(path)).arg(map_.regs.size()));
 	pushMap();
@@ -437,7 +447,7 @@ double PhoneSession::sampleRateHz() const {
 void PhoneSession::updatePlotLimit() {
 	int fastLines = 0;
 	if (chart_)
-		for (const ChartLines::Entry &line : chart_->legend()->entries()) fastLines += line.id >= FAST_LINE;
+		for (const ChartLines::Entry &line : chart_->legend()->entries()) fastLines += line.id >= MathLines::FIRST_CHART_KEY; /* the math lines too */
 	model_->setPlotLimit(std::min(RegisterModel::plotLimitFor(sampleRateHz()),
 			std::max(0, RegisterModel::MAX_PLOTTED - fastLines)));
 }
@@ -1319,6 +1329,7 @@ void PhoneSession::retranslate() {
 	inbox_->retranslate();
 	recordings_->retranslate();
 	viewer_->retranslate();
+	math_->retranslate();
 }
 
 QString PhoneSession::pillText() const {
@@ -1778,6 +1789,7 @@ void PhoneSession::setChart(ChartItem *chart) {
 			windowTimer_.start();
 		});
 		showLines();
+		showMath();
 	}
 	emit chartChanged();
 	emit fastChanged();
@@ -1882,7 +1894,50 @@ void PhoneSession::pushPlotted() {
 	QVector<RegKey> keys;
 	for (const RegisterModel::Row &row : model_->rows())
 		if (row.plot) keys << regKey(row.def);
+	for (const RegKey key : math_->lines().registersRead()) /* a formula's, on the chart or not */
+		if (!keys.contains(key)) keys << key;
 	engine_->post([engine = engine_, keys] { engine->setPlotted(keys); });
+}
+
+/* The math lines on the chart anew (their ids are their places in the list): each with its past where the registers it reads
+ * are on the chart, so a line just made does not begin empty */
+void PhoneSession::showMath() {
+	pushPlotted();
+	if (!chart_) return;
+	/* what a formula has drawn so far is kept: the registers it reads may be on no line */
+	QHash<QString, std::pair<QVector<double>, QVector<double>>> drawn;
+	for (auto it = mathShown_.cbegin(); it != mathShown_.cend(); ++it) {
+		if (const ChartData::Series *series = chart_->series(it.key())) drawn[it.value()] = { series->times, series->values };
+		chart_->removeLine(it.key());
+	}
+	mathShown_.clear();
+	const QVector<MathLine> &lines = math_->lines().lines();
+	for (int i = 0; i < lines.size() && i < MathLines::MAX_DRAWN; ++i) {
+		if (!lines[i].active()) continue;
+		const int id = MathLines::chartKey(i);
+		mathShown_[id] = lines[i].formula;
+		chart_->addThemedLine(id, MathBook::series(i), QStringLiteral("ƒ ") + lines[i].name, lines[i].unit);
+		if (const auto had = drawn.constFind(lines[i].formula); had != drawn.constEnd()) chart_->appendSamples(id, had->first, had->second);
+	}
+	MathLines::Samples past;
+	for (const RegKey key : math_->lines().registersRead())
+		if (const ChartData::Series *series = chart_->series(int(key))) {
+			QVector<QPointF> &points = past[key];
+			points.reserve(series->times.size());
+			for (qsizetype i = 0; i < series->times.size(); ++i) points << QPointF(series->times[i], series->values[i]);
+		}
+	appendMath(past); /* older than what a line has already is left out */
+	updatePlotLimit();
+}
+
+void PhoneSession::appendMath(const MathLines::Samples &samples) {
+	if (!chart_ || math_->lines().isEmpty()) return;
+	QHash<int, std::pair<QVector<double>, QVector<double>>> made;
+	math_->lines().evaluate(samples, [&made](int key, double time, double value) {
+		made[key].first << time;
+		made[key].second << value;
+	});
+	for (auto it = made.cbegin(); it != made.cend(); ++it) chart_->appendSamples(it.key(), it->first, it->second);
 }
 
 /* a store per stream of the map, empty (ChartView::setFastStream) */
@@ -1966,6 +2021,10 @@ bool PhoneSession::setFastPlot(int stream, int channel, bool on) {
 }
 
 void PhoneSession::unplotLine(int id) {
+	if (const int line = mathIndex(id); line >= 0) {
+		math_->setOn(line, false); /* it stays in the list of math lines */
+		return;
+	}
 	if (id >= FAST_LINE) {
 		setFastPlot((id - FAST_LINE) / 256, (id - FAST_LINE) % 256, false);
 		return;
@@ -1991,6 +2050,7 @@ void PhoneSession::syncChart() {
 		}
 		chart_->appendSamples(int(it.key()), times, values);
 	}
+	appendMath(samples);
 	QVector<bool> fed(stores_.size(), false);
 	for (const IoEngine::FastBlock &block : blocks) {
 		if (block.stream < 0 || block.stream >= stores_.size() || block.count <= 0) continue;

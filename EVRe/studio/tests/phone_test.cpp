@@ -12198,6 +12198,174 @@ void checkChartLinkNote() {
 			"it tries again, gone when the link is back and not there after Disconnect %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
+/* Math lines: made in the sheet with the names offered and the signs beside the keyboard, checked as they are typed; drawn at
+ * once with their past, the product of its registers at each poll, also of a register that is on no line; off and on, changed
+ * by the line's menu, deleted at the second tap, there again at the next start; one the map does not know says so */
+void checkMathLines() {
+	QStringList bad;
+	const auto want = [&](bool ok, const char *what) { if (!ok) bad << QLatin1String(what); };
+	QSettings().remove(QStringLiteral("chart/math"));
+	const int id = MathLines::FIRST_CHART_KEY;
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = connectFake(phone);
+		ChartItem *chart = showChart(phone);
+		if (!session || !chart) {
+			check(false, QStringLiteral("phone, math lines: a chart"));
+			return;
+		}
+		MathBook *book = session->math();
+		const int volts = modelRow(session, QStringLiteral("SUPPLY_V")), amps = modelRow(session, QStringLiteral("SUPPLY_I"));
+		session->setPlot(volts, true);
+		session->setPlot(amps, true);
+		QTest::qWait(2500);
+		/* what is offered and what a tap does with it */
+		const auto names = [&](const QString &formula, int cursor) {
+			QStringList list;
+			for (const QVariant &one : book->suggest(formula, cursor)) list << one.toMap().value(QStringLiteral("name")).toString();
+			return list;
+		};
+		want(names(QString(), 0) == QStringList{ QStringLiteral("SUPPLY_V"), QStringLiteral("SUPPLY_I") }, "at first the registers on the chart");
+		want(names(QStringLiteral("SUPPLY_V * i"), 12).contains(QStringLiteral("SUPPLY_I")) && names(QStringLiteral("sq"), 2).value(0) == QLatin1String("sqrt")
+						&& names(QStringLiteral("12"), 2).size() == 2, "the names that fit");
+		const auto taken = [&](const QString &formula, int cursor, const char *name) {
+			const QVariantMap map = book->take(formula, cursor, QLatin1String(name));
+			return map.value(QStringLiteral("text")).toString() + QLatin1Char('|') + map.value(QStringLiteral("cursor")).toString();
+		};
+		want(taken(QStringLiteral("2 * supp"), 8, "SUPPLY_V") == QLatin1String("2 * SUPPLY_V|12") && taken(QStringLiteral("sq"), 2, "sqrt") == QLatin1String("sqrt()|5")
+						&& taken(QStringLiteral("SUPPLY_V"), 3, "SUPPLY_I") == QLatin1String("SUPPLY_I|8"), "a name put in");
+		/* the form, by taps */
+		QMetaObject::invokeMethod(phone.object("mathSheet"), "openList");
+		phone.settle(400);
+		want(phone.text("mathTitle") == QLatin1String("New math line") && phone.text("mathNameField") == QLatin1String("P")
+						&& phone.text("mathUnitField") == QLatin1String("W") && !phone.item("mathSave")->isEnabled(), "the empty form");
+		const auto nameButton = [&](const char *name) -> QQuickItem * {
+			for (QQuickItem *item : visibleNamed(phone.item("mathNames"), QStringLiteral("mathSuggestion")))
+				if (item->property("text").toString() == QLatin1String(name)) return item;
+			return nullptr;
+		};
+		const auto signButton = [&](const char *sign) -> QQuickItem * {
+			for (QQuickItem *item : visibleNamed(phone.item("mathFlick"), QStringLiteral("mathSign")))
+				if (item->property("text").toString() == QLatin1String(sign)) return item;
+			return nullptr;
+		};
+		phone.type("mathFormulaField", QStringLiteral("FOO * 2"));
+		phone.settle(100);
+		want(phone.text("mathState").contains(QLatin1String("FOO")) && !phone.item("mathSave")->isEnabled(), "a wrong name taken");
+		phone.type("mathFormulaField", QStringLiteral("2 * 3"));
+		phone.settle(100);
+		want(!phone.item("mathSave")->isEnabled(), "a formula of numbers taken");
+		phone.type("mathFormulaField", QStringLiteral("sq"));
+		phone.settle(100);
+		phone.tap(nameButton("sqrt"));
+		phone.tap(signButton("-"));
+		want(phone.text("mathFormulaField") == QLatin1String("sqrt(-)"), "the cursor not between a function's brackets");
+		phone.type("mathFormulaField", QString());
+		phone.settle(100);
+		phone.tap(nameButton("SUPPLY_V"));
+		phone.tap(signButton("*"));
+		want(!phone.item("mathFormulaField")->hasActiveFocus(), "a sign brings the keyboard");
+		phone.tap(nameButton("SUPPLY_I"));
+		want(phone.text("mathFormulaField") == QLatin1String("SUPPLY_V*SUPPLY_I") && phone.text("mathState").startsWith(QLatin1String("OK: reads SUPPLY_V"))
+						&& phone.item("mathSave")->isEnabled(), "the formula by taps");
+		phone.tap(phone.item("mathSave"));
+		phone.settle(300);
+		const auto product = [&] { /* each point of P the product at its time */
+			const ChartData::Series *p = chart->series(id), *v = chart->series(int(regKey(session->registers()->rows()[volts].def))),
+								   *i = chart->series(int(regKey(session->registers()->rows()[amps].def)));
+			if (!p || !v || !i || p->times.size() < 10) return false;
+			int same = 0;
+			for (qsizetype k = 0; k < p->times.size(); ++k) {
+				/* each at its own place: the one plotted first may have a poll more */
+				const auto at = std::lower_bound(v->times.begin(), v->times.end(), p->times[k]) - v->times.begin(),
+						   ai = std::lower_bound(i->times.begin(), i->times.end(), p->times[k]) - i->times.begin();
+				if (at < v->times.size() && ai < i->times.size() && v->times[at] == p->times[k] && i->times[ai] == p->times[k]) {
+					if (std::fabs(p->values[k] - v->values[at] * i->values[ai]) > 1e-6 * std::max(1.0, std::fabs(p->values[k]))) return false;
+					++same;
+				}
+			}
+			return same >= 10;
+		};
+		const ChartData::Series *line = chart->series(id);
+		want(line && line->name == QStringLiteral("ƒ P") && line->unit == QLatin1String("W") && product(), "not drawn with its past, or not the product");
+		want(session->mathIndex(id) == 0 && session->mathIndex(5) == -1, "a line's place");
+		/* a register it reads taken off the chart: still sampled */
+		session->setPlot(amps, false);
+		QTest::qWait(400);
+		const double before = line && !line->times.isEmpty() ? line->times.last() : 0;
+		QTest::qWait(1200);
+		line = chart->series(id);
+		want(line && !line->times.isEmpty() && line->times.last() > before + 0.5, "stands still without its register's line");
+		const qsizetype points = line ? line->times.size() : 0;
+		book->setOn(0, false);
+		want(!chart->hasLine(id) && book->count() == 1, "off");
+		book->setOn(0, true);
+		session->unplotLine(id);
+		want(!chart->hasLine(id) && book->count() == 1 && !book->lines().lines()[0].on, "taken off the chart");
+		book->setOn(0, true);
+		want(book->save(-1, QStringLiteral("R"), QStringLiteral("Ω"), QStringLiteral("SUPPLY_V / SUPPLY_I")) && chart->hasLine(id + 1) && points > 0, "a second one");
+		want(!book->save(-1, QStringLiteral("  "), QString(), QStringLiteral("SUPPLY_V")) && book->freeName() == QLatin1String("P2"), "one without a name");
+		/* the first changed and the list */
+		QMetaObject::invokeMethod(phone.object("mathSheet"), "openList");
+		phone.settle(400);
+		want(phone.text("mathTitle") == QLatin1String("Math lines") && visibleNamed(phone.item("mathList"), QStringLiteral("mathRow")).size() == 2, "the list");
+		phone.tap(visibleNamed(phone.item("mathList"), QStringLiteral("mathOpen")).value(1));
+		want(phone.text("mathFormulaField") == QLatin1String("SUPPLY_V / SUPPLY_I"), "a line opened");
+		phone.tap(phone.item("mathDelete"));
+		want(book->count() == 2, "deleted at the first tap");
+		phone.tap(phone.item("mathDelete"));
+		want(book->count() == 1 && phone.text("mathTitle") == QLatin1String("Math lines"), "not deleted, or not back at the list");
+		phone.tap(visibleNamed(phone.item("mathList"), QStringLiteral("mathOpen")).value(0));
+		want(pressBack(phone) && phone.text("mathTitle") == QLatin1String("Math lines"), "a back from the form");
+		phone.settle(200);
+		want(pressBack(phone), "a back from the list");
+		phone.settle(400);
+		want(!phone.object("mathSheet")->property("visible").toBool(), "the sheet stays");
+		if (!phone.warnings.isEmpty()) bad << phone.warnings.constFirst();
+		session->disconnectLink();
+	}
+	{
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		ChartItem *chart = showChart(phone);
+		want(session && session->math()->count() == 1 && chart && chart->hasLine(id), "not there at the next start");
+		QStringList kept = QSettings().value(QStringLiteral("chart/math")).toStringList();
+		QSettings().setValue(QStringLiteral("chart/math"), kept << QStringLiteral("X\t\tNOT_HERE * 2\t1"));
+	}
+	for (const QString &code : { QStringLiteral("en"), QStringLiteral("ar") }) {
+		language::apply(*qApp, code);
+		for (QSize size : { QSize(384, 832), QSize(320, 568), QSize(760, 384) }) {
+			Phone phone(size);
+			ChartItem *chart = showChart(phone);
+			want(chart && !chart->hasLine(id + 1), "a line the map does not know drawn");
+			QMetaObject::invokeMethod(phone.object("mathSheet"), "openList");
+			phone.settle(400);
+			const QList<QQuickItem *> said = visibleNamed(phone.item("mathList"), QStringLiteral("mathFormula"));
+			want(said.size() == 2 && said[1]->property("text").toString().contains(QLatin1String("NOT_HERE")), "why it is not drawn");
+			const QString prefix = qEnvironmentVariable("EVRE_PHONE_SHOT");
+			if (!prefix.isEmpty()) phone.grab().save(prefix + QStringLiteral("_math_list_%1_%2.png").arg(code).arg(size.width()));
+			phone.tap(visibleNamed(phone.item("mathList"), QStringLiteral("mathOpen")).value(0));
+			phone.settle(200);
+			QQuickItem *flick = phone.item("mathFlick"), *save = phone.item("mathSave");
+			for (const char *name : { "mathNameField", "mathUnitField", "mathFormulaField", "mathState", "mathDelete", "mathSave" }) {
+				const QRectF at = sceneRect(phone.item(name));
+				if (at.left() < 0 || at.right() > size.width() + 0.5 || at.width() < 48) bad << QStringLiteral("%1 %2: %3").arg(code, sizeText(size), QLatin1String(name));
+			}
+			const QList<QQuickItem *> signs = visibleNamed(flick, QStringLiteral("mathSign"));
+			for (QQuickItem *sign : signs)
+				if (sign->width() < 32 || sign->height() < 47.5 || std::fabs(sign->width() - signs[0]->width()) > 1) bad << QStringLiteral("%1 %2: a sign's button").arg(code, sizeText(size));
+			if (flick) flick->setProperty("contentY", std::max(0.0, flick->property("contentHeight").toDouble() - flick->height()));
+			phone.settle(100);
+			if (sceneRect(save).bottom() > size.height() + 0.5) bad << QStringLiteral("%1 %2: Save out of reach").arg(code, sizeText(size));
+			if (!prefix.isEmpty()) phone.grab().save(prefix + QStringLiteral("_math_form_%1_%2.png").arg(code).arg(size.width()));
+		}
+	}
+	language::apply(*qApp, QStringLiteral("en"));
+	QSettings().remove(QStringLiteral("chart/math"));
+	check(bad.isEmpty(), QStringLiteral("phone, math lines: made by taps with the names offered, checked as typed, the product at each poll with its past and of "
+			"registers on no line; off, on, changed, deleted, there at the next start; whole on small windows in both languages %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
 /* a map as Android's side leaves it (EvreOpen.java): the bytes, then the name the other app gives it */
 QString inboxFolder() { return PhoneSession::ownFolder() + QStringLiteral("/incoming"); }
 void handOver(const QString &name, const QByteArray &bytes) {
@@ -12714,6 +12882,7 @@ int main(int argc, char **argv) {
 	RUN(checkRecordings);
 	RUN(checkRecordingView);
 	RUN(checkChartLinkNote);
+	RUN(checkMathLines);
 	RUN(checkMapHandedOver);
 	RUN(checkMapHandedOverWrong);
 	RUN(checkMapSheetFits);

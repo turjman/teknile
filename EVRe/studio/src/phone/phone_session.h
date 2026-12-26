@@ -101,6 +101,7 @@
 #include "io/token_vault.h"
 #include "phone/frame_log.h"
 #include "phone/map_inbox.h"
+#include "phone/math_book.h"
 #include "phone/recording_list.h"
 #include "phone/recording_view.h"
 #include "phone/log_model.h"
@@ -142,6 +143,7 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(RecordingList *recordings READ recordings CONSTANT)
 	Q_PROPERTY(bool canShare READ canShare CONSTANT)
 	Q_PROPERTY(RecordingView *viewer READ viewer CONSTANT)
+	Q_PROPERTY(MathBook *math READ math CONSTANT)
 	Q_PROPERTY(bool tcp READ tcp WRITE setTcp NOTIFY settingsChanged)
 	Q_PROPERTY(QString host READ host NOTIFY settingsChanged)
 	Q_PROPERTY(int port READ port NOTIFY settingsChanged)
@@ -238,6 +240,11 @@ public:
 	MapInbox *inbox() const { return inbox_; }
 	RecordingList *recordings() const { return recordings_; }
 	RecordingView *viewer() const { return viewer_; }
+	MathBook *math() const { return math_; }
+	/* the place in `math` of a line of the chart, -1: not a math line */
+	Q_INVOKABLE static int mathIndex(int lineId) {
+		return lineId >= MathLines::FIRST_CHART_KEY && lineId < FAST_LINE ? lineId - MathLines::FIRST_CHART_KEY : -1;
+	}
 	bool canShare() const; /* on Android */
 	/* the system has a safe place for a token */
 	bool canRemember() const { return TokenVault::current() != nullptr; }
@@ -534,6 +541,10 @@ private:
 	MapInbox *inbox_ = nullptr;
 	RecordingList *recordings_ = nullptr;
 	RecordingView *viewer_ = nullptr;
+	MathBook *math_ = nullptr;
+	void showMath();
+	QHash<int, QString> mathShown_; /* the formula of each math line on the chart, by its id */
+	void appendMath(const MathLines::Samples &samples);
 	quint64 mapGeneration_ = 0;
 
 	State state_ = Off;

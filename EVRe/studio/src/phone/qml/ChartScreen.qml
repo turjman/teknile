@@ -69,7 +69,7 @@ Item {
     // the legend's row over the one plot: the chips drawn 28 high in it (their touch 48, into the plot's top)
     readonly property real legendHeight: 34
     // what a back closes here, the topmost first (Main.qml): the Y sheet and a line's menu open over the Lines sheet
-    readonly property var popups: [ySheet, chipMenu, windowMenu, moreMenu, fastMenu, plotSheet, linesSheet]
+    readonly property var popups: [ySheet, chipMenu, windowMenu, moreMenu, fastMenu, mathSheet, plotSheet, linesSheet]
 
     // the Measure strip under the plot: its button's, or opened by the cursors (it goes with them then)
     property bool measureOpen: false
@@ -1240,6 +1240,20 @@ Item {
             onTriggered: ySheet.openFor(chipMenu.unit)
         }
         MenuRow {
+            objectName: "chipMenuFormula"
+            readonly property int at: screen.apart ? -1 : PhoneSession.mathIndex(chipMenu.lineId)
+            visible: at >= 0
+            height: visible ? implicitHeight : 0
+            kind: "math"
+            text: qsTr("Change the formula")
+            opens: true
+            onTriggered: {
+                const row = PhoneSession.math.index(at, 0)
+                mathSheet.openLine(at, PhoneSession.math.data(row, Qt.UserRole + 1), PhoneSession.math.data(row, Qt.UserRole + 2),
+                                   PhoneSession.math.data(row, Qt.UserRole + 3))
+            }
+        }
+        MenuRow {
             objectName: "chipMenuUnplot"
             kind: "remove"
             text: qsTr("Take off the chart")
@@ -1300,8 +1314,19 @@ Item {
     }
 
     // the registers to draw, a tick each
+    MathSheet {
+        id: mathSheet
+        objectName: "mathSheet"
+        rtl: screen.rtl
+        width: screen.Window.window ? screen.Window.window.width : screen.width
+        keyboardLift: screen.keyboardLift
+    }
     PlotSheet {
         id: plotSheet
+        onMathAsked: {
+            plotSheet.close()
+            mathSheet.openList()
+        }
         objectName: "plotSheet"
         rtl: screen.rtl
         width: parent ? parent.width : screen.width
@@ -1474,6 +1499,17 @@ Item {
             value: qsTr("%1 of %2").arg(PhoneSession.fastChannels.filter(c => c.plotted).length).arg(PhoneSession.fastChannels.length)
             opens: true
             onTriggered: fastMenu.open()
+        }
+        MenuRow {
+            objectName: "mathLinesButton"
+            // a recording's chart draws its own columns only
+            visible: !screen.apart
+            height: visible ? implicitHeight : 0
+            kind: "math"
+            text: qsTr("Math lines")
+            value: PhoneSession.math.count > 0 ? String(PhoneSession.math.shownCount) : ""
+            opens: true
+            onTriggered: mathSheet.openList()
         }
         MenuRow {
             objectName: "chartClear"
