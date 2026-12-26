@@ -1377,6 +1377,9 @@ void PhoneSession::updateHealth(const evre::Master::Stats &link) {
 	const bool silent = connected_ && polling_ && now - rxAt_ >= SILENT_MS;
 	if (silent != silent_) {
 		silent_ = silent;
+		/* a quiet link is no time passing on the chart: it stands on the last values, as when the link is lost */
+		if (chart_ && silent) chart_->stopClock();
+		else if (chart_ && connected_) chart_->runClock();
 		emit linkChanged();
 	}
 	lastCounts_.timeouts = link.timeouts;

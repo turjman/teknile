@@ -626,6 +626,18 @@ Double-click to edit</source>
 <context>
     <name>ChartScreen</name>
     <message>
+        <source>Link lost at %1: trying again…</source>
+        <translation>انقطعت الوصلة عند %1: تجري المحاولة من جديد…</translation>
+    </message>
+    <message>
+        <source>Link lost at %1</source>
+        <translation>انقطعت الوصلة عند %1</translation>
+    </message>
+    <message>
+        <source>No answer since %1</source>
+        <translation>لا رد منذ %1</translation>
+    </message>
+    <message>
         <source>All</source>
         <translation>الكل</translation>
     </message>
@@ -4926,7 +4938,8 @@ takes them off.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Measure&lt;/b&gt; (a ruler; it opens with the cursors too) shows a table under the plot. With the cursors: each line&apos;s
 values at A and B, B − A, and between them its min, max, mean, RMS, std dev and peak-peak; without them those over the
 view. Swipe the columns sideways for the rest.&lt;/li&gt;
-&lt;li&gt;A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it. &lt;b&gt;Clear the
+&lt;li&gt;A lost link, or a stretch no poll filled, leaves a gap in a line: nothing is drawn across it.
+While the link is lost or silent the chart stands on its last values, and a note at its foot says since when. &lt;b&gt;Clear the
 chart&lt;/b&gt;, in the more menu, empties it.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;Monitor and Log&lt;/h3&gt;
@@ -5047,7 +5060,8 @@ Studio&lt;/b&gt;، أو شاركها مع التطبيق. يذكر الجهاز 
 &lt;li&gt;&lt;b&gt;القياسات&lt;/b&gt; (مسطرة؛ وتُفتح مع المؤشرين أيضًا) تعرض جدولًا تحت الرسم. مع المؤشرين: لكل خط قيمتاه عند
 A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمتوسط وRMS والانحراف المعياري وقمة–قمة؛ وبدونهما هذه على
 المعروض. اسحب الأعمدة جانبيًا لرؤية الباقي.&lt;/li&gt;
-&lt;li&gt;الوصلة المفقودة، أو مدة لم يملأها استطلاع، تترك فجوة في الخط: لا يُرسم شيء عبرها. و&lt;b&gt;مسح المخطط&lt;/b&gt;، في قائمة
+&lt;li&gt;الوصلة المفقودة، أو مدة لم يملأها استطلاع، تترك فجوة في الخط: لا يُرسم شيء عبرها.
+وما دامت الوصلة منقطعة أو صامتة يقف المخطط على آخر قيمه، وتقول ملاحظة في أسفله منذ متى. و&lt;b&gt;مسح المخطط&lt;/b&gt;، في قائمة
 المزيد، يُفرغه.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;المراقبة والسجل&lt;/h3&gt;

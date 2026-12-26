@@ -930,17 +930,24 @@ void ChartItem::setClock(std::function<double()> clock) {
 void ChartItem::setClock(std::function<double()> clock, qint64 epochMs) {
 	clock_ = std::move(clock);
 	epochMs_ = epochMs;
-	stoppedAt_ = NAN;
+	if (std::isfinite(std::exchange(stoppedAt_, NAN))) emit clockChanged();
 	polish();
 }
 
 void ChartItem::stopClock() {
-	if (!clockStopped() && clock_) stoppedAt_ = clock_();
+	if (clockStopped() || !clock_) return;
+	double at = clock_(), newest = -INFINITY;
+	for (const auto &line : lines_)
+		if (!line->series.times.isEmpty()) newest = std::max(newest, line->series.times.last());
+	stoppedAt_ = std::isfinite(newest) ? std::min(at, newest) : at;
+	emit clockChanged();
+	polish();
 }
 
 void ChartItem::runClock() {
 	if (!clockStopped()) return;
 	stoppedAt_ = NAN;
+	emit clockChanged();
 	polish();
 }
 

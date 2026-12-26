@@ -1053,6 +1053,60 @@ Item {
                 }
             }
 
+            // why the chart stands still: the link lost or silent, and since when; on a panel over the plot's foot, after a
+            // second, so a link that drops and comes straight back does not blink. Not after a Disconnect: that was asked for
+            Rectangle {
+                id: linkNote
+                objectName: "chartLinkNote"
+                readonly property string since: screen.apart || chart.lineCount === 0 ? "" : chart.stoppedText
+                readonly property bool lost: PhoneSession.state === PhoneSession.Reconnecting || PhoneSession.state === PhoneSession.Closed
+                readonly property bool wanted: since.length > 0 && (lost || PhoneSession.silent)
+                property bool due: false
+                onWantedChanged: if (!wanted) due = false
+                Timer {
+                    running: linkNote.wanted && !linkNote.due
+                    interval: 1000
+                    onTriggered: linkNote.due = true
+                }
+                visible: wanted && due
+                // the words read in the screen's language (the plot under it does not mirror)
+                LayoutMirroring.enabled: screen.rtl
+                LayoutMirroring.childrenInherit: true
+                x: chart.plotRect.x + (chart.plotRect.width - width) / 2
+                y: chart.plotRect.y + chart.plotRect.height - height - 8
+                width: Math.min(chart.plotRect.width - 16, linkNoteText.implicitWidth + 18 + 8 + 24)
+                height: linkNoteText.implicitHeight + 14
+                radius: 8
+                color: PhoneTheme.surface2
+                border.color: PhoneTheme.warn
+                PhoneIcon {
+                    id: linkNoteIcon
+                    anchors.left: parent.left
+                    anchors.leftMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    kind: "warn"
+                    size: 18
+                    color: PhoneTheme.warn
+                    markColor: PhoneTheme.surface2
+                }
+                Label {
+                    id: linkNoteText
+                    objectName: "chartLinkNoteText"
+                    anchors.left: linkNoteIcon.right
+                    anchors.right: parent.right
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    horizontalAlignment: Text.AlignLeft
+                    wrapMode: Text.Wrap
+                    text: PhoneSession.state === PhoneSession.Reconnecting ? qsTr("Link lost at %1: trying again…").arg(linkNote.since)
+                          : linkNote.lost ? qsTr("Link lost at %1").arg(linkNote.since)
+                          : qsTr("No answer since %1").arg(linkNote.since)
+                    color: PhoneTheme.text
+                    font.pixelSize: 14
+                }
+            }
+
             // no line: the chart's icon, what to do, and a button to the sheet of lines; on a panel inside the
             // plot, so no text lies over the grid and the axes' labels stay whole
             Rectangle {
