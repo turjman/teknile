@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.9.0 (2026-12-26)
+
+The phone app stands on its own feet: maps open from a chat, recordings are listed, viewed and shared on the phone, and Auto
+send and math lines are there as on the desktop. Both apps can remember a device's login token.
 
 ### Studio and phone app
 
