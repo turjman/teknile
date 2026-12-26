@@ -9,18 +9,20 @@
  *   the inbox     a map another app hands over (a chat, a mail, the files app: MapInbox), looked for at the start and each
  *                 time the app comes to the front; MapSheet asks, useOfferedMap keeps the file and opens it
  *   the link      a USB device (AndroidUsbLink through the UsbBridge: Android's, or the test's fake) or TCP (host,
- *                 port, a token that is never saved); its states below, each with its words for the drawer and the
+ *                 port, a token: saved only with Remember, once the device has taken it, by the system's own encryption
+ *                 (TokenVault), and dropped when the device refuses it); its states below, each with its words for the drawer and the
  *                 header's pill; Reconnect by itself tries again 0.5 s after a lost link and every 2 s after a failed
  *                 try, as the desktop does, except after a refused token, a device that wants one, or a refused USB
  *                 permission: those would only be refused again, so the link stays closed until Connect
  *   at the start  the last device connected to by itself (startLink, called once by Main.qml; connectAtStart, a switch, on by
  *                 default): the newest of recent, under the map opened last. Not after a Disconnect, the last thing done,
  *                 nor with no device yet. A USB one that is not plugged in is waited for (waitingFor), looked for every
- *                 AWAIT_MS; one that wants its token is not tried: startLink says so, and the Connect page opens on it.
+ *                 AWAIT_MS; one that wants its token is tried with the one remembered, else startLink says so, and the
+ *                 Connect page opens on it.
  *                 Until such a try has come through it is quiet: no notification, and a back closes the app
  *   recent        the last devices that answered (their DEVICE_ID was read), newest first, RECENTS at most: a TCP address
  *                 or a USB device's IDs, with the map it answered under, so a tap brings both back (connectRecent).
- *                 Whether one wants a token is kept, the token never: it is asked for again. Saved in phone/recents
+ *                 Whether one wants a token is kept here, the token not: it is the vault's, or asked for again. Saved in phone/recents
  *   an answer     a link counts as up (Connected, green) once the device has answered something on it, not when it opens: a
  *                 gateway, or adb's port forward, takes a connection whose device is off and closes it, or stays silent. Until
  *                 then the state and its words stay what they were (Connecting, Reconnecting), and nothing is emptied; after
@@ -96,6 +98,7 @@
 #include "model/device_map.h"
 #include "model/fast_store.h"
 #include "phone/chart_item.h"
+#include "io/token_vault.h"
 #include "phone/frame_log.h"
 #include "phone/map_inbox.h"
 #include "phone/log_model.h"
@@ -133,6 +136,7 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(QStringList mapNames READ mapNames NOTIFY mapsChanged)
 	Q_PROPERTY(QStringList mapFiles READ mapFiles NOTIFY mapsChanged)
 	Q_PROPERTY(MapInbox *inbox READ inbox CONSTANT)
+	Q_PROPERTY(bool canRemember READ canRemember CONSTANT)
 	Q_PROPERTY(bool tcp READ tcp WRITE setTcp NOTIFY settingsChanged)
 	Q_PROPERTY(QString host READ host NOTIFY settingsChanged)
 	Q_PROPERTY(int port READ port NOTIFY settingsChanged)
@@ -227,6 +231,8 @@ public:
 	QStringList mapNames() const { return mapNames_; }
 	QStringList mapFiles() const { return mapFiles_; }
 	MapInbox *inbox() const { return inbox_; }
+	/* the system has a safe place for a token */
+	bool canRemember() const { return TokenVault::current() != nullptr; }
 	bool tcp() const { return tcp_; }
 	void setTcp(bool tcp);
 	QString host() const { return host_; }
@@ -284,8 +290,12 @@ public:
 
 	/* the link: each saves what it was given (but the token), then connects; a try already under way is replaced */
 	Q_INVOKABLE void connectUsb(const QString &device, int baud);
-	Q_INVOKABLE void connectTcp(const QString &host, int port, const QString &token);
-	/* the app opened: the last device connected to (once a run, see above); true: it wants its token, which is never kept,
+	/* remember: the token is kept once the device has taken it; with an empty one, the one kept is used */
+	Q_INVOKABLE void connectTcp(const QString &host, int port, const QString &token, bool remember = false);
+	/* a token is kept for this address; and it dropped (Remember unticked) */
+	Q_INVOKABLE bool tokenKept(const QString &host, int port) const;
+	Q_INVOKABLE void forgetToken(const QString &host, int port);
+	/* the app opened: the last device connected to (once a run, see above); true: it wants its token and none is kept,
 	 * so the Connect page asks for it (recents' first) */
 	Q_INVOKABLE bool startLink();
 	/* the devices that answered before, newest first: { usb, name (the map's device), host, port, ids ("0483:5740"),
@@ -401,6 +411,7 @@ signals:
 	void linkChanged();
 	void deviceChanged();
 	void mapsChanged(); /* the list of maps */
+	void tokensChanged(); /* one kept, or dropped */
 	void mapChanged();
 	void settingsChanged();
 	void recentsChanged();
@@ -435,6 +446,7 @@ private:
 	void pushLinkOptions();
 	void openUsb(const QString &device, int baud);
 	void openTcp(const QString &host, int port, const QString &token);
+	QString keptToken(const QString &host, int port) const;
 	void askedByHand();
 	void lookForAwaited();
 	void stopAwaiting();
@@ -552,6 +564,7 @@ private:
 	QString host_;
 	int port_ = 1210;
 	QString token_;
+	bool remember_ = false; /* token_ kept once the device has taken it */
 	QString usbDevice_;
 	int baud_ = 115200;
 	bool autoReconnect_ = true, connectAtStart_ = true;

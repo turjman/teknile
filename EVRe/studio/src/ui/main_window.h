@@ -353,6 +353,9 @@ private:
 	 * (a device closing the link at once was tried twice a second, 4000 times in 35 minutes), so the link stays
 	 * closed with this as the pill's reason until Connect is pressed */
 	QString loginStop_;
+	/* the TCP address of the link, and its token when it is to be saved once the device has taken it (TokenVault); empty: not */
+	QString linkPlace_, linkToken_;
+	void showTokenKept(); /* in the sidebar: whether one is saved for the address there */
 	bool connectPressed_ = false;   /* a person pressed Connect, now: only that may raise a UAC prompt */
 	bool listenAsks_ = false;       /* this Listen had to ask: nothing may start it again but a press */
 	/* Listen is on, from Connect until it is stopped or given up: the port, and what the pill calls it. Empty: not */

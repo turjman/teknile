@@ -732,8 +732,9 @@ void IoEngine::sendLogin() {
 		sent = true;
 		const uint8_t slave = device.slave;
 		master_->writeTo(target(slave), device.loginAddr, encodeLoginToken(token, device.loginSize),
-				[this, slave](const evre::Result &r) {
-					if (!r.ok) emit loginRefused(slave, r.message);
+				[this, slave, own = !device.token.isEmpty()](const evre::Result &r) {
+					if (!r.ok) emit loginRefused(slave, r.message, r.error == ERROR_PERMISSION_DENIED);
+					else if (!own) emit loginTaken(slave);
 				});
 	}
 	if (given && !sent) emit loginSkipped();

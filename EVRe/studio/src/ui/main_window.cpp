@@ -28,6 +28,7 @@
 #include "evre/frame.h"
 #include "evre/registers.h"
 #include "io/engine.h"
+#include "io/token_vault.h"
 #include "model/map_document.h"
 #include "model/register_model.h"
 #include "ui/bulk_write_dialog.h"
@@ -277,6 +278,11 @@ void MainWindow::openRecording(const QString &file) {
 
 /* ------------------------------------------------------------------- building */
 
+void MainWindow::showTokenKept() {
+	TokenVault *vault = TokenVault::current();
+	sidebar_->setTokenKept(vault && vault->has(TokenVault::place(sidebar_->host(), sidebar_->port())));
+}
+
 /* the device side, on its own thread; what it reports comes back as queued signals */
 void MainWindow::startEngine() {
 	ioThread_ = new QThread(this);
@@ -292,7 +298,7 @@ void MainWindow::startEngine() {
 	});
 	connect(engine_, &IoEngine::deviceInfo, this, &MainWindow::onDeviceInfo);
 	connect(engine_, &IoEngine::deviceOnline, this, &MainWindow::onDeviceOnline);
-	connect(engine_, &IoEngine::loginRefused, this, [this](int slave, const QString &err) {
+	connect(engine_, &IoEngine::loginRefused, this, [this](int slave, const QString &err, bool denied) {
 		DeviceInfo &info = deviceInfo_[slave];
 		info.state = DeviceInfo::State::TokenRefused;
 		info.error = err;
@@ -300,6 +306,19 @@ void MainWindow::startEngine() {
 		logEvent(LogLevel::Error, deviceLabel(slave) + tr("token refused: %1").arg(err));
 		/* the reason (permission denied) is the Log's line: in the pill the protocol's English words broke an Arabic line */
 		loginStop_ = deviceLabel(slave) + tr("token refused: type the right token, then Connect");
+		/* the one kept is wrong; on a bus another device may still take it */
+		TokenVault *vault = TokenVault::current();
+		if (!denied || isBus() || !vault || linkPlace_.isEmpty() || !vault->has(linkPlace_)) return;
+		vault->drop(linkPlace_);
+		logEvent(LogLevel::Warning, tr("the token saved for %1 was refused and is forgotten").arg(linkPlace_));
+		showTokenKept();
+	});
+	connect(engine_, &IoEngine::loginTaken, this, [this](int) {
+		TokenVault *vault = TokenVault::current();
+		if (!vault || linkPlace_.isEmpty() || linkToken_.isEmpty() || vault->get(linkPlace_) == linkToken_) return;
+		if (vault->put(linkPlace_, linkToken_)) logEvent(LogLevel::Info, tr("the token is saved on this PC for %1").arg(linkPlace_));
+		else logEvent(LogLevel::Warning, tr("the token could not be saved: Windows did not take it"));
+		showTokenKept();
 	});
 	connect(engine_, &IoEngine::loginNeeded, this, [this](int slave) {
 		logEvent(LogLevel::Error, deviceLabel(slave)
@@ -400,6 +419,13 @@ void MainWindow::applyChartOnly(SidebarDock *dock, QLayout *mainLayout) {
 
 void MainWindow::connectSidebar() {
 	connect(sidebar_, &Sidebar::connectClicked, this, &MainWindow::toggleConnect);
+	connect(sidebar_, &Sidebar::addressChanged, this, &MainWindow::showTokenKept);
+	connect(sidebar_, &Sidebar::tokenForgotten, this, [this] {
+		const QString place = TokenVault::place(sidebar_->host(), sidebar_->port());
+		if (place == linkPlace_) linkToken_.clear(); /* nor saved by an answer still on its way */
+		if (TokenVault *vault = TokenVault::current()) vault->drop(place);
+		showTokenKept();
+	});
 	connect(sidebar_, &Sidebar::linkChoiceChanged, this, &MainWindow::showDeviceInfo); /* "not read yet" or "not heard yet" */
 	connect(sidebar_, &Sidebar::refreshPortsClicked, this, &MainWindow::refreshPorts);
 	/* one device: the Monitor's requests and the link's keep-alive go to the slave chosen (a bus sets the box) */
@@ -664,6 +690,8 @@ void MainWindow::startClocks() {
 /* the link first, then the map, then the API (it may start at once) */
 void MainWindow::restoreSettings() {
 	sidebar_->restoreLinkSettings();
+	sidebar_->offerRemember(TokenVault::current() != nullptr);
+	showTokenKept();
 	QSettings settings;
 	const QString mapFile = mapToOpenAtStart(settings);
 	const QString busFile = settings.value(QStringLiteral("map/bus")).toString();
@@ -763,7 +791,11 @@ void MainWindow::connectLink() {
 	} else if (sidebar_->isTcp()) {
 		const QString host = sidebar_->host();
 		const quint16 port = sidebar_->port();
-		const QString token = sidebar_->token();
+		const QString place = TokenVault::place(host, port);
+		TokenVault *vault = sidebar_->rememberToken() ? TokenVault::current() : nullptr;
+		const QString typed = sidebar_->token(), token = typed.isEmpty() && vault ? vault->get(place) : typed;
+		linkPlace_ = place;
+		linkToken_ = vault ? token : QString(); /* to be kept when the device takes it */
 		if (!retrying_) {
 			logEvent(LogLevel::Info, tr("connecting to %1:%2%3").arg(host).arg(port)
 					.arg(token.isEmpty() ? QString() : tr(" (with a token)")));

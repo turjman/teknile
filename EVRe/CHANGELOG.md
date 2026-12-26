@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Studio and phone app
+
+- A device's login token can be remembered: tick **Remember on this PC** (Windows) or **Remember** (the phone) beside it. It is
+  kept for that address once the device has taken it, encrypted by Windows or by Android, and forgotten when the tick is taken
+  off or the device refuses it. The phone app then connects by itself when it opens; it asked for the token every time.
+
 ### Phone app
 
 - A map sent to the phone opens from where it is: tap the `.json` file in a chat, a mail or the files app and choose

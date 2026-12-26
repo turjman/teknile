@@ -511,7 +511,7 @@ Everything about the link is in the sidebar's **Connection** card. The card has,
 |---|---|---|
 | host | text,&nbsp;default&nbsp;`127.0.0.1` | Name or IP address of the EVRe-over-TCP server. Spaces around it are ignored. |
 | port | 1&nbsp;–&nbsp;65535,&nbsp;default&nbsp;`1210` | Its TCP port. |
-| token | text,&nbsp;empty&nbsp;by&nbsp;default | See 3.6. Shown as dots and never saved. |
+| token | text,&nbsp;empty&nbsp;by&nbsp;default | See 3.6. Shown as dots; saved only with **Remember on this PC**. |
 
 The server can be a device with a network port, a TCP gateway in front of a serial device, or another EVRe Studio's pass-through port 1219 (see 17.4). The Studio turns Nagle's algorithm off on the socket, so every request leaves at once.
 
@@ -611,7 +611,15 @@ Some devices, or the TCP gateway in front of them, answer only after the client 
   "login": { "addr": "0xF000", "size": 16 }
   ```
 
-- **The token box holds the token.** It is in the TCP fields, with the placeholder *Token (not stored)* and the tooltip *Sent to the map's login register after connecting; never saved*. The environment variable `EVRE_TOKEN`, if set, fills the box at start. There is no command-line option for the token, because a command line is visible to other users of the computer.
+- **The token box holds the token.** It is in the TCP fields, with the placeholder *Token (not stored)* and the tooltip *Sent to the map's login register after connecting; saved only with Remember on this PC*. The environment variable `EVRE_TOKEN`, if set, fills the box at start. There is no command-line option for the token, because a command line is visible to other users of the computer.
+- **Remember on this PC** (Windows), under the box, off until it is ticked: the token is kept for this address (host and
+  port) once the device has taken it, and *Token saved on this PC* stands in the empty box. Connect then sends it without
+  a word typed. It is encrypted by Windows for this account (`TokenVault`, the Data Protection API): a copy of the
+  settings opens on no other PC and for nobody else. It is forgotten when the tick is taken off, and when the device refuses it
+  (*permission denied*; a device that is silent leaves it). The phone app has the same beside its token (**Remember**), with
+  Android's Keystore and outside of backups, and connects with it by itself when it opens (25.6). Linux has none: without a
+  new library there is no place as safe. Whoever can use the unlocked PC or phone can then connect; and the token goes to
+  whatever answers at the address, unencrypted, as a typed one does. The Log and the recordings never hold it.
 - **When it is sent.** The token is written only when a token is set **and** the map declares a login register. It is the very first request after the TCP link opens, because a gateway may drop a client that does not log in soon.
 - **What is written.** The token is encoded as UTF-8, then cut or zero-padded to exactly `size` bytes. It is written with an acknowledged write (`WRITE_ACK`). For example, the token `abc` with size 16 becomes `61 62 63 00 00 00 00 00 00 00 00 00 00 00 00 00`.
 - **A token but no login register.** The Log shows the warning *the map declares no login register: the token was not sent*.
@@ -3535,7 +3543,7 @@ The Studio saves its settings with Qt's `QSettings`, under the organisation `tek
 
 **Never saved, by design:**
 
-- the token
+- the token, unless **Remember** is ticked (3.6): then encrypted by the system, under `tokens/` on Windows
 - Allow writes
 - the API write switches (Allow API writes, including ⚠ registers)
 - the Plot and Log ticks
@@ -5188,12 +5196,14 @@ so the queue waits for it. The client hears of the result only if it asked for a
 | `src/evre/link.h`,&nbsp;`.cpp` | `Link` interface, `TcpLink`, `SerialLink` (its errors in plain words, `plainReason`) |
 | `src/evre/usb_bridge.h` | `UsbBridge`: what the Android link needs of Android's USB host API (the devices, open, send, close) and its `Sink`; `UsbBridge::system()` on Android |
 | `src/evre/link_android.h`,&nbsp;`.cpp` | `AndroidUsbLink`: a USB CDC device on Android through a `UsbBridge`, its words queued to the link's thread. Built on every system, so the GUI test drives it with a fake bridge |
+| `android/src/com/teknile/evre/EvreTokens.java` | the phone's remembered tokens: sealed with a key of Android's Keystore, outside of backups (3.6) |
 | `android/src/com/teknile/evre/EvreOpen.java` | a map opened from another app or shared to this one: the file copied into the app's folder, then the app brought to the front (25.6) |
 | `android/src/com/teknile/evre/EvreService.java` | the phone's foreground service (type `connectedDevice`) and its notification while a link is wanted; the screen kept on; a screen's orientation |
 | `src/evre/usb_bridge_jni.cpp` | the `UsbBridge` over JNI to `android/src/com/teknile/evre/EvreUsb.java` (the Java layer: permission, the CDC interfaces, the line coding, DTR, the reader thread). Built on Android only |
 | `src/evre/master.h`,&nbsp;`.cpp` | `Master`: queue, pipelining, answer matching, timeouts, keep-alive, statistics |
 | `src/evre/registers.h` | namespace `evre`: the reserved bank's addresses (DEVICE_ID, STATUS, CONFIG and its bits), the STATUS capability bits, the read-only block at 0xD000, the AUTO_SEND base rate (8000 Hz) and its prescaler (1 to 255, default 0x4F; 40 Hz the least the protocol names), `AUTO_SEND_DIVIDERS` (the 16 prescalers + 1 of 13.8) and `autoSendRatesFor(maxHz, tickHz)` (the rates a map's `auto_send` limits leave; the checker, the Map settings and the sidebar use it) |
 | `src/io/reg_table.h` | `RegValue`, `RegTable`: the I/O thread's table (19.4) |
+| `src/io/token_vault.h`,&nbsp;`.cpp` | `TokenVault`: the login tokens a person asked to be remembered, encrypted by the system (Windows, Android), one per address |
 | `src/io/engine.h`,&nbsp;`.cpp` | `IoEngine`: connect sequence (`connectUsb`: the phone's USB link through a given bridge), login, device ID, ticker, blocks and polls, samples, CSV, monitor lines, reads and writes asked for, API control, auto send, fast streams, Listen (heard requests and answers, the heard round, the guards), the Dump tab's store (its replies, each fast stream's newest block) |
 | `src/io/fast_stream.h`,&nbsp;`.cpp` | `fast::`: a fast stream's block read and checked (`fastBlock`), its running state (`FastStream`: the 64-bit numbers, starts, losses, counts), the clock's fit (`FastClock`), and for the fake devices a stream as a device sends it (`FastSource`) and a connection's streams with a host watchdog (`FastSender`); the chart's trigger on a channel, looked for in each block (`TriggerWatch`, `Crossing`, `TriggerScan`) |
 | `src/io/usb_capture.h`,&nbsp;`.cpp` | Listen, the USB side (22.3): `UsbTarget`, `UsbEvent`, the decoders `UsbPcapDecoder` and `UsbmonDecoder`, the `UsbCapture` interface and `FileCapture` |
@@ -6893,7 +6903,7 @@ guard on `listening_` and a check in `listenNothingSent`: the engine's `SendPath
 2. Read it where the value is restored (`Sidebar::restoreLinkSettings`, `restoreApiSettings`,
    `ChartTab::restoreSettings`, or at the widget's creation). Save it either at close (`Sidebar::saveSettings`,
    `MainWindow::closeEvent`) or on every change, as the `chart/` and `ui/` switches are.
-3. Anything that can cause harm (a write switch, a token) is not stored.
+3. Anything that can cause harm (a write switch) is not stored; a token only when a person ticks it, through `TokenVault`.
 4. Tests run under their own application names (26.1), so a new setting does not touch the user's.
 5. Documentation: the settings table in 14.3.
 
@@ -7121,8 +7131,8 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   | Part | What it does |
   |---|---|
   | **Plugged&nbsp;in&nbsp;now** | the USB devices on the phone (a board through a USB OTG adapter), the list kept up to date every 2 s while the page is open: a device with the map's USB IDs by the map's name (*USB 0483:5740, found by its map*), another by its own. A tap connects, at the baud rate chosen under them (a USB CDC board ignores it) |
-  | **Recent** | the last devices that answered (their DEVICE_ID was read), newest first, five at most (`PhoneSession::RECENTS`), saved in `phone/recents` (14.3): a TCP address, or a USB device known by its IDs, off while it is not plugged in. A tap connects under the map the device answered with; the cross at a row's end takes it off the list. A token is never kept, only that one was wanted: such a device fills the fields under it in and asks for its token (*Example device wants its token, which is never kept: type it, then Connect.*) |
-  | **New&nbsp;address** | the host, the port and the token (never saved); the map: one that comes with the app (`example_device.json` first) or **Open a file…**, the last row of its list (Android's picker), or one kept from another app (below), the last one opens at the next start; **Connect** |
+  | **Recent** | the last devices that answered (their DEVICE_ID was read), newest first, five at most (`PhoneSession::RECENTS`), saved in `phone/recents` (14.3): a TCP address, or a USB device known by its IDs, off while it is not plugged in. A tap connects under the map the device answered with; the cross at a row's end takes it off the list. With a token remembered (3.6) it goes with it. Else only that one was wanted is known: such a device fills the fields under it in and asks for its token (*Example device wants its token: type it, then Connect.*) |
+  | **New&nbsp;address** | the host, the port and the token, with **Remember** beside it (3.6); the map: one that comes with the app (`example_device.json` first) or **Open a file…**, the last row of its list (Android's picker), or one kept from another app (below), the last one opens at the next start; **Connect** |
   | **The&nbsp;link** | what it is, or at the top of the page why it is down, by a dot in the state's colour, and **Disconnect** once connected, *Cancel* while it connects, *Stop reconnecting* while a try waits. Connected: the device's ID (*Device ID 0x1001 · protocol rev 1*; a warning when the map is for another device) and the link's health as the desktop's status bar, live (twice a second): *Latency 0.8 ms · TX 271 · RX 271 · Timeouts 0 · Errors 0 · Bad frames 0*, the engine's own counters (`evre::Master::Stats`), its parts wrapped whole with a dot only between two on one line; while timeouts, error answers or bad frames rise (any in the last 5 s, `PhoneSession::QUIET_MS`) the state and the header's line turn amber and a line with the warning's mark says why (*The link is struggling: Timeouts +6 in the last 5 s*), gone again after 5 s with none. A device ID read that gets no answer (a board still booting when the link comes back) is tried again three times, a second apart, *reading the device ID…* meanwhile; a refusal (permission denied) is the token's and is not tried again |
 
   **Connect closes by itself** once a link asked for there is up, 0.9 s later so that its green state is seen: the
@@ -8649,8 +8659,8 @@ looks for messages that contain one of these phrases:
 The window lives in a block of its own and is destroyed before this check, so warnings raised while the window and
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
-Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1177 checks; with
-the phone test's 206 (26.11), 1383. The
+Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1184 checks; with
+the phone test's 207 (26.11), 1391. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
@@ -9320,6 +9330,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | Arabic&nbsp;point | *٢٫٥* (the Arabic decimal point) written to SETPOINT as 2.5; the Y range typed in Arabic digits, *٠* to *١٢٫٥* |
 | enum&nbsp;scaled | LED_MODE with a scale of 0.1, then with a value named *2*: *blink* chosen writes the raw 2 in both, *on* the raw 1, and the sheet opened again has that row ticked |
 | units'&nbsp;colours | each kind of unit, with its prefixes; the rows and the tile of a voltage, a current and a temperature not on the chart in their kinds' colours, no bar; seven different ones, 3:1 to the surface, dark and light |
+| Remember | through a vault in memory: nothing kept without the tick; kept once the device took the token, in no setting and no Log line; the app opened again connects with it, no page; a tap on Recent too; unticked, off Recent or refused: forgotten; the device switched off: kept; not offered without a vault |
 | token's&nbsp;hint | typed, no hint in the field, upright, with the page made low by the keyboard and across; empty, the hint whole where the page is low |
 | map&nbsp;handed&nbsp;over | a map left where Android's side puts it: asked about at the start and when the app comes back; before a page for the last device's token, and over one being typed in, its text kept and the keyboard gone; *Not now* and a back change nothing; used while connected and recording on the Log: the recording ends, the link stays, the Registers show; kept, listed, open at the next start; a newer copy replaces, another device's gets a number; the very map that is open said so, seen as its file comes in; a file name that is a path stays in the folder |
 | no&nbsp;map | a text, another JSON, a bus file, an empty file: each says why, one button, nothing changed |
@@ -9327,7 +9338,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | map,&nbsp;Android | the manifest: `EvreOpen` takes `.json` files to open and shared ones, Qt's activity none; the file's place the same in Java and in the app |
 | threads | no Qt warning about objects used across threads (the render thread's) |
 
-It ends with "N passed, 0 failed" (206 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+It ends with "N passed, 0 failed" (207 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
 *CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
 ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
 `QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;
@@ -9384,7 +9395,7 @@ the checks whose function's name holds it (and only the pictures of the chart, o
 | The raw value at edit start (`base`) is compared before writing | another client or the device may have changed it meanwhile |
 | Write checks in one place (`MainWindow::onWriteRequested`) for the table and the quick-write panel | the danger and changed-meanwhile questions cannot be bypassed |
 | API writes need switches that are never saved | a restart never leaves remote writes on |
-| The token is never saved and never on the command line (`EVRE_TOKEN`) | it would show in the settings, the process list or the shell history |
+| The token is saved only when a person ticks it, encrypted by the system, and is never on the command line (`EVRE_TOKEN`) | it would show in the settings, the process list or the shell history |
 | A&nbsp;map&nbsp;is&nbsp;loaded&nbsp;into&nbsp;a&nbsp;temporary | a bad file leaves the current map untouched |
 | The table repaints at most every 50 ms | hundreds of polls a second would otherwise flood the view |
 | Samples and monitor lines are capped between frames | a minimised window or a flood of frames cannot eat the memory |
@@ -9417,7 +9428,7 @@ the checks whose function's name holds it (and only the pictures of the chart, o
 | register | a named address with a type, size, access and presentation |
 | danger&nbsp;register | a register marked `"danger"`: every write is confirmed; API writes need an extra switch |
 | login&nbsp;register | the map's optional `"login"` address where the token is written after connecting |
-| token | the text typed in the token box or given in `EVRE_TOKEN`; never stored |
+| token | the text typed in the token box or given in `EVRE_TOKEN`; stored only with **Remember**, encrypted (3.6) |
 | bank | 256 addresses with the same high byte, e.g. 0xD0xx |
 | block | one read request that covers several registers close together |
 | poll | one read of every block, and one sample and CSV row when all are answered |

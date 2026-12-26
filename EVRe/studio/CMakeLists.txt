@@ -89,6 +89,7 @@ qt_add_library(evre_engine STATIC
     src/model/map_document.h    src/model/map_document.cpp
     src/io/reg_table.h
     src/io/engine.h             src/io/engine.cpp
+    src/io/token_vault.h        src/io/token_vault.cpp
     src/api/api_server.h        src/api/api_server.cpp
     src/ui/value_pace.h         src/ui/value_pace.cpp
     src/ui/chart_data.h         src/ui/chart_data.cpp
@@ -100,7 +101,8 @@ target_include_directories(evre_engine PUBLIC src)
 target_compile_definitions(evre_engine PUBLIC EVRE_STUDIO_VERSION="${PROJECT_VERSION}")
 target_link_libraries(evre_engine PUBLIC evre_protocol Qt6::Gui)
 if(WIN32)
-    target_link_libraries(evre_engine PRIVATE winmm) # timeBeginPeriod: 1 ms timers for the poll loop
+    # timeBeginPeriod: 1 ms timers for the poll loop; the Data Protection API: a token remembered (token_vault.cpp)
+    target_link_libraries(evre_engine PRIVATE winmm crypt32)
 endif()
 # The translations: every text of src/ through tr() and qsTr() (English is the source), the .qm built into the engine
 # at :/i18n (language.h), so into both programs. `cmake --build . --target update_translations` brings the .ts files

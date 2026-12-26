@@ -3,7 +3,7 @@
 // (the left; the right in Arabic). With no link wanted, from the quickest way in to the longest: "Plugged in now", the
 // USB devices on the phone, a tap connects (the baud rate under them, for a serial adapter); "Recent", the last devices
 // that answered over TCP or USB (PhoneSession.recents), a tap connects, the cross at a row's end takes it off the list; "New
-// address", a host, a port and a token, the map and Connect. A token is never kept: a recent device that wants one fills
+// address", a host, a port and a token, the map and Connect. A token is kept only with Remember ticked: a recent device that wants one and has none kept fills
 // the fields in and asks for it. While a link is wanted these give way to its state: a dot in its colour and its
 // words, the device's ID, the link's health, what troubles it, and Disconnect (Cancel, Stop reconnecting); the map can
 // be changed with the link up. A link that closed says why at the top, over the lists.
@@ -115,7 +115,7 @@ DrawerPage {
     function connectTyped() {
         drawer.askedFor = ""
         drawer.askedHere = true
-        PhoneSession.connectTcp(hostField.text, parseInt(portField.text), tokenField.text)
+        PhoneSession.connectTcp(hostField.text, parseInt(portField.text), tokenField.text, remember.checked)
     }
     // a TCP device's address in the fields
     function fillIn(recent) {
@@ -542,31 +542,105 @@ DrawerPage {
             DrawerPage.Note {
                 objectName: "tokenAsked"
                 visible: !drawer.linkUp && drawer.askedFor.length > 0
-                text: qsTr("%1 wants its token, which is never kept: type it, then Connect.").arg(drawer.askedFor)
+                text: qsTr("%1 wants its token: type it, then Connect.").arg(drawer.askedFor)
                 color: PhoneTheme.warn
             }
-            Field {
-                id: tokenField
-                objectName: "tokenField"
+            // the token, and Remember beside it: a row more would push Connect out of sight across
+            RowLayout {
+                Layout.fillWidth: true
                 visible: !drawer.linkUp
-                echoMode: TextInput.Password
-                Accessible.name: qsTr("Token, only if the device asks for one")
-                inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | Qt.ImhSensitiveData
-                onAccepted: drawer.connectTyped()
-                // its caption, where the page is low, only while the field is empty. Not Material's placeholder: that one
-                // came with the keyboard (the page is low then) and was drawn over the token typed already
-                Label {
-                    objectName: "tokenHint"
-                    anchors.fill: parent
-                    leftPadding: 16
-                    rightPadding: 16
-                    verticalAlignment: Text.AlignVCenter
-                    horizontalAlignment: Text.AlignLeft
-                    visible: drawer.low && drawer.askedFor.length === 0 && tokenField.length === 0 && tokenField.preeditText.length === 0
-                    text: qsTr("Token, only if the device asks for one")
-                    color: PhoneTheme.muted
-                    font.pixelSize: 15
-                    elide: Text.ElideRight
+                spacing: 8
+                Field {
+                    id: tokenField
+                    objectName: "tokenField"
+                    echoMode: TextInput.Password
+                    Accessible.name: qsTr("Token, only if the device asks for one")
+                    inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | Qt.ImhSensitiveData
+                    onAccepted: drawer.connectTyped()
+                    // that one is kept for this address, or its caption where the page is low, only while the field is empty.
+                    // Not Material's placeholder: that one came with the keyboard (the page is low then) and was drawn over
+                    // the token typed already
+                    Label {
+                        objectName: "tokenHint"
+                        anchors.fill: parent
+                        leftPadding: 16
+                        rightPadding: 8
+                        verticalAlignment: Text.AlignVCenter
+                        horizontalAlignment: Text.AlignLeft
+                        visible: tokenField.length === 0 && tokenField.preeditText.length === 0 && text.length > 0
+                        text: remember.kept ? qsTr("Saved") : drawer.low && drawer.askedFor.length === 0 ? qsTr("Token, if asked for") : ""
+                        color: PhoneTheme.muted
+                        font.pixelSize: 15
+                        elide: Text.ElideRight
+                    }
+                }
+                // kept for this address once the device has taken it (PhoneSession, TokenVault); unticked, forgotten at once
+                AbstractButton {
+                    id: remember
+                    objectName: "tokenRemember"
+                    property bool kept: false
+                    function look() {
+                        const had = kept
+                        kept = PhoneSession.tokenKept(hostField.text, parseInt(portField.text))
+                        // a tick set for an address still being typed stays
+                        if (kept !== had) checked = kept
+                    }
+                    Component.onCompleted: look()
+                    Connections {
+                        target: PhoneSession
+                        function onTokensChanged() { remember.look() }
+                    }
+                    Connections {
+                        target: hostField
+                        function onTextChanged() { remember.look() }
+                    }
+                    Connections {
+                        target: portField
+                        function onTextChanged() { remember.look() }
+                    }
+                    visible: PhoneSession.canRemember
+                    checkable: true
+                    focusPolicy: Qt.NoFocus
+                    implicitHeight: 48
+                    implicitWidth: rememberRow.implicitWidth + 8
+                    Accessible.role: Accessible.CheckBox
+                    Accessible.name: qsTr("Remember the token on this phone")
+                    Accessible.checked: checked
+                    onClicked: if (!checked) PhoneSession.forgetToken(hostField.text, parseInt(portField.text))
+                    background: PressTint {
+                        radius: 8
+                        pressed: remember.pressed
+                    }
+                    contentItem: Item {
+                        Row {
+                            id: rememberRow
+                            anchors.centerIn: parent
+                            spacing: 8
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                implicitWidth: 22
+                                implicitHeight: 22
+                                radius: 6
+                                color: remember.checked ? PhoneTheme.accentFill : "transparent"
+                                border.width: 2
+                                border.color: remember.checked ? PhoneTheme.accentFill : PhoneTheme.control
+                                PhoneIcon {
+                                    anchors.centerIn: parent
+                                    visible: remember.checked
+                                    kind: "check"
+                                    size: 16
+                                    color: "white"
+                                }
+                            }
+                            Text {
+                                objectName: "tokenRememberText"
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: qsTr("Remember")
+                                color: PhoneTheme.text
+                                font.pixelSize: 14
+                            }
+                        }
+                    }
                 }
             }
             // the map: one of the app's, or a file
