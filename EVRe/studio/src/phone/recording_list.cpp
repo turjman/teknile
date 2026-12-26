@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <algorithm>
 #include <cmath>
 
@@ -33,7 +34,11 @@ QVariant RecordingList::data(const QModelIndex &index, int role) const {
 			if (file.seconds >= 0) parts << lengthText(file.seconds);
 			parts << sizeText(file.bytes);
 		}
-		return parts.join(QStringLiteral(" · "));
+		if (!QGuiApplication::isRightToLeft()) return parts.join(QStringLiteral(" · "));
+		/* the same order in every row, and "16 KB" and a date each in one piece: after "Today" in Arabic it read "KB 16" */
+		for (QString &part : parts)
+			if (!part.isRightToLeft()) part = QChar(0x2066) + part + QChar(0x2069);
+		return QChar(0x200F) + parts.join(QStringLiteral(" · "));
 	}
 	default: return {};
 	}
