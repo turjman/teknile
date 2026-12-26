@@ -4894,6 +4894,9 @@ line turns amber and the page says why; after a quiet while it is green again.&l
 that was reset or plugged in again.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Connect to the last device when the app opens&lt;/b&gt; (on at first).&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Polling&lt;/b&gt;: on or off, and its interval (0 ms: as fast as the device answers).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Auto send&lt;/b&gt;, for a device that offers it: it sends its read-only values by itself, as many times a second as you
+choose, without being asked. That suits a slow link. It writes the device&apos;s CONFIG, so it is off at every start; &lt;b&gt;Disconnect&lt;/b&gt;
+switches it off in the device.&lt;/li&gt;
 &lt;li&gt;The &lt;b&gt;Theme&lt;/b&gt; (&lt;b&gt;System&lt;/b&gt; follows the phone&apos;s day and night; or &lt;b&gt;Light&lt;/b&gt; or &lt;b&gt;Dark&lt;/b&gt;), the language
 (applied at once),
 &lt;b&gt;Keep the screen on while connected&lt;/b&gt;, and &lt;b&gt;Help&lt;/b&gt;.&lt;/li&gt;
@@ -5025,6 +5028,8 @@ Studio&lt;/b&gt;، أو شاركها مع التطبيق. يذكر الجهاز 
 لوحة أُعيد تشغيلها أو وُصلت من جديد.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;الاتصال بآخر جهاز عند فتح التطبيق&lt;/b&gt; (مفعّل في البداية).&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;الاستطلاع&lt;/b&gt;: تشغيله أو إيقافه، وفاصله (القيمة ⁦0 ms⁩: بأسرع ما يجيب الجهاز).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;الإرسال التلقائي&lt;/b&gt;، لجهاز يوفّره: يرسل قيمه المخصصة للقراءة وحده، بعدد المرات في الثانية الذي تختاره، دون أن يُسأل.
+يناسب ذلك وصلة بطيئة. وهو يكتب في CONFIG في الجهاز، فيكون متوقفًا عند كل بدء؛ و&lt;b&gt;قطع الاتصال&lt;/b&gt; يوقفه في الجهاز.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;السمة&lt;/b&gt; (&lt;b&gt;النظام&lt;/b&gt; تتبع نهار الهاتف وليله؛ أو &lt;b&gt;فاتحة&lt;/b&gt; أو &lt;b&gt;داكنة&lt;/b&gt;)، واللغة (تُطبَّق في الحال)،
 و&lt;b&gt;إبقاء الشاشة مضاءة أثناء الاتصال&lt;/b&gt;، و&lt;b&gt;مساعدة&lt;/b&gt;.&lt;/li&gt;
 &lt;/ul&gt;
@@ -7468,6 +7473,54 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
 </context>
 <context>
     <name>PhoneSession</name>
+    <message>
+        <source>auto send on: the device sends its read-only block %1 times a second</source>
+        <translation>الإرسال التلقائي مفعّل: يرسل الجهاز كتلته للقراءة فقط %1 مرة في الثانية</translation>
+    </message>
+    <message>
+        <source>auto send off</source>
+        <translation>الإرسال التلقائي معطّل</translation>
+    </message>
+    <message>
+        <source>auto send not switched off: %1</source>
+        <translation>لم يُعطَّل الإرسال التلقائي: %1</translation>
+    </message>
+    <message>
+        <source>auto send not switched on: %1</source>
+        <translation>لم يُفعَّل الإرسال التلقائي: %1</translation>
+    </message>
+    <message>
+        <source>the device stopped auto send (reset?)</source>
+        <translation>أوقف الجهاز الإرسال التلقائي (إعادة تشغيل؟)</translation>
+    </message>
+    <message>
+        <source>Connected, the device says whether it can.</source>
+        <translation>بعد الاتصال يقول الجهاز إن كان يستطيع.</translation>
+    </message>
+    <message>
+        <source>The device has not said yet whether it can.</source>
+        <translation>لم يقل الجهاز بعد إن كان يستطيع.</translation>
+    </message>
+    <message>
+        <source>This device does not offer it.</source>
+        <translation>لا يوفّره هذا الجهاز.</translation>
+    </message>
+    <message>
+        <source>The device then sends its values by itself, without being asked. It writes the device&apos;s CONFIG; Disconnect switches it off.</source>
+        <translation>يرسل الجهاز عندئذ قيمه وحده دون أن يُسأل. يكتب ذلك في CONFIG في الجهاز؛ وقطع الاتصال يوقفه.</translation>
+    </message>
+    <message>
+        <source>Switching it on…</source>
+        <translation>يجري تشغيله…</translation>
+    </message>
+    <message>
+        <source>Only %1 of %2 a second come: the device, the link or the phone is too slow</source>
+        <translation>لا يصل إلا %1 من %2 في الثانية: الجهاز أو الوصلة أو الهاتف أبطأ من ذلك</translation>
+    </message>
+    <message>
+        <source>The device sends %1 times a second</source>
+        <translation>يرسل الجهاز %1 مرة في الثانية</translation>
+    </message>
     <message>
         <source>Not shared: %1 is not there any more</source>
         <translation>لم يُشارك: لم يعد %1 موجودًا</translation>
@@ -10290,6 +10343,14 @@ Right-click the table to remove them again.</source>
 </context>
 <context>
     <name>SettingsDrawer</name>
+    <message>
+        <source>Auto send</source>
+        <translation>الإرسال التلقائي</translation>
+    </message>
+    <message>
+        <source>Times a second</source>
+        <translation>مرات في الثانية</translation>
+    </message>
     <message>
         <source>Recordings</source>
         <translation>التسجيلات</translation>

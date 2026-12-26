@@ -159,6 +159,14 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(bool polling READ polling WRITE setPolling NOTIFY settingsChanged)
 	Q_PROPERTY(int intervalMs READ intervalMs WRITE setIntervalMs NOTIFY settingsChanged)
 	Q_PROPERTY(double pollHz READ pollHz NOTIFY statsChanged)
+	/* what the header says: the frames a second while the device sends by itself, else the polls */
+	Q_PROPERTY(double shownHz READ shownHz NOTIFY statsChanged)
+	Q_PROPERTY(bool autoSend READ autoSend WRITE setAutoSend NOTIFY autoSendChanged)
+	Q_PROPERTY(bool autoSendOffered READ autoSendOffered NOTIFY autoSendChanged)
+	Q_PROPERTY(QVariantList autoSendRates READ autoSendRates NOTIFY autoSendChanged)
+	Q_PROPERTY(int autoSendHz READ autoSendHz WRITE setAutoSendHz NOTIFY autoSendChanged)
+	Q_PROPERTY(QString autoSendText READ autoSendText NOTIFY autoSendTextChanged)
+	Q_PROPERTY(bool autoSendShort READ autoSendShort NOTIFY autoSendTextChanged)
 	Q_PROPERTY(QString pollText READ pollText NOTIFY statsChanged)
 	Q_PROPERTY(QString healthText READ healthText NOTIFY healthChanged)
 	Q_PROPERTY(bool linkTroubled READ linkTroubled NOTIFY healthChanged)
@@ -270,6 +278,19 @@ public:
 	int intervalMs() const { return intervalMs_; }
 	void setIntervalMs(int ms);
 	double pollHz() const { return pollHz_; }
+	double shownHz() const { return autoSendTaken_ > 0 ? autoSendComes_ : pollHz_; }
+	/* the device sends its read-only values by itself (STUDIO.md 13.8): off at every start and at Disconnect, since it
+	 * writes the device's CONFIG; a lost link keeps it. Offered once the device's STATUS says that it can */
+	bool autoSend() const { return autoSendAsked_; }
+	void setAutoSend(bool on);
+	bool autoSendOffered() const { return connected_ && autoSendCap_ == 1; }
+	/* the rates the map's device makes, fastest first, and the one chosen (saved), or the nearest under it */
+	QVariantList autoSendRates() const;
+	int autoSendHz() const;
+	void setAutoSendHz(int hz);
+	/* why it is not offered, what it does, or what comes; autoSendShort: less comes than was asked */
+	QString autoSendText() const;
+	bool autoSendShort() const;
 	QString pollText() const;
 	QString healthText() const { return healthText_; }
 	bool linkTroubled() const { return !troubles_.isEmpty(); }
@@ -430,6 +451,8 @@ signals:
 	void deviceChanged();
 	void mapsChanged(); /* the list of maps */
 	void tokensChanged(); /* one kept, or dropped */
+	void autoSendChanged();
+	void autoSendTextChanged();
 	/* a recording ended whole: its file, and "02:31" how long it ran */
 	void recordingSaved(const QString &path, const QString &name, const QString &length);
 	void mapChanged();
@@ -597,6 +620,12 @@ private:
 	bool polling_ = true;
 	int intervalMs_ = 100;
 	double pollHz_ = 0;
+	bool autoSendAsked_ = false;
+	int autoSendCap_ = -1, autoSendChosen_ = 100; /* the device can: 1, cannot: 0, STATUS not read: -1 */
+	double autoSendTaken_ = 0, autoSendComes_ = 0; /* the rate written, the frames a second that come */
+	QElapsedTimer autoSendSince_;
+	void pushAutoSend();
+	void onAutoSendSet(bool on, int hz, const QString &err);
 
 	/* the link's health: its counters at the last look, and each rise with when it came (healthClock_'s ms) */
 	struct Trouble {

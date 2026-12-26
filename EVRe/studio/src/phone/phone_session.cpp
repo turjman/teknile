@@ -45,6 +45,7 @@ const QString KEY_CONNECT_START = QStringLiteral("phone/connectAtStart");
 const QString KEY_DISCONNECTED = QStringLiteral("phone/disconnected"); /* the last thing done with the link was Disconnect */
 const QString KEY_POLLING = QStringLiteral("phone/polling");
 const QString KEY_INTERVAL = QStringLiteral("phone/interval");
+const QString KEY_AUTO_SEND_HZ = QStringLiteral("phone/autoSendHz");
 const QString KEY_RECENTS = QStringLiteral("phone/recents"); /* a JSON list, no token in it */
 const QString KEY_MAP = QStringLiteral("phone/map");
 const QString KEY_SCREEN_ON = QStringLiteral("android/keepScreenOn"); /* the plan's A-5 */
@@ -91,6 +92,7 @@ PhoneSession::PhoneSession(QObject *parent)
 	connectAtStart_ = settings.value(KEY_CONNECT_START, true).toBool();
 	polling_ = settings.value(KEY_POLLING, true).toBool();
 	intervalMs_ = settings.value(KEY_INTERVAL, 100).toInt();
+	autoSendChosen_ = settings.value(KEY_AUTO_SEND_HZ, 100).toInt();
 	keepScreenOn_ = settings.value(KEY_SCREEN_ON, true).toBool();
 	pinHintSeen_ = settings.value(KEY_PIN_HINT_SEEN, false).toBool();
 	chartHintSeen_ = settings.value(KEY_HINT_SEEN, false).toBool();
@@ -265,6 +267,16 @@ void PhoneSession::startEngine() {
 	connect(engine_, &IoEngine::loginSkipped, this, [this] {
 		addLog(LogModel::Warning, tr("the map declares no login register: the token was not sent"));
 	});
+	connect(engine_, &IoEngine::autoSendSet, this, &PhoneSession::onAutoSendSet);
+	connect(engine_, &IoEngine::autoSendSlowed, this, [this](const QString &why) { addLog(LogModel::Warning, why); });
+	connect(engine_, &IoEngine::autoSendStopped, this, [this] {
+		autoSendAsked_ = false;
+		autoSendTaken_ = autoSendComes_ = 0;
+		addLog(LogModel::Warning, tr("the device stopped auto send (reset?)"));
+		updatePlotLimit();
+		emit autoSendChanged();
+		emit autoSendTextChanged();
+	});
 	connect(engine_, &IoEngine::recordStarted, this, &PhoneSession::onRecordStarted);
 	connect(engine_, &IoEngine::readDone, this,
 			[this](quint64 id, bool ok, const QByteArray &data, const QString &err, double) { onReadDone(id, ok, data, err); });
@@ -363,7 +375,10 @@ bool PhoneSession::loadMap(const QString &file) {
 			}
 	/* a recording's columns are the map's before, known by their addresses: it would go on with this map's registers
 	 * under their names */
-	if (path != mapFile_) stopRecord();
+	if (path != mapFile_) {
+		stopRecord();
+		setAutoSend(false); /* another device's block and rates */
+	}
 	valuesOf_.clear(); /* the rows are new, empty */
 	mathShown_.clear(); /* another map's registers under the same formulas */
 	restoring_ = true; /* the lines of the map before go from the chart, not from what is kept of them */
@@ -391,6 +406,7 @@ bool PhoneSession::loadMap(const QString &file) {
 	restoring_ = false;
 	addLog(LogModel::Info, tr("map loaded: %1 (%2 registers)").arg(QDir::toNativeSeparators(path)).arg(map_.regs.size()));
 	pushMap();
+	emit autoSendChanged(); /* its rates */
 	pushLinkOptions();
 	refreshPorts(); /* the map's USB IDs name its device in the list */
 	if (deviceId_ >= 0) setDevice(deviceId_, deviceWords_, [this, id = quint16(deviceId_)] { return mapWarning(id); });
@@ -436,8 +452,9 @@ void PhoneSession::pushPolling() {
 /* polling, a row is told of alone; with polling off every value grows old, and each row says so */
 void PhoneSession::tellStale() { list_->setTelling(polling_ ? RegisterList::WithNewer : RegisterList::All); }
 
-/* MainWindow::sampleRateHz without auto send: the polls a second asked for, or measured at "as fast as possible" */
+/* MainWindow::sampleRateHz: the rate the device sends at by itself, else the polls a second asked for, or measured at "as fast as possible" */
 double PhoneSession::sampleRateHz() const {
+	if (autoSendTaken_ > 0) return autoSendTaken_;
 	if (!polling_) return 0;
 	return intervalMs_ > 0 ? 1000.0 / intervalMs_ : pollHz_;
 }
@@ -519,6 +536,88 @@ void PhoneSession::setIntervalMs(int ms) {
 	QSettings().setValue(KEY_INTERVAL, ms);
 	pushPolling();
 	emit settingsChanged();
+}
+
+/* ------------------------------------------------------------------- Auto send */
+
+QVariantList PhoneSession::autoSendRates() const {
+	QVariantList list;
+	for (const int hz : evre::autoSendRatesFor(map_.protocol.autoSendMaxHz, map_.protocol.autoSendTickHz)) list << hz;
+	return list;
+}
+
+/* the one chosen, else the nearest under it, never a faster one than was chosen; the lowest when none is */
+int PhoneSession::autoSendHz() const {
+	const std::vector<int> rates = evre::autoSendRatesFor(map_.protocol.autoSendMaxHz, map_.protocol.autoSendTickHz);
+	for (const int hz : rates)
+		if (hz <= autoSendChosen_) return hz;
+	return rates.empty() ? 100 : rates.back();
+}
+
+void PhoneSession::setAutoSendHz(int hz) {
+	if (hz <= 0) return;
+	autoSendChosen_ = hz;
+	QSettings().setValue(KEY_AUTO_SEND_HZ, hz);
+	emit autoSendChanged();
+	emit autoSendTextChanged();
+	if (autoSendAsked_) pushAutoSend(); /* written to the device at once, as on the desktop */
+}
+
+void PhoneSession::setAutoSend(bool on) {
+	if (on && !autoSendOffered()) {
+		emit autoSendChanged(); /* the switch goes back */
+		return;
+	}
+	if (on == autoSendAsked_) return;
+	autoSendAsked_ = on;
+	autoSendTaken_ = autoSendComes_ = 0;
+	pushAutoSend();
+	updatePlotLimit();
+	emit autoSendChanged();
+	emit autoSendTextChanged();
+	emit statsChanged();
+}
+
+void PhoneSession::pushAutoSend() {
+	if (!engine_) return;
+	const bool on = autoSendAsked_;
+	const int prescaler = evre::AUTO_SEND_BASE_HZ / std::max(1, autoSendHz()) - 1;
+	engine_->post([engine = engine_, on, prescaler] { engine->setAutoSend(on, prescaler); });
+}
+
+/* MainWindow::onAutoSendSet */
+void PhoneSession::onAutoSendSet(bool on, int hz, const QString &err) {
+	autoSendTaken_ = on && err.isEmpty() && autoSendAsked_ ? hz : 0;
+	autoSendComes_ = 0;
+	autoSendSince_.start();
+	if (err.isEmpty()) {
+		addLog(LogModel::Info, on ? tr("auto send on: the device sends its read-only block %1 times a second").arg(hz) : tr("auto send off"));
+	} else if (!on) {
+		addLog(LogModel::Warning, tr("auto send not switched off: %1").arg(err));
+	} else {
+		autoSendAsked_ = false;
+		addLog(LogModel::Error, tr("auto send not switched on: %1").arg(err));
+		emit notice(tr("auto send not switched on: %1").arg(err));
+	}
+	updatePlotLimit();
+	emit autoSendChanged();
+	emit autoSendTextChanged();
+	emit statsChanged();
+}
+
+/* the first three seconds do not count: the frames start late, and the measured second is not whole */
+bool PhoneSession::autoSendShort() const {
+	return autoSendTaken_ > 0 && autoSendSince_.isValid() && autoSendSince_.elapsed() > 3000 && autoSendComes_ < 0.9 * autoSendTaken_;
+}
+
+QString PhoneSession::autoSendText() const {
+	if (!connected_) return tr("Connected, the device says whether it can.");
+	if (autoSendCap_ < 0) return tr("The device has not said yet whether it can.");
+	if (autoSendCap_ == 0) return tr("This device does not offer it.");
+	if (!autoSendAsked_) return tr("The device then sends its values by itself, without being asked. It writes the device's CONFIG; Disconnect switches it off.");
+	if (autoSendTaken_ <= 0) return tr("Switching it on…");
+	if (autoSendShort()) return tr("Only %1 of %2 a second come: the device, the link or the phone is too slow").arg(std::lround(autoSendComes_)).arg(std::lround(autoSendTaken_));
+	return tr("The device sends %1 times a second").arg(std::lround(autoSendTaken_));
 }
 
 QString PhoneSession::pollText() const {
@@ -1078,7 +1177,8 @@ void PhoneSession::disconnectLink() {
 	stopAwaiting();
 	QSettings().setValue(KEY_DISCONNECTED, true); /* the next start does not connect by itself */
 	reconnectTimer_.stop();
-	engine_->post([engine = engine_] { engine->disconnectLink(); });
+	engine_->post([engine = engine_] { engine->disconnectLink(); }); /* it clears AUTO_SEND in the device first */
+	setAutoSend(false); /* nor again at the next connect; a lost link keeps it */
 	connected_ = opened_ = false;
 	answerTimer_.stop();
 	clearHealth();
@@ -1227,6 +1327,9 @@ void PhoneSession::onDeviceInfo(int, bool ok, quint16 id, quint16 status, const 
 		return;
 	}
 	revision_ = status & 0xFF;
+	autoSendCap_ = status & evre::CAP_AUTO_SEND ? 1 : 0;
+	emit autoSendChanged();
+	emit autoSendTextChanged();
 	setDevice(id, [id, revision = revision_] { return tr("Device ID %1 · protocol rev %2").arg(addrText(id)).arg(revision); },
 			[this, id] { return mapWarning(id); });
 	noteRecent();
@@ -1271,6 +1374,11 @@ void PhoneSession::linkDown() {
 	idRead_ = 0;
 	syncTimer_.stop();
 	silent_ = false;
+	autoSendCap_ = -1; /* until STATUS is read again */
+	autoSendTaken_ = autoSendComes_ = 0;
+	updatePlotLimit();
+	emit autoSendChanged();
+	emit autoSendTextChanged();
 	list_->breakTrends();
 	model_->setLinkUp(false);
 }
@@ -1330,6 +1438,7 @@ void PhoneSession::retranslate() {
 	recordings_->retranslate();
 	viewer_->retranslate();
 	math_->retranslate();
+	emit autoSendTextChanged();
 }
 
 QString PhoneSession::pillText() const {
@@ -1363,6 +1472,11 @@ void PhoneSession::refreshStats() {
 	if (!connected_) return;
 	const IoEngine::Stats stats = engine_->stats();
 	updateHealth(stats.master);
+	if (autoSendTaken_ > 0) {
+		autoSendComes_ = stats.autoSendHz;
+		emit autoSendTextChanged();
+		emit statsChanged(); /* shownHz */
+	}
 	const double hz = polling_ ? stats.pollHz : 0.0;
 	if (hz == pollHz_) return;
 	pollHz_ = hz;

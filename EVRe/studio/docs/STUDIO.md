@@ -3494,6 +3494,7 @@ The Studio saves its settings with Qt's `QSettings`, under the organisation `tek
 | `phone/pinHintSeen` | `false` | once | The line about pinning was shown (25.6). |
 | `phone/chartLanes` | `true` | on&nbsp;change | The phone's Chart in lanes, a plot per unit (its Lanes button, 25.6); off: one plot. |
 | `phone/monitorTurned` | `false` | on&nbsp;change | The same for the phone's Monitor. |
+| `phone/autoSendHz` | `100` | on&nbsp;change | The rate of the phone's Auto send, times a second; the switch itself is never saved (25.6). |
 | `phone/chartTurned` | `false` | on&nbsp;change | The phone's Chart turned across by its turn button, whichever way the phone is held (25.6). |
 | `phone/foldedGroups/<device>` | the&nbsp;protocol's&nbsp;own | on&nbsp;change | The groups folded on the phone's Registers screen, for the map of that device name (its `/` and `\` made `_`): their headers' fold (25.6). Not there until a group is folded or opened: the groups that hold registers of the bank 0xA000 alone are folded then; there and empty: all open. |
 | `android/keepScreenOn` | `true` | on&nbsp;change | The phone keeps its screen on while connected (25.6). |
@@ -7187,6 +7188,7 @@ across: a rail at the start edge (the right in Arabic), no header and no tab bar
   | **Reconnect&nbsp;by&nbsp;itself** | after a lost link a try 0.5 s later, after a failed try every 2 s, as on the desktop. A USB board that comes back under another name (reset, plugged in again: Android numbers it anew) is found by the USB IDs it had at Connect, and Android asks its permission again; another board of the same kind that was plugged in then is not taken for it. A refused token, a device that wants a token, and a USB permission refused stop the tries: the same try would be refused again (the permission asked again every 2 s) |
   | **Connect&nbsp;to&nbsp;the&nbsp;last&nbsp;device** | *Connect to the last device when the app opens*, on by default (`phone/connectAtStart`; above) |
   | **Polling** | on or off, and its interval in ms (0: as fast as the device answers): by its − and + or typed, a typed number taken once the typing rests (0.6 s; a phone's keyboard gives no Enter to a number box); the polls a second measured under it while connected |
+  | **Auto&nbsp;send** | in the same card: the device sends its read-only values by itself (13.8, the engine's part is the desktop's). Offered once its STATUS says that it can; the rates its map's limits leave, the one chosen saved (`phone/autoSendHz`). It writes CONFIG, so it is off at every start and after Disconnect, which clears it in the device; a lost link keeps it; another map switches it off. The line under it says why it is not offered, what it does, or how many come (amber when fewer than nine in ten). While it is on the header shows the frames a second in place of the polls |
   | **Recording** | **Recordings** with how many there are: a tap lists them (below); where the file goes, or what the last one is (*Saved evre_20261113_140312.csv · rows: 512*); **Record** itself is in the header |
   | **Theme** | **System**, **Light** or **Dark**, side by side, the one chosen lit (on a narrow phone under their name). System follows the phone's day and night, also while the app runs; a new install starts with it. Light and Dark stay, saved at once in `ui/dark`, the desktop's key; System is that key not there, so a look chosen in an older version is kept. Material's theme, accent and background follow `PhoneTheme` |
   | **Language** | System, English, العربية (`ui/language`), applied at once, the mirroring too (the desktop applies it at its next start): the translators and the direction change, the texts made in C++ are said again, then every `qsTr` of the QML (`QQmlEngine::retranslate`). Nothing is loaded again: the link, the lists' places and this page stay. Written before, and kept as they were: the Log's lines (a record, as a file's), and the reason a closed link gave until its next try |
@@ -8699,7 +8701,7 @@ The window lives in a block of its own and is destroyed before this check, so wa
 its I/O thread shut down count too. One is enough to fail the check (20.7).
 
 Each check prints `PASS` or `FAIL`. The run ends with the counts. With `example_device.json` it runs 1184 checks; with
-the phone test's 211 (26.11), 1395. The
+the phone test's 212 (26.11), 1396. The
 exit code is 0 when all pass, 1 on a failure, and 2 when the map or the fake device is missing. `EVRE_FAKE_PORT=<port>`
 looks for the fake device on another port than 1210 (a second run on the same PC).
 
@@ -9343,6 +9345,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | language&nbsp;at&nbsp;once | chosen in Settings, to Arabic and back, upright and across: every page (the tabs, a sheet, Connect, Settings, the Help) has the texts and places of a phone started in that language; the notification too; the link, Settings and the list's place stay |
 | lost&nbsp;link | upright and across, in the middle of the list and at its foot, a tile over it: the values stay, greyed, no row moves at any moment, the strip after 2 s and not for a blink; another device's rows start empty |
 | math&nbsp;lines | the names offered and put in; a formula made by taps, wrong ones not taken; the product at each poll, with its past, and with a register on no line; off, on, taken off, changed, deleted at the second tap; the backs; there at the next start, one the map does not know with its reason; the sheet whole at 384 x 832, 320 x 568 and 760 x 384 dp, both languages |
+| Auto&nbsp;send | on `evre_fake_fast`: offered, off until the tap; on, CONFIG as written, the chart fed at the rate with the polls off, the header's rate, the line under it; another rate written at once; Disconnect clears it in the device, not on at the next connect; not offered with no link |
 | lost&nbsp;link,&nbsp;the&nbsp;chart | silent for longer than its window, then cut: the view stays on the last value, the note says since when and that it tries again, whole in the plot at 412 x 915 (English) and 320 x 568 dp (Arabic); back: no note, the view at now; none after Disconnect |
 | lost&nbsp;link,&nbsp;a&nbsp;sheet | the sheet, its field, the text typed and Write stay in place, Write off until the link is back; the Chart stands still, then goes on |
 | gateway | a device gone behind one that takes the connection and closes it, takes it and is silent, refuses, or goes silent on an open link: the values with their decoded text stay, the header keeps to one word and is never green; back, the trends (row, tile, sheet) and the chart's line are broken at the gap; a first connect to such a one is never green |
@@ -9381,7 +9384,7 @@ Linux it draws with Mesa through OpenGL (`QSG_RHI_BACKEND=opengl`, the package `
 | map,&nbsp;Android | the manifest: `EvreOpen` takes `.json` files to open and shared ones, Qt's activity none; the file's place the same in Java and in the app |
 | threads | no Qt warning about objects used across threads (the render thread's) |
 
-It ends with "N passed, 0 failed" (211 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
+It ends with "N passed, 0 failed" (212 checks); the exit code is 0 when all pass, 1 on a failure. On Linux a crash prints
 *CRASH in <the check under way>* and the stack with the functions' names (the test is linked with `-rdynamic`), then
 ends as the signal would, so the run still fails. The one crash it caught (in *checkChartUnplot*) was the test's own: a
 `QSignalSpy` on `frameSwapped`, which comes on the render thread, was called there while its function was ending it;

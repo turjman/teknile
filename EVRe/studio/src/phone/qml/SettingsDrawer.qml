@@ -18,7 +18,7 @@ DrawerPage {
     edge: rtl ? Qt.LeftEdge : Qt.RightEdge
     prefix: "settings"
     title: qsTr("Settings")
-    choiceLists: [languageBox]
+    choiceLists: [languageBox, autoSendBox]
     // at its top every time (it kept the scroll it was left at)
     onAboutToShow: flick.contentY = 0
 
@@ -143,6 +143,53 @@ DrawerPage {
             DrawerPage.Note {
                 objectName: "pollText"
                 text: PhoneSession.pollText.length > 0 ? PhoneSession.pollText : qsTr("0 ms: as fast as the device answers")
+            }
+            // the device sends by itself: apart from the polls, with what it does or why it is not offered under it
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 1
+                color: PhoneTheme.border
+            }
+            DrawerPage.SwitchRow {
+                objectName: "autoSendRow"
+                text: qsTr("Auto send")
+                switchName: "autoSendSwitch"
+                enabled: PhoneSession.autoSendOffered || PhoneSession.autoSend
+                opacity: enabled ? 1 : 0.5
+                checked: PhoneSession.autoSend
+                onToggled: on => PhoneSession.autoSend = on
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                visible: PhoneSession.autoSendOffered
+                Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignLeft
+                    text: qsTr("Times a second")
+                    color: PhoneTheme.text
+                    font.pixelSize: 16
+                    elide: Text.ElideRight
+                }
+                ChoiceBox {
+                    id: autoSendBox
+                    title: qsTr("Times a second")
+                    tiles: true
+                    objectName: "autoSendBox"
+                    textName: "autoSendRateText"
+                    Layout.preferredWidth: 136
+                    model: PhoneSession.autoSendRates
+                    readonly property int chosen: Math.max(0, PhoneSession.autoSendRates.indexOf(PhoneSession.autoSendHz))
+                    currentIndex: chosen
+                    onModelChanged: currentIndex = Qt.binding(() => chosen)
+                    displayText: String(PhoneSession.autoSendHz)
+                    onActivated: index => PhoneSession.autoSendHz = PhoneSession.autoSendRates[index]
+                }
+            }
+            DrawerPage.Note {
+                objectName: "autoSendText"
+                text: PhoneSession.autoSendText
+                color: PhoneSession.autoSendShort ? PhoneTheme.warn : PhoneTheme.muted
             }
         },
         DrawerPage.Group {
