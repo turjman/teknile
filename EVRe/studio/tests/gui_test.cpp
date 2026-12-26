@@ -258,6 +258,7 @@ void countThreadWarnings(QtMsgType type, const QMessageLogContext &context, cons
 class RefusingDevice : public QObject {
 public:
 	std::atomic<int> connections{ 0 };
+	std::atomic<int> cuts{ 0 }; /* so many links are dropped at their first bytes, without an answer */
 	std::atomic<quint16> port{ 0 };
 
 	/* on its thread */
@@ -267,7 +268,11 @@ public:
 			while (QTcpSocket *socket = server->nextPendingConnection()) {
 				connections++;
 				auto parser = std::make_shared<evre::Parser>();
-				QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket, parser] {
+				QObject::connect(socket, &QTcpSocket::readyRead, socket, [this, socket, parser] {
+					if (cuts > 0) {
+						cuts--;
+						return socket->abort();
+					}
 					parser->feed(socket->readAll());
 					evre::Frame frame;
 					bool any = false;
@@ -28334,8 +28339,8 @@ private:
 			said = pill->fullText();
 			return connectButton && buttonWithText(QStringLiteral("Connect")) != nullptr;
 		};
-		int wrongTries = 0, noneTries = 0;
-		QString wrongSaid, noneSaid;
+		int wrongTries = 0, noneTries = 0, cutTries = 0;
+		QString wrongSaid, noneSaid, cutSaid;
 		const bool wrongStopped = tryWith(QString::fromUtf8(wrongToken), wrongTries, wrongSaid);
 		const bool wrongLogged = logText().contains(QLatin1String("not reconnecting: token refused: type the right token, then Connect"));
 		const bool noneStopped = tryWith(QString(), noneTries, noneSaid);
@@ -28348,6 +28353,12 @@ private:
 		check(noneStopped && noneTries == 1 && noneSaid.contains(QLatin1String("the device wants a token: type it in the Token box")) && noneLogged,
 				"a device refusing every read without a login (no token given, the map has a login register): one try, "
 				"the Log and the pill say it wants a token, not reconnected by itself");
+
+		device->cuts = 2;
+		const bool cutStopped = tryWith(QString::fromUtf8(wrongToken), cutTries, cutSaid);
+		check(cutStopped && device->cuts == 0 && cutTries == 3 && cutSaid.contains(QLatin1String("token refused")),
+				QStringLiteral("a link dropped while the token is under way is no refusal: reconnected by itself (%1 links), stopped only "
+						"by the device's own refusal").arg(cutTries));
 
 		/* the fake device of the other steps again, with its token */
 		stopDevice();

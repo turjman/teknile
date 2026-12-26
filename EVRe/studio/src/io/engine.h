@@ -111,6 +111,7 @@ public:
 	static constexpr int MAX_POLLS_UNDER_WAY = 8;
 	/* a device of a bus that misses this many answers in a row is offline, and asked again this often */
 	static constexpr int OFFLINE_AFTER_TIMEOUTS = 3;
+	static constexpr int LOGIN_TRIES = 3; /* a token without an answer is sent this often */
 	static constexpr int OFFLINE_RETRY_MS = 2000;
 	/* AUTO_SEND: the CONFIG read that feeds the device's host watchdog (2 s) while the polls may be off, and the
 	 * share of a serial link the frames may take. The protocol's own constants are in evre/registers.h; these two
@@ -334,9 +335,10 @@ signals:
 	void closed(const QString &why, const QString &detail); /* detail: the system's text, when why is a plain one */
 	void linkWaiting(); /* the link waits for a person: Android's permission dialog for a USB device is up */
 	void deviceInfo(int device, bool ok, quint16 id, quint16 status, const QString &err);
-	/* the token written to its login register: refused, or no answer to it; denied: the device said no (permission denied),
-	 * so the token is wrong, not the link slow */
+	/* the token written to its login register and the device's answer an error; denied: it said no (permission denied), so
+	 * the token is wrong */
 	void loginRefused(int device, const QString &err, bool denied);
+	void loginUnanswered(int device); /* no answer to it in time, however often it was sent; the link is up */
 	void loginTaken(int device); /* the device took the link's token (not one of its own, of a bus) */
 	void loginSkipped();                   /* a token was given, but no map declares a login register */
 	/* a device whose map declares a login register, given no token, refused to say its DEVICE_ID (permission denied):
@@ -378,6 +380,7 @@ private:
 	void onOpened();
 	void onClosed(const QString &why, const QString &detail);
 	void sendLogin();
+	void logIn(uint8_t slave, uint16_t addr, const QByteArray &token, bool own, int tries);
 	void readDeviceInfo();
 	void startListening();                    /* the link is open and is Listen's: nothing goes out, all that comes is taken */
 	static QString listeningApiReason();      /* why no API runs while listening */

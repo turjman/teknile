@@ -313,6 +313,9 @@ void MainWindow::startEngine() {
 		logEvent(LogLevel::Warning, tr("the token saved for %1 was refused and is forgotten").arg(linkPlace_));
 		showTokenKept();
 	});
+	connect(engine_, &IoEngine::loginUnanswered, this, [this](int slave) {
+		logEvent(LogLevel::Warning, deviceLabel(slave) + tr("the device did not answer the login: it may refuse what needs one"));
+	});
 	connect(engine_, &IoEngine::loginTaken, this, [this](int) {
 		TokenVault *vault = TokenVault::current();
 		if (!vault || linkPlace_.isEmpty() || linkToken_.isEmpty() || vault->get(linkPlace_) == linkToken_) return;

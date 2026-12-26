@@ -5448,6 +5448,10 @@ SUPPLY_I&lt;/code&gt; للقدرة. المس الأسماء المعروضة و�
         <translation>الخريطة لا تعلن مسجّل دخول: لم يُرسل رمز الدخول</translation>
     </message>
     <message>
+        <source>the device did not answer the login: it may refuse what needs one</source>
+        <translation>لم يرد الجهاز على تسجيل الدخول: قد يرفض ما يحتاج إليه</translation>
+    </message>
+    <message>
         <source>the device stopped auto send (reset?)</source>
         <translation>أوقف الجهاز الإرسال التلقائي (إعادة تشغيل؟)</translation>
     </message>
@@ -7576,6 +7580,10 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
     <message>
         <source>the map declares no login register: the token was not sent</source>
         <translation>الخريطة لا تعلن مسجّل دخول: لم يُرسل رمز الدخول</translation>
+    </message>
+    <message>
+        <source>the device did not answer the login: it may refuse what needs one</source>
+        <translation>لم يرد الجهاز على تسجيل الدخول: قد يرفض ما يحتاج إليه</translation>
     </message>
     <message>
         <source>no registers in it; a bus file opens on the desktop only</source>

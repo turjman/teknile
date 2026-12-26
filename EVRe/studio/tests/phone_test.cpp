@@ -1542,6 +1542,37 @@ void checkTokenStops() {
 					"reconnected by itself, the drawer says \"%2\", Connect offered").arg(tries).arg(said));
 }
 
+/* A link that goes while the token is under way, again and again (a weak Wi-Fi): no refusal, so it is tried until the device
+ * is there; a token whose bytes were lost on a link that stays up is sent again */
+void checkLoginCutOff() {
+	OnThread<Gateway> gate;
+	QStringList bad;
+	const auto want = [&](bool ok, const char *what) { if (!ok) bad << QLatin1String(what); };
+	for (const Gateway::Mode mode : { Gateway::Cuts, Gateway::Swallows }) {
+		const bool cuts = mode == Gateway::Cuts;
+		gate.run([mode](Gateway *stand) { stand->become(mode, true); });
+		Phone phone(PORTRAIT);
+		PhoneSession *session = phone.session();
+		if (!session) break;
+		const int before = gate.stand->connections;
+		session->setAutoReconnect(true);
+		session->connectTcp(QStringLiteral("127.0.0.1"), gate.stand->port, QStringLiteral("example-token"));
+		if (cuts) {
+			want(QTest::qWaitFor([&] { return gate.stand->connections >= before + 3; }, 8000) && session->wantConnected(), "cut off, not tried on");
+			gate.run([](Gateway *stand) { stand->become(Gateway::Pass, true); });
+		}
+		want(QTest::qWaitFor([&] { return session->state() == PhoneSession::Connected && session->deviceId() >= 0; }, 8000),
+				cuts ? "not connected once the device is there" : "the token lost, not sent again");
+		if (!cuts) want(gate.stand->connections == before + 1, "the token lost, another link");
+		want(!session->log()->contains(QStringLiteral("token refused")) && !session->log()->contains(QStringLiteral("not reconnecting")), "a refusal in the Log");
+		session->disconnectLink();
+		phone.settle(300);
+	}
+	QSettings().remove(QStringLiteral("phone/recents"));
+	check(bad.isEmpty(), QStringLiteral("phone, the link gone while the token is under way: tried on until the device is there, no refusal; a token "
+			"lost on a link that stays is sent again %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
 /* a map with the USB IDs of a device plugged in, written to `folder` */
 QString mapWithUsb(const QString &folder) {
 	QFile in(phone::mapsFolder() + QStringLiteral("/example_device.json"));
@@ -3886,7 +3917,8 @@ void checkLinkLost() {
  * stays silent, or it is gone itself and refuses. DroppingProxy's clients, by `mode` */
 class Gateway : public QObject {
 public:
-	enum Mode { Pass, Closes, Silent, Refuses };
+	/* Cuts: a client is dropped at its first bytes, unanswered; Swallows: its first bytes are lost, the rest passes */
+	enum Mode { Pass, Closes, Silent, Refuses, Cuts, Swallows };
 	std::atomic<quint16> port{ 0 };
 	std::atomic<int> connections{ 0 };
 
@@ -3902,9 +3934,12 @@ public:
 					continue;
 				}
 				auto *device = new QTcpSocket(client);
-				QObject::connect(client, &QTcpSocket::readyRead, device, [this, client, device] {
+				auto heard = std::make_shared<bool>(false);
+				QObject::connect(client, &QTcpSocket::readyRead, device, [this, client, device, heard] {
 					const QByteArray bytes = client->readAll();
 					if (mode_ == Silent) return;
+					if (mode_ == Cuts) return client->abort();
+					if (mode_ == Swallows && !std::exchange(*heard, true)) return;
 					if (device->state() == QAbstractSocket::UnconnectedState) device->connectToHost(QStringLiteral("127.0.0.1"), FAKE_DEVICE_PORT);
 					device->write(bytes);
 				});
@@ -12190,6 +12225,16 @@ void checkChartLinkNote() {
 		session->disconnectLink();
 		phone.settle(1500);
 		want(!note->isVisible(), code + QStringLiteral(": a note after Disconnect"));
+		/* a device that is not there at all: nothing was lost */
+		gate.run([](Gateway *stand) { stand->become(Gateway::Refuses, true); });
+		session->connectTcp(QStringLiteral("127.0.0.1"), gate.stand->port, QString());
+		(void) waitForState(session, PhoneSession::Reconnecting, 6000);
+		(void) QTest::qWaitFor([&] { return note->isVisible(); }, 4000);
+		want(note->isVisible() && phone.text("chartLinkNoteText") == session->pillText() && !session->wasUp()
+						&& (!english || session->pillText() == QStringLiteral("Not reached, trying again…")),
+				code + QStringLiteral(": never reached, \"%1\"").arg(phone.text("chartLinkNoteText")));
+		session->disconnectLink();
+		gate.run([](Gateway *stand) { stand->become(Gateway::Pass, false); });
 		session->setPlot(row, false);
 	}
 	language::apply(*qApp, QStringLiteral("en"));
@@ -12866,6 +12911,7 @@ int main(int argc, char **argv) {
 	RUN(checkReconnect);
 	RUN(checkChartLinkGap);
 	RUN(checkTokenStops);
+	RUN(checkLoginCutOff);
 	RUN(checkUsbPorts);
 	RUN(checkUsbPermission);
 	RUN(checkUsbGone);
