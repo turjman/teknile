@@ -12301,7 +12301,7 @@ void checkMathLines() {
 		(void) QTest::qWaitFor([&] { return chart->hasLine(id) && chart->series(id)->times.size() >= 5; }, 4000);
 		const double first = chart->hasLine(id) && !chart->series(id)->times.isEmpty() ? chart->series(id)->times.first() : 0;
 		want(book->save(-1, QStringLiteral("R"), QStringLiteral("Ω"), QStringLiteral("SUPPLY_V / SUPPLY_I")) && chart->hasLine(id + 1) && points > 0, "a second one");
-		want(first > 0 && chart->hasLine(id) && chart->series(id)->times.first() == first, "the past lost when a second one is made");
+		want(first > 0 && chart->hasLine(id) && chart->series(id)->times.value(0) == first, "the past lost when a second one is made");
 		want(!book->save(-1, QStringLiteral("  "), QString(), QStringLiteral("SUPPLY_V")) && book->freeName() == QLatin1String("P2"), "one without a name");
 		/* the first changed and the list */
 		QMetaObject::invokeMethod(phone.object("mathSheet"), "openList");
