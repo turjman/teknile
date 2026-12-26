@@ -11,6 +11,7 @@
 #include <QSGNode>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <cstring>
 #include <limits>
 
@@ -680,15 +681,37 @@ ChartItem::Line *ChartItem::find(int id) {
 const ChartItem::Line *ChartItem::find(int id) const { return const_cast<ChartItem *>(this)->find(id); }
 
 void ChartItem::setWindowSeconds(double seconds) {
-	seconds = std::clamp(seconds, MIN_WINDOW, MAX_WINDOW);
+	seconds = std::clamp(seconds, MIN_WINDOW, fixed() ? std::max(MIN_WINDOW, fixed1_ - fixed0_) : MAX_WINDOW);
 	if (seconds == window_) return;
-	if (!live_) viewEnd_ = axes_.t1; /* a held view keeps its end */
+	/* a held view keeps its end, a recording's its middle */
+	if (fixed()) viewEnd_ = std::clamp(viewEnd_ + (seconds - window_) / 2, std::min(fixed0_ + seconds, fixed1_), fixed1_);
+	else if (!live_) viewEnd_ = axes_.t1;
 	window_ = seconds;
 	emit windowSecondsChanged();
 	polish();
 }
 
+void ChartItem::setFixed(double t0, double t1) {
+	fixed0_ = t0;
+	fixed1_ = std::max(t1, t0 + MIN_WINDOW);
+	memory_ = fixed1_ - fixed0_ + 1; /* nothing of it trimmed */
+	if (std::exchange(live_, false)) emit liveChanged();
+	showAll();
+}
+
+void ChartItem::showAll() {
+	if (!fixed()) return;
+	viewEnd_ = fixed1_;
+	window_ = fixed1_ - fixed0_;
+	emit windowSecondsChanged();
+	polish();
+}
+
 void ChartItem::setLive(bool live) {
+	if (fixed()) {
+		if (live) showAll();
+		return;
+	}
 	if (live == live_) return;
 	if (!live) viewEnd_ = axes_.t1 > axes_.t0 ? axes_.t1 : now(); /* held where it was drawn last */
 	live_ = live;
@@ -1008,6 +1031,7 @@ void ChartItem::panPixels(double dx) {
 	if (plot_.width() <= 0) return;
 	setLive(false);
 	viewEnd_ -= dx / plot_.width() * window_;
+	if (fixed()) viewEnd_ = std::clamp(viewEnd_, std::min(fixed0_ + window_, fixed1_), fixed1_);
 	polish();
 }
 

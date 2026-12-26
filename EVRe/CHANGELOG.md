@@ -16,7 +16,7 @@
 - Registers: the small lines have colours by their units (volts one, amperes another, temperatures a third) and are no longer
   all grey. The bar at a row's start alone says that the register is on the chart, in its line's colour there.
 - **Recordings** in Settings lists every recording on the phone with when, how long and how big: **Share** sends one to a mail, a
-  chat or a drive, the bin deletes it once asked. When a recording ends, Share is right there. Until now a cable and a PC were needed.
+  chat or a drive, the bin deletes it once asked, and a tap opens it in a chart of its own, with cursors and Measure. When a recording ends, Share is right there. Until now a cable and a PC were needed.
 - Connect: the hint in the token's field is there only while the field is empty. With the keyboard up it was drawn over the
   token typed.
 - While the app starts its icon is on the screen, not an empty one.

@@ -1004,7 +1004,9 @@ empties it.</li>
 <li><b>Record</b> at the top writes a CSV of the logged registers in the app's folder and shows the time so far; a tap ends
 it, and a bar at the foot says what was saved, with <b>Share</b> beside it.</li>
 <li><b>Settings</b>, <b>Recordings</b> lists them all, newest first: when, how long and how big. <b>Share</b> sends the file to a
-mail, a chat, a drive or any app of the phone; the bin deletes it, once asked.</li>
+mail, a chat, a drive or any app of the phone; the bin deletes it, once asked. A tap on one opens it in a chart of its own: all of
+it in view, with <b>Lines</b> for its columns, the lanes, the cursors and Measure as on the live chart; <b>All</b> shows the
+whole of it again. The link goes on meanwhile.</li>
 <li>While a link is up or wanted, Android shows a notification with the link's state and the recording's time: the
 link and a recording go on with the screen off or another app in front. A tap on it opens the app; <b>Disconnect</b>
 takes it away.</li>

@@ -121,6 +121,7 @@ PhoneSession::PhoneSession(QObject *parent)
 	inbox_ = new MapInbox(ownFolder(), this);
 	recordings_ = new RecordingList(recordingsFolder(), this);
 	recordings_->refresh();
+	viewer_ = new RecordingView(this);
 	/* the Monitor's sheet names the registers a frame covers: the map's (one device: the link's slave) */
 	frames_->setNamer([this](int slave, int addr, int count) {
 		QStringList names;
@@ -1317,6 +1318,7 @@ void PhoneSession::retranslate() {
 	plotList_->retranslate();
 	inbox_->retranslate();
 	recordings_->retranslate();
+	viewer_->retranslate();
 }
 
 QString PhoneSession::pillText() const {
@@ -1473,6 +1475,13 @@ void PhoneSession::shareRecording(const QString &path) {
 	if (bridge && bridge->shareFile(path, QStringLiteral("text/csv"))) return;
 	emit notice(tr("Not shared: %1 is not there any more").arg(QFileInfo(path).fileName()));
 	recordings_->refresh();
+}
+
+void PhoneSession::openRecording(const QString &path) {
+	QStringList names;
+	for (const RegisterModel::Row &row : model_->rows())
+		if (row.plot) names << row.def.name;
+	viewer_->open(path, names);
 }
 
 void PhoneSession::onRecordStarted(bool ok, const QString &err) {

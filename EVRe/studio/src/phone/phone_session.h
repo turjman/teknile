@@ -102,6 +102,7 @@
 #include "phone/frame_log.h"
 #include "phone/map_inbox.h"
 #include "phone/recording_list.h"
+#include "phone/recording_view.h"
 #include "phone/log_model.h"
 #include "phone/pin_list.h"
 #include "phone/port_list.h"
@@ -140,6 +141,7 @@ class PhoneSession : public QObject {
 	Q_PROPERTY(bool canRemember READ canRemember CONSTANT)
 	Q_PROPERTY(RecordingList *recordings READ recordings CONSTANT)
 	Q_PROPERTY(bool canShare READ canShare CONSTANT)
+	Q_PROPERTY(RecordingView *viewer READ viewer CONSTANT)
 	Q_PROPERTY(bool tcp READ tcp WRITE setTcp NOTIFY settingsChanged)
 	Q_PROPERTY(QString host READ host NOTIFY settingsChanged)
 	Q_PROPERTY(int port READ port NOTIFY settingsChanged)
@@ -235,6 +237,7 @@ public:
 	QStringList mapFiles() const { return mapFiles_; }
 	MapInbox *inbox() const { return inbox_; }
 	RecordingList *recordings() const { return recordings_; }
+	RecordingView *viewer() const { return viewer_; }
 	bool canShare() const; /* on Android */
 	/* the system has a safe place for a token */
 	bool canRemember() const { return TokenVault::current() != nullptr; }
@@ -322,6 +325,8 @@ public:
 	Q_INVOKABLE void startRecord();
 	Q_INVOKABLE void stopRecord();
 	Q_INVOKABLE void shareRecording(const QString &path);
+	/* read into the viewer, the live chart's lines chosen by their names */
+	Q_INVOKABLE void openRecording(const QString &path);
 
 	/* the write sheet; row: RegisterModel's (RegisterList's `source`) */
 	Q_INVOKABLE QString editText(int row) const;     /* the value now, as the field starts with it */
@@ -528,6 +533,7 @@ private:
 	QStringList mapNames_, mapFiles_;
 	MapInbox *inbox_ = nullptr;
 	RecordingList *recordings_ = nullptr;
+	RecordingView *viewer_ = nullptr;
 	quint64 mapGeneration_ = 0;
 
 	State state_ = Off;

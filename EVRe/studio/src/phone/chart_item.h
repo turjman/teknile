@@ -198,6 +198,7 @@ class ChartItem : public QQuickItem {
 	QML_ELEMENT
 	Q_PROPERTY(double windowSeconds READ windowSeconds WRITE setWindowSeconds NOTIFY windowSecondsChanged)
 	Q_PROPERTY(bool live READ live WRITE setLive NOTIFY liveChanged)
+	Q_PROPERTY(bool allShown READ allShown NOTIFY windowSecondsChanged)
 	Q_PROPERTY(bool yAuto READ yAuto WRITE setYAuto NOTIFY yAutoChanged)
 	Q_PROPERTY(double yLow READ yLow NOTIFY yRangeChanged)
 	Q_PROPERTY(double yHigh READ yHigh NOTIFY yRangeChanged)
@@ -365,6 +366,11 @@ public:
 	/* the touch, from ChartScreen.qml: a pinch's factor (> 1 zooms in: a shorter window, the same end), a drag by dx
 	 * logical pixels (to the right: older times), which holds the view */
 	Q_INVOKABLE void zoomTime(double factor);
+	/* a recording's chart (RecordingView): the view held between these times, all of them at first; a pinch zooms around its
+	 * middle, a drag ends at their ends, live means all of it again */
+	void setFixed(double t0, double t1);
+	Q_INVOKABLE void showAll();
+	bool allShown() const { return fixed() && window_ >= fixed1_ - fixed0_; }
 	Q_INVOKABLE void panPixels(double dx);
 
 	/* tests: the view as last drawn, a line's bins then, and what the frames binned */
@@ -458,6 +464,8 @@ private:
 	std::vector<std::unique_ptr<Line>> lines_;
 	std::function<double()> clock_;
 	double stoppedAt_ = NAN;
+	double fixed0_ = 0, fixed1_ = 0; /* setFixed's; equal: a live chart */
+	bool fixed() const { return fixed1_ > fixed0_; }
 	double window_ = 60, viewEnd_ = 0, memory_ = MAX_WINDOW * 1.1 + 5, gapSeconds_ = 0;
 	bool live_ = true, lanes_ = false;
 	Range range_;                        /* the plot's, without lanes */

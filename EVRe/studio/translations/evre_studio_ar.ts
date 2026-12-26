@@ -626,6 +626,22 @@ Double-click to edit</source>
 <context>
     <name>ChartScreen</name>
     <message>
+        <source>All</source>
+        <translation>الكل</translation>
+    </message>
+    <message>
+        <source>The whole recording</source>
+        <translation>التسجيل كله</translation>
+    </message>
+    <message>
+        <source>Pinch: zoom the time · Drag: move · Double tap: all of it</source>
+        <translation>قرصة: تكبير الزمن · سحب: تحريك · لمستان: كله</translation>
+    </message>
+    <message>
+        <source>Choose the recording&apos;s columns to draw.</source>
+        <translation>اختر أعمدة التسجيل لترسمها.</translation>
+    </message>
+    <message>
         <source>Live</source>
         <translation>مباشر</translation>
     </message>
@@ -4930,7 +4946,9 @@ empties it.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Record&lt;/b&gt; at the top writes a CSV of the logged registers in the app&apos;s folder and shows the time so far; a tap ends
 it, and a bar at the foot says what was saved, with &lt;b&gt;Share&lt;/b&gt; beside it.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Settings&lt;/b&gt;, &lt;b&gt;Recordings&lt;/b&gt; lists them all, newest first: when, how long and how big. &lt;b&gt;Share&lt;/b&gt; sends the file to a
-mail, a chat, a drive or any app of the phone; the bin deletes it, once asked.&lt;/li&gt;
+mail, a chat, a drive or any app of the phone; the bin deletes it, once asked. A tap on one opens it in a chart of its own: all of
+it in view, with &lt;b&gt;Lines&lt;/b&gt; for its columns, the lanes, the cursors and Measure as on the live chart; &lt;b&gt;All&lt;/b&gt; shows the
+whole of it again. The link goes on meanwhile.&lt;/li&gt;
 &lt;li&gt;While a link is up or wanted, Android shows a notification with the link&apos;s state and the recording&apos;s time: the
 link and a recording go on with the screen off or another app in front. A tap on it opens the app; &lt;b&gt;Disconnect&lt;/b&gt;
 takes it away.&lt;/li&gt;
@@ -5048,7 +5066,9 @@ A وB، و⁦B − A⁩، وبينهما الأدنى والأعلى والمت�
 &lt;li&gt;&lt;b&gt;تسجيل&lt;/b&gt; في الأعلى يكتب ملف CSV للمسجّلات المفعّل عليها تسجيل، في مجلد التطبيق، ويعرض الزمن حتى الآن؛ لمسة تنهيه،
 ويقول شريط في الأسفل ما حُفظ، وبجانبه &lt;b&gt;مشاركة&lt;/b&gt;.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;الإعدادات&lt;/b&gt; ثم &lt;b&gt;التسجيلات&lt;/b&gt; تسردها كلها، والأحدث أولًا: متى، وكم طولها وحجمها. و&lt;b&gt;مشاركة&lt;/b&gt; ترسل الملف إلى
-بريد أو محادثة أو تخزين سحابي أو أي تطبيق في الهاتف؛ والسلة تحذفه بعد سؤال.&lt;/li&gt;
+بريد أو محادثة أو تخزين سحابي أو أي تطبيق في الهاتف؛ والسلة تحذفه بعد سؤال. ولمسة على تسجيل تفتحه في مخطط خاص به: كله
+في العرض، و&lt;b&gt;الخطوط&lt;/b&gt; لأعمدته، والمسارات والمؤشران والقياس كما في المخطط الحي؛ و&lt;b&gt;الكل&lt;/b&gt; يعرضه كله
+من جديد. وتستمر الوصلة في أثناء ذلك.&lt;/li&gt;
 &lt;li&gt;ما دامت الوصلة قائمة أو مطلوبة، يعرض أندرويد إشعارًا بحالة الوصلة وزمن التسجيل: تستمر الوصلة والتسجيل والشاشة
 مطفأة أو تطبيق آخر في المقدمة. لمسة عليه تفتح التطبيق؛ و&lt;b&gt;قطع الاتصال&lt;/b&gt; يزيله.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;إبقاء الشاشة مضاءة أثناء الاتصال&lt;/b&gt; (في الإعدادات، مفعّل في البداية): لا تُظلم الشاشة ما دامت الوصلة
@@ -8821,6 +8841,52 @@ Examples: SUPPLY_V * SUPPLY_I (power, W) · abs(SUPPLY_I) · (TEMPERATURE * 9/5)
     </message>
 </context>
 <context>
+    <name>RecordingScreen</name>
+    <message>
+        <source>Back</source>
+        <translation>رجوع</translation>
+    </message>
+    <message>
+        <source>Share</source>
+        <translation>مشاركة</translation>
+    </message>
+    <message>
+        <source>Not opened: %1</source>
+        <translation>لم يُفتح: %1</translation>
+    </message>
+    <message>
+        <source>Reading the recording…</source>
+        <translation>يُقرأ التسجيل…</translation>
+    </message>
+    <message>
+        <source>At most %1 lines: take one off first</source>
+        <translation>%1 خطوط على الأكثر: أزل واحدًا أولًا</translation>
+    </message>
+    <message>
+        <source>Lines on the chart</source>
+        <translation>خطوط المخطط</translation>
+    </message>
+    <message>
+        <source>Search: name, unit</source>
+        <translation>بحث: الاسم، الوحدة</translation>
+    </message>
+    <message>
+        <source>No match</source>
+        <translation>لا نتيجة</translation>
+    </message>
+</context>
+<context>
+    <name>RecordingView</name>
+    <message>
+        <source>the last %1 of it</source>
+        <translation>آخر %1 منه</translation>
+    </message>
+    <message>
+        <source>There are no values in it</source>
+        <translation>لا قيم فيه</translation>
+    </message>
+</context>
+<context>
     <name>RecordingWindow</name>
     <message>
         <source>Cannot open the recording</source>
@@ -9019,6 +9085,14 @@ Keep the last part: about the last %5 of %6?</source>
 </context>
 <context>
     <name>RecordingsSheet</name>
+    <message>
+        <source>Open %1</source>
+        <translation>فتح %1</translation>
+    </message>
+    <message>
+        <source>Tap a recording to see it in the chart.</source>
+        <translation>المس تسجيلًا لتراه في المخطط.</translation>
+    </message>
     <message>
         <source>Recordings</source>
         <translation>التسجيلات</translation>

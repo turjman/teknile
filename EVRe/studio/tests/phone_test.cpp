@@ -12048,6 +12048,103 @@ void checkRecordings() {
 			"left alone; the bar when one ends with Share; whole on small windows in both languages %1").arg(bad.join(QStringLiteral(" | "))));
 }
 
+/* A recording opened from the list: the whole of it in view, longer than the live chart's longest window; the columns that move
+ * drawn, others ticked in the sheet and found by its search; a pinch zooms around the middle, a drag stops at the ends, a double
+ * tap and All show it whole; the live chart keeps its lines; a back goes to the list; a file that is no recording says why */
+void checkRecordingView() {
+	QStringList bad;
+	const auto want = [&](bool ok, const char *what) { if (!ok) bad << QLatin1String(what); };
+	const QString folder = PhoneSession::recordingsFolder();
+	QDir(folder).removeRecursively();
+	QDir().mkpath(folder);
+	QFile out(folder + QStringLiteral("/evre_20261222_185530.csv")), broken(folder + QStringLiteral("/evre_20261201_120000.csv"));
+	const QDateTime begun(QDate(2026, 12, 22), QTime(18, 55, 30));
+	if (out.open(QIODevice::WriteOnly)) {
+		out.write("time_s,datetime,CLOCK [ms],SUPPLY_V [V],SUPPLY_I [A],MCU_TEMP [°C]\n");
+		for (int i = 0; i <= 4000; ++i)
+			out.write(QStringLiteral("%1,%2,%6,%3,%4,%5\n").arg(i / 10.0, 0, 'f', 6).arg(begun.addMSecs(i * 100).toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss.zzz")))
+							  .arg(12 + std::sin(i / 50.0)).arg(2 + std::cos(i / 50.0)).arg(40 + i / 1000.0).arg(i * 100).toUtf8());
+	}
+	out.close();
+	if (broken.open(QIODevice::WriteOnly)) broken.write("no recording at all\n");
+	broken.close();
+	for (QSize size : { PORTRAIT, QSize(760, 384), QSize(320, 568) }) {
+		Phone phone(size);
+		PhoneSession *session = phone.session();
+		ChartItem *live = session ? session->chart() : nullptr;
+		const int liveLines = live ? live->lineCount() : -1;
+		QMetaObject::invokeMethod(phone.object("recordingsSheet"), "open");
+		phone.settle(500);
+		const QList<QQuickItem *> rows = visibleNamed(phone.item("recordingsList"), QStringLiteral("recordingOpen"));
+		phone.tap(rows.value(0));
+		RecordingView *viewer = session ? session->viewer() : nullptr;
+		want(viewer && QTest::qWaitFor([&] { return viewer->ready() && viewer->chart(); }, 8000), "not opened");
+		if (!viewer || !viewer->chart()) continue;
+		phone.settle(400);
+		ChartItem *chart = viewer->chart();
+		const auto close = [](double a, double b, double by = 0.01) { return std::fabs(a - b) <= by; };
+		const auto whole = [&] { return close(chart->windowSeconds(), 400) && close(chart->viewEnd(), 400) && chart->allShown(); };
+		want(chart != live && whole() && !chart->live() && viewer->detail() == QLatin1String("06:40"), "not whole in view");
+		want(chart->lineCount() == 2 && chart->hasLine(2) && chart->hasLine(3) && !chart->hasLine(1), "not the lines that go up and down");
+		const QQuickItem *all = phone.item("recordingLoader") ? within(phone.item("recordingLoader"), QStringLiteral("allButton")) : nullptr;
+		for (const char *name : { "liveButton", "holdButton", "chartRecord" })
+			if (const QQuickItem *item = within(phone.item("recordingLoader"), QLatin1String(name)); item && item->isVisible()) bad << QLatin1String(name) + QStringLiteral(" shown");
+		for (const char *name : { "allButton", "windowButton", "lanesButton", "cursorsButton", "measureButton", "chartMore" }) {
+			const QRectF at = sceneRect(within(phone.item("recordingLoader"), QLatin1String(name)));
+			if (at.width() < 30 || at.left() < -0.5 || at.right() > size.width() + 0.5) bad << sizeText(size) + QLatin1Char(' ') + QLatin1String(name);
+		}
+		want(sceneRect(all).right() <= sceneRect(within(phone.item("recordingLoader"), QStringLiteral("lanesButton"))).left() + 0.5, "the bar's buttons over each other");
+		chart->zoomTime(4);
+		phone.settle(200);
+		want(close(chart->windowSeconds(), 100) && close(chart->viewEnd(), 250), "a pinch not around the middle");
+		chart->panPixels(-100000);
+		phone.settle(100);
+		want(close(chart->viewEnd(), 400), "a drag past the end");
+		chart->panPixels(100000);
+		phone.settle(100);
+		want(close(chart->viewEnd(), 100), "a drag past the start");
+		phone.tap(all);
+		want(whole(), "All");
+		chart->zoomTime(2);
+		chart->setLive(true);
+		phone.settle(100);
+		want(whole() && !chart->live(), "a double tap");
+		QMetaObject::invokeMethod(phone.object("columnsSheet"), "open");
+		phone.settle(400);
+		want(viewer->rowCount() == 4, "the columns");
+		for (int i = 0; i < viewer->rowCount(); ++i) /* the ticks as the chart has them */
+			want(viewer->data(viewer->index(i), RecordingView::PlottedRole).toBool() == (i == 1 || i == 2), "a line on the chart not ticked");
+		for (QQuickItem *item : visibleNamed(phone.item("columnList"), QStringLiteral("columnRow")))
+			want(item->property("plotted").toBool() == chart->hasLine(item->property("column").toInt() + 1), "a row's tick");
+		viewer->setSearch(QStringLiteral("clo"));
+		phone.settle(200);
+		const QList<QQuickItem *> found = visibleNamed(phone.item("columnList"), QStringLiteral("columnRow"));
+		want(found.size() == 1, "the search");
+		phone.tap(found.value(0));
+		want(chart->lineCount() == 3 && chart->hasLine(1), "a column ticked");
+		want(viewer->setPlotted(1, false) && chart->lineCount() == 2 && !chart->hasLine(2), "a column taken off");
+		want(!live || live->lineCount() == liveLines, "the live chart changed");
+		if (const QString prefix = qEnvironmentVariable("EVRE_PHONE_SHOT"); !prefix.isEmpty()) {
+			phone.grab().save(prefix + QStringLiteral("_viewer_columns_%1.png").arg(size.width()));
+			pressBack(phone);
+			phone.settle(400);
+			phone.grab().save(prefix + QStringLiteral("_viewer_%1.png").arg(size.width()));
+		} else pressBack(phone);
+		phone.settle(400);
+		const QObject *page = phone.object("recordingScreen"), *sheet = phone.object("recordingsSheet");
+		want(page && page->property("visible").toBool(), "a back closed more than the sheet");
+		pressBack(phone);
+		phone.settle(400);
+		want(page && !page->property("visible").toBool() && sheet && sheet->property("visible").toBool() && viewer->rowCount() == 0, "a back does not go to the list");
+		phone.tap(visibleNamed(phone.item("recordingsList"), QStringLiteral("recordingOpen")).value(1));
+		want(QTest::qWaitFor([&] { return !viewer->loading() && !viewer->error().isEmpty(); }, 4000) && phone.text("recordingState").startsWith(QLatin1String("Not opened: ")), "a broken file says nothing");
+		if (!phone.warnings.isEmpty()) bad << phone.warnings.constFirst();
+	}
+	QDir(folder).removeRecursively();
+	check(bad.isEmpty(), QStringLiteral("phone, a recording in the chart: whole in view, the lines that move, columns ticked and found; zoomed, dragged to its ends, "
+			"whole again; the live chart as it was; a back to the list; a broken file says why %1").arg(bad.join(QStringLiteral(" | "))));
+}
+
 /* a map as Android's side leaves it (EvreOpen.java): the bytes, then the name the other app gives it */
 QString inboxFolder() { return PhoneSession::ownFolder() + QStringLiteral("/incoming"); }
 void handOver(const QString &name, const QByteArray &bytes) {
@@ -12562,6 +12659,7 @@ int main(int argc, char **argv) {
 	RUN(checkArabicFromTheRight);
 	RUN(checkMonitorPausedWhole);
 	RUN(checkRecordings);
+	RUN(checkRecordingView);
 	RUN(checkMapHandedOver);
 	RUN(checkMapHandedOverWrong);
 	RUN(checkMapSheetFits);
