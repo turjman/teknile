@@ -5330,7 +5330,7 @@ private:
 		listenTo(elevated);
 		if (connectButton()) connectButton()->click();
 		engineDone();
-		check(control->starts == startsBefore + 1 && pillSays() != QLatin1String("Asking Windows for permission…")
+		check(control->starts == startsBefore + 1 && pillSays() != QStringLiteral("Asking Windows for permission…")
 						&& !pillSays().startsWith(QLatin1String("Listening")),
 				"Listen as administrator: no asking, and nothing has opened before the stream's first bytes");
 		answerYes();
